@@ -11,9 +11,11 @@
 *.json text eol=lf
 *.md text eol=lf
 *.txt text eol=lf
-*.unity text eol=lf
 *.prefab text eol=lf
-*.asset text eol=lf
+# Unity scenes & assets can be binary (LightingData, NavMesh, Terrain, binary scenes);
+# disable text EOL conversion so Git never strips 0x0D bytes inside binary blobs.
+*.unity -text
+*.asset -text
 *.controller text eol=lf
 *.anim text eol=lf
 *.mat text eol=lf
