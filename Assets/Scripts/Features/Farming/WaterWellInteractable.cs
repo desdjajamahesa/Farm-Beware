@@ -489,13 +489,7 @@ namespace FeaturesFarming
         private ItemData GetWatererItemData()
         {
             var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
-            var item = db != null ? db.GetItem("tool_plant_waterer") : null;
-            if (item == null)
-            {
-                var registry = Resources.Load<ItemRegistrySO>("ItemRegistrySO");
-                if (registry != null) item = registry.GetItem("tool_plant_waterer");
-            }
-            return item;
+            return db != null ? db.GetItem("tool_plant_waterer") : null;
         }
 
         private void SpawnFloatingAlert(string text)

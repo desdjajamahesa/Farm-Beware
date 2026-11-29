@@ -502,9 +502,6 @@ namespace FeaturesEconomy
 
         private static Material FindSceneHighlightMaterial()
         {
-            var mat = Resources.Load<Material>("Mat_Highlight");
-            if (mat != null) return mat;
-
             var existingHighlightables = FindObjectsByType<Highlightable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             var field = typeof(Highlightable).GetField("highlightMaterial",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);

@@ -324,6 +324,21 @@ public class KitchenStove : MonoBehaviour, IInteractable
 
     #region Validation & Transaction Logic
 
+    public static bool HasWaterBottleInInventory(InventoryComponent inventory)
+    {
+        if (inventory == null || inventory.slots == null) return false;
+        for (int i = 0; i < inventory.slots.Count; i++)
+        {
+            var slot = inventory.slots[i];
+            if (slot != null && !slot.IsEmpty && slot.item != null &&
+                string.Equals(slot.item.itemId, "food_bottle_water", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool CanCook(KitchenRecipe recipe, InventoryComponent inventory, out string failReason)
     {
         return CanCookSlot(recipe, inventory, -1, out failReason);
@@ -379,6 +394,12 @@ public class KitchenStove : MonoBehaviour, IInteractable
         // 1. Validate clean water
         if (recipe.waterRequired > 0f)
         {
+            if (!HasWaterBottleInInventory(inventory))
+            {
+                failReason = "Requires Bottle of Water in inventory.";
+                return false;
+            }
+
             var bottle = PlayerWaterBottle.Instance;
             if (bottle == null || !bottle.HasWater(recipe.waterRequired))
             {

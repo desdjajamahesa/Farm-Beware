@@ -29,7 +29,8 @@ public partial class PlayerControl
     // Right Mouse: Heavy Attack (4-hit chain 1-2-3-4 & branching Heavy Finisher L->H / L->L->H / L->L->L->H)
     private void HandleAttackInput()
     {
-        if (isInputLocked || isPlanting)
+        bool hasActiveModal = ModalStackManager.HasInstance && ModalStackManager.Instance.HasActiveModal;
+        if (isInputLocked || isPlanting || hasActiveModal || UIModalHelper.WasUIInputConsumedThisFrame)
         {
             isChargingAttack = false;
             hasBufferedAttack = false;
@@ -89,7 +90,7 @@ public partial class PlayerControl
             return;
         }
 
-        // Allow chaining Heavy_Attack1..4 via Right-Click OR Heavy 1-3 -> Light 1 via Left-Click/F
+        // Allow chaining Heavy_Attack1..4 via Right-Click OR Heavy 1-4 -> Light 1 via Left-Click/F
         if (isAttacking && !isLightAttacking)
         {
             isChargingAttack = false;
@@ -98,47 +99,58 @@ public partial class PlayerControl
             {
                 if (heavyPressed)
                 {
-                    _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time);
+                    float bufferWindow = ComputeAttackBufferWindowSec();
+                    _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                    _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time, bufferWindow);
+                    hasBufferedAttack = false;
                     hasBufferedHeavyAttack = true;
                     bufferedAttackTime = Time.time;
                 }
-                else if (lightPressed && playerEquipment.CurrentHeavyComboIndex < 3)
+                else if (lightPressed)
                 {
-                    _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time);
+                    float bufferWindow = ComputeAttackBufferWindowSec();
+                    _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                    _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time, bufferWindow);
+                    hasBufferedHeavyAttack = false;
                     hasBufferedAttack = true;
                     bufferedAttackTime = Time.time;
                 }
 
-                if (playerEquipment.CurrentHeavyComboIndex < 3)
+                hasBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time);
+                hasBufferedHeavyAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
+
+                if (hasBufferedHeavyAttack)
                 {
-                    if (_combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time))
+                    if (playerEquipment.TryPerformHeavyChainAttack())
                     {
-                        if (playerEquipment.TryPerformHeavyChainAttack())
-                        {
-                            _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                            if (attackCoroutine != null) { StopCoroutine(attackCoroutine); }
-                            attackCoroutine = StartCoroutine(RoutineHeavyAttack());
-                            hasBufferedHeavyAttack = false;
-                            hasBufferedAttack = false;
-                            return;
-                        }
+                        _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                        if (attackCoroutine != null) { StopCoroutine(attackCoroutine); }
+                        attackCoroutine = StartCoroutine(RoutineHeavyAttack());
+                        hasBufferedHeavyAttack = false;
+                        hasBufferedAttack = false;
+                        return;
                     }
-                    else if (_combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time))
+                    else if (playerEquipment.LastAttackFailedDueToStamina)
                     {
-                        if (playerEquipment.TryPerformAttack())
-                        {
-                            _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                            StartLightAttack();
-                            hasBufferedAttack = false;
-                            hasBufferedHeavyAttack = false;
-                            return;
-                        }
+                        _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                        hasBufferedHeavyAttack = false;
                     }
                 }
-                else
+                else if (hasBufferedAttack)
                 {
-                    hasBufferedHeavyAttack = false;
-                    hasBufferedAttack = false;
+                    if (playerEquipment.TryPerformAttack())
+                    {
+                        _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                        StartLightAttack();
+                        hasBufferedAttack = false;
+                        hasBufferedHeavyAttack = false;
+                        return;
+                    }
+                    else if (playerEquipment.LastAttackFailedDueToStamina)
+                    {
+                        _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                        hasBufferedAttack = false;
+                    }
                 }
 
                 return;
@@ -154,26 +166,27 @@ public partial class PlayerControl
         {
             if (heavyPressed)
             {
-                _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time);
+                float bufferWindow = ComputeAttackBufferWindowSec();
+                _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time, bufferWindow);
                 hasBufferedAttack = false;
                 hasBufferedHeavyAttack = true;
                 bufferedAttackTime = Time.time;
             }
             else if (lightPressed)
             {
-                if (playerEquipment != null && playerEquipment.CurrentComboIndex >= 2)
-                {
-                    hasBufferedAttack = false;
-                }
-                else
-                {
-                    _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time);
-                    hasBufferedAttack = true;
-                    bufferedAttackTime = Time.time;
-                }
+                float bufferWindow = ComputeAttackBufferWindowSec();
+                _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time, bufferWindow);
+                hasBufferedHeavyAttack = false;
+                hasBufferedAttack = true;
+                bufferedAttackTime = Time.time;
             }
 
-            if (_combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time))
+            hasBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time);
+            hasBufferedHeavyAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
+
+            if (hasBufferedHeavyAttack)
             {
                 if (playerEquipment != null && playerEquipment.TryPerformBranchingHeavyFinisher())
                 {
@@ -182,22 +195,30 @@ public partial class PlayerControl
                     attackCoroutine = StartCoroutine(RoutineHeavyAttack());
                     hasBufferedHeavyAttack = false;
                     hasBufferedAttack = false;
+                    return;
                 }
-                return;
+                else if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
+                {
+                    _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                    hasBufferedHeavyAttack = false;
+                }
+                else
+                {
+                    return;
+                }
             }
 
-            if (playerEquipment != null && playerEquipment.CurrentComboIndex >= 2)
-            {
-                hasBufferedAttack = false;
-                return;
-            }
-
-            if (_combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time))
+            if (hasBufferedAttack)
             {
                 if (playerEquipment != null && playerEquipment.TryPerformAttack())
                 {
                     _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
                     StartLightAttack();
+                    hasBufferedAttack = false;
+                }
+                else if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
+                {
+                    _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
                     hasBufferedAttack = false;
                 }
             }
@@ -332,6 +353,22 @@ public partial class PlayerControl
         attackCoroutine = null;
     }
 
+    private float ComputeAttackBufferWindowSec()
+    {
+        if (animator == null || animator.runtimeAnimatorController == null)
+            return CombatInputBuffer.DEFAULT_ATTACK_BUFFER_WINDOW;
+
+        var curr = animator.GetCurrentAnimatorStateInfo(0);
+        if (!IsAttackState(curr) || curr.normalizedTime < 0.40f)
+            return CombatInputBuffer.DEFAULT_ATTACK_BUFFER_WINDOW;
+
+        float targetNorm = playerEquipment != null ? playerEquipment.GetChainReadyNormalizedTime() : PlayerEquipment.EndPoseHoldNormalizedTime;
+        float remainingNorm = Mathf.Max(0f, targetNorm - curr.normalizedTime);
+        float effectiveSpeed = Mathf.Max(0.5f, animator.speed);
+        float remainingSec = (remainingNorm * curr.length) / effectiveSpeed;
+        return Mathf.Clamp(remainingSec + 0.18f, CombatInputBuffer.DEFAULT_ATTACK_BUFFER_WINDOW, 0.75f);
+    }
+
     private void SetAnimatorRecoveryBool(bool value)
     {
         isInAttackRecovery = value;
@@ -350,34 +387,33 @@ public partial class PlayerControl
         bool inTrans = animator.IsInTransition(0);
         var next = inTrans ? animator.GetNextAnimatorStateInfo(0) : default;
 
-        CombatActionID curAction = playerEquipment != null ? playerEquipment.CurrentCombatActionID : CombatActionID.Light1;
-        PlayerMoveFrameData moveData = CombatFrameDataSheet.GetMove(curAction);
-        float moveCancelNorm = moveData.MoveCancelNormTime > 0f ? moveData.MoveCancelNormTime : 0.72f;
-        bool inActiveWindow = playerEquipment != null && playerEquipment.IsInActiveSwingWindow;
+        float chainReadyNorm = playerEquipment != null ? playerEquipment.GetChainReadyNormalizedTime() : PlayerEquipment.EndPoseHoldNormalizedTime;
 
         bool expectedNow = playerEquipment != null && playerEquipment.IsAnimatorInExpectedCombatState(curr);
         bool expectedNext = inTrans && playerEquipment != null && playerEquipment.IsAnimatorInExpectedCombatState(next);
+
+        if (expectedNow)
+        {
+            playerEquipment.NotifyAnimatorEnteredCurrentAttack();
+        }
 
         if (!enteredExpectedState)
         {
             if (expectedNow || expectedNext)
             {
                 enteredExpectedState = true;
-                if (expectedNow && !inTrans && curr.normalizedTime >= 0.94f)
+                if (expectedNow)
                 {
-                    SetAnimatorRecoveryBool(true);
-                    inRecoveryHold = true;
+                    bool inEndPoseHold = (!inTrans && curr.normalizedTime >= chainReadyNorm) || (inTrans && !IsAttackState(next));
+                    SetAnimatorRecoveryBool(inEndPoseHold);
+                    inRecoveryHold = inEndPoseHold;
                 }
                 else
                 {
                     SetAnimatorRecoveryBool(false);
-                    if (expectedNow && !inTrans && !inActiveWindow && curr.normalizedTime >= moveCancelNorm)
-                    {
-                        inRecoveryHold = true;
-                    }
                 }
             }
-            else if (IsAttackState(curr) && curr.normalizedTime >= 0.92f)
+            else if (IsAttackState(curr) && curr.normalizedTime >= 0.94f)
             {
                 SetAnimatorRecoveryBool(true);
             }
@@ -390,19 +426,9 @@ public partial class PlayerControl
 
         if (expectedNow)
         {
-            if (curr.normalizedTime >= 0.94f || (inTrans && !IsAttackState(next)))
-            {
-                SetAnimatorRecoveryBool(true);
-                inRecoveryHold = true;
-            }
-            else
-            {
-                SetAnimatorRecoveryBool(false);
-                if (!inTrans && !inActiveWindow && curr.normalizedTime >= moveCancelNorm)
-                {
-                    inRecoveryHold = true;
-                }
-            }
+            bool inEndPoseHold = (!inTrans && curr.normalizedTime >= chainReadyNorm) || (inTrans && !IsAttackState(next));
+            SetAnimatorRecoveryBool(inEndPoseHold);
+            inRecoveryHold = inEndPoseHold;
         }
         else if (expectedNext)
         {
@@ -416,7 +442,15 @@ public partial class PlayerControl
 
     private bool TryCancelRecoveryIntoMovement(bool inRecoveryHold)
     {
-        if (!inRecoveryHold || inputVector.magnitude < 0.1f || hasBufferedAttack || hasBufferedHeavyAttack)
+        bool hasValidBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time) ||
+                                      _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
+        if (!hasValidBufferedAttack)
+        {
+            hasBufferedAttack = false;
+            hasBufferedHeavyAttack = false;
+        }
+
+        if (!inRecoveryHold || inputVector.magnitude < 0.1f || hasValidBufferedAttack)
         {
             return false;
         }
@@ -496,6 +530,7 @@ public partial class PlayerControl
         SetAnimatorRecoveryBool(false);
         _currentCombatSubState = PlayerActionState.Locomotion;
         attackCoroutine = null;
+        playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
         playerEquipment?.CombatStateMachine?.ResetToIdle();
         if (animator != null)
         {
@@ -558,6 +593,7 @@ public partial class PlayerControl
                 SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
                 if (TryCancelRecoveryIntoMovement(inRecoveryHold))
                 {
+                    canceledByMovement = true;
                     break;
                 }
 
@@ -581,9 +617,10 @@ public partial class PlayerControl
         _combatInputBuffer.Clear();
         _currentCombatSubState = PlayerActionState.Locomotion;
         attackCoroutine = null;
-        if (playerEquipment != null && playerEquipment.CurrentHeavyComboIndex >= 3)
+        playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
+        if (!canceledByMovement)
         {
-            playerEquipment.CombatStateMachine.ResetToIdle();
+            playerEquipment?.CombatStateMachine?.ResetToIdle();
         }
         if (animator != null)
         {
@@ -633,6 +670,7 @@ public partial class PlayerControl
         float minLock = 0.20f / atkSpeed;
 
         float timer = 0f;
+        bool canceledByMovement = false;
         while (timer < maxLock)
         {
             timer += Time.deltaTime;
@@ -645,6 +683,7 @@ public partial class PlayerControl
             SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
             if (TryCancelRecoveryIntoMovement(inRecoveryHold))
             {
+                canceledByMovement = true;
                 break;
             }
 
@@ -668,9 +707,10 @@ public partial class PlayerControl
         hasBufferedHeavyAttack = false;
         _combatInputBuffer.Clear();
         attackCoroutine = null;
-        if (playerEquipment != null && playerEquipment.CurrentComboIndex >= 2)
+        playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
+        if (!canceledByMovement)
         {
-            playerEquipment.CombatStateMachine.ResetToIdle();
+            playerEquipment?.CombatStateMachine?.ResetToIdle();
         }
         if (animator != null)
         {

@@ -170,7 +170,7 @@ namespace FeaturesWardrobe
         {
             get
             {
-#if UNITY_EDITOR || UNITY_STANDALONE
+#if UNITY_EDITOR
                 return Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Saves", "wardrobeSave.json");
 #else
                 return Path.Combine(Application.persistentDataPath, "wardrobeSave.json");
@@ -231,11 +231,15 @@ namespace FeaturesWardrobe
                 }
             }
 
-            // Auto-migrate if file exists in legacy persistentDataPath but not in SavePath
+            // Auto-migrate if file exists in legacy path but not in SavePath
             if (!File.Exists(SavePath))
             {
+#if UNITY_EDITOR
                 string legacyPath = Path.Combine(Application.persistentDataPath, "wardrobeSave.json");
-                if (File.Exists(legacyPath))
+#else
+                string legacyPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Saves", "wardrobeSave.json");
+#endif
+                if (File.Exists(legacyPath) && !string.Equals(Path.GetFullPath(legacyPath), Path.GetFullPath(SavePath), System.StringComparison.OrdinalIgnoreCase))
                 {
                     try
                     {

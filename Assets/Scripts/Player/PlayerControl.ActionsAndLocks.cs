@@ -245,7 +245,7 @@ public partial class PlayerControl
 
     private void ExecuteJump()
     {
-        if (isInputLocked || isPlanting) return;
+        if (isInputLocked || isPlanting || isDodging) return;
 
         if (isAttacking)
         {
@@ -259,21 +259,23 @@ public partial class PlayerControl
             }
         }
 
-        // Can only jump when grounded
-        if (isGrounded)
+        // Can only jump when grounded, not already jumping, and outside post-launch lockout
+        if (isGrounded && !isJumping && jumpLockoutTimer <= 0f && rb != null)
         {
             isGrounded = false;
             isJumping = true;
             groundBufferTimer = 0f;
+            groundedGraceTimer = 0f;
+            jumpLockoutTimer = JumpLockoutDuration;
             if (animator != null)
             {
                 animator.SetBool("Grounded", false);
                 animator.Play("AirBorn", 0, 0f);
             }
 
-            // Reset vertical velocity for consistent jump height, then apply upward impulse
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-            rb.AddForce(Vector3.up * jumpForce, ForceMode.Impulse);
+            // Set upward velocity directly (equivalent to Impulse / mass) so velocity is immediate and never stacks across rapid presses
+            float jumpSpeed = jumpForce / Mathf.Max(0.01f, rb.mass);
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, jumpSpeed, rb.linearVelocity.z);
         }
     }
 
@@ -623,45 +625,72 @@ public partial class PlayerControl
 
     private void CheckGrounded()
     {
-        // Skip ground check during the upward jump impulse phase
+        if (jumpLockoutTimer > 0f)
+        {
+            jumpLockoutTimer = Mathf.Max(0f, jumpLockoutTimer - Time.deltaTime);
+        }
+
+        // Skip ground check during launch lockout and upward jump phase
         if (isJumping)
         {
-            if (rb != null && rb.linearVelocity.y <= 0f)
-            {
-                // Reached jump apex and started falling
-                isJumping = false;
-            }
-            else
+            if (jumpLockoutTimer > 0f || (rb != null && rb.linearVelocity.y > 0.05f))
             {
                 isGrounded = false;
                 groundBufferTimer = 0f;
                 return;
             }
+
+            isJumping = false;
         }
 
-        // Downward SphereCast for accurate ground detection on slopes/stairs
-        // Start slightly above feet (y = 0.25f), radius 0.2f, cast distance 0.25f
+        // Downward SphereCastNonAlloc for accurate ground detection on slopes/stairs
+        // Start slightly above feet (y = 0.25f), radius 0.2f, cast distance 0.12f (bottom reaches y - 0.07f)
         float sphereRadius = 0.2f;
         Vector3 origin = transform.position + Vector3.up * (sphereRadius + 0.05f);
-        float castDistance = 0.25f;
+        float castDistance = 0.12f;
 
-        bool hitGround = Physics.SphereCast(
+        int groundMask = ~LayerMask.GetMask("Ignore Raycast");
+        int hitCount = Physics.SphereCastNonAlloc(
             origin,
             sphereRadius,
             Vector3.down,
-            out RaycastHit hit,
+            _groundCastHits,
             castDistance,
-            ~LayerMask.GetMask("Ignore Raycast"),
+            groundMask,
             QueryTriggerInteraction.Ignore
         );
 
-        // Ignore hits against the player's own collider
-        if (hitGround && playerCollider != null && hit.collider == playerCollider)
+        bool hitGround = false;
+        for (int i = 0; i < hitCount; i++)
         {
-            hitGround = false;
+            RaycastHit h = _groundCastHits[i];
+            if (h.collider == null) continue;
+            if (playerCollider != null && h.collider == playerCollider) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;
+
+            // Unity SphereCast reports distance == 0 and synthetic normal (0,1,0) when starting overlapped
+            // (e.g., against a side wall on penetration); verify via a center downward raycast.
+            if (h.distance <= 0f && h.point == Vector3.zero)
+            {
+                if (!Physics.Raycast(origin, Vector3.down, out RaycastHit downHit, sphereRadius + castDistance, groundMask, QueryTriggerInteraction.Ignore) ||
+                    downHit.collider == null ||
+                    (playerCollider != null && downHit.collider == playerCollider) ||
+                    downHit.collider.transform.IsChildOf(transform) ||
+                    downHit.normal.y < 0.55f)
+                {
+                    continue;
+                }
+                hitGround = true;
+                break;
+            }
+
+            if (h.normal.y < 0.55f) continue;
+
+            hitGround = true;
+            break;
         }
 
-        if (hitGround)
+        if (hitGround && (rb == null || rb.linearVelocity.y <= 0.5f))
         {
             isGrounded = true;
             groundBufferTimer = GroundBufferDuration;

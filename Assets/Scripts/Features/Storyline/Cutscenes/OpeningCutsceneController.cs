@@ -1002,7 +1002,7 @@ namespace FeaturesStoryline.Cutscenes
             // Generate or load atmospheric clip
             if (audioSource.clip == null)
             {
-                var clip = Resources.Load<AudioClip>("Audio/Atmosphere/OpeningDawn");
+                var clip = Resources.Load<AudioClip>("Audio/OpeningDawnDrone");
                 if (clip != null)
                 {
                     audioSource.clip = clip;

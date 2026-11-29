@@ -57,6 +57,7 @@ public class SinkManager : MonoBehaviour
             closeButton.onClick.RemoveAllListeners();
             closeButton.onClick.AddListener(() => ClosePanel());
         }
+        BindRefillWaterButtonListener();
     }
 
     private void Start()
@@ -226,9 +227,23 @@ public class SinkManager : MonoBehaviour
         UpdateRefillButtonState();
     }
 
+    private void BindRefillWaterButtonListener()
+    {
+        if (refillWaterButton == null) return;
+        if (refillWaterButtonText == null)
+            refillWaterButtonText = refillWaterButton.GetComponentInChildren<TextMeshProUGUI>(true);
+
+        refillWaterButton.onClick.RemoveListener(OnRefillWaterClicked);
+        refillWaterButton.onClick.AddListener(OnRefillWaterClicked);
+    }
+
     public void EnsureRefillWaterButton()
     {
-        if (refillWaterButton != null) return;
+        if (refillWaterButton != null)
+        {
+            BindRefillWaterButtonListener();
+            return;
+        }
 
         var existing = transform.Find("LeftContent/Btn_RefillWater")
             ?? transform.Find("Btn_RefillWater")
@@ -236,13 +251,9 @@ public class SinkManager : MonoBehaviour
         if (existing != null)
         {
             refillWaterButton = existing.GetComponent<Button>();
-            refillWaterButtonText = existing.GetComponentInChildren<TextMeshProUGUI>();
+            refillWaterButtonText = existing.GetComponentInChildren<TextMeshProUGUI>(true);
             StyleRefillWaterButtonRect();
-            if (refillWaterButton != null)
-            {
-                refillWaterButton.onClick.RemoveAllListeners();
-                refillWaterButton.onClick.AddListener(OnRefillWaterClicked);
-            }
+            BindRefillWaterButtonListener();
             return;
         }
 
@@ -252,7 +263,7 @@ public class SinkManager : MonoBehaviour
         btnGO.transform.SetParent(targetParent, false);
 
         refillWaterButton = btnGO.GetComponent<Button>();
-        refillWaterButton.onClick.AddListener(OnRefillWaterClicked);
+        BindRefillWaterButtonListener();
 
         GameObject textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(btnGO.transform, false);
@@ -1089,6 +1100,14 @@ public class SinkManager : MonoBehaviour
 
         if (itemToMove == null || amountToMove <= 0) return false;
 
+        if (string.Equals(itemToMove.itemId, "food_bottle_water", System.StringComparison.OrdinalIgnoreCase))
+        {
+            bool started = processor.StartRefillingWater(playerInventory);
+            PopulatePlayerInventory();
+            UpdateRefillButtonState();
+            return started;
+        }
+
         if (!IsDirty(itemToMove))
         {
             UpdateStatus("This item is not dirty!");
@@ -1352,7 +1371,15 @@ public class SinkManager : MonoBehaviour
         {
             string name = item.itemName ?? "";
             string desc = item.description ?? "";
-            itemDescriptionText.text = $"<b>{name}</b>\n{desc}";
+            if (string.Equals(item.itemId, "food_bottle_water", System.StringComparison.OrdinalIgnoreCase))
+            {
+                string waterLine = FeaturesKitchen.PlayerWaterBottle.FormatBottleWaterStatusLine();
+                itemDescriptionText.text = $"<b>{name}</b>\n{waterLine}\n{desc}";
+            }
+            else
+            {
+                itemDescriptionText.text = $"<b>{name}</b>\n{desc}";
+            }
         }
         else
         {

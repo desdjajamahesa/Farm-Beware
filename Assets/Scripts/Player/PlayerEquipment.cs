@@ -121,6 +121,43 @@ public partial class PlayerEquipment : MonoBehaviour
     private int currentHeavyComboIndex = 0;
     private float lastAttackTime = -999f;
     private bool isExecutingSkill = false;
+    private bool _awaitingAnimatorEntry = false;
+    private float _lastAnimatorTriggerTime = -999f;
+    private const float AnimatorEntryTimeoutSec = 0.30f;
+
+    public bool IsAwaitingAnimatorEntry => _awaitingAnimatorEntry;
+    public bool LastAttackFailedDueToStamina { get; private set; }
+    public void NotifyAnimatorEnteredCurrentAttack() => _awaitingAnimatorEntry = false;
+
+    public const float EndPoseHoldNormalizedTime = 0.94f;
+
+    /// <summary>
+    /// Computes the minimum normalized clip time at which the current combat move is allowed
+    /// to chain into a follow-up attack (aligned with the end-frame pose freeze window).
+    /// </summary>
+    public float GetChainReadyNormalizedTime()
+    {
+        if (CurrentCombatActionID == FeaturesCombat.Core.PureLogic.CombatActionID.Idle)
+            return 0f;
+
+        return EndPoseHoldNormalizedTime;
+    }
+
+    private void MarkAnimatorAttackTriggered()
+    {
+        _awaitingAnimatorEntry = (animator != null && animator.runtimeAnimatorController != null);
+        _lastAnimatorTriggerTime = Time.time;
+    }
+
+    private void PrepareAnimatorForChainIfInAttack()
+    {
+        if (animator == null || animator.runtimeAnimatorController == null) return;
+        var curr = animator.GetCurrentAnimatorStateInfo(0);
+        if (IsAttackState(curr) && PlayerControl.HasAnimatorParameter(animator, "InAttackRecovery", AnimatorControllerParameterType.Bool))
+        {
+            animator.SetBool("InAttackRecovery", true);
+        }
+    }
 
     // Melee Combat FSM & Zero-GC Non-Alloc Hit Buffers
     private FeaturesCombat.Melee.MeleeCombatStateMachine combatStateMachine = new FeaturesCombat.Melee.MeleeCombatStateMachine();
@@ -474,39 +511,76 @@ public partial class PlayerEquipment : MonoBehaviour
             return true;
 
         var curr = animator.GetCurrentAnimatorStateInfo(0);
-        if (animator.IsInTransition(0))
-        {
-            var next = animator.GetNextAnimatorStateInfo(0);
-            if (combatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Idle)
-            {
-                if (IsAnimatorInExpectedCombatState(next))
-                {
-                    normTime = next.normalizedTime;
-                    return true;
-                }
-                if (IsAnimatorInExpectedCombatState(curr))
-                {
-                    normTime = curr.normalizedTime;
-                    return true;
-                }
-                if (IsAttackState(curr) || IsAttackState(next))
-                    return false;
-            }
-            if (IsAttackState(next)) normTime = next.normalizedTime;
-            return true;
-        }
+        bool inTrans = animator.IsInTransition(0);
 
         if (combatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Idle)
         {
-            if (IsAnimatorInExpectedCombatState(curr))
+            if (inTrans)
             {
-                normTime = curr.normalizedTime;
+                var next = animator.GetNextAnimatorStateInfo(0);
+                if (IsAnimatorInExpectedCombatState(next))
+                {
+                    _awaitingAnimatorEntry = false;
+                    return false;
+                }
+                if (IsAnimatorInExpectedCombatState(curr))
+                {
+                    _awaitingAnimatorEntry = false;
+                    if (!IsAttackState(next))
+                    {
+                        normTime = Mathf.Max(curr.normalizedTime, 1.0f);
+                        return true;
+                    }
+                    normTime = curr.normalizedTime;
+                    return normTime >= GetChainReadyNormalizedTime();
+                }
+                if (IsAttackState(curr) || IsAttackState(next))
+                    return false;
+
+                if (_awaitingAnimatorEntry)
+                {
+                    if ((Time.time - _lastAnimatorTriggerTime) < AnimatorEntryTimeoutSec)
+                        return false;
+
+                    // Previous attack never entered its Animator state; reset FSM so the next click starts cleanly at Hit 1
+                    _awaitingAnimatorEntry = false;
+                    combatStateMachine.ResetToIdle();
+                    normTime = 1.0f;
+                    return true;
+                }
+
+                normTime = 1.0f;
                 return true;
             }
+
+            if (IsAnimatorInExpectedCombatState(curr))
+            {
+                _awaitingAnimatorEntry = false;
+                normTime = curr.normalizedTime;
+                return normTime >= GetChainReadyNormalizedTime();
+            }
+
             if (IsAttackState(curr))
                 return false;
+
+            if (_awaitingAnimatorEntry)
+            {
+                if ((Time.time - _lastAnimatorTriggerTime) < AnimatorEntryTimeoutSec)
+                    return false;
+
+                // Previous attack never entered its Animator state; reset FSM so the next click starts cleanly at Hit 1
+                _awaitingAnimatorEntry = false;
+                combatStateMachine.ResetToIdle();
+                normTime = 1.0f;
+                return true;
+            }
+
+            normTime = 1.0f;
+            return true;
         }
-        else if (IsAttackState(curr))
+
+        _awaitingAnimatorEntry = false;
+        if (IsAttackState(curr) && !inTrans)
         {
             normTime = curr.normalizedTime;
         }
@@ -515,11 +589,55 @@ public partial class PlayerEquipment : MonoBehaviour
 
     public bool TryPerformAttack()
     {
+        LastAttackFailedDueToStamina = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
 
         if (!ResolveCombatStateProgress(out float normTime))
         {
+            return false;
+        }
+
+        ItemData item = CurrentEquippedItem;
+
+        // Validate weapon or bare hands before mutating combatStateMachine
+        if (item == null)
+        {
+            if (!allowBareHandsAttack)
+            {
+                Debug.Log("[PlayerEquipment] Cannot attack: empty hands.");
+                return false;
+            }
+        }
+        else
+        {
+            bool isWeapon = (item is ToolItemData tool && tool.isWeapon);
+            if (!isWeapon && !allowBareHandsAttack)
+            {
+                Debug.Log($"[PlayerEquipment] Item '{item.itemName}' is not a weapon; attack denied.");
+                return false;
+            }
+        }
+
+        if (playerStats == null) playerStats = GetComponent<PlayerStats>();
+        bool hasRiposte = playerStats != null && playerStats.DefenseEvaluator != null && playerStats.DefenseEvaluator.IsRiposteWindowActive;
+
+        bool withinComboWindow = combatStateMachine != null && (Time.time - combatStateMachine.LastAttackTime) <= combatStateMachine.ComboResetWindow;
+        int predictedStep = 0;
+        if (withinComboWindow && combatStateMachine != null)
+        {
+            if (combatStateMachine.CurrentState == FeaturesCombat.Melee.MeleeCombatState.Light1) predictedStep = 1;
+            else if (combatStateMachine.CurrentState == FeaturesCombat.Melee.MeleeCombatState.Light2) predictedStep = 2;
+        }
+
+        float expectedStaminaCost = hasRiposte ? 0f : ((comboStaminaCosts != null && predictedStep < comboStaminaCosts.Length)
+            ? comboStaminaCosts[predictedStep]
+            : attackStaminaCost);
+
+        if (!hasRiposte && playerStats != null && (playerStats.currentStamina < expectedStaminaCost || playerStats.IsExhausted))
+        {
+            Debug.Log("[PlayerEquipment] Insufficient stamina to attack!");
+            LastAttackFailedDueToStamina = true;
             return false;
         }
 
@@ -530,43 +648,11 @@ public partial class PlayerEquipment : MonoBehaviour
 
         currentComboIndex = comboStep;
 
-        if (playerStats == null) playerStats = GetComponent<PlayerStats>();
         bool isRiposte = playerStats != null && playerStats.DefenseEvaluator != null && playerStats.DefenseEvaluator.TryConsumeRiposte();
 
         float staminaCost = isRiposte ? 0f : ((comboStaminaCosts != null && currentComboIndex < comboStaminaCosts.Length)
             ? comboStaminaCosts[currentComboIndex]
             : attackStaminaCost);
-
-        if (!isRiposte && playerStats != null && (playerStats.currentStamina < staminaCost || playerStats.IsExhausted))
-        {
-            Debug.Log("[PlayerEquipment] Insufficient stamina to attack!");
-            combatStateMachine.ResetToIdle();
-            currentComboIndex = 0;
-            return false;
-        }
-
-        ItemData item = CurrentEquippedItem;
-
-        // Validate weapon or bare hands
-        if (item == null)
-        {
-            if (!allowBareHandsAttack)
-            {
-                Debug.Log("[PlayerEquipment] Cannot attack: empty hands.");
-                combatStateMachine.ResetToIdle();
-                return false;
-            }
-        }
-        else
-        {
-            bool isWeapon = (item is ToolItemData tool && tool.isWeapon);
-            if (!isWeapon && !allowBareHandsAttack)
-            {
-                Debug.Log($"[PlayerEquipment] Item '{item.itemName}' is not a weapon; attack denied.");
-                combatStateMachine.ResetToIdle();
-                return false;
-            }
-        }
 
         // Ranged Weapon Execution Path (e.g. Corn Cob Repeater)
         if (item is ToolItemData rangedTool && rangedTool.isRangedWeapon)
@@ -585,9 +671,12 @@ public partial class PlayerEquipment : MonoBehaviour
             float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
             animator.speed = atkSpdMultiplier;
+            PrepareAnimatorForChainIfInAttack();
             animator.ResetTrigger(attackTriggerName);
+            animator.ResetTrigger("HeavyAttack");
             animator.SetInteger("ComboIndex", currentComboIndex);
             animator.SetTrigger(attackTriggerName);
+            MarkAnimatorAttackTriggered();
 
             lastAttackTime = Time.time;
 
@@ -663,6 +752,7 @@ public partial class PlayerEquipment : MonoBehaviour
         }
 
         isExecutingSkill = false;
+        _awaitingAnimatorEntry = false;
         CurrentSwingPhase = FeaturesCombat.Core.PureLogic.CombatPhase.Idle;
         CurrentSwingElapsedSec = 0f;
 
@@ -704,6 +794,7 @@ public partial class PlayerEquipment : MonoBehaviour
 
     public bool TryPerformBranchingHeavyFinisher()
     {
+        LastAttackFailedDueToStamina = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
 
@@ -712,16 +803,16 @@ public partial class PlayerEquipment : MonoBehaviour
             return false;
         }
 
-        if (!combatStateMachine.TryTriggerHeavyFinisher(Time.time, normTime, out var nextState))
-        {
-            return false;
-        }
-
         float staminaCost = attackStaminaCost * 1.4f;
         if (playerStats == null) playerStats = GetComponent<PlayerStats>();
         if (playerStats != null && (playerStats.currentStamina < staminaCost || playerStats.IsExhausted))
         {
-            combatStateMachine.ResetToIdle();
+            LastAttackFailedDueToStamina = true;
+            return false;
+        }
+
+        if (!combatStateMachine.TryTriggerHeavyFinisher(Time.time, normTime, out var nextState))
+        {
             return false;
         }
 
@@ -742,11 +833,13 @@ public partial class PlayerEquipment : MonoBehaviour
         if (animator != null)
         {
             animator.speed = atkSpdMultiplier;
+            PrepareAnimatorForChainIfInAttack();
             animator.ResetTrigger(attackTriggerName);
             animator.ResetTrigger("HeavyAttack");
             animator.SetInteger("ComboIndex", 3);
             animator.SetInteger("HeavyComboIndex", currentHeavyComboIndex);
             animator.SetTrigger("HeavyAttack");
+            MarkAnimatorAttackTriggered();
         }
 
         lastAttackTime = Time.time;
@@ -912,6 +1005,7 @@ public partial class PlayerEquipment : MonoBehaviour
 
     public bool TryPerformHeavyAttack(float chargeRatio = 1.0f)
     {
+        LastAttackFailedDueToStamina = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
 
@@ -920,6 +1014,7 @@ public partial class PlayerEquipment : MonoBehaviour
         if (playerStats != null && (playerStats.currentStamina < staminaCost || playerStats.IsExhausted))
         {
             Debug.Log("[PlayerEquipment] Stamina not enough for heavy strike!");
+            LastAttackFailedDueToStamina = true;
             combatStateMachine.ResetToIdle();
             return false;
         }
@@ -948,11 +1043,13 @@ public partial class PlayerEquipment : MonoBehaviour
         if (animator != null)
         {
             animator.speed = atkSpdMultiplier;
+            PrepareAnimatorForChainIfInAttack();
             animator.ResetTrigger(attackTriggerName);
             animator.ResetTrigger("HeavyAttack");
             animator.SetInteger("ComboIndex", 3);
             animator.SetInteger("HeavyComboIndex", currentHeavyComboIndex);
             animator.SetTrigger("HeavyAttack");
+            MarkAnimatorAttackTriggered();
         }
 
         lastAttackTime = Time.time;
@@ -986,6 +1083,7 @@ public partial class PlayerEquipment : MonoBehaviour
     /// </summary>
     public bool TryPerformHeavyChainAttack()
     {
+        LastAttackFailedDueToStamina = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
 
@@ -994,7 +1092,12 @@ public partial class PlayerEquipment : MonoBehaviour
             return false;
         }
 
-        if (!combatStateMachine.TryTriggerHeavyChain(Time.time, normTime, out _, out int heavyStep))
+        ItemData item = CurrentEquippedItem;
+        if (item == null && !allowBareHandsAttack)
+        {
+            return false;
+        }
+        if (item != null && !(item is ToolItemData tool && tool.isWeapon) && !allowBareHandsAttack)
         {
             return false;
         }
@@ -1003,21 +1106,15 @@ public partial class PlayerEquipment : MonoBehaviour
         if (playerStats == null) playerStats = GetComponent<PlayerStats>();
         if (playerStats != null && (playerStats.currentStamina < staminaCost || playerStats.IsExhausted))
         {
-            combatStateMachine.ResetToIdle();
+            LastAttackFailedDueToStamina = true;
             return false;
         }
 
-        ItemData item = CurrentEquippedItem;
-        if (item == null && !allowBareHandsAttack)
+        if (!combatStateMachine.TryTriggerHeavyChain(Time.time, normTime, out _, out int heavyStep))
         {
-            combatStateMachine.ResetToIdle();
             return false;
         }
-        if (item != null && !(item is ToolItemData tool && tool.isWeapon) && !allowBareHandsAttack)
-        {
-            combatStateMachine.ResetToIdle();
-            return false;
-        }
+
         if (item is ToolItemData rangedTool && rangedTool.isRangedWeapon)
         {
             if (playerStats != null) playerStats.UseStamina(staminaCost);
@@ -1034,11 +1131,13 @@ public partial class PlayerEquipment : MonoBehaviour
         if (animator != null)
         {
             animator.speed = atkSpdMultiplier;
+            PrepareAnimatorForChainIfInAttack();
             animator.ResetTrigger(attackTriggerName);
             animator.ResetTrigger("HeavyAttack");
             animator.SetInteger("ComboIndex", 3);
             animator.SetInteger("HeavyComboIndex", currentHeavyComboIndex);
             animator.SetTrigger("HeavyAttack");
+            MarkAnimatorAttackTriggered();
         }
 
         lastAttackTime = Time.time;
@@ -1070,6 +1169,7 @@ public partial class PlayerEquipment : MonoBehaviour
 
     public bool TryPerformDashAttack()
     {
+        LastAttackFailedDueToStamina = false;
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
 
@@ -1078,7 +1178,11 @@ public partial class PlayerEquipment : MonoBehaviour
         if (playerStats != null && (playerStats.currentStamina < staminaCost || playerStats.IsExhausted))
         {
             Debug.Log("[PlayerEquipment] Stamina not enough for dash attack!");
-            combatStateMachine.ResetToIdle();
+            LastAttackFailedDueToStamina = true;
+            if (combatStateMachine != null && combatStateMachine.CurrentState == FeaturesCombat.Melee.MeleeCombatState.Idle)
+            {
+                combatStateMachine.ResetToIdle();
+            }
             return false;
         }
 
@@ -1103,8 +1207,11 @@ public partial class PlayerEquipment : MonoBehaviour
         if (animator != null)
         {
             animator.speed = atkSpdMultiplier;
+            animator.ResetTrigger(attackTriggerName);
+            animator.ResetTrigger("HeavyAttack");
             animator.SetInteger("ComboIndex", 1);
             animator.SetTrigger(attackTriggerName);
+            MarkAnimatorAttackTriggered();
         }
 
         lastAttackTime = Time.time;
@@ -1374,7 +1481,7 @@ public partial class PlayerEquipment : MonoBehaviour
             hitbox.Deactivate();
         }
 
-        float maxWait = 0.5f / Mathf.Max(0.5f, speedMultiplier);
+        float maxWait = 0.85f / Mathf.Max(0.5f, speedMultiplier);
         float elapsed = 0f;
         while (elapsed < maxWait && animator != null)
         {
@@ -1461,6 +1568,7 @@ public partial class PlayerEquipment : MonoBehaviour
         }
 
         isExecutingSkill = false;
+        _awaitingAnimatorEntry = false;
         CurrentSwingPhase = FeaturesCombat.Core.PureLogic.CombatPhase.Idle;
         CurrentSwingElapsedSec = 0f;
         currentSwingCoroutine = null;

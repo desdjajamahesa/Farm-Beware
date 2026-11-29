@@ -50,7 +50,7 @@ namespace FeaturesSaveSystem
         {
             get
             {
-#if UNITY_EDITOR || UNITY_STANDALONE
+#if UNITY_EDITOR
                 return Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Saves");
 #else
                 return Path.Combine(Application.persistentDataPath, "Saves");
@@ -235,10 +235,14 @@ namespace FeaturesSaveSystem
                 Directory.CreateDirectory(SavesDirectory);
             }
 
-            // Auto-migrate legacy saves from persistentDataPath if SavesDirectory is newly created or missing them
+            // Auto-migrate legacy saves if SavesDirectory is newly created or missing them
             try
             {
+#if UNITY_EDITOR
                 string legacyPath = Path.Combine(Application.persistentDataPath, "Saves");
+#else
+                string legacyPath = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Saves");
+#endif
                 if (Directory.Exists(legacyPath) && !string.Equals(Path.GetFullPath(legacyPath), Path.GetFullPath(SavesDirectory), StringComparison.OrdinalIgnoreCase))
                 {
                     var legacyFiles = Directory.GetFiles(legacyPath, "*.json");

@@ -90,6 +90,8 @@ public class InventoryManagerUI : MonoBehaviour, IModalWindow
     private bool isTrophyCabinetMode;
     private InventoryComponent cabinetInventory; // left panel during trophy mode (for unsubscribing)
     private int frameInventoryOpened = -1;
+    private ItemData _currentDetailItem;
+    private IWaterService _subscribedWaterService;
 
     void Awake()
     {
@@ -306,6 +308,11 @@ public class InventoryManagerUI : MonoBehaviour, IModalWindow
         {
             playerInventory.OnInventoryChanged -= OnInventoryChanged;
             playerInventory.OnHotbarSelected -= OnHotbarSelected;
+        }
+        if (_subscribedWaterService != null)
+        {
+            _subscribedWaterService.OnWaterChanged -= HandleWaterBottleChanged;
+            _subscribedWaterService = null;
         }
         UnsubscribeRight();
         UnsubscribeCabinet();
@@ -743,11 +750,39 @@ if (customPanel != null)
 
     void IModalWindow.CloseModal() => CloseAllUI();
 
+    private IWaterService ResolveWaterService()
+    {
+        var svc = ServiceLocator.Resolve<IWaterService>();
+        if (svc != null) return svc;
+        if (playerInventory != null) return playerInventory.GetComponent<IWaterService>();
+        return null;
+    }
+
+    private void EnsureWaterBottleSubscription()
+    {
+        var bottle = ResolveWaterService();
+        if (bottle == null || _subscribedWaterService == bottle) return;
+        if (_subscribedWaterService != null)
+            _subscribedWaterService.OnWaterChanged -= HandleWaterBottleChanged;
+        _subscribedWaterService = bottle;
+        _subscribedWaterService.OnWaterChanged += HandleWaterBottleChanged;
+    }
+
+    private void HandleWaterBottleChanged(float current, float max)
+    {
+        if (_currentDetailItem != null &&
+            string.Equals(_currentDetailItem.itemId, "food_bottle_water", System.StringComparison.OrdinalIgnoreCase))
+        {
+            UpdateItemDetails(_currentDetailItem);
+        }
+    }
+
     /// <summary>
     /// Update the item detail panel (bottom of player inventory).
     /// </summary>
     public void UpdateItemDetails(ItemData item)
     {
+        _currentDetailItem = item;
         if (item == null)
         {
             if (detailItemIcon != null)
@@ -769,9 +804,18 @@ if (customPanel != null)
         if (detailItemDesc != null)
         {
             string desc = item.description ?? "";
+            bool isWaterBottle = string.Equals(item.itemId, "food_bottle_water", System.StringComparison.OrdinalIgnoreCase);
+            if (isWaterBottle)
+                EnsureWaterBottleSubscription();
+
             if (item is FoodItemData food)
             {
-                System.Text.StringBuilder sb = new System.Text.StringBuilder(desc);
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                if (isWaterBottle)
+                {
+                    sb.AppendLine(WaterBottleStatusFormatter.Format(ResolveWaterService()));
+                }
+                sb.Append(desc);
                 List<string> nutrition = new List<string>();
                 if (food.hungerRestore != 0) nutrition.Add($"<b>Hunger:</b> {(food.hungerRestore > 0 ? "+" : "")}{food.hungerRestore:F0}");
                 if (food.hydrationRestore != 0) nutrition.Add($"<b>Hydration:</b> {(food.hydrationRestore > 0 ? "+" : "")}{food.hydrationRestore:F0}");
@@ -796,7 +840,9 @@ if (customPanel != null)
             }
             else
             {
-                detailItemDesc.text = desc;
+                detailItemDesc.text = isWaterBottle
+                    ? $"{WaterBottleStatusFormatter.Format(ResolveWaterService())}\n{desc}"
+                    : desc;
             }
         }
     }

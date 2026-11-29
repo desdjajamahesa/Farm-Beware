@@ -162,6 +162,9 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     private float groundBufferTimer;
     private const float GroundBufferDuration = 0.12f;
     private float groundedGraceTimer = 0f;
+    private float jumpLockoutTimer = 0f;
+    private const float JumpLockoutDuration = 0.15f;
+    private readonly RaycastHit[] _groundCastHits = new RaycastHit[8];
     private bool isGroundedRecently => isGrounded || groundedGraceTimer > 0f;
     private bool isChargingAttack = false;
 

@@ -1,0 +1,24 @@
+<linker>
+  <assembly fullname="FarmBeware.Core.Runtime" preserve="all"/>
+  <assembly fullname="FarmBeware.Data.Runtime" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Camera" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Combat" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Common" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Economy" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Environment" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Farming" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Interaction" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Inventory" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Kitchen" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.MainMenu" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Quest" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.SaveSystem" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Storyline" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Time" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Trophy" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Vehicles" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Wardrobe" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Workbench" preserve="all"/>
+  <assembly fullname="FarmBeware.Gameplay.Runtime" preserve="all"/>
+  <assembly fullname="FarmBeware.Rendering.Runtime" preserve="all"/>
+</linker>

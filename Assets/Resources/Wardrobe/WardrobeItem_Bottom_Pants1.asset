@@ -15,6 +15,6 @@ MonoBehaviour:
   itemId: bottom_pants1
   displayName: Pants 1
   icon: {fileID: 0}
-  previewPrefab: {fileID: 3997150459275106510, guid: 958efe2917e17f74f8b034cdba93c0d0, type: 3}
+  previewPrefab: {fileID: 0}
   category: 1
   description: 

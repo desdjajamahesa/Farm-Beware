@@ -41,6 +41,15 @@ namespace FeaturesKitchen
 
         public event Action<float, float> OnWaterChanged;
 
+        /// <summary>
+        /// Formats a rich-text status line showing current water volume and sip charges
+        /// for item description panels across Inventory and Kitchen UIs.
+        /// </summary>
+        public static string FormatBottleWaterStatusLine()
+        {
+            return WaterBottleStatusFormatter.Format(ServiceLocator.Resolve<IWaterService>() ?? Instance);
+        }
+
         private void Awake()
         {
             if (_instance != null && _instance != this)

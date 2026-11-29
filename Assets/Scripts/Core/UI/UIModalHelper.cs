@@ -10,7 +10,11 @@ namespace FarmBeware.Core.Runtime
     public static class UIModalHelper
     {
         public static int LastFrameUIPanelClosed = -1;
+        public static int LastFramePointerConsumedByUI = -1;
         public static bool IsSaveUIOpen = false;
+
+        public static bool WasUIInputConsumedThisFrame =>
+            Time.frameCount == LastFrameUIPanelClosed || Time.frameCount == LastFramePointerConsumedByUI;
 
         private static readonly HashSet<string> _pauseLockSources = new HashSet<string>();
         private static readonly HashSet<string> _pauseMenuBlockSources = new HashSet<string>();
@@ -19,6 +23,7 @@ namespace FarmBeware.Core.Runtime
         private static void ResetStaticState()
         {
             LastFrameUIPanelClosed = -1;
+            LastFramePointerConsumedByUI = -1;
             IsSaveUIOpen = false;
             _pauseLockSources.Clear();
             _pauseMenuBlockSources.Clear();

@@ -346,8 +346,7 @@ namespace FeaturesWorkbench
             if (activeSpecialization == SpecializationPath.Corn && specializationNodeLevel == 1)
             {
                 var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
-                var slingshot = db?.GetItem("tool_weapon_corn_repeater") 
-                    ?? Resources.Load<ItemData>("Items/Equipment/Tool_CornRepeater");
+                var slingshot = db?.GetItem("tool_weapon_corn_repeater");
                 if (slingshot != null && inv != null)
                 {
                     inv.AddItem(slingshot, 1);

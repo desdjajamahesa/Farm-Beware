@@ -275,6 +275,7 @@ namespace FeaturesStoryline.UI
 
                 if (advanceInput)
                 {
+                    UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
                     if (_isTypewriterActive)
                     {
                         // Fast-forward: instantly reveal full text without substring allocations
@@ -311,6 +312,7 @@ namespace FeaturesStoryline.UI
 
                 if (advanceOverlay)
                 {
+                    UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
                     DismissOverlay();
                 }
             }
@@ -565,7 +567,7 @@ namespace FeaturesStoryline.UI
             }
 
             // Notify modal stack
-            var modalStack = ServiceLocator.Resolve<IModalStackService>();
+            var modalStack = ServiceLocator.Resolve<IModalStackService>() ?? ModalStackManager.Instance;
             modalStack?.Push(this);
         }
 
@@ -733,8 +735,11 @@ namespace FeaturesStoryline.UI
 
             if (dialoguePanel.activeSelf)
             {
+                UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+                UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
+
                 dialoguePanel.SetActive(false);
-                var modalStack = ServiceLocator.Resolve<IModalStackService>();
+                var modalStack = ServiceLocator.Resolve<IModalStackService>() ?? ModalStackManager.Instance;
                 modalStack?.PopSpecific(this);
 
                 var cb = _onDialogueDismissed;
@@ -788,7 +793,7 @@ namespace FeaturesStoryline.UI
             _onOverlayDismissed = onComplete;
 
             // Notify modal stack for input gating
-            var modalStack = ServiceLocator.Resolve<IModalStackService>();
+            var modalStack = ServiceLocator.Resolve<IModalStackService>() ?? ModalStackManager.Instance;
             modalStack?.Push(this);
 
             _activeOverlayRoutine = StartCoroutine(RoutineOverlay(title, message, minDuration));
@@ -827,6 +832,8 @@ namespace FeaturesStoryline.UI
         public void DismissOverlay()
         {
             if (overlayPanel == null || !overlayPanel.activeSelf) return;
+
+            UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
 
             if (_activeOverlayRoutine != null)
             {

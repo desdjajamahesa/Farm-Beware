@@ -692,6 +692,8 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
         foreach (var ingredient in ingredients)
         {
             if (ingredient == null || ingredient.item == null) continue;
+            if (recipe.waterRequired > 0f && string.Equals(ingredient.item.itemId, "food_bottle_water", StringComparison.OrdinalIgnoreCase))
+                continue;
 
             GameObject rowGO = Instantiate(ingredientRowPrefab, ingredientContainer, false);
             rowGO.transform.localScale = Vector3.one;
@@ -747,13 +749,14 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
             if (nameText != null)
                 nameText.text = "Clean Water";
 
-            float ownedWater = PlayerWaterBottle.Instance != null ? PlayerWaterBottle.Instance.CurrentWater : 0f;
+            bool hasBottle = KitchenStove.HasWaterBottleInInventory(playerInventory);
+            float ownedWater = (hasBottle && PlayerWaterBottle.Instance != null) ? PlayerWaterBottle.Instance.CurrentWater : 0f;
             float reqWater = recipe.waterRequired;
             var countText = waterRowGO.transform.Find("Count")?.GetComponent<TextMeshProUGUI>();
             if (countText != null)
             {
-                countText.text = $"{Mathf.FloorToInt(ownedWater)}/{reqWater:F0} L";
-                countText.color = ownedWater >= reqWater ? haveEnoughColor : notEnoughColor;
+                countText.text = hasBottle ? $"{Mathf.FloorToInt(ownedWater)}/{reqWater:F0} L" : $"No Bottle ({reqWater:F0} L)";
+                countText.color = (hasBottle && ownedWater >= reqWater) ? haveEnoughColor : notEnoughColor;
             }
         }
     }

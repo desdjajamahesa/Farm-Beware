@@ -34,6 +34,7 @@ public partial class StoveUIManager
         {
             burnerHubRoot = existing.gameObject;
             BindBurnerSlotUIs(burnerHubRoot);
+            AlignBottomCookZoneLayout();
             return;
         }
 
@@ -45,12 +46,12 @@ public partial class StoveUIManager
         hubRect.anchorMin = new Vector2(0f, 0.5f);
         hubRect.anchorMax = new Vector2(0f, 0.5f);
         hubRect.pivot = new Vector2(0f, 0.5f);
-        hubRect.anchoredPosition = new Vector2(24f, 0f);
-        hubRect.sizeDelta = new Vector2(380f, 96f);
+        hubRect.anchoredPosition = new Vector2(12f, 0f);
+        hubRect.sizeDelta = new Vector2(368f, 96f);
 
         var hlg = hubGO.GetComponent<HorizontalLayoutGroup>();
-        hlg.childAlignment = TextAnchor.MiddleCenter;
-        hlg.spacing = 8f;
+        hlg.childAlignment = TextAnchor.MiddleLeft;
+        hlg.spacing = 6f;
         hlg.childControlWidth = false;
         hlg.childControlHeight = false;
         hlg.childForceExpandWidth = false;
@@ -60,6 +61,8 @@ public partial class StoveUIManager
         {
             burnerSlotUIs[i] = CreateBurnerCard(hubGO.transform, i);
         }
+
+        AlignBottomCookZoneLayout();
     }
 
     private BurnerSlotUI CreateBurnerCard(Transform parent, int slotIndex)
@@ -393,6 +396,58 @@ public partial class StoveUIManager
             {
                 cImg.color = WoodenBoardStyle.BtnDanger;
             }
+        }
+
+        AlignBottomCookZoneLayout();
+    }
+
+    private void AlignBottomCookZoneLayout()
+    {
+        if (burnerHubRoot != null)
+        {
+            if (burnerHubRoot.TryGetComponent<RectTransform>(out var hubRt))
+            {
+                hubRt.anchorMin = new Vector2(0f, 0.5f);
+                hubRt.anchorMax = new Vector2(0f, 0.5f);
+                hubRt.pivot = new Vector2(0f, 0.5f);
+                hubRt.anchoredPosition = new Vector2(12f, 0f);
+                hubRt.sizeDelta = new Vector2(368f, 96f);
+            }
+
+            if (burnerHubRoot.TryGetComponent<HorizontalLayoutGroup>(out var hlg))
+            {
+                hlg.childAlignment = TextAnchor.MiddleLeft;
+                hlg.spacing = 6f;
+            }
+        }
+
+        if (cookButton != null && cookButton.TryGetComponent<RectTransform>(out var cookRt))
+        {
+            cookRt.anchorMin = new Vector2(1f, 0.5f);
+            cookRt.anchorMax = new Vector2(1f, 0.5f);
+            cookRt.pivot = new Vector2(1f, 0.5f);
+            cookRt.anchoredPosition = new Vector2(-12f, 0f);
+            cookRt.sizeDelta = new Vector2(240f, 48f);
+
+            if (cookButtonText != null)
+            {
+                cookButtonText.enableAutoSizing = true;
+                cookButtonText.fontSizeMin = 11f;
+                cookButtonText.fontSizeMax = 15f;
+                cookButtonText.overflowMode = TextOverflowModes.Ellipsis;
+
+                if (cookButtonText.TryGetComponent<RectTransform>(out var cookTextRt))
+                {
+                    cookTextRt.offsetMin = new Vector2(8f, 4f);
+                    cookTextRt.offsetMax = new Vector2(-8f, -4f);
+                }
+            }
+        }
+
+        if (cookingProgressBar != null && cookingProgressBar.TryGetComponent<RectTransform>(out var barRt))
+        {
+            barRt.anchoredPosition = new Vector2(-12f, 30f);
+            barRt.sizeDelta = new Vector2(240f, 6f);
         }
     }
 

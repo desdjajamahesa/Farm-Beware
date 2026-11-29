@@ -599,6 +599,7 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
         var sprite = Resources.Load<Sprite>("UI/YouDied");
         if (sprite != null) return sprite;
 
+#if UNITY_EDITOR
         string[] paths = new string[]
         {
             System.IO.Path.Combine(Application.dataPath, "Resources", "UI", "YouDied.png"),
@@ -624,6 +625,7 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
                 }
             }
         }
+#endif
         return null;
     }
 
