@@ -69,6 +69,7 @@ namespace FeaturesTime.UI
 
         private Coroutine pulseCoroutine;
         private bool isActivitySubscribed = false;
+        private bool isSubscribedToLegacyDayEvent = false;
 
         private static CombatPhaseTrackerUI _instance;
         public static CombatPhaseTrackerUI Instance
@@ -150,9 +151,14 @@ namespace FeaturesTime.UI
                 DayNightTimeManager.Instance.OnDayChanged += HandleDayChanged;
                 DayNightTimeManager.Instance.OnMinuteChanged += HandleMinuteChanged;
                 DayNightTimeManager.Instance.OnHourChanged += HandleHourChanged;
+                isSubscribedToLegacyDayEvent = false;
+            }
+            else
+            {
+                TimeManager.OnAnyDayChanged += HandleDayChanged;
+                isSubscribedToLegacyDayEvent = true;
             }
 
-            TimeManager.OnAnyDayChanged += HandleDayChanged;
             TimeManager.OnAnyPhaseChanged += HandlePhaseChanged;
 
             if (DayActivityTimelineManager.Instance != null && !isActivitySubscribed)
@@ -180,7 +186,11 @@ namespace FeaturesTime.UI
                 DayNightTimeManager.Instance.OnHourChanged -= HandleHourChanged;
             }
 
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
+            if (isSubscribedToLegacyDayEvent)
+            {
+                TimeManager.OnAnyDayChanged -= HandleDayChanged;
+                isSubscribedToLegacyDayEvent = false;
+            }
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
 
             if (DayActivityTimelineManager.Instance != null && isActivitySubscribed)
