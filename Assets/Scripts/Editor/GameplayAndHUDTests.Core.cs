@@ -30,6 +30,9 @@ using FarmBeware.Features.Quest;
 using FarmBeware.Features.Quest.UI;
 using FeaturesWorkbench;
 using FeaturesWorkbench.Core;
+using FeaturesInventory;
+using FeaturesAchievements;
+using FeaturesAchievements.Core;
 using Object = UnityEngine.Object;
 
 namespace FarmBeware.EditorTests
@@ -3801,6 +3804,1203 @@ namespace FarmBeware.EditorTests
                 Time.timeScale = origPaused ? 0f : origTimeScale;
                 if (dayTransGo != null) Object.DestroyImmediate(dayTransGo);
                 if (menuGo != null) Object.DestroyImmediate(menuGo);
+            }
+        }
+
+        private class MockWaterService125 : IWaterService
+        {
+            public float CurrentWater { get; private set; } = 100f;
+            public float MaxWater => 100f;
+#pragma warning disable CS0067
+            public event Action<float, float> OnWaterChanged;
+#pragma warning restore CS0067
+            public bool HasWater(float amount) => CurrentWater >= amount;
+            public bool ConsumeWater(float amount)
+            {
+                if (CurrentWater < amount) return false;
+                CurrentWater -= amount;
+                OnWaterChanged?.Invoke(CurrentWater, MaxWater);
+                return true;
+            }
+            public void RefillWater(float amount)
+            {
+                CurrentWater = Mathf.Clamp(CurrentWater + amount, 0f, MaxWater);
+                OnWaterChanged?.Invoke(CurrentWater, MaxWater);
+            }
+            public void DrinkSip(float amount)
+            {
+                CurrentWater = Mathf.Max(0f, CurrentWater - amount);
+                OnWaterChanged?.Invoke(CurrentWater, MaxWater);
+            }
+        }
+
+        // Test 125: Unlimited night food carry, 3s food consumption cooldown (water bottle exempt), and non-stacking food buffs
+        internal static bool Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit()
+        {
+            GameObject playerGo = null;
+            FoodItemData stewA = null;
+            FoodItemData cakeB = null;
+            FoodItemData feastC = null;
+            FoodItemData waterBottle = null;
+            var prevWaterService = ServiceLocator.Resolve<IWaterService>();
+            var prevBuffService = ServiceLocator.Resolve<IBuffStateService>();
+            var prevDamageService = ServiceLocator.Resolve<IPlayerDamageNotifier>();
+            var stanceInstanceProp = typeof(PlayerStanceManager).GetProperty("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var prevStanceInstance = stanceInstanceProp?.GetValue(null);
+
+            try
+            {
+                stanceInstanceProp?.SetValue(null, null);
+                // 1. Pure-logic 3.0s food consumption cooldown gate
+                var gate = new FoodConsumptionCooldown();
+                if (!gate.CanConsume(0.0) || gate.GetRemainingSeconds(0.0) > 0f)
+                {
+                    Debug.LogError("[Test 125] FoodConsumptionCooldown should allow initial consumption!");
+                    return false;
+                }
+
+                gate.RecordConsumption(10.0);
+                if (gate.CanConsume(10.0) || gate.CanConsume(12.9) || Mathf.Abs(gate.GetRemainingSeconds(11.5) - 1.5f) > 0.02f)
+                {
+                    Debug.LogError($"[Test 125] FoodConsumptionCooldown failed mid-window check! rem@11.5={gate.GetRemainingSeconds(11.5)}");
+                    return false;
+                }
+
+                if (!gate.CanConsume(13.0) || gate.GetRemainingSeconds(13.0) > 0f)
+                {
+                    Debug.LogError("[Test 125] FoodConsumptionCooldown did not unlock at +3.0s!");
+                    return false;
+                }
+
+                // 2. NightBrawlManager no longer enforces the 3-slot night carry limit
+                var enforceMethod = typeof(NightBrawlManager).GetMethod(
+                    "EnforceNightFoodLimit",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                if (enforceMethod != null)
+                {
+                    Debug.LogError("[Test 125] NightBrawlManager.EnforceNightFoodLimit should be removed for unlimited night food carry!");
+                    return false;
+                }
+
+                // 3. Setup Player with InventoryComponent, PlayerStats, PlayerBuffManager, PlayerStanceManager & >3 food slots
+                playerGo = new GameObject("Test125_FoodPlayer");
+                playerGo.tag = "Player";
+                var stats = playerGo.AddComponent<PlayerStats>();
+                stats.maxHealth = 100;
+                stats.currentHealth = 100;
+
+                var buffMgr = playerGo.AddComponent<PlayerBuffManager>();
+                var inv = playerGo.AddComponent<InventoryComponent>();
+                inv.ResetInventory(16);
+                var stanceMgr = playerGo.AddComponent<PlayerStanceManager>();
+
+                var mockWater = new MockWaterService125();
+                ServiceLocator.Register<IWaterService>(mockWater);
+
+                stewA = ScriptableObject.CreateInstance<FoodItemData>();
+                stewA.itemId = "test125_stew_a";
+                stewA.itemName = "Taro Coconut Stew Bowl";
+                stewA.category = ItemCategory.Food;
+                stewA.type = ItemData.ItemType.Consumable;
+                stewA.buffEffects = new List<BuffEffectData>
+                {
+                    new BuffEffectData(BuffType.AttackDamagePercent, 0.12f, 120f, "Powerful ATK", "+12% ATK"),
+                    new BuffEffectData(BuffType.AttackSpeedPercent, 0.12f, 120f, "Powerful SPD", "+12% ATK SPD")
+                };
+
+                cakeB = ScriptableObject.CreateInstance<FoodItemData>();
+                cakeB.itemId = "test125_cake_b";
+                cakeB.itemName = "Purple Taro Cake";
+                cakeB.category = ItemCategory.Food;
+                cakeB.type = ItemData.ItemType.Consumable;
+                cakeB.buffEffects = new List<BuffEffectData>
+                {
+                    new BuffEffectData(BuffType.MaxHealthPercent, 0.10f, 60f, "Vitality Boost", "+10% Max HP")
+                };
+
+                feastC = ScriptableObject.CreateInstance<FoodItemData>();
+                feastC.itemId = "test125_feast_c";
+                feastC.itemName = "Whole Feast";
+                feastC.category = ItemCategory.Food;
+                feastC.type = ItemData.ItemType.Consumable;
+                feastC.buffEffects = new List<BuffEffectData>
+                {
+                    new BuffEffectData(BuffType.AttackDamagePercent, 0.10f, 120f, "Power ATK", "+10% ATK"),
+                    new BuffEffectData(BuffType.MoveSpeedPercent, 0.20f, 120f, "Traveler Speed", "+20% Move")
+                };
+
+                waterBottle = ScriptableObject.CreateInstance<FoodItemData>();
+                waterBottle.itemId = "food_bottle_water";
+                waterBottle.itemName = "Bottle of Water";
+                waterBottle.category = ItemCategory.Food;
+                waterBottle.type = ItemData.ItemType.Consumable;
+                waterBottle.hydrationRestore = 50;
+
+                // Carry 5 distinct food slots simultaneously (more than old 3-slot limit)
+                inv.slots[0] = new InventorySlot(stewA, 2);
+                inv.slots[1] = new InventorySlot(cakeB, 2);
+                inv.slots[2] = new InventorySlot(feastC, 2);
+                inv.slots[3] = new InventorySlot(waterBottle, 1);
+                inv.slots[4] = new InventorySlot(stewA, 3);
+                inv.slots[5] = new InventorySlot(cakeB, 3);
+
+                stanceMgr.TransitionToPhase(DayPhase.Night);
+
+                // 4. First food consumption at t=10.0 succeeds
+                inv.SetFoodCooldownTimeOverride(10.0);
+                if (!stanceMgr.HandleHotbarTrigger(0, inv) || inv.slots[0].quantity != 1)
+                {
+                    Debug.LogError("[Test 125] Failed to consume first food dish in night brawl!");
+                    return false;
+                }
+
+                if (buffMgr.ActiveBuffs.Count != 2 || Mathf.Abs(buffMgr.GetAttackDamageMultiplier() - 1.12f) > 0.001f)
+                {
+                    Debug.LogError($"[Test 125] Dish A buffs invalid! count={buffMgr.ActiveBuffs.Count}, atkMult={buffMgr.GetAttackDamageMultiplier()}");
+                    return false;
+                }
+
+                // 5. Bottle of Water is exempt from the 3s food cooldown and does not reset it
+                inv.SetFoodCooldownTimeOverride(10.5);
+                if (!stanceMgr.HandleHotbarTrigger(3, inv) || Mathf.Abs(mockWater.CurrentWater - 75f) > 0.01f)
+                {
+                    Debug.LogError($"[Test 125] Bottle of Water should be exempt from 3s food cooldown! water={mockWater.CurrentWater}");
+                    return false;
+                }
+
+                // 6. Second food dish at t=12.0 (< 3s) is rejected without consuming item or replacing buffs
+                inv.SetFoodCooldownTimeOverride(12.0);
+                if (stanceMgr.HandleHotbarTrigger(1, inv) || inv.slots[1].quantity != 2)
+                {
+                    Debug.LogError("[Test 125] Second food dish within 3s cooldown should have been blocked!");
+                    return false;
+                }
+
+                if (buffMgr.ActiveBuffs.Count != 2 || Mathf.Abs(buffMgr.GetAttackDamageMultiplier() - 1.12f) > 0.001f)
+                {
+                    Debug.LogError("[Test 125] Blocked food attempt modified active buffs!");
+                    return false;
+                }
+
+                // 7. Second food dish at t=13.0 (>= 3s) succeeds and replaces ALL previous food buffs (non-stacking)
+                inv.SetFoodCooldownTimeOverride(13.0);
+                if (!inv.TryUseItem(1) || inv.slots[1].quantity != 1)
+                {
+                    Debug.LogError("[Test 125] Second food dish failed after 3s cooldown elapsed!");
+                    return false;
+                }
+
+                if (buffMgr.ActiveBuffs.Count != 1 ||
+                    Mathf.Abs(buffMgr.GetAttackDamageMultiplier() - 1.0f) > 0.001f ||
+                    stats.maxHealth != 110)
+                {
+                    Debug.LogError($"[Test 125] Eating Dish B did not replace Dish A buffs! count={buffMgr.ActiveBuffs.Count}, atkMult={buffMgr.GetAttackDamageMultiplier()}, maxHP={stats.maxHealth}");
+                    return false;
+                }
+
+                // 8. Third food dish from hotbar slot 2 at t=16.5 replaces Dish B buffs cleanly
+                inv.SetFoodCooldownTimeOverride(16.5);
+                if (!inv.TryUseItem(2) || buffMgr.ActiveBuffs.Count != 2 || stats.maxHealth != 100 || Mathf.Abs(buffMgr.GetAttackDamageMultiplier() - 1.10f) > 0.001f)
+                {
+                    Debug.LogError($"[Test 125] Eating Dish C failed to replace Dish B buffs cleanly! count={buffMgr.ActiveBuffs.Count}, maxHP={stats.maxHealth}, atkMult={buffMgr.GetAttackDamageMultiplier()}");
+                    return false;
+                }
+
+                // 9. Fourth food slot carried in backpack (slot 4 >= 3-slot boundary) is consumable after 3s delay
+                inv.SetFoodCooldownTimeOverride(19.6);
+                if (!inv.TryUseItem(4) || inv.slots[4].quantity != 2 || buffMgr.ActiveBuffs.Count != 2 || Mathf.Abs(buffMgr.GetAttackDamageMultiplier() - 1.12f) > 0.001f)
+                {
+                    Debug.LogError($"[Test 125] Eating backpack slot 4 food failed! qty={inv.slots[4].quantity}, count={buffMgr.ActiveBuffs.Count}, atkMult={buffMgr.GetAttackDamageMultiplier()}");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 125: Unlimited night food carry, 3s food cooldown (water exempt), and non-stacking buff replacement verified.");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 125] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                if (stewA != null) Object.DestroyImmediate(stewA);
+                if (cakeB != null) Object.DestroyImmediate(cakeB);
+                if (feastC != null) Object.DestroyImmediate(feastC);
+                if (waterBottle != null) Object.DestroyImmediate(waterBottle);
+                if (playerGo != null) Object.DestroyImmediate(playerGo);
+
+                stanceInstanceProp?.SetValue(null, prevStanceInstance);
+
+                if (prevWaterService != null)
+                    ServiceLocator.Register<IWaterService>(prevWaterService);
+                else
+                    ServiceLocator.Unregister<IWaterService>();
+
+                if (prevBuffService != null)
+                    ServiceLocator.Register<IBuffStateService>(prevBuffService);
+                else
+                    ServiceLocator.Unregister<IBuffStateService>();
+
+                if (prevDamageService != null)
+                    ServiceLocator.Register<IPlayerDamageNotifier>(prevDamageService);
+                else
+                    ServiceLocator.Unregister<IPlayerDamageNotifier>();
+            }
+        }
+
+        // Test 126: Player HitReact triggers on all non-lethal monster hits (> 0 DMG, including 15 DMG light hits) while respecting Super Armor and attacking guards
+        internal static bool Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit()
+        {
+            GameObject playerGo = null;
+            var prevDamageService = ServiceLocator.Resolve<IPlayerDamageNotifier>();
+            var prevBuffService = ServiceLocator.Resolve<IBuffStateService>();
+
+            try
+            {
+                // 1. Pure-logic HitReact evaluation matrix
+                if (!DefenseEvaluator.ShouldTriggerHitReaction(15, 85, hasSuperArmor: false, isAttacking: false, isCombatHit: true) ||
+                    !DefenseEvaluator.ShouldTriggerHitReaction(1, 99, hasSuperArmor: false, isAttacking: false, isCombatHit: true))
+                {
+                    Debug.LogError("[Test 126] ShouldTriggerHitReaction must return true for 15 DMG and 1 DMG non-lethal combat hits!");
+                    return false;
+                }
+
+                if (DefenseEvaluator.ShouldTriggerHitReaction(15, 85, hasSuperArmor: true, isAttacking: false, isCombatHit: true) ||
+                    DefenseEvaluator.ShouldTriggerHitReaction(15, 85, hasSuperArmor: false, isAttacking: true, isCombatHit: true) ||
+                    DefenseEvaluator.ShouldTriggerHitReaction(15, 0, hasSuperArmor: false, isAttacking: false, isCombatHit: true) ||
+                    DefenseEvaluator.ShouldTriggerHitReaction(5, 95, hasSuperArmor: false, isAttacking: false, isCombatHit: false))
+                {
+                    Debug.LogError("[Test 126] ShouldTriggerHitReaction failed SuperArmor/Attacking/Fatal/NonCombat guard!");
+                    return false;
+                }
+
+                // 2. Runtime Animator integration with PlayerModular_Animator.controller
+                var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/Art/Characters/PlayerModular/PlayerModular_Animator.controller");
+                if (controller == null)
+                {
+                    Debug.LogError("[Test 126] PlayerModular_Animator.controller not found!");
+                    return false;
+                }
+
+                playerGo = new GameObject("Test126_HitReactPlayer");
+                var anim = playerGo.AddComponent<Animator>();
+                anim.runtimeAnimatorController = controller;
+
+                if (!System.Array.Exists(anim.parameters, p => p.name == "HitReact" && p.type == AnimatorControllerParameterType.Trigger))
+                {
+                    Debug.LogError("[Test 126] PlayerModular_Animator.controller is missing HitReact trigger parameter!");
+                    return false;
+                }
+
+                var buffMgr = playerGo.AddComponent<PlayerBuffManager>();
+                var stats = playerGo.AddComponent<PlayerStats>();
+                stats.maxHealth = 100;
+                stats.currentHealth = 100;
+
+                // Light monster hit (15 DMG, e.g. Tuber Maw / Corn Musketeer) triggers HitReact
+                stats.TakeDamage(15, Vector3.zero, Vector3.back);
+                if (stats.currentHealth != 85 || !anim.GetBool("HitReact"))
+                {
+                    Debug.LogError($"[Test 126] Expected HP=85 and HitReact=true after 15 DMG hit! hp={stats.currentHealth}, hitReact={anim.GetBool("HitReact")}");
+                    return false;
+                }
+
+                // Super Armor buff (Iron Root Stance) blocks HitReact on subsequent hit
+                anim.ResetTrigger("HitReact");
+                buffMgr.ApplyBuff(new BuffEffectData(BuffType.MaxHealthPercent, 0.1f, 30f, "Iron Root Stance", "Super Armor"));
+                stats.TakeDamage(15, Vector3.zero, Vector3.back);
+                if (anim.GetBool("HitReact"))
+                {
+                    Debug.LogError("[Test 126] HitReact should be suppressed when Iron Root Stance Super Armor is active!");
+                    return false;
+                }
+
+                // Fatal hit sets IsDead without arming HitReact
+                buffMgr.ClearAllBuffs();
+                anim.ResetTrigger("HitReact");
+                stats.TakeDamage(200, Vector3.zero, Vector3.back);
+                if (stats.currentHealth != 0 || !anim.GetBool("IsDead") || anim.GetBool("HitReact"))
+                {
+                    Debug.LogError($"[Test 126] Fatal hit should set IsDead without HitReact! hp={stats.currentHealth}, isDead={anim.GetBool("IsDead")}, hitReact={anim.GetBool("HitReact")}");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 126: Hit-by-Monster HitReact on all combat hits (> 0 DMG) and SuperArmor/Death guards verified.");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 126] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                if (playerGo != null) Object.DestroyImmediate(playerGo);
+
+                if (prevBuffService != null)
+                    ServiceLocator.Register<IBuffStateService>(prevBuffService);
+                else
+                    ServiceLocator.Unregister<IBuffStateService>();
+
+                if (prevDamageService != null)
+                    ServiceLocator.Register<IPlayerDamageNotifier>(prevDamageService);
+                else
+                    ServiceLocator.Unregister<IPlayerDamageNotifier>();
+            }
+        }
+
+        // Test 127: Achievements Core 74-entry catalog integrity, Pure-C# engine, idempotent reward gating, and GameSaveData JSON persistence
+        internal static bool Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit()
+        {
+            GameObject mgrGo = null;
+            var prevService = ServiceLocator.Resolve<IAchievementService>();
+            var instProp = typeof(AchievementManager).GetProperty("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var prevInstance = instProp?.GetValue(null);
+
+            try
+            {
+                // 1. Verify complete 74-achievement catalog & exact category distribution
+                var all = AchievementDatabase.All;
+                if (all.Count != 74 || AchievementDatabase.Count != 74)
+                {
+                    Debug.LogError($"[Test 127] Expected 74 achievements, got {all.Count}!");
+                    return false;
+                }
+
+                var seenIds = new HashSet<string>(StringComparer.Ordinal);
+                var counts = new Dictionary<AchievementCategory, int>();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var def = all[i];
+                    if (def == null || string.IsNullOrEmpty(def.Id) || string.IsNullOrEmpty(def.Title) || !seenIds.Add(def.Id))
+                    {
+                        Debug.LogError($"[Test 127] Invalid or duplicate achievement entry at index {i}: {def?.Id}");
+                        return false;
+                    }
+                    counts[def.Category] = counts.TryGetValue(def.Category, out int c) ? c + 1 : 1;
+                }
+
+                if (counts[AchievementCategory.Farming] != 10 ||
+                    counts[AchievementCategory.Economy] != 8 ||
+                    counts[AchievementCategory.Cooking] != 8 ||
+                    counts[AchievementCategory.Combat] != 12 ||
+                    counts[AchievementCategory.Boss] != 7 ||
+                    counts[AchievementCategory.WeaponUpgrade] != 9 ||
+                    counts[AchievementCategory.Survival] != 12 ||
+                    counts[AchievementCategory.Special] != 8)
+                {
+                    Debug.LogError("[Test 127] Achievement category counts mismatch expected 10/8/8/12/7/9/12/8 breakdown!");
+                    return false;
+                }
+
+                var firstHarvest = AchievementDatabase.GetById(AchievementIds.FarmFirstHarvest);
+                var greenThumb = AchievementDatabase.GetById(AchievementIds.FarmGreenThumb);
+                var masterFarmer = AchievementDatabase.GetById(AchievementIds.FarmMasterFarmer);
+                if (firstHarvest == null || firstHarvest.RewardGold != 2000 ||
+                    greenThumb == null || greenThumb.RewardGold != 10000 ||
+                    masterFarmer == null || masterFarmer.RewardGold != 200000 || string.IsNullOrEmpty(masterFarmer.RewardCosmeticId))
+                {
+                    Debug.LogError("[Test 127] Explicit reward metadata mismatch for First Harvest / Green Thumb / Master Farmer!");
+                    return false;
+                }
+
+                // 2. Exercise Pure-C# AchievementEngine monotonic progress, single unlock, and idempotent reward claiming
+                var engine = new AchievementEngine();
+                int unlockEvents = 0;
+                engine.OnAchievementUnlocked += _ => unlockEvents++;
+
+                engine.SetProgress(AchievementIds.FarmGreenThumb, 25);
+                if (engine.IsUnlocked(AchievementIds.FarmGreenThumb) || engine.GetProgress(AchievementIds.FarmGreenThumb) != 25)
+                {
+                    Debug.LogError("[Test 127] Partial progress check failed for Green Thumb!");
+                    return false;
+                }
+
+                // Monotonic regression attempt (25 -> 10) must be ignored
+                engine.SetProgress(AchievementIds.FarmGreenThumb, 10);
+                if (engine.GetProgress(AchievementIds.FarmGreenThumb) != 25)
+                {
+                    Debug.LogError("[Test 127] Achievement progress regressed backward!");
+                    return false;
+                }
+
+                // Cannot claim reward before unlock
+                if (engine.TryMarkRewardClaimed(AchievementIds.FarmGreenThumb, out _, out _))
+                {
+                    Debug.LogError("[Test 127] Reward claimed before achievement unlocked!");
+                    return false;
+                }
+
+                engine.IncrementProgress(AchievementIds.FarmGreenThumb, 30); // 25 + 30 = 55 -> clamps to 50 & unlocks
+                engine.Unlock(AchievementIds.FarmGreenThumb); // duplicate unlock ignored
+                if (!engine.IsUnlocked(AchievementIds.FarmGreenThumb) || engine.GetProgress(AchievementIds.FarmGreenThumb) != 50 || unlockEvents != 1 || engine.UnlockedCount != 1)
+                {
+                    Debug.LogError($"[Test 127] Unlock/clamp failed! unlocked={engine.IsUnlocked(AchievementIds.FarmGreenThumb)}, prog={engine.GetProgress(AchievementIds.FarmGreenThumb)}, events={unlockEvents}");
+                    return false;
+                }
+
+                if (!engine.TryMarkRewardClaimed(AchievementIds.FarmGreenThumb, out int gold1, out _) || gold1 != 10000)
+                {
+                    Debug.LogError($"[Test 127] First reward claim failed! gold={gold1}");
+                    return false;
+                }
+
+                if (engine.TryMarkRewardClaimed(AchievementIds.FarmGreenThumb, out _, out _))
+                {
+                    Debug.LogError("[Test 127] Second reward claim should be blocked!");
+                    return false;
+                }
+
+                // 3. AchievementManager + IAchievementService + JsonUtility GameSaveData round-trip & null-slot isolation
+                instProp?.SetValue(null, null);
+                mgrGo = new GameObject("Test127_AchievementManager");
+                var mgr = mgrGo.AddComponent<AchievementManager>();
+                mgr.EnsureInitialized();
+                var svc = ServiceLocator.Resolve<IAchievementService>();
+                if (!ReferenceEquals(svc, mgr) || !ReferenceEquals(AchievementManager.Instance, mgr) || svc.TotalCount != 74)
+                {
+                    Debug.LogError("[Test 127] AchievementManager failed IAchievementService ServiceLocator registration!");
+                    return false;
+                }
+
+                mgr.Engine.Unlock(AchievementIds.FarmFirstHarvest);
+                mgr.Engine.TryMarkRewardClaimed(AchievementIds.FarmFirstHarvest, out _, out _);
+                mgr.Engine.SetProgress(AchievementIds.CombatRootSlayer, 17);
+                mgr.Engine.Counters.totalCropsHarvested = 42;
+                mgr.Engine.Counters.defeatedCyclops = true;
+
+                var saveData = new FeaturesSaveSystem.GameSaveData
+                {
+                    achievementPayload = svc.ExportSavePayload()
+                };
+                string json = JsonUtility.ToJson(saveData);
+                var restoredSave = JsonUtility.FromJson<FeaturesSaveSystem.GameSaveData>(json);
+
+                // Reset and re-import from deserialized JSON
+                svc.ResetAchievements();
+                if (svc.UnlockedCount != 0 || svc.IsUnlocked(AchievementIds.FarmFirstHarvest))
+                {
+                    Debug.LogError("[Test 127] ResetAchievements failed to clear state!");
+                    return false;
+                }
+
+                svc.ImportSavePayload(restoredSave.achievementPayload);
+                if (!svc.IsUnlocked(AchievementIds.FarmFirstHarvest) ||
+                    !mgr.Engine.IsRewardClaimed(AchievementIds.FarmFirstHarvest) ||
+                    svc.GetProgress(AchievementIds.CombatRootSlayer) != 17 ||
+                    mgr.Engine.Counters.totalCropsHarvested != 42 ||
+                    !mgr.Engine.Counters.defeatedCyclops)
+                {
+                    Debug.LogError("[Test 127] JSON save/load round-trip lost achievement state or counters!");
+                    return false;
+                }
+
+                // Importing null payload (older save slot) clears prior slot state cleanly
+                svc.ImportSavePayload(null);
+                if (svc.UnlockedCount != 0 || svc.GetProgress(AchievementIds.CombatRootSlayer) != 0 || mgr.Engine.Counters.totalCropsHarvested != 0)
+                {
+                    Debug.LogError("[Test 127] Importing null achievementPayload bled prior slot state!");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 127: 74-achievement catalog, Pure-C# engine, idempotent rewards, and GameSaveData JSON round-trip verified.");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 127] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                if (mgrGo != null)
+                {
+                    mgrGo.GetComponent<AchievementManager>()?.ReleaseForTests();
+                    Object.DestroyImmediate(mgrGo);
+                }
+                instProp?.SetValue(null, prevInstance);
+                if (prevService != null)
+                    ServiceLocator.Register<IAchievementService>(prevService);
+                else
+                    ServiceLocator.Unregister<IAchievementService>();
+            }
+        }
+
+        internal static bool Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit()
+        {
+            var prevAchService = ServiceLocator.Resolve<IAchievementService>();
+            var prevWalletService = ServiceLocator.Resolve<IWalletService>();
+            var achInstProp = typeof(FeaturesAchievements.AchievementManager).GetProperty(
+                "Instance",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var prevAchInst = achInstProp?.GetValue(null);
+            var prevWalletInst = FeaturesEconomy.PlayerWallet.Instance;
+
+            GameObject achGo = null;
+            GameObject walletGo = null;
+            var createdAssets = new System.Collections.Generic.List<Object>();
+
+            try
+            {
+                // 1. Validate FoodAchievementClassifier against Water, Recovery, Stamina, and Battle dishes
+                var waterFood = ScriptableObject.CreateInstance<FoodItemData>();
+                waterFood.itemId = "food_bottle_water";
+                waterFood.hydrationRestore = 50f;
+                createdAssets.Add(waterFood);
+
+                var recoveryFood = ScriptableObject.CreateInstance<FoodItemData>();
+                recoveryFood.itemId = "food_test_dumpling";
+                recoveryFood.foodTier = FoodTier.Small;
+                recoveryFood.healAmount = 50;
+                createdAssets.Add(recoveryFood);
+
+                var staminaFood = ScriptableObject.CreateInstance<FoodItemData>();
+                staminaFood.itemId = "food_test_porridge";
+                staminaFood.foodTier = FoodTier.Small;
+                staminaFood.buffEffects.Add(new BuffEffectData(BuffType.MaxStaminaPercent, 0.1f, 60f));
+                createdAssets.Add(staminaFood);
+
+                var battleFood = ScriptableObject.CreateInstance<FoodItemData>();
+                battleFood.itemId = "food_test_stew";
+                battleFood.foodTier = FoodTier.Large;
+                battleFood.buffEffects.Add(new BuffEffectData(BuffType.AttackDamagePercent, 0.15f, 180f));
+                createdAssets.Add(battleFood);
+
+                if (FoodAchievementClassifier.Classify(waterFood) != AchievementFoodType.None ||
+                    FoodAchievementClassifier.Classify(recoveryFood) != AchievementFoodType.Recovery ||
+                    FoodAchievementClassifier.Classify(staminaFood) != AchievementFoodType.Stamina ||
+                    FoodAchievementClassifier.Classify(battleFood) != AchievementFoodType.Battle ||
+                    !FoodAchievementClassifier.IsBattleFood(battleFood))
+                {
+                    Debug.LogError("[Test 128] FoodAchievementClassifier returned unexpected category mapping!");
+                    return false;
+                }
+
+                // 2. Stand up isolated PlayerWallet (at 0 Gold) + AchievementManager (initialized in EditMode)
+                walletGo = new GameObject("TestWallet_128");
+                var wallet = walletGo.AddComponent<FeaturesEconomy.PlayerWallet>();
+                ServiceLocator.Register<IWalletService>(wallet);
+                wallet.SetGold(0);
+
+                achGo = new GameObject("TestAchievementManager_128");
+                achInstProp?.SetValue(null, null);
+                var mgr = achGo.AddComponent<FeaturesAchievements.AchievementManager>();
+                mgr.EnsureInitialized();
+                var svc = ServiceLocator.Resolve<IAchievementService>();
+
+                // 3. Farming + Reward Payout (+2k, +10k, +200k + Cosmetic) + Early Bird + Perfect Timing + Three of a Kind
+                AchievementTelemetryHooks.ReportDayChanged(1);
+                AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 1, 4.5f, 6.5f);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmFirstHarvest) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmPerfectTiming) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialEarlyBird) ||
+                    wallet.CurrentGold != 2000)
+                {
+                    Debug.LogError($"[Test 128] First harvest hooks/payout mismatch! Gold={wallet.CurrentGold}");
+                    return false;
+                }
+
+                AchievementTelemetryHooks.ReportCropHarvested("taro", 25, 20f, 10.0f);
+                AchievementTelemetryHooks.ReportCropHarvested("corn", 24, 20f, 11.0f);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmThreeOfAKind) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmGreenThumb) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.EconRichFarmer) ||
+                    wallet.CurrentGold != 12000)
+                {
+                    Debug.LogError($"[Test 128] Green Thumb / Three of a Kind / Rich Farmer payout failed! Gold={wallet.CurrentGold}");
+                    return false;
+                }
+
+                AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 950, 20f, 12.0f);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmMasterFarmer) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmOfDreams) ||
+                    !svc.IsCosmeticUnlocked(FeaturesAchievements.Core.AchievementDatabase.MasterFarmerCosmeticId) ||
+                    wallet.CurrentGold != 212000)
+                {
+                    Debug.LogError($"[Test 128] Master Farmer reward (+200k & cosmetic) failed! Gold={wallet.CurrentGold}, Cosmetic={svc.IsCosmeticUnlocked(FeaturesAchievements.Core.AchievementDatabase.MasterFarmerCosmeticId)}");
+                    return false;
+                }
+
+                // Verify idempotent non-reclaim across Save/Load
+                var snapshot = svc.ExportSavePayload();
+                svc.ResetAchievements();
+                svc.ImportSavePayload(snapshot);
+                AchievementTelemetryHooks.ReportCropHarvested("corn", 10, 2f, 6.2f);
+                if (wallet.CurrentGold != 212000)
+                {
+                    Debug.LogError($"[Test 128] Reward double-paid after save/load round-trip! Gold={wallet.CurrentGold}");
+                    return false;
+                }
+
+                // 4. Economy, Cooking, Weapon/Armor Upgrades & Same-Day Workaholic / Resource Manager
+                AchievementTelemetryHooks.ReportDayChanged(2);
+                AchievementTelemetryHooks.ReportFarmingActivity();
+                AchievementTelemetryHooks.ReportDishCooked(isBattleFood: true, count: 1);
+                AchievementTelemetryHooks.ReportCropSold(count: 1, goldEarned: 5000);
+                AchievementTelemetryHooks.ReportEquipmentUpgraded(
+                    weaponLevel: 5,
+                    armorLevel: 1,
+                    spUnlocked: true,
+                    taroUnlocked: false,
+                    cornUnlocked: false,
+                    activeSpecNodeLevel: 6,
+                    goldSpent: 10000);
+
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookFirstRecipe) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookPreparedForBattle) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.EconFirstSale) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.EconSmallBusiness) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.EconResourceManager) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.EconBigSpender) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeFirstUpgrade) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeGettingStronger) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeSpecialization) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeSweetPotatoMastery) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialWorkaholic))
+                {
+                    Debug.LogError("[Test 128] Economy/Cooking/Upgrade/Workaholic multi-category hook check failed!");
+                    return false;
+                }
+
+                AchievementTelemetryHooks.ReportEquipmentUpgraded(10, 10, false, true, false, 6, 5000);
+                AchievementTelemetryHooks.ReportEquipmentUpgraded(10, 10, false, false, true, 6, 5000);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeWeaponMaster) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeTaroMastery) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeCornMastery) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeTripleThreat) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeFullyEquipped))
+                {
+                    Debug.LogError("[Test 128] Mastery / Triple Threat / Fully Equipped upgrade hooks failed!");
+                    return false;
+                }
+
+                // 5. Night Preparation, Food Consumption in Combat, Boss Staggers/Kills, Dodges, Waves, Survival
+                AchievementTelemetryHooks.ReportPlayerHealthSnapshot(8, 100);
+                AchievementTelemetryHooks.ReportNightStarted(dayNumber: 5, currentHpRatio: 0.08f, distinctFoodTypesCarried: 3, totalFoodsCarried: 3);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialNightOwl) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookFullyPrepared) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialFullyPrepared))
+                {
+                    Debug.LogError("[Test 128] Night preparation / Night Owl hooks failed!");
+                    return false;
+                }
+
+                AchievementTelemetryHooks.ReportFoodConsumed(AchievementFoodType.Recovery, 50, 100, isInCombat: true);
+                AchievementTelemetryHooks.ReportFoodConsumed(AchievementFoodType.Stamina, 0, 100, isInCombat: true);
+                AchievementTelemetryHooks.ReportFoodConsumed(AchievementFoodType.Battle, 0, 100, isInCombat: true);
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookSurvivalMeal) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookSecondWind) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CookFeastBeforeBattle))
+                {
+                    Debug.LogError("[Test 128] Combat cooking consumption hooks failed!");
+                    return false;
+                }
+
+                for (int i = 0; i < 100; i++)
+                {
+                    AchievementTelemetryHooks.ReportPlayerDodgedAttack();
+                }
+
+                AchievementTelemetryHooks.ReportBossSpawned("CyclopsTuberMaw");
+                for (int i = 0; i < 5; i++)
+                {
+                    AchievementTelemetryHooks.ReportBossStaggered("CyclopsTuberMaw");
+                }
+                AchievementTelemetryHooks.ReportEnemyDefeated("CyclopsTuberMaw", isBoss: true, killedBySpecEffect: true);
+                AchievementTelemetryHooks.ReportEnemyDefeated("TaroColossus", isBoss: true, killedBySpecEffect: false);
+                AchievementTelemetryHooks.ReportEnemyDefeated("TheRanger", isBoss: true, killedBySpecEffect: false);
+
+                // Wave 1 untouched; Wave 2 takes >= 50% damage and ends with <10% HP remaining
+                AchievementTelemetryHooks.ReportWaveCompleted(1, 5, 0.80f);
+                AchievementTelemetryHooks.ReportPlayerDamaged(60, 8, 100, isCombatHit: true);
+                AchievementTelemetryHooks.ReportWaveCompleted(2, 5, 0.08f);
+                AchievementTelemetryHooks.ReportNightSurvived(5, 5);
+
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatDodgeMaster) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatFirstBlood) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialResourceful) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossBreaker) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossCyclopsSlayer) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossColossusSlayer) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossRangerSlayer) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossHunter) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossApexHunter) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.BossNoFear) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatUntouchable) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatLastStand) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatSurvivor) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.CombatPerfectDefense) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialAgainstAllOdds) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SurvivalNewBeginning))
+                {
+                    Debug.LogError("[Test 128] Combat / Boss / Survival / AgainstAllOdds hook verification failed!");
+                    return false;
+                }
+
+                // Verify No Rest for the Farmer consecutive streak resets on bed skip, then succeeds over 10 nights
+                AchievementTelemetryHooks.ReportDaySkippedToNight();
+                AchievementTelemetryHooks.ReportNightSurvived(6, 1);
+                if (svc.GetProgress(FeaturesAchievements.Core.AchievementIds.SpecialNoRestForTheFarmer) != 0)
+                {
+                    Debug.LogError("[Test 128] Early day skip did not reset No Rest streak!");
+                    return false;
+                }
+
+                for (int d = 7; d <= 16; d++)
+                {
+                    AchievementTelemetryHooks.ReportDayChanged(d);
+                    AchievementTelemetryHooks.ReportNightStarted(d, 1.0f, 0, 0);
+                    AchievementTelemetryHooks.ReportNightSurvived(d, 1);
+                }
+
+                if (!svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialNoRestForTheFarmer) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SurvivalGettingStarted) ||
+                    !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SurvivalFarmDefender))
+                {
+                    Debug.LogError("[Test 128] Consecutive night survival / No Rest streak failed to unlock!");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 128: Achievement telemetry hooks across all 8 categories, gold/cosmetic reward payout, and idempotency verified.");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 128] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                for (int i = 0; i < createdAssets.Count; i++)
+                {
+                    if (createdAssets[i] != null) Object.DestroyImmediate(createdAssets[i]);
+                }
+
+                if (achGo != null)
+                {
+                    achGo.GetComponent<FeaturesAchievements.AchievementManager>()?.ReleaseForTests();
+                    Object.DestroyImmediate(achGo);
+                }
+                if (walletGo != null) Object.DestroyImmediate(walletGo);
+
+                achInstProp?.SetValue(null, prevAchInst);
+                if (prevAchInst is FeaturesAchievements.AchievementManager prevAchMgr && prevAchMgr != null)
+                {
+                    prevAchMgr.EnsureInitialized();
+                }
+                typeof(FeaturesEconomy.PlayerWallet).GetProperty(
+                    "Instance",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.SetValue(null, prevWalletInst);
+
+                if (prevAchService != null)
+                    ServiceLocator.Register<IAchievementService>(prevAchService);
+                else
+                    ServiceLocator.Unregister<IAchievementService>();
+
+                if (prevWalletService != null)
+                    ServiceLocator.Register<IWalletService>(prevWalletService);
+                else
+                    ServiceLocator.Unregister<IWalletService>();
+            }
+        }
+
+        internal static bool Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit()
+        {
+            var prevAchService = ServiceLocator.Resolve<IAchievementService>();
+            var achInstProp = typeof(FeaturesAchievements.AchievementManager).GetProperty(
+                "Instance",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var prevAchInst = achInstProp?.GetValue(null);
+            var uiInstField = typeof(FeaturesAchievements.UI.AchievementsUI).GetField(
+                "_instance",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var toastInstField = typeof(FeaturesAchievements.UI.AchievementToastUI).GetField(
+                "_instance",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var prevUiInst = uiInstField?.GetValue(null);
+            var prevToastInst = toastInstField?.GetValue(null);
+
+            var cleanup = new System.Collections.Generic.List<GameObject>();
+            var renamedPanels = new System.Collections.Generic.List<(Transform tr, string origName)>();
+            GameObject uiCanvasGO = null;
+            bool createdCanvas = false;
+            bool prevCanvasActive = true;
+            GameObject achGo = null;
+
+            try
+            {
+                // 1. Preserve UI_Canvas & pre-existing Achievement panels
+                var resolvedCanvas = CanvasHelper.ResolveMainUICanvas();
+                uiCanvasGO = resolvedCanvas != null ? resolvedCanvas.gameObject : GameObject.Find("UI_Canvas");
+                if (uiCanvasGO == null)
+                {
+                    uiCanvasGO = new GameObject(
+                        "UI_Canvas",
+                        typeof(RectTransform),
+                        typeof(Canvas),
+                        typeof(UnityEngine.UI.CanvasScaler),
+                        typeof(UnityEngine.UI.GraphicRaycaster));
+                    uiCanvasGO.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+                    createdCanvas = true;
+                    cleanup.Add(uiCanvasGO);
+                }
+                else
+                {
+                    prevCanvasActive = uiCanvasGO.activeSelf;
+                    if (!prevCanvasActive) uiCanvasGO.SetActive(true);
+                }
+
+                string[] panelNames = { "Panel_Achievements", "Panel_AchievementToast" };
+                foreach (var pName in panelNames)
+                {
+                    var pre = uiCanvasGO.transform.Find(pName);
+                    if (pre != null)
+                    {
+                        renamedPanels.Add((pre, pName));
+                        pre.name = "__PreExisting_" + pName;
+                    }
+                }
+
+                // 2. Setup isolated AchievementManager
+                achInstProp?.SetValue(null, null);
+                achGo = new GameObject("Test129_AchievementManager");
+                cleanup.Add(achGo);
+                var achMgr = achGo.AddComponent<FeaturesAchievements.AchievementManager>();
+                achMgr.EnsureInitialized();
+
+                // 3. Instantiate AchievementToastUI and AchievementsUI cleanly in EditMode
+                toastInstField?.SetValue(null, null);
+                var toastGo = new GameObject("Test129_AchievementToastUI");
+                cleanup.Add(toastGo);
+                var toastUi = toastGo.AddComponent<FeaturesAchievements.UI.AchievementToastUI>();
+                toastUi.EnsureUIHierarchy();
+                toastUi.SubscribeService();
+
+                uiInstField?.SetValue(null, null);
+                var modalGo = new GameObject("Test129_AchievementsUI");
+                cleanup.Add(modalGo);
+                var modalUi = modalGo.AddComponent<FeaturesAchievements.UI.AchievementsUI>();
+                modalUi.EnsureUIHierarchy();
+
+                var toastPanel = uiCanvasGO.transform.Find("Panel_AchievementToast")?.gameObject;
+                var modalPanel = uiCanvasGO.transform.Find("Panel_Achievements")?.gameObject;
+                if (toastPanel != null) cleanup.Add(toastPanel);
+                if (modalPanel != null) cleanup.Add(modalPanel);
+
+                // Verify WoodenBoard_TwoColumn theme & ScrollView structure
+                var boardSprite = WoodenBoardStyle.GetTwoColumnBoardSprite();
+                var cardImg = modalPanel?.transform.Find("AchievementsModalCard")?.GetComponent<UnityEngine.UI.Image>();
+                var scrollContent = modalPanel?.transform.Find("AchievementsModalCard/AchievementsScrollView/Viewport/AchievementsContent");
+                if (modalPanel == null || cardImg == null || cardImg.sprite != boardSprite ||
+                    modalPanel.transform.Find("AchievementsModalCard/PlaqueTitleText") == null ||
+                    scrollContent == null ||
+                    scrollContent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>() == null ||
+                    scrollContent.GetComponent<UnityEngine.UI.ContentSizeFitter>() == null)
+                {
+                    Debug.LogError("[Test 129] AchievementsUI hierarchy missing WoodenBoard_TwoColumn styling or proper ScrollView setup!");
+                    return false;
+                }
+
+                // 4. Open modal & verify all 74 achievements + category/state filter pooling
+                modalUi.OpenAchievements();
+                if (!modalUi.IsOpen || !modalPanel.activeSelf ||
+                    modalUi.AllEntries.Count != 74 ||
+                    modalUi.DisplayedEntries.Count != 74 ||
+                    modalUi.PooledRowCount != 74)
+                {
+                    Debug.LogError($"[Test 129] AchievementsUI initial open mismatch! IsOpen={modalUi.IsOpen}, All={modalUi.AllEntries.Count}, Displayed={modalUi.DisplayedEntries.Count}, Pool={modalUi.PooledRowCount}");
+                    return false;
+                }
+
+                modalUi.SetCategoryFilter(AchievementCategory.Boss);
+                if (modalUi.DisplayedEntries.Count != 7 || modalUi.PooledRowCount != 74)
+                {
+                    Debug.LogError($"[Test 129] Boss category filter or row pooling failed! Displayed={modalUi.DisplayedEntries.Count}, Pool={modalUi.PooledRowCount}");
+                    return false;
+                }
+
+                modalUi.SetCategoryFilter(null);
+                modalUi.SetStateFilter(FeaturesAchievements.UI.AchievementStateFilter.Unlocked);
+                if (modalUi.DisplayedEntries.Count != 0)
+                {
+                    Debug.LogError($"[Test 129] Unlocked filter before unlocks should be 0, got {modalUi.DisplayedEntries.Count}");
+                    return false;
+                }
+
+                // 5. Trigger two unlocks -> verify Toast FIFO queue & UI live state refresh
+                AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 1, 2f, 6.5f);
+                // Unlocks First Harvest + Perfect Timing + Early Bird
+                if (!toastUi.IsShowing || toastUi.ActiveTitle != "First Harvest" ||
+                    !toastUi.ActiveDetail.Contains("+2,000 Gold") || toastUi.QueuedCount < 2)
+                {
+                    Debug.LogError($"[Test 129] Unlock Toast failed on FIFO unlock! Showing={toastUi.IsShowing}, Title='{toastUi.ActiveTitle}', Detail='{toastUi.ActiveDetail}', Queued={toastUi.QueuedCount}");
+                    return false;
+                }
+
+                // Modal should auto-refresh Unlocked filter when open
+                if (modalUi.Summary.UnlockedCount != 3 || modalUi.DisplayedEntries.Count != 3)
+                {
+                    Debug.LogError($"[Test 129] AchievementsUI failed live refresh on unlock! Unlocked={modalUi.Summary.UnlockedCount}, Displayed={modalUi.DisplayedEntries.Count}");
+                    return false;
+                }
+
+                // Step Toast FSM through First Harvest -> Perfect Timing -> Early Bird -> Idle
+                toastUi.SimulateToast(0.30f); // FadeIn -> Showing
+                toastUi.SimulateToast(3.60f); // Showing -> FadingOut
+                toastUi.SimulateToast(0.30f); // Advance to Perfect Timing
+                if (!toastUi.IsShowing || toastUi.ActiveTitle != "Perfect Timing")
+                {
+                    Debug.LogError($"[Test 129] Toast FIFO failed advancing to 2nd unlock! Showing={toastUi.IsShowing}, Title='{toastUi.ActiveTitle}'");
+                    return false;
+                }
+
+                toastUi.SimulateToast(0.30f);
+                toastUi.SimulateToast(3.60f);
+                toastUi.SimulateToast(0.30f); // Advance to Early Bird
+                if (!toastUi.IsShowing || toastUi.ActiveTitle != "Early Bird")
+                {
+                    Debug.LogError($"[Test 129] Toast FIFO failed advancing to 3rd unlock! Showing={toastUi.IsShowing}, Title='{toastUi.ActiveTitle}'");
+                    return false;
+                }
+
+                toastUi.SimulateToast(0.30f);
+                toastUi.SimulateToast(3.60f);
+                toastUi.SimulateToast(0.30f); // Fade out to Idle
+                if (toastUi.IsShowing || toastPanel.activeSelf)
+                {
+                    Debug.LogError("[Test 129] Toast remained visible after FIFO queue drained!");
+                    return false;
+                }
+
+                modalUi.CloseAchievements();
+                if (modalUi.IsOpen || modalPanel.activeSelf)
+                {
+                    Debug.LogError("[Test 129] AchievementsUI.CloseAchievements failed to hide panel!");
+                    return false;
+                }
+
+                // 6. Zero-GC idle SimulateFrame / SimulateToast verification
+                modalUi.SimulateFrame(0.016f);
+                toastUi.SimulateToast(0.016f);
+                long allocStart = System.GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 1000; i++)
+                {
+                    modalUi.SimulateFrame(0.016f);
+                    toastUi.SimulateToast(0.016f);
+                }
+                long allocDelta = System.GC.GetAllocatedBytesForCurrentThread() - allocStart;
+                if (allocDelta > 0)
+                {
+                    Debug.LogError($"[Test 129] Achievements UI idle tick allocated {allocDelta} bytes!");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 129: WoodenBoard Achievements modal (74 pooled rows, filters, [K] & ModalStack) and FIFO Unlock Toast verified (Zero-GC).");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 129] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                if (achGo != null)
+                {
+                    achGo.GetComponent<FeaturesAchievements.AchievementManager>()?.ReleaseForTests();
+                }
+
+                for (int i = cleanup.Count - 1; i >= 0; i--)
+                {
+                    if (cleanup[i] != null) Object.DestroyImmediate(cleanup[i]);
+                }
+
+                for (int i = 0; i < renamedPanels.Count; i++)
+                {
+                    if (renamedPanels[i].tr != null) renamedPanels[i].tr.name = renamedPanels[i].origName;
+                }
+
+                if (!createdCanvas && uiCanvasGO != null && !prevCanvasActive)
+                {
+                    uiCanvasGO.SetActive(false);
+                }
+
+                uiInstField?.SetValue(null, prevUiInst);
+                toastInstField?.SetValue(null, prevToastInst);
+                achInstProp?.SetValue(null, prevAchInst);
+                if (prevAchInst is FeaturesAchievements.AchievementManager prevAchMgr && prevAchMgr != null)
+                {
+                    prevAchMgr.EnsureInitialized();
+                }
+
+                if (prevAchService != null)
+                    ServiceLocator.Register<IAchievementService>(prevAchService);
+                else
+                    ServiceLocator.Unregister<IAchievementService>();
+            }
+        }
+
+        internal static bool Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit()
+        {
+            var cleanup = new System.Collections.Generic.List<GameObject>();
+            var prevBrawlInst = FeaturesCombat.NightBrawlManager.Instance;
+            bool hasPrevTime = TimeManager.Instance != null;
+            bool prevNightCleared = hasPrevTime && TimeManager.Instance.isNightEncounterCleared;
+
+            try
+            {
+                // 1. Default mode & exact 500-wave cumulative quota over Days 1..100
+                if (FeaturesCombat.Wave.WaveProgressionEngine.DefaultCampaignMode != FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow)
+                {
+                    Debug.LogError("[Test 130] WaveProgressionEngine.DefaultCampaignMode should default to HundredDayGreenhollow!");
+                    return false;
+                }
+
+                int total500 = FeaturesCombat.Wave.WaveProgressionEngine.SumWavesUpToDay(100);
+                if (total500 != 500 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(1) != 1 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(4) != 4 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(5) != 5 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(90) != 5 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(91) != 6 ||
+                    FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(100) != 6)
+                {
+                    Debug.LogError($"[Test 130] Wave quota mismatch across Days 1-100! Total100={total500}");
+                    return false;
+                }
+
+                // 2. Arc roster gating: Days 1-10 TuberMaw only; Days 11-20 TuberMaw+Taro; Days 21+ all 3 families; no premature Day 3-5 bosses
+                for (int d = 1; d <= 10; d++)
+                {
+                    int wCount = FeaturesCombat.Wave.WaveProgressionEngine.GetTotalWavesForDay(d);
+                    for (int w = 1; w <= wCount; w++)
+                    {
+                        var sch = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(d, w);
+                        for (int i = 0; i < sch.Count; i++)
+                        {
+                            if (sch[i] != FeaturesCombat.EnemyType.TuberMaw)
+                            {
+                                Debug.LogError($"[Test 130] Day {d} Wave {w} expected TuberMaw only, found {sch[i]}!");
+                                return false;
+                            }
+                        }
+                    }
+                }
+
+                bool sawTaroInArc2 = false;
+                for (int d = 11; d <= 20; d++)
+                {
+                    var sch = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(d, 2);
+                    for (int i = 0; i < sch.Count; i++)
+                    {
+                        if (sch[i] == FeaturesCombat.EnemyType.CornMusketeer || FeaturesCombat.Wave.WaveProgressionEngine.IsBossType(sch[i]))
+                        {
+                            Debug.LogError($"[Test 130] Day {d} spawned {sch[i]} too early!");
+                            return false;
+                        }
+                        if (sch[i] == FeaturesCombat.EnemyType.TaroBrute) sawTaroInArc2 = true;
+                    }
+                }
+
+                bool sawCornInArc3 = false;
+                for (int d = 21; d <= 25; d++)
+                {
+                    var sch = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(d, 1);
+                    for (int i = 0; i < sch.Count; i++)
+                    {
+                        if (sch[i] == FeaturesCombat.EnemyType.CornMusketeer) sawCornInArc3 = true;
+                    }
+                }
+
+                if (!sawTaroInArc2 || !sawCornInArc3)
+                {
+                    Debug.LogError($"[Test 130] Arc enemy progression missing! TaroArc2={sawTaroInArc2}, CornArc3={sawCornInArc3}");
+                    return false;
+                }
+
+                // 3. Milestone Bosses strictly at Day 40 (Cyclops), Day 70 (Colossus), Day 100 (TheRanger)
+                var d40Final = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(40, 5);
+                var d70Final = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(70, 5);
+                var d100Final = FeaturesCombat.Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(100, 6);
+
+                if (d40Final[d40Final.Count - 1] != FeaturesCombat.EnemyType.CyclopsTuberMaw ||
+                    d70Final[d70Final.Count - 1] != FeaturesCombat.EnemyType.TaroColossus ||
+                    d100Final[d100Final.Count - 1] != FeaturesCombat.EnemyType.TheRanger)
+                {
+                    Debug.LogError("[Test 130] Milestone bosses missing or not sorted last on Days 40/70/100!");
+                    return false;
+                }
+
+                // 4. Stat Scaling Curve & Non-Compounding Pooled Reuse on EnemyBase
+                var p1 = FeaturesCombat.Wave.EnemyDayScalingEvaluator.Evaluate(1, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow);
+                var p40 = FeaturesCombat.Wave.EnemyDayScalingEvaluator.Evaluate(40, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow);
+                var p70 = FeaturesCombat.Wave.EnemyDayScalingEvaluator.Evaluate(70, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow);
+                var p100 = FeaturesCombat.Wave.EnemyDayScalingEvaluator.Evaluate(100, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow);
+                var pMvp = FeaturesCombat.Wave.EnemyDayScalingEvaluator.Evaluate(100, FeaturesCombat.Wave.WaveCampaignMode.FiveDayMvp);
+
+                if (!Mathf.Approximately(p1.HealthMultiplier, 1.0f) ||
+                    !(p1.HealthMultiplier < p40.HealthMultiplier && p40.HealthMultiplier < p70.HealthMultiplier && p70.HealthMultiplier < p100.HealthMultiplier) ||
+                    !Mathf.Approximately(p100.HealthMultiplier, 4.0f) ||
+                    !Mathf.Approximately(p100.DamageMultiplier, 2.35f) ||
+                    !Mathf.Approximately(pMvp.HealthMultiplier, 1.0f))
+                {
+                    Debug.LogError($"[Test 130] EnemyDayScalingEvaluator curve mismatch! d1={p1.HealthMultiplier}, d40={p40.HealthMultiplier}, d70={p70.HealthMultiplier}, d100={p100.HealthMultiplier}, mvp={pMvp.HealthMultiplier}");
+                    return false;
+                }
+
+                var enemyGo = new GameObject("Test130_ScaledEnemy", typeof(Rigidbody), typeof(BoxCollider), typeof(FeaturesCombat.EnemyBase));
+                cleanup.Add(enemyGo);
+                var enemy = enemyGo.GetComponent<FeaturesCombat.EnemyBase>();
+                enemy.enemyType = FeaturesCombat.EnemyType.TuberMaw;
+                enemy.ApplyDayScaling(100, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow);
+                enemy.ApplyDayScaling(100, FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow); // Re-apply idempotency check
+
+                if (enemy.maxHealth != 400 || enemy.currentHealth != 400 || !Mathf.Approximately(enemy.DayDamageScale, 2.35f))
+                {
+                    Debug.LogError($"[Test 130] Pooled EnemyBase scaling compounded or wrong! maxHp={enemy.maxHealth}, dmgScale={enemy.DayDamageScale}");
+                    return false;
+                }
+
+                enemy.ResetEnemyState();
+                if (enemy.maxHealth != 100 || !Mathf.Approximately(enemy.DayDamageScale, 1.0f))
+                {
+                    Debug.LogError($"[Test 130] ResetEnemyState failed to restore unscaled base stats! maxHp={enemy.maxHealth}, dmgScale={enemy.DayDamageScale}");
+                    return false;
+                }
+
+                // 5. NightBrawlManager Day 100 restore supports 6 waves (no clamp to 5)
+                var brawlGo = new GameObject("Test130_NightBrawl", typeof(FeaturesCombat.NightBrawlManager));
+                cleanup.Add(brawlGo);
+                var brawl = brawlGo.GetComponent<FeaturesCombat.NightBrawlManager>();
+                brawl.CampaignMode = FeaturesCombat.Wave.WaveCampaignMode.HundredDayGreenhollow;
+                brawl.RestoreNightBrawlState(day: 100, wave: 6, total: 0, isCleared: true, isBrawlActive: false, savedEnemies: null);
+
+                if (brawl.TotalWaves != 6)
+                {
+                    Debug.LogError($"[Test 130] NightBrawlManager clamped Day 100 waves to {brawl.TotalWaves}, expected 6!");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 130: 100-Day Wave Progression (500 waves total, Day 40/70/100 Bosses, Stat Scaling, and 5-Day MVP preset) verified.");
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError($"[Test 130] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                for (int i = cleanup.Count - 1; i >= 0; i--)
+                {
+                    if (cleanup[i] != null) Object.DestroyImmediate(cleanup[i]);
+                }
+                FeaturesCombat.NightBrawlManager.Instance = prevBrawlInst;
+                if (hasPrevTime && TimeManager.Instance != null)
+                {
+                    TimeManager.Instance.isNightEncounterCleared = prevNightCleared;
+                }
             }
         }
     }

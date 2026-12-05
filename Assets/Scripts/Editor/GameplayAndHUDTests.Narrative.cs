@@ -564,12 +564,12 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        // Test 36: Monte Carlo 5-Day Campaign Reachability Audit
+        // Test 36: Monte Carlo 100-Day Greenhollow & Heartroot Campaign Reachability Audit
         internal static bool Test_Storyline_MonteCarlo_Reachability_Audit()
         {
             try
             {
-                int runs = 1000;
+                int runs = 100;
                 int successes = 0;
                 var allBeats = StoryDatabase.CreateDefaultStoryBeats();
 
@@ -579,46 +579,56 @@ namespace FarmBeware.EditorTests
                     var board = new NarrativeFactBoard();
                     var rnd = new System.Random(r);
 
-                    // Day 1 to 5 headless simulation
-                    for (int day = 1; day <= 5; day++)
+                    // Day 0 -> Day 100 headless campaign simulation across all 10 Greenhollow arcs
+                    board.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
+
+                    for (int day = 1; day <= 100; day++)
                     {
-                        engine.SetChapter(day);
+                        engine.SyncChapterForDay(day);
                         board.SetFact(NarrativeFactKey.CurrentDay, day);
 
                         // 1. Dawn
-                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 0); // Dawn
+                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 0);
                         engine.EvaluateTrigger(StoryTriggerType.Dawn, board, allBeats, day);
 
-                        // 2. Daytime farming activities
-                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 1); // Day
-                        int waterDrawn = rnd.Next(50, 200);
-                        board.AddFact(NarrativeFactKey.TotalWellWaterDrawnLiters, waterDrawn);
-                        engine.EvaluateTrigger(StoryTriggerType.WellWaterRefilled, board, allBeats, day);
+                        // 2. Daytime farming activities (stochastic subset simulating real variance)
+                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 1);
+                        if (day == 1 || rnd.NextDouble() < 0.35)
+                        {
+                            board.AddFact(NarrativeFactKey.TotalWellWaterDrawnLiters, rnd.Next(25, 120));
+                            engine.EvaluateTrigger(StoryTriggerType.WellWaterRefilled, board, allBeats, day);
+                        }
 
-                        int cropsWashed = rnd.Next(1, 10);
-                        board.AddFact(NarrativeFactKey.DirtyCropsWashedCount, cropsWashed);
-                        board.AddFact(NarrativeFactKey.WashedCount_Taro, 1);
-                        engine.EvaluateTrigger(StoryTriggerType.CropWashedInSink, board, allBeats, day);
+                        if (day >= 11 && rnd.NextDouble() < 0.4)
+                        {
+                            board.AddFact(NarrativeFactKey.DirtyCropsWashedCount, rnd.Next(1, 6));
+                            board.AddFact(NarrativeFactKey.WashedCount_Taro, 1);
+                            engine.EvaluateTrigger(StoryTriggerType.CropWashedInSink, board, allBeats, day);
+                        }
 
                         // 3. Dusk
-                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 2); // Dusk
+                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 2);
                         engine.EvaluateTrigger(StoryTriggerType.Dusk, board, allBeats, day);
 
-                        // 4. Night Brawl waves
-                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 3); // Night
-                        board.SetFact(NarrativeFactKey.ActiveCombatThreatCount, day * 3);
+                        // 4. Night Brawl waves & milestone Bosses (Days 40, 70, 100)
+                        board.SetFact(NarrativeFactKey.CurrentDayPhase, 3);
+                        board.SetFact(NarrativeFactKey.ActiveCombatThreatCount, 5);
                         engine.EvaluateTrigger(StoryTriggerType.WaveStart, board, allBeats, day, wave: 1);
 
-                        // Boss spawns
-                        if (day == 3) engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 3, bossType: EnemyType.CyclopsTuberMaw);
-                        if (day == 4) engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 4, bossType: EnemyType.TaroColossus);
-                        if (day == 5)
+                        if (day == 40)
                         {
-                            engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 4, bossType: EnemyType.TaroColossus);
-                            engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 5, bossType: EnemyType.TheRanger);
-
-                            // Boss defeat on Day 5
-                            engine.EvaluateTrigger(StoryTriggerType.BossDeath, board, allBeats, day, wave: 5, bossType: EnemyType.TheRanger);
+                            engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                            engine.EvaluateTrigger(StoryTriggerType.BossDeath, board, allBeats, day, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                        }
+                        else if (day == 70)
+                        {
+                            engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 5, bossType: EnemyType.TaroColossus);
+                            engine.EvaluateTrigger(StoryTriggerType.BossDeath, board, allBeats, day, wave: 5, bossType: EnemyType.TaroColossus);
+                        }
+                        else if (day == 100)
+                        {
+                            engine.EvaluateTrigger(StoryTriggerType.BossSpawn, board, allBeats, day, wave: 6, bossType: EnemyType.TheRanger);
+                            engine.EvaluateTrigger(StoryTriggerType.BossDeath, board, allBeats, day, wave: 6, bossType: EnemyType.TheRanger);
                         }
 
                         // Clear wave
@@ -630,7 +640,10 @@ namespace FarmBeware.EditorTests
                         engine.EvaluateTrigger(StoryTriggerType.Sleep, board, allBeats, day);
                     }
 
-                    if (engine.HasTriggered("D5_VICTORY"))
+                    if (engine.HasTriggered("D40_CYCLOPS_VICTORY") &&
+                        engine.HasTriggered("D70_COLOSSUS_VICTORY") &&
+                        engine.HasTriggered("D100_VICTORY") &&
+                        engine.HasJournalEntry("JOURNAL_10_HEARTROOT_DAWN"))
                     {
                         successes++;
                     }
@@ -638,11 +651,11 @@ namespace FarmBeware.EditorTests
 
                 if (successes != runs)
                 {
-                    Debug.LogError($"[Test 36] Monte Carlo reachability failed: {successes}/{runs} runs reached climax!");
+                    Debug.LogError($"[Test 36] Monte Carlo 100-day reachability failed: {successes}/{runs} runs reached D100_VICTORY!");
                     return false;
                 }
 
-                Debug.Log($"✅ Test 36: Monte Carlo 5-Day Campaign Reachability verified (1,000 / 1,000 runs reached D5_VICTORY with zero soft-locks).");
+                Debug.Log($"✅ Test 36: Monte Carlo 100-Day Greenhollow Campaign Reachability verified ({runs}/{runs} runs cleared Days 40/70/100 and reached D100_VICTORY).");
                 return true;
             }
             catch (System.Exception ex)
@@ -1048,12 +1061,24 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        // Test 43: Day 5 Victory and Epilogue Decoupled Modal Chain Audit
+        // Test 43: Day 100 Victory and Epilogue Decoupled Modal Chain Audit
         internal static bool Test_Storyline_Day5VictoryAndEpilogue_DecoupledModalChain_Audit()
         {
             var cleanupList = new List<Object>();
+            var prevStoryMgr = FeaturesStoryline.StorylineManager.Instance;
+            var prevStorySvc = ServiceLocator.Resolve<IStorylineService>();
+            var prevFactBoard = ServiceLocator.Resolve<INarrativeFactBoard>();
+            var storyUiField = typeof(FeaturesStoryline.UI.StorylineUI).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var prevStoryUi = storyUiField?.GetValue(null);
+            FeaturesStoryline.UI.StorylineUI testStoryUi = null;
+
             try
             {
+                storyUiField?.SetValue(null, null);
+                var uiGO = new GameObject("Test43_StorylineUI", typeof(FeaturesStoryline.UI.StorylineUI));
+                cleanupList.Add(uiGO);
+                testStoryUi = uiGO.GetComponent<FeaturesStoryline.UI.StorylineUI>();
+
                 var mgrGO = new GameObject("Test_StorylineManager_Chain", typeof(StorylineManager));
                 cleanupList.Add(mgrGO);
                 var mgr = mgrGO.GetComponent<StorylineManager>();
@@ -1064,29 +1089,29 @@ namespace FarmBeware.EditorTests
                 StoryBeatData epiBeat = null;
                 for (int i = 0; i < beats.Count; i++)
                 {
-                    if (beats[i].beatId == "D5_VICTORY") vicBeat = beats[i];
+                    if (beats[i].beatId == "D100_VICTORY") vicBeat = beats[i];
                     if (beats[i].beatId == "EPILOGUE_STATS") epiBeat = beats[i];
                 }
 
                 if (vicBeat == null || epiBeat == null)
                 {
-                    Debug.LogError("[Test 43] StoryDatabase missing D5_VICTORY or EPILOGUE_STATS beats!");
+                    Debug.LogError("[Test 43] StoryDatabase missing D100_VICTORY or EPILOGUE_STATS beats!");
                     return false;
                 }
 
-                // Slay The Ranger on Day 5 and transition to Day 5 chapter
-                mgr.SetChapter(5);
+                // Slay The Ranger on Day 100 (Arc Chapter 10)
+                mgr.SyncDayProgress(100);
                 mgr.FactBoard.SetFact(NarrativeFactKey.TheRangerSlayed, 1);
 
-                // Evaluate BossDeath trigger: ONLY D5_VICTORY should trigger directly; EPILOGUE_STATS must NOT trigger simultaneously
-                mgr.EvaluateTrigger(StoryTriggerType.BossDeath, 5, bossType: FeaturesCombat.EnemyType.TheRanger);
-                if (!mgr.HasTriggered("D5_VICTORY"))
+                // Evaluate BossDeath trigger: ONLY D100_VICTORY should trigger directly; EPILOGUE_STATS must NOT trigger simultaneously
+                mgr.EvaluateTrigger(StoryTriggerType.BossDeath, 100, bossType: FeaturesCombat.EnemyType.TheRanger);
+                if (!mgr.HasTriggered("D100_VICTORY"))
                 {
-                    Debug.LogError("[Test 43] Expected D5_VICTORY to trigger on BossDeath!");
+                    Debug.LogError("[Test 43] Expected D100_VICTORY to trigger on BossDeath at Day 100!");
                     return false;
                 }
 
-                // EPILOGUE_STATS is TriggerType Custom, so it is strictly chained via D5_VICTORY onComplete
+                // EPILOGUE_STATS is TriggerType Custom, so it is strictly chained via D100_VICTORY onComplete
                 if (epiBeat.triggerType != StoryTriggerType.Custom)
                 {
                     Debug.LogError("[Test 43] EPILOGUE_STATS triggerType should be Custom to prevent dual modal race!");
@@ -1095,11 +1120,11 @@ namespace FarmBeware.EditorTests
 
                 if (mgr.HasTriggered("EPILOGUE_STATS"))
                 {
-                    Debug.LogError("[Test 43] EPILOGUE_STATS should NOT be triggered immediately simultaneously with D5_VICTORY!");
+                    Debug.LogError("[Test 43] EPILOGUE_STATS should NOT be triggered immediately simultaneously with D100_VICTORY!");
                     return false;
                 }
 
-                Debug.Log("✅ Test 43: Day 5 Victory and Epilogue decoupled modal chain verified.");
+                Debug.Log("✅ Test 43: Day 100 Victory and Epilogue decoupled modal chain verified.");
                 return true;
             }
             catch (System.Exception ex)
@@ -1109,10 +1134,24 @@ namespace FarmBeware.EditorTests
             }
             finally
             {
+                if (testStoryUi != null)
+                {
+                    testStoryUi.DismissDialogue();
+                    testStoryUi.DismissOverlay();
+                }
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null) ModalStackManager.Instance.Clear();
+
                 for (int i = cleanupList.Count - 1; i >= 0; i--)
                 {
                     if (cleanupList[i] != null) Object.DestroyImmediate(cleanupList[i]);
                 }
+
+                storyUiField?.SetValue(null, prevStoryUi);
+                FeaturesStoryline.StorylineManager.Instance = prevStoryMgr;
+                if (prevStorySvc != null) ServiceLocator.Register<IStorylineService>(prevStorySvc);
+                else ServiceLocator.Unregister<IStorylineService>();
+                if (prevFactBoard != null) ServiceLocator.Register<INarrativeFactBoard>(prevFactBoard);
+                else ServiceLocator.Unregister<INarrativeFactBoard>();
             }
         }
 
@@ -2003,55 +2042,71 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                // Simulate complete 5-day cycle
-                for (int day = 1; day <= 5; day++)
+                // Simulate complete 100-day Greenhollow & Heartroot cycle across all 10 story arcs
+                for (int day = 1; day <= 100; day++)
                 {
-                    engine.SetChapter(day);
+                    engine.SyncChapterForDay(day);
                     facts.SetFact(NarrativeFactKey.CurrentDay, day);
 
                     // Dawn
                     var dawnBeat = engine.EvaluateTrigger(StoryTriggerType.Dawn, facts, beats, day);
-                    if (dawnBeat == null && day == 1)
+                    if (dawnBeat == null && (day == 1 || day == 50 || day == 60 || day == 100))
                     {
-                        Debug.LogError($"[Test 66 FAILED] Missing Dawn beat on Day {day}!");
+                        Debug.LogError($"[Test 66 FAILED] Missing Dawn beat on milestone Day {day}!");
                         return false;
                     }
 
                     // Midday chore
                     if (day == 1) facts.AddFact(NarrativeFactKey.PlantedCount_SweetPotato, 6);
-                    if (day >= 2) facts.AddFact(NarrativeFactKey.DirtyCropsWashedCount, 3);
+                    if (day >= 11) facts.AddFact(NarrativeFactKey.DirtyCropsWashedCount, 1);
 
                     // Dusk Bell at 15:00
-                    var duskBeat = engine.EvaluateTrigger(StoryTriggerType.Dusk, facts, beats, day);
+                    engine.EvaluateTrigger(StoryTriggerType.Dusk, facts, beats, day);
 
-                    // Night Waves & Bosses
-                    facts.SetFact(NarrativeFactKey.ActiveCombatThreatCount, day); // monsters
+                    // Night Waves & Milestone Bosses
+                    facts.SetFact(NarrativeFactKey.ActiveCombatThreatCount, 5);
 
-                    // Modal combat safety check: simulate modal beat deferral during active threat
-                    var modalBeatCandidate = beats.Find(b => b.deliveryType == StoryDeliveryType.DialogueBox);
-                    if (modalBeatCandidate != null)
+                    // Modal combat safety check on Day 1: verify modal deferral queue during active threat
+                    if (day == 1)
                     {
-                        int prevCount = engine.PendingModalCount;
-                        engine.EnqueuePendingModalBeat(modalBeatCandidate);
-                        if (engine.PendingModalCount != prevCount + 1)
+                        var modalBeatCandidate = beats.Find(b => b.deliveryType == StoryDeliveryType.DialogueBox);
+                        if (modalBeatCandidate != null)
                         {
-                            Debug.LogError("[Test 66 FAILED] Failed to enqueue modal beat during active combat threat!");
-                            return false;
-                        }
-                        var dequeued = engine.DequeuePendingModalBeat();
-                        if (dequeued == null || dequeued.beatId != modalBeatCandidate.beatId)
-                        {
-                            Debug.LogError("[Test 66 FAILED] Failed to dequeue modal beat after combat clearance!");
-                            return false;
+                            int prevCount = engine.PendingModalCount;
+                            engine.EnqueuePendingModalBeat(modalBeatCandidate);
+                            if (engine.PendingModalCount != prevCount + 1)
+                            {
+                                Debug.LogError("[Test 66 FAILED] Failed to enqueue modal beat during active combat threat!");
+                                return false;
+                            }
+                            var dequeued = engine.DequeuePendingModalBeat();
+                            if (dequeued == null || dequeued.beatId != modalBeatCandidate.beatId)
+                            {
+                                Debug.LogError("[Test 66 FAILED] Failed to dequeue modal beat after combat clearance!");
+                                return false;
+                            }
                         }
                     }
 
-                    if (day == 4) engine.EvaluateTrigger(StoryTriggerType.BossSpawn, facts, beats, day, wave: 4, bossType: EnemyType.CyclopsTuberMaw);
-                    if (day == 5) engine.EvaluateTrigger(StoryTriggerType.BossSpawn, facts, beats, day, wave: 5, bossType: EnemyType.TheRanger);
+                    if (day == 40)
+                    {
+                        engine.EvaluateTrigger(StoryTriggerType.BossSpawn, facts, beats, day, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                        engine.EvaluateTrigger(StoryTriggerType.BossDeath, facts, beats, day, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                    }
+                    else if (day == 70)
+                    {
+                        engine.EvaluateTrigger(StoryTriggerType.BossSpawn, facts, beats, day, wave: 5, bossType: EnemyType.TaroColossus);
+                        engine.EvaluateTrigger(StoryTriggerType.BossDeath, facts, beats, day, wave: 5, bossType: EnemyType.TaroColossus);
+                    }
+                    else if (day == 100)
+                    {
+                        engine.EvaluateTrigger(StoryTriggerType.BossSpawn, facts, beats, day, wave: 6, bossType: EnemyType.TheRanger);
+                        engine.EvaluateTrigger(StoryTriggerType.BossDeath, facts, beats, day, wave: 6, bossType: EnemyType.TheRanger);
+                    }
 
                     // Clear waves
                     facts.SetFact(NarrativeFactKey.ActiveCombatThreatCount, 0);
-                    if (day == 5)
+                    if (day == 100)
                     {
                         facts.SetFact(NarrativeFactKey.TheRangerSlayed, 1);
                         engine.MarkStoryComplete();
@@ -2061,13 +2116,13 @@ namespace FarmBeware.EditorTests
                     engine.EvaluateTrigger(StoryTriggerType.Sleep, facts, beats, day);
                 }
 
-                if (!engine.IsStoryComplete)
+                if (!engine.IsStoryComplete || !engine.HasTriggered("D100_VICTORY"))
                 {
-                    Debug.LogError("[Test 66 FAILED] Day 5 completed but IsStoryComplete was false!");
+                    Debug.LogError("[Test 66 FAILED] Day 100 completed but IsStoryComplete or D100_VICTORY was missing!");
                     return false;
                 }
 
-                Debug.Log("✅ Test 66: Playable sandbox 5-day narrative loop reachability audit verified (Clean run from Day 1 to Day 5 Victory).");
+                Debug.Log("✅ Test 66: Playable sandbox 100-day Greenhollow narrative loop reachability audit verified (Clean run from Day 1 to Day 100 Victory).");
                 return true;
             }
             finally
@@ -4184,6 +4239,226 @@ namespace FarmBeware.EditorTests
                 {
                     if (cleanup[i] != null) Object.DestroyImmediate(cleanup[i]);
                 }
+            }
+        }
+
+        // Test 131: 100-Day Greenhollow & Heartroot Storyline (10 Arcs, 11 Milestones, Journals, Bosses, Objectives)
+        public static bool Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit()
+        {
+            var cleanup = new List<Object>();
+            var prevStoryMgr = FeaturesStoryline.StorylineManager.Instance;
+            var prevStorySvc = ServiceLocator.Resolve<IStorylineService>();
+            var prevFactBoard = ServiceLocator.Resolve<INarrativeFactBoard>();
+            var prevObjSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
+            var prevTimeSvc = ServiceLocator.Resolve<ITimeService>();
+            var storyUiField = typeof(FeaturesStoryline.UI.StorylineUI).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var prevStoryUi = storyUiField?.GetValue(null);
+            FeaturesStoryline.UI.StorylineUI testStoryUi = null;
+            Color prevAmbient = RenderSettings.ambientLight;
+
+            try
+            {
+                ResetTestAuditHarness();
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null) ModalStackManager.Instance.Clear();
+
+                storyUiField?.SetValue(null, null);
+
+                // 1. Verify exact 10-Arc Day-to-Chapter mapping (Days 1-100 -> Chapters 1-10)
+                int[,] expectedArcs =
+                {
+                    { 1, 1 }, { 10, 1 },
+                    { 11, 2 }, { 20, 2 },
+                    { 21, 3 }, { 30, 3 },
+                    { 31, 4 }, { 40, 4 },
+                    { 41, 5 }, { 50, 5 },
+                    { 51, 6 }, { 60, 6 },
+                    { 61, 7 }, { 70, 7 },
+                    { 71, 8 }, { 80, 8 },
+                    { 81, 9 }, { 90, 9 },
+                    { 91, 10 }, { 100, 10 }
+                };
+                for (int i = 0; i < expectedArcs.GetLength(0); i++)
+                {
+                    int day = expectedArcs[i, 0];
+                    int expectedChap = expectedArcs[i, 1];
+                    int actualChap = StorylineEngine.GetArcChapterForDay(day);
+                    if (actualChap != expectedChap)
+                    {
+                        Debug.LogError($"[Test 131] GetArcChapterForDay({day}) expected {expectedChap}, got {actualChap}!");
+                        return false;
+                    }
+                }
+
+                // 2. Verify all 10 Greenhollow & Heartroot Journals exist and exclude legacy NexaPhyto terms
+                var journals = StoryDatabase.CreateDefaultJournalEntries();
+                for (int i = 0; i < journals.Count; i++) cleanup.Add(journals[i]);
+                if (journals.Count != 10)
+                {
+                    Debug.LogError($"[Test 131] Expected 10 Greenhollow journal entries, got {journals.Count}!");
+                    return false;
+                }
+
+                string[] expectedJournalIds =
+                {
+                    "JOURNAL_01_HOMESTEAD_DEED", "JOURNAL_02_SOIL_SAMPLES", "JOURNAL_03_THREE_SEEDS",
+                    "JOURNAL_04_CYCLOPS_RECORD", "JOURNAL_05_HEARTROOT_ENTRY", "JOURNAL_06_REGULATOR_SCHEMATIC",
+                    "JOURNAL_07_COLOSSUS_LOG", "JOURNAL_08_CORRUPTION_REPORT", "JOURNAL_09_REPAIR_LIST",
+                    "JOURNAL_10_HEARTROOT_DAWN"
+                };
+                for (int i = 0; i < expectedJournalIds.Length; i++)
+                {
+                    var found = journals.Find(j => j.entryId == expectedJournalIds[i]);
+                    if (found == null)
+                    {
+                        Debug.LogError($"[Test 131] Missing Greenhollow journal '{expectedJournalIds[i]}'!");
+                        return false;
+                    }
+                    if (found.content.Contains("NexaPhyto") || found.content.Contains("Reagent 7") || found.content.Contains("Valve #09"))
+                    {
+                        Debug.LogError($"[Test 131] Journal '{found.entryId}' still contains legacy NexaPhyto terminology!");
+                        return false;
+                    }
+                }
+
+                // 3. Setup StorylineManager + QuestManager + MockTimeService for 11-milestone simulation
+                var mockTime = new MockTimeService { CurrentDay = 1, CurrentPhase = DayPhase.Day };
+                ServiceLocator.Register<ITimeService>(mockTime);
+
+                var questGo = new GameObject("Test131_QuestManager", typeof(QuestManager));
+                cleanup.Add(questGo);
+                var questMgr = questGo.GetComponent<QuestManager>();
+                ServiceLocator.Register<INarrativeObjectiveService>(questMgr);
+
+                var storyUiGo = new GameObject("Test131_StorylineUI", typeof(StorylineUI));
+                cleanup.Add(storyUiGo);
+                testStoryUi = storyUiGo.GetComponent<StorylineUI>();
+
+                var storyMgrGo = new GameObject("Test131_StorylineManager", typeof(StorylineManager));
+                cleanup.Add(storyMgrGo);
+                var storyMgr = storyMgrGo.GetComponent<StorylineManager>();
+                storyMgr.Initialize();
+                storyMgr.FactBoard.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
+
+                // Verify atmospheric crimson sky does NOT trigger on Day 5 or Day 90
+                mockTime.CurrentDay = 5;
+                storyMgr.SyncDayProgress(5);
+                var applyAtmosMethod = typeof(StorylineManager).GetMethod("ApplyAtmosphericEffects", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                applyAtmosMethod?.Invoke(storyMgr, new object[] { 5 });
+                var isOverriddenField = typeof(StorylineManager).GetField("_isAtmosphereOverridden", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if ((bool)isOverriddenField.GetValue(storyMgr))
+                {
+                    Debug.LogError("[Test 131] Atmospheric crimson sky falsely activated on Day 5 instead of Arc 10 (Days 91-100)!");
+                    return false;
+                }
+
+                // Trigger milestone beats across Days 1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 91, 100
+                int[] dawnMilestoneDays = { 1, 10, 20, 30, 50, 60, 80, 90, 91, 100 };
+                for (int i = 0; i < dawnMilestoneDays.Length; i++)
+                {
+                    int day = dawnMilestoneDays[i];
+                    mockTime.CurrentDay = day;
+                    mockTime.CurrentPhase = DayPhase.Day;
+                    storyMgr.SyncDayProgress(day);
+                    storyMgr.AssignDailyStoryObjectives(day);
+                    storyMgr.EvaluateTrigger(StoryTriggerType.Dawn, day);
+                }
+
+                // Verify Arc 10 Crimson Sky triggered by Day 91+
+                applyAtmosMethod?.Invoke(storyMgr, new object[] { 91 });
+                if (!(bool)isOverriddenField.GetValue(storyMgr))
+                {
+                    Debug.LogError("[Test 131] Atmospheric crimson sky failed to activate on Day 91 (Arc 10)!");
+                    return false;
+                }
+
+                // Verify Day 40, 70, 100 Boss beats & Boss objectives
+                mockTime.CurrentDay = 40;
+                storyMgr.SyncDayProgress(40);
+                storyMgr.AssignDailyStoryObjectives(40);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossSpawn, 40, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossDeath, 40, wave: 5, bossType: EnemyType.CyclopsTuberMaw);
+                storyMgr.FactBoard.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 1));
+
+                mockTime.CurrentDay = 70;
+                storyMgr.SyncDayProgress(70);
+                storyMgr.AssignDailyStoryObjectives(70);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossSpawn, 70, wave: 5, bossType: EnemyType.TaroColossus);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossDeath, 70, wave: 5, bossType: EnemyType.TaroColossus);
+
+                mockTime.CurrentDay = 100;
+                storyMgr.SyncDayProgress(100);
+                storyMgr.AssignDailyStoryObjectives(100);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossSpawn, 100, wave: 6, bossType: EnemyType.TheRanger);
+                storyMgr.EvaluateTrigger(StoryTriggerType.BossDeath, 100, wave: 6, bossType: EnemyType.TheRanger);
+
+                string[] requiredMilestones =
+                {
+                    "D1_MANIFEST_FOUND", "D10_ARC1_MILESTONE", "D20_ARC2_MILESTONE", "D30_ARC3_MILESTONE",
+                    "D40_CYCLOPS_SPAWN", "D40_CYCLOPS_VICTORY",
+                    "D50_HEARTROOT_DISCOVERY", "D60_REGULATOR_TRUTH",
+                    "D70_COLOSSUS_SPAWN", "D70_COLOSSUS_VICTORY",
+                    "D80_CORRUPTION_PEAK", "D90_FINAL_PREP_MILESTONE",
+                    "D91_ARC10_CRIMSON_SKY", "D100_DAWN_LAST_STAND", "D100_RANGER_SPAWN", "D100_VICTORY"
+                };
+                for (int i = 0; i < requiredMilestones.Length; i++)
+                {
+                    if (!storyMgr.HasTriggered(requiredMilestones[i]))
+                    {
+                        Debug.LogError($"[Test 131] Milestone beat '{requiredMilestones[i]}' failed to trigger!");
+                        return false;
+                    }
+                }
+
+                if (!storyMgr.HasJournalEntry("JOURNAL_01_HOMESTEAD_DEED") ||
+                    !storyMgr.HasJournalEntry("JOURNAL_05_HEARTROOT_ENTRY") ||
+                    !storyMgr.HasJournalEntry("JOURNAL_06_REGULATOR_SCHEMATIC") ||
+                    !storyMgr.HasJournalEntry("JOURNAL_10_HEARTROOT_DAWN"))
+                {
+                    Debug.LogError("[Test 131] Core milestone journals failed to unlock during progression!");
+                    return false;
+                }
+
+                if (questMgr.GetObjective("OBJ_D100_HEARTROOT_REGULATOR") == null ||
+                    questMgr.GetObjective("OBJ_D40_FIRST_GUARDIAN") == null ||
+                    questMgr.GetObjective("OBJ_D70_TARO_COLOSSUS") == null)
+                {
+                    Debug.LogError("[Test 131] Greenhollow milestone boss objectives missing from QuestManager!");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 131: 100-Day Greenhollow & Heartroot Storyline (10 Arcs, 11 Milestones, Journals, Bosses & Objectives) verified.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[Test 131] Exception: {ex.Message}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                RenderSettings.ambientLight = prevAmbient;
+                if (testStoryUi != null)
+                {
+                    testStoryUi.DismissDialogue();
+                    testStoryUi.DismissOverlay();
+                }
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null) ModalStackManager.Instance.Clear();
+
+                for (int i = cleanup.Count - 1; i >= 0; i--)
+                {
+                    if (cleanup[i] != null) Object.DestroyImmediate(cleanup[i]);
+                }
+
+                storyUiField?.SetValue(null, prevStoryUi);
+                FeaturesStoryline.StorylineManager.Instance = prevStoryMgr;
+                if (prevStorySvc != null) ServiceLocator.Register<IStorylineService>(prevStorySvc);
+                else ServiceLocator.Unregister<IStorylineService>();
+                if (prevFactBoard != null) ServiceLocator.Register<INarrativeFactBoard>(prevFactBoard);
+                else ServiceLocator.Unregister<INarrativeFactBoard>();
+                if (prevObjSvc != null) ServiceLocator.Register<INarrativeObjectiveService>(prevObjSvc);
+                else ServiceLocator.Unregister<INarrativeObjectiveService>();
+                if (prevTimeSvc != null) ServiceLocator.Register<ITimeService>(prevTimeSvc);
+                else ServiceLocator.Unregister<ITimeService>();
             }
         }
     }

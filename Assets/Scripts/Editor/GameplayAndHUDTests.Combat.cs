@@ -609,9 +609,9 @@ namespace FarmBeware.EditorTests
             var cleanupList = new System.Collections.Generic.List<GameObject>();
             try
             {
-                // Part 1: Boss Spawn Order in Schedules & PrepareNextWave
-                // Verify Day 3 Wave 3, Day 4 Wave 4, Day 5 Wave 5 have boss strictly at the end
-                var d3w3Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(3, 3);
+                // Part 1: Boss Spawn Order in 5-Day MVP Legacy Preset & PrepareNextWave
+                // Verify 5-Day MVP Day 3 Wave 3, Day 4 Wave 4, Day 5 Wave 5 have boss strictly at the end
+                var d3w3Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(3, 3, FeaturesCombat.Wave.WaveCampaignMode.FiveDayMvp);
                 if (d3w3Schedule == null || d3w3Schedule.Count == 0)
                 {
                     Debug.LogError("[Test 24] Day 3 Wave 3 schedule is empty!");
@@ -631,14 +631,14 @@ namespace FarmBeware.EditorTests
                     }
                 }
 
-                var d4w4Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(4, 4);
+                var d4w4Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(4, 4, FeaturesCombat.Wave.WaveCampaignMode.FiveDayMvp);
                 if (d4w4Schedule[d4w4Schedule.Count - 1] != EnemyType.TaroColossus)
                 {
                     Debug.LogError($"[Test 24] Day 4 Wave 4 last enemy was {d4w4Schedule[d4w4Schedule.Count - 1]}, expected TaroColossus!");
                     return false;
                 }
 
-                var d5w5Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(5, 5);
+                var d5w5Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(5, 5, FeaturesCombat.Wave.WaveCampaignMode.FiveDayMvp);
                 if (d5w5Schedule[d5w5Schedule.Count - 1] != EnemyType.TheRanger)
                 {
                     Debug.LogError($"[Test 24] Day 5 Wave 5 last enemy was {d5w5Schedule[d5w5Schedule.Count - 1]}, expected TheRanger!");
@@ -646,7 +646,7 @@ namespace FarmBeware.EditorTests
                 }
 
                 // Verify WaveProgressionEngine sorts boss to end programmatically even if schedule had it earlier
-                var engine = new WaveProgressionEngine();
+                var engine = new WaveProgressionEngine { CampaignMode = FeaturesCombat.Wave.WaveCampaignMode.FiveDayMvp };
                 engine.StartNight(3);
                 engine.PrepareNextWave(); // Wave 1
                 engine.PrepareNextWave(); // Wave 2

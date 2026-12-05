@@ -66,6 +66,16 @@ namespace FarmBeware.EditorTests
                 ModalStackManager.Instance.Clear();
             }
 
+            if (FeaturesStoryline.UI.StorylineUI.HasInstance && FeaturesStoryline.UI.StorylineUI.Instance != null)
+            {
+                FeaturesStoryline.UI.StorylineUI.Instance.DismissDialogue();
+                FeaturesStoryline.UI.StorylineUI.Instance.DismissOverlay();
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+                {
+                    ModalStackManager.Instance.Clear();
+                }
+            }
+
             FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene = false;
 
             if (FeaturesStoryline.Cutscenes.Night1CutsceneController.HasInstance &&
@@ -94,7 +104,10 @@ namespace FarmBeware.EditorTests
                 typeof(FeaturesStoryline.UI.JournalUI),
                 typeof(DayTransitionUI),
                 typeof(FarmBeware.Features.Quest.QuestManager),
-                typeof(FarmBeware.Features.Quest.UI.QuestLogUI)
+                typeof(FarmBeware.Features.Quest.UI.QuestLogUI),
+                typeof(FeaturesAchievements.AchievementManager),
+                typeof(FeaturesAchievements.UI.AchievementsUI),
+                typeof(FeaturesAchievements.UI.AchievementToastUI)
             };
 
             foreach (var t in singletonTypes)
@@ -119,7 +132,7 @@ namespace FarmBeware.EditorTests
             ResetTestAuditHarness();
 
             int passed = 0;
-            int total = 124;
+            int total = 131;
 
             if (Test_DayNight_PhaseProgression_DuskUntilNight()) passed++;
             if (Test_BedInteractable_Logic_AllowsDuskAndBlocksNightOnly()) passed++;
@@ -246,6 +259,13 @@ namespace FarmBeware.EditorTests
             if (Test_ArmorSystem_FullStatWiring_MitigationMath_And_InformativeUI_Audit()) passed++;
             if (Test_KitchenRecipe_MVPCookingDurations_Audit()) passed++;
             if (Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit()) passed++;
+            if (Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit()) passed++;
+            if (Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit()) passed++;
+            if (Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit()) passed++;
+            if (Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit()) passed++;
+            if (Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit()) passed++;
+            if (Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit()) passed++;
+            if (Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit()) passed++;
 
             Debug.Log("[AUDIT-SUITE] ========================================================");
             Debug.Log($"[AUDIT-SUITE] Complete! Passed: {passed}/{total}");

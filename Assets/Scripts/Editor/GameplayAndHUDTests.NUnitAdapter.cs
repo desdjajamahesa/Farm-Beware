@@ -775,5 +775,47 @@ namespace FarmBeware.EditorTests
         {
             Assert.IsTrue(GameplayAndHUDTests.Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit(), "Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit failed. Check Unity Console logs for details.");
         }
+
+        [Test]
+        public void NUnit_125_Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit(), "Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_126_Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit(), "Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_127_Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit(), "Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_128_Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit(), "Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_129_Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit(), "Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_130_Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit(), "Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit failed. Check Unity Console logs for details.");
+        }
+
+        [Test]
+        public void NUnit_131_Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit()
+        {
+            Assert.IsTrue(GameplayAndHUDTests.Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit(), "Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit failed. Check Unity Console logs for details.");
+        }
     }
 }

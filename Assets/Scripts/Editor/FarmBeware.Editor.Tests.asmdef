@@ -14,6 +14,7 @@
         "FarmBeware.Data.Runtime",
         "FarmBeware.Rendering.Runtime",
         "FarmBeware.Gameplay.Runtime",
+        "FarmBeware.Features.Achievements",
         "FarmBeware.Features.Camera",
         "FarmBeware.Features.Combat",
         "FarmBeware.Features.Common",
