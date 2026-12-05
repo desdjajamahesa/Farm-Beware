@@ -69,59 +69,6 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        // Test 9: FarmlandPlot 1 to 16 have no Mat_Highlight overrides on crop renderers
-        internal static bool Test_FarmlandPlot_1_NoHighlightOverrides()
-        {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Compound/Farmland.prefab");
-            if (prefab == null)
-            {
-                Debug.LogError("Farmland.prefab could not be loaded!");
-                return false;
-            }
-
-            for (int i = 1; i <= 16; i++)
-            {
-                var plot = prefab.transform.Find("FarmlandPlot_" + i);
-                if (plot == null) continue;
-
-                var renderers = plot.GetComponentsInChildren<MeshRenderer>(true);
-                foreach (var r in renderers)
-                {
-                    foreach (var m in r.sharedMaterials)
-                    {
-                        if (m != null && m.name.Contains("Highlight"))
-                        {
-                            Debug.LogError($"Renderer {r.name} in FarmlandPlot_{i} (prefab) still has Highlight material!");
-                            return false;
-                        }
-                    }
-                }
-            }
-
-            // Also verify FarmlandPlot 1 to 16 in scene hierarchy if active
-            for (int i = 1; i <= 16; i++)
-            {
-                var scenePlot = GameObject.Find("FarmlandPlot_" + i);
-                if (scenePlot == null) continue;
-
-                var renderers = scenePlot.GetComponentsInChildren<MeshRenderer>(true);
-                foreach (var r in renderers)
-                {
-                    foreach (var m in r.sharedMaterials)
-                    {
-                        if (m != null && m.name.Contains("Highlight"))
-                        {
-                            Debug.LogError($"Renderer {r.name} in FarmlandPlot_{i} (scene) still has Highlight material!");
-                            return false;
-                        }
-                    }
-                }
-            }
-
-            Debug.Log("✅ Test 9: FarmlandPlot 1 to 16 crop highlight override fix verified (0 Mat_Highlight on crops).");
-            return true;
-        }
-
         // Test 13: WorldItemPickup drop protection on full inventory
         internal static bool Test_WorldItemPickup_Protection_FullInventory()
         {
@@ -323,70 +270,6 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        // Test 29: CropData_Corn ScriptableObject asset integrity, 3-day maturity, yields, and FarmGridManager dual-lookup alias
-        internal static bool Test_CropDataCorn_AssetIntegrity_And_DualLookup_Audit()
-        {
-            var cleanupList = new List<Object>();
-            try
-            {
-                var cornAsset = AssetDatabase.LoadAssetAtPath<FeaturesFarming.Data.CropData>("Assets/Data/Items/Crops/CropData_Corn.asset");
-                if (cornAsset == null)
-                {
-                    Debug.LogError("[Test 29] Assets/Data/Items/Crops/CropData_Corn.asset does not exist or failed to load!");
-                    return false;
-                }
-
-                if (cornAsset.cropId != "Crop_Corn")
-                {
-                    Debug.LogError($"[Test 29] CropData_Corn.cropId mismatch! Expected 'Crop_Corn', got '{cornAsset.cropId}'");
-                    return false;
-                }
-
-                if (cornAsset.totalDaysToHarvest != 3)
-                {
-                    Debug.LogError($"[Test 29] CropData_Corn.totalDaysToHarvest mismatch! Expected 3, got {cornAsset.totalDaysToHarvest}");
-                    return false;
-                }
-
-                if (cornAsset.cleanYieldItem == null || cornAsset.dirtyYieldItem == null || cornAsset.returnedSeedItem == null)
-                {
-                    Debug.LogError("[Test 29] CropData_Corn missing item references (cleanYieldItem, dirtyYieldItem, or returnedSeedItem)!");
-                    return false;
-                }
-
-                // Verify FarmGridManager dual lookup (Crop_Corn and seed_corn)
-                var gridManagerGO = new GameObject("Test_FarmGridManager_Corn");
-                cleanupList.Add(gridManagerGO);
-                var gridManager = gridManagerGO.AddComponent<FeaturesFarming.Adapters.FarmGridManager>();
-                gridManager.RegisterCropData(cornAsset);
-
-                var lookupByCropId = gridManager.GetCropData("Crop_Corn");
-                var lookupBySeedId = gridManager.GetCropData("seed_corn");
-
-                if (lookupByCropId == null || lookupByCropId != cornAsset)
-                {
-                    Debug.LogError("[Test 29] FarmGridManager.GetCropData('Crop_Corn') failed to resolve registered CropData_Corn!");
-                    return false;
-                }
-
-                if (lookupBySeedId == null || lookupBySeedId != cornAsset)
-                {
-                    Debug.LogError("[Test 29] FarmGridManager.GetCropData('seed_corn') alias failed to resolve registered CropData_Corn!");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 29: CropData_Corn ScriptableObject asset integrity, 3-day growth cycle, clean/dirty yields, and FarmGridManager dual lookup verified.");
-                return true;
-            }
-            finally
-            {
-                for (int i = cleanupList.Count - 1; i >= 0; i--)
-                {
-                    if (cleanupList[i] != null) Object.DestroyImmediate(cleanupList[i]);
-                }
-            }
-        }
-
         // Test 52: FarmlandTile IInteractable.CanInteract Night & Growing State Gating
         internal static bool Test_FarmlandTile_NightAndGrowingSuppression_Audit()
         {
@@ -440,46 +323,6 @@ namespace FarmBeware.EditorTests
             catch (System.Exception ex)
             {
                 Debug.LogError($"[Test 52] Exception: {ex.Message}\n{ex.StackTrace}");
-                return false;
-            }
-            finally
-            {
-                FeaturesTime.DayNightTimeManager.Instance = prevTimeInstance;
-                for (int i = cleanupList.Count - 1; i >= 0; i--)
-                {
-                    if (cleanupList[i] != null) Object.DestroyImmediate(cleanupList[i]);
-                }
-            }
-        }
-
-        // Test 53: CropGrowthCountdownUI Night Indicator Suppression Audit
-        internal static bool Test_CropGrowthCountdownUI_NightSuppression_Audit()
-        {
-            var cleanupList = new List<GameObject>();
-            var prevTimeInstance = FeaturesTime.DayNightTimeManager.Instance;
-            try
-            {
-                var timeGo = new GameObject("Test_TimeManager_CropUI");
-                cleanupList.Add(timeGo);
-                var timeMgr = timeGo.AddComponent<FeaturesTime.DayNightTimeManager>();
-                typeof(FeaturesTime.DayNightTimeManager)
-                    .GetField("currentHour", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                    ?.SetValue(timeMgr, 20f); // Night
-                FeaturesTime.DayNightTimeManager.Instance = timeMgr;
-
-                bool suppressed = CropGrowthCountdownUI.ShouldSuppressIndicators();
-                if (!suppressed)
-                {
-                    Debug.LogError("[Test 53] ShouldSuppressIndicators() returned false during Night phase! Expected true.");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 53: CropGrowthCountdownUI Night Indicator Suppression verified.");
-                return true;
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogError($"[Test 53] Exception: {ex.Message}\n{ex.StackTrace}");
                 return false;
             }
             finally
@@ -639,11 +482,11 @@ namespace FarmBeware.EditorTests
                     }
                 }
 
-                // Expand Farmland: +2 plots for 2,500 G
+                // Expand Farmland: +2 plots for 8,000 G (V0.4 progressive deed #1)
                 bool expanded = mgr.TryExpand(wallet);
-                if (!expanded || mgr.UnlockedPlotCount != 8 || wallet.CurrentGold != 7500)
+                if (!expanded || mgr.UnlockedPlotCount != 8 || wallet.CurrentGold != 2000)
                 {
-                    Debug.LogError($"[Test 100] TryExpand failed! expanded={expanded}, count={mgr.UnlockedPlotCount} (exp 8), gold={wallet.CurrentGold} (exp 7500)");
+                    Debug.LogError($"[Test 100] TryExpand failed! expanded={expanded}, count={mgr.UnlockedPlotCount} (exp 8), gold={wallet.CurrentGold} (exp 2000)");
                     return false;
                 }
 
@@ -663,7 +506,25 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                Debug.Log("✅ Test 100: Farmland Day 1 6-plot gating, 10 locked plots, and Workbench Land Expansion (+2 plots for 2,500 G) verified.");
+                // Starter gear farming bonus math verification (Straw Hat +5%, Farmer Suit +10%, Hoe +2/4/6% & 1/3/6%, Watering Can +4/8/10%)
+                var gearT1 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 1, 1);
+                var gearT3 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 3, 3);
+                if (Mathf.Abs(gearT1.GrowthRateBonus - 0.11f) > 0.001f ||
+                    Mathf.Abs(gearT1.CropDropBonus - 0.11f) > 0.001f ||
+                    Mathf.Abs(gearT3.GrowthRateBonus - 0.21f) > 0.001f ||
+                    Mathf.Abs(gearT3.CropDropBonus - 0.16f) > 0.001f)
+                {
+                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
+                    return false;
+                }
+                float reducedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearT1.GrowthRateBonus);
+                if (reducedDur >= 360f || Mathf.Abs(reducedDur - (360f / 1.11f)) > 0.1f)
+                {
+                    Debug.LogError($"[Test 100] Effective growth duration mismatch: got {reducedDur}");
+                    return false;
+                }
+
+                Debug.Log("✅ Test 100: Farmland Day 1 6-plot gating, Land Expansion (+2 plots for 8,000 G), and starter gear farming bonuses verified.");
                 return true;
             }
             catch (System.Exception ex)

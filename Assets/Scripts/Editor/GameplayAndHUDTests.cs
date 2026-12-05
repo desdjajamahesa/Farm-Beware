@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Playables;
 using TMPro;
@@ -122,6 +126,115 @@ namespace FarmBeware.EditorTests
             phaseChangedField?.SetValue(null, null);
         }
 
+        private static readonly (string Name, Func<bool> Run)[] TestRegistry =
+        {
+            // Core, Time, Inventory, Kitchen, Vehicle, WorldMap, Achievements, UI (19)
+            (nameof(Test_DayNight_PhaseProgression_DuskUntilNight), Test_DayNight_PhaseProgression_DuskUntilNight),
+            (nameof(Test_BedInteractable_Logic_AllowsDuskAndBlocksNightOnly), Test_BedInteractable_Logic_AllowsDuskAndBlocksNightOnly),
+            (nameof(Test_PlayerWaterBottle_4Charges_FullToEmpty), Test_PlayerWaterBottle_4Charges_FullToEmpty),
+            (nameof(Test_PlayerInventory_16Slots_Allocation), Test_PlayerInventory_16Slots_Allocation),
+            (nameof(Test_WorldItemPickup_Protection_FullInventory), Test_WorldItemPickup_Protection_FullInventory),
+            (nameof(Test_PlayerBuff_FastForward8x_DurationAndTickAcceleration), Test_PlayerBuff_FastForward8x_DurationAndTickAcceleration),
+            (nameof(Test_PlayerBuff_ClearsOnSleepAndDayTransition), Test_PlayerBuff_ClearsOnSleepAndDayTransition),
+            (nameof(Test_MultiSourceInputLock_AndTransitionLeakPrevention), Test_MultiSourceInputLock_AndTransitionLeakPrevention),
+            (nameof(Test_ModalStack_CentralizedInputLock_PlayerControl_Audit), Test_ModalStack_CentralizedInputLock_PlayerControl_Audit),
+            (nameof(Test_VehicleDrivingSystem_DynamicsAndLifecycleAudit), Test_VehicleDrivingSystem_DynamicsAndLifecycleAudit),
+            (nameof(Test_WorldMap_ProjectionMath_ZeroGC_And_StyleCBoundaryCalculations), Test_WorldMap_ProjectionMath_ZeroGC_And_StyleCBoundaryCalculations),
+            (nameof(Test_ExplicitStateMachines_PauseLock_RefillFSM_And_ActionHygiene_Audit), Test_ExplicitStateMachines_PauseLock_RefillFSM_And_ActionHygiene_Audit),
+            (nameof(Test_WoodenBoardPanels_TwoColumnThemeAndHierarchy_Audit), Test_WoodenBoardPanels_TwoColumnThemeAndHierarchy_Audit),
+            (nameof(Test_KitchenRecipe_MVPCookingDurations_Audit), Test_KitchenRecipe_MVPCookingDurations_Audit),
+            (nameof(Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit), Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit),
+            (nameof(Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit), Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit),
+            (nameof(Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit), Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit),
+            (nameof(Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit), Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit),
+            (nameof(Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit), Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit),
+
+            // Combat, Enemies, Waves, Modular Player (13)
+            (nameof(Test_MonsterTacticalEvaluator_EncirclementAndKiting), Test_MonsterTacticalEvaluator_EncirclementAndKiting),
+            (nameof(Test_AttackTokenDispatcher_AnticipatoryAcquisitionAndEviction), Test_AttackTokenDispatcher_AnticipatoryAcquisitionAndEviction),
+            (nameof(Test_NightBrawl_WaveSpawnLeakPrevention_MinionDecoupling_AndBossOrderAudit), Test_NightBrawl_WaveSpawnLeakPrevention_MinionDecoupling_AndBossOrderAudit),
+            (nameof(Test_ContextualCombatStance_And_NightHotbarRestrictions), Test_ContextualCombatStance_And_NightHotbarRestrictions),
+            (nameof(Test_CombatKinesthetics_ImpactTierScaling_ParryRiposte_And_DodgeStrike), Test_CombatKinesthetics_ImpactTierScaling_ParryRiposte_And_DodgeStrike),
+            (nameof(Test_EnvironmentalWallSplat_And_BranchingHeavyFinishers), Test_EnvironmentalWallSplat_And_BranchingHeavyFinishers),
+            (nameof(Test_CornCobRepeater_RangedWeaponAsset_And_CornSpecScaling), Test_CornCobRepeater_RangedWeaponAsset_And_CornSpecScaling),
+            (nameof(Test_MeleeAttack_LineOfSight_ObstacleOcclusion_Audit), Test_MeleeAttack_LineOfSight_ObstacleOcclusion_Audit),
+            (nameof(Test_PlayerModular_CombatOverhaul_HeavyChain_RecoveryHold_ActionCancels_And_ZeroWarnings_Audit), Test_PlayerModular_CombatOverhaul_HeavyChain_RecoveryHold_ActionCancels_And_ZeroWarnings_Audit),
+            (nameof(Test_CombatPolish_FrameData_CancelMatrix_TrackingLockOff_TokenFairness_And_ZeroGC_Audit), Test_CombatPolish_FrameData_CancelMatrix_TrackingLockOff_TokenFairness_And_ZeroGC_Audit),
+            (nameof(Test_PlayerModular_AttackTrail_Alignment_Scale_And_BareHands_Lifecycle_Audit), Test_PlayerModular_AttackTrail_Alignment_Scale_And_BareHands_Lifecycle_Audit),
+            (nameof(Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit), Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit),
+            (nameof(Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit), Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit),
+
+            // Economy, Workbench, Armor, Upgrades, Orders (10)
+            (nameof(Test_PlayerWallet_TransactionIntegrity_BuyDeduction_SellIncrement_And_FullInventoryRefund), Test_PlayerWallet_TransactionIntegrity_BuyDeduction_SellIncrement_And_FullInventoryRefund),
+            (nameof(Test_DailyEconomyManager_DailyPriceRolling_DirtyDiscount_And_DayTransitionSnapshot), Test_DailyEconomyManager_DailyPriceRolling_DirtyDiscount_And_DayTransitionSnapshot),
+            (nameof(Test_WeaponUpgrade_Level1To10_DamageScalingAndCost), Test_WeaponUpgrade_Level1To10_DamageScalingAndCost),
+            (nameof(Test_ArmorUpgrade_Level1To10_MitigationProgression), Test_ArmorUpgrade_Level1To10_MitigationProgression),
+            (nameof(Test_ArmorSystem_FullStatWiring_MitigationMath_And_InformativeUI_Audit), Test_ArmorSystem_FullStatWiring_MitigationMath_And_InformativeUI_Audit),
+            (nameof(Test_SpecializationTree_SinglePathExclusivity_And_Progression), Test_SpecializationTree_SinglePathExclusivity_And_Progression),
+            (nameof(Test_SweetPotatoCombatSet_BonusEvaluation), Test_SweetPotatoCombatSet_BonusEvaluation),
+            (nameof(Test_Workbench_SaveLoadHydration_FullStatePreservation), Test_Workbench_SaveLoadHydration_FullStatePreservation),
+            (nameof(Test_Axis1_EconomyMonteCarloSolvency_And_LandDeedROI_Audit), Test_Axis1_EconomyMonteCarloSolvency_And_LandDeedROI_Audit),
+            (nameof(Test_BoardOrders_GDDDirtyCleanPricing_Multiplier12x_Delivery_And_ScenePlacement_Audit), Test_BoardOrders_GDDDirtyCleanPricing_Multiplier12x_Delivery_And_ScenePlacement_Audit),
+
+            // Farming (5)
+            (nameof(Test_FarmlandTile_WorldItemPickup_SpawnOnFullInventory), Test_FarmlandTile_WorldItemPickup_SpawnOnFullInventory),
+            (nameof(Test_PlayerInventory_MultiStack_PlantSeedHotbarConsumptionPriorityAudit), Test_PlayerInventory_MultiStack_PlantSeedHotbarConsumptionPriorityAudit),
+            (nameof(Test_FarmlandTile_NightAndGrowingSuppression_Audit), Test_FarmlandTile_NightAndGrowingSuppression_Audit),
+            (nameof(Test_BioCatalystNightOverdrive_CropGrowthAndLootEscalation), Test_BioCatalystNightOverdrive_CropGrowthAndLootEscalation),
+            (nameof(Test_Farmland_Day1CapacityAndWorkbenchExpansion_Audit), Test_Farmland_Day1CapacityAndWorkbenchExpansion_Audit),
+
+            // Narrative, Storyline, Quests, Day 0->1 Transition (8)
+            (nameof(Test_Storyline_Subsystem_Engine_Progression_And_Persistence), Test_Storyline_Subsystem_Engine_Progression_And_Persistence),
+            (nameof(Test_Storyline_RuleSpecificity_Determinism_Audit), Test_Storyline_RuleSpecificity_Determinism_Audit),
+            (nameof(Test_Storyline_ZeroGC_Allocation_Invariant_Audit), Test_Storyline_ZeroGC_Allocation_Invariant_Audit),
+            (nameof(Test_Storyline_ModalSafetyGate_NightBrawl_Audit), Test_Storyline_ModalSafetyGate_NightBrawl_Audit),
+            (nameof(Test_Day0_To_Day1_SleepFadeAndStarterKitTransition_Audit), Test_Day0_To_Day1_SleepFadeAndStarterKitTransition_Audit),
+            (nameof(Test_SideQuest_FirstSteps_Progression_GatherAndPlant), Test_SideQuest_FirstSteps_Progression_GatherAndPlant),
+            (nameof(Test_QuestLogUI_Aggregation_Progress_FinishUnfinishFilters_And_ZeroGC_Audit), Test_QuestLogUI_Aggregation_Progress_FinishUnfinishFilters_And_ZeroGC_Audit),
+            (nameof(Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit), Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit),
+
+            // V0.4 — 100-Day Balanced Rebalancing & Persistence (4)
+            (nameof(Test_V04_Campaign100Day_BossSupply_And_AdaptiveIntermissionSkip_Audit), Test_V04_Campaign100Day_BossSupply_And_AdaptiveIntermissionSkip_Audit),
+            (nameof(Test_V04_CombatScaling_TaroPreDR_NormalizedMaxHP_And_SetBonuses_Audit), Test_V04_CombatScaling_TaroPreDR_NormalizedMaxHP_And_SetBonuses_Audit),
+            (nameof(Test_V04_FoodGastronomy_InstantRecovery_KitchenWater_And_MerchantGuards_Audit), Test_V04_FoodGastronomy_InstantRecovery_KitchenWater_And_MerchantGuards_Audit),
+            (nameof(Test_V04_HomesteadLogistics_HarvestMoon_WellRested_And_SaveCompatibility_Audit), Test_V04_HomesteadLogistics_HarvestMoon_WellRested_And_SaveCompatibility_Audit),
+
+            // V0.5 — Storyline 100-Day Overhaul (5)
+            (nameof(Test_V05_BossNarrative18Encounters_NoThreatGate_And_Day100EndingGuard_Audit), Test_V05_BossNarrative18Encounters_NoThreatGate_And_Day100EndingGuard_Audit),
+            (nameof(Test_V05_CutsceneDirector_PauseFreeze_SkipTeardown_And_CanonicalLore_Audit), Test_V05_CutsceneDirector_PauseFreeze_SkipTeardown_And_CanonicalLore_Audit),
+            (nameof(Test_V05_SaveHydration_AtmosphereEndless_And_LegacyJournalMigration_Audit), Test_V05_SaveHydration_AtmosphereEndless_And_LegacyJournalMigration_Audit),
+            (nameof(Test_V05_MultiLineDialogue_PortraitFallback_JournalUnread_And_MerchantArc_Audit), Test_V05_MultiLineDialogue_PortraitFallback_JournalUnread_And_MerchantArc_Audit),
+            (nameof(Test_V05_HundredDayObjectives_Cooldowns_And_ResourcesAssetParity_Audit), Test_V05_HundredDayObjectives_Cooldowns_And_ResourcesAssetParity_Audit),
+
+            // V0.6 — Achievement Panel Polish, Manual Claim & Pause Side-Panel (3)
+            (nameof(Test_V06_Achievements_ManualClaim_BackwardSave_And_GoldNoLeak_Audit), Test_V06_Achievements_ManualClaim_BackwardSave_And_GoldNoLeak_Audit),
+            (nameof(Test_V06_Achievements_RulesHygiene_PerDoctrineMastery_And_WorkbenchRespec_Audit), Test_V06_Achievements_RulesHygiene_PerDoctrineMastery_And_WorkbenchRespec_Audit),
+            (nameof(Test_V06_AchievementUI_ToastGuards_SingleEsc_BossTrophyStrip_And_PauseSidePanel_Audit), Test_V06_AchievementUI_ToastGuards_SingleEsc_BossTrophyStrip_And_PauseSidePanel_Audit),
+        };
+
+        internal static IEnumerable<TestCaseData> GetNUnitTestCases()
+        {
+            for (int i = 0; i < TestRegistry.Length; i++)
+            {
+                string name = TestRegistry[i].Name;
+                yield return new TestCaseData(name).SetName(name);
+            }
+        }
+
+        internal static bool RunTestByName(string testName)
+        {
+            for (int i = 0; i < TestRegistry.Length; i++)
+            {
+                if (TestRegistry[i].Name == testName)
+                {
+                    return TestRegistry[i].Run();
+                }
+            }
+
+            Debug.LogError($"[AUDIT-SUITE] Unknown test name '{testName}' in TestRegistry.");
+            return false;
+        }
+
         [MenuItem("FarmBeware/Tests/Run Comprehensive Audit Tests")]
         public static void RunAllTests()
         {
@@ -132,140 +245,15 @@ namespace FarmBeware.EditorTests
             ResetTestAuditHarness();
 
             int passed = 0;
-            int total = 131;
+            int total = TestRegistry.Length;
 
-            if (Test_DayNight_PhaseProgression_DuskUntilNight()) passed++;
-            if (Test_BedInteractable_Logic_AllowsDuskAndBlocksNightOnly()) passed++;
-            if (Test_PlayerWaterBottle_4Charges_FullToEmpty()) passed++;
-            if (Test_WaterBottle_CapacityPreservation_100L()) passed++;
-            if (Test_KitchenSinkProgressOverlay_VerticalGeometry()) passed++;
-            if (Test_StoveUI_CookingProgressBarPermanentlyHidden()) passed++;
-            if (Test_CombatPhaseTrackerUI_ProceduralDayAndClock()) passed++;
-            if (Test_FarmlandTile_WorldItemPickup_SpawnOnFullInventory()) passed++;
-            if (Test_FarmlandPlot_1_NoHighlightOverrides()) passed++;
-            if (Test_Hotbar_MouseClick_Selection()) passed++;
-            if (Test_AttackTrail_NightOnly()) passed++;
-            if (Test_MerchantShopUI_ResetScrollPosition()) passed++;
-            if (Test_WorldItemPickup_Protection_FullInventory()) passed++;
-            if (Test_PlayerInventory_16Slots_Allocation()) passed++;
-            if (Test_PlayerBuff_FastForward8x_DurationAndTickAcceleration()) passed++;
-            if (Test_MonsterTacticalEvaluator_EncirclementAndKiting()) passed++;
-            if (Test_AttackTokenDispatcher_AnticipatoryAcquisitionAndEviction()) passed++;
-            if (Test_NavMesh_ObstaclePathfinding_RoutesAroundFences()) passed++;
-            if (Test_BuildFixes_TelegraphDecal_FloorCollider_AndDoorSafety()) passed++;
-            if (Test_PlayerBuff_ClearsOnSleepAndDayTransition()) passed++;
-            if (Test_DayTransitionUI_DayAndNightBannerAnimation()) passed++;
-            if (Test_MultiSourceInputLock_AndTransitionLeakPrevention()) passed++;
-            if (Test_EnemyAndBossHealthBar_CanvasResolutionAndVisibilityAudit()) passed++;
-            if (Test_NightBrawl_WaveSpawnLeakPrevention_MinionDecoupling_AndBossOrderAudit()) passed++;
-            if (Test_PlayerInventory_MultiStack_PlantSeedHotbarConsumptionPriorityAudit()) passed++;
-            if (Test_MonsterAttackConsistency_DistanceTokenPriority_TheRangerAndCooldownDecouplingAudit()) passed++;
-            if (Test_PlantWatererVisualMount_AndMeleeCombatReachabilityAudit()) passed++;
-            if (Test_Storyline_Subsystem_Engine_Progression_And_Persistence()) passed++;
-            if (Test_CropDataCorn_AssetIntegrity_And_DualLookup_Audit()) passed++;
-            if (Test_ModalStack_CentralizedInputLock_PlayerControl_Audit()) passed++;
-            if (Test_Storyline_RuleSpecificity_Determinism_Audit()) passed++;
-            if (Test_Storyline_ZeroGC_Allocation_Invariant_Audit()) passed++;
-            if (Test_Storyline_ModalSafetyGate_NightBrawl_Audit()) passed++;
-            if (Test_Storyline_NonModalBanner_PreservesLocomotion_Audit()) passed++;
-            if (Test_Storyline_SavePayload_Persistence_Audit()) passed++;
-            if (Test_Storyline_MonteCarlo_Reachability_Audit()) passed++;
-            if (Test_OpeningCutscene_Day0_GateArrival_HoldToSkip_And_Day1Sync_Audit()) passed++;
-            if (Test_VehicleDrivingSystem_DynamicsAndLifecycleAudit()) passed++;
-            if (Test_CutsceneHoldToSkip_InstantTerminationAndCameraSnap_Audit()) passed++;
-            if (Test_VehicleEntry_DualChannel_InteractionTrigger_Audit()) passed++;
-            if (Test_Storyline_ModalQueue_SerializationAndRestore_Audit()) passed++;
-            if (Test_Storyline_NarrativeFactBoard_ResetAndTokenInterpolation_Audit()) passed++;
-            if (Test_Storyline_Day5VictoryAndEpilogue_DecoupledModalChain_Audit()) passed++;
-            if (Test_OpeningCutscene_GameplayHUD_GuaranteedReactivation_Audit()) passed++;
-            if (Test_Day0_Arrival_HUDSuppression_TimeLock_And_BedSleepTransition_Audit()) passed++;
-            if (Test_VehicleDriver_Visibility_ErgonomicSeating_And_AnimationState_Audit()) passed++;
-            if (Test_OpeningCutscene_VehicleArrival_And_Dismount_Audit()) passed++;
-            if (Test_Day0_EmptyInventory_And_Day1_StarterKit_Award_Audit()) passed++;
-            if (Test_IntroStoryTimeline_And_ZeroJitterSeating_Audit()) passed++;
-            if (Test_Day0_NoHoeHeldAndEmptyInventory_Audit()) passed++;
-            if (Test_StorylineUI_DialogueSpeakerAndBodyResolution_Audit()) passed++;
-            if (Test_FarmlandTile_NightAndGrowingSuppression_Audit()) passed++;
-            if (Test_CropGrowthCountdownUI_NightSuppression_Audit()) passed++;
-            if (Test_Fridge_AcceptsSweetPotatoAndAllCrops_Audit()) passed++;
-            if (Test_InventorySlotUI_InputLockBypassAndSingleClickTransfer_Audit()) passed++;
-            if (Test_DayTransitionUI_ProceduralVignetteSprite_Audit()) passed++;
-            if (Test_JournalUI_DocsPanelPersistentButtonAndEntries_Audit()) passed++;
-            if (Test_Day0_To_Day1_SleepFadeAndStarterKitTransition_Audit()) passed++;
-            if (Test_DaytimeBedSleep_ConfirmationAndTransition_Audit()) passed++;
-            if (Test_HUD_NightBrawlWaveTracker_ActiveAndRestored_Audit()) passed++;
-            if (Test_Inventory_TabToggle_OpenAndClose_Audit()) passed++;
-            if (Test_SideQuest_FirstSteps_Progression_GatherAndPlant()) passed++;
-            if (Test_MeleeHitBuffer_Expansion_And_QuestHUD_Lifecycle_Audit()) passed++;
-            if (Test_CutsceneTypography_And_Day1PipeDiscoveryTrigger_Audit()) passed++;
-            if (Test_Storyline_UpdateLoop_ZeroGC_Profiling_Audit()) passed++;
-            if (Test_Storyline_SandboxPlayableLoop_E2E_Audit()) passed++;
-            if (Test_PlayerV2_CharacterAsset_NativeAnimations_And_Avatar_Audit()) passed++;
-            if (Test_DummySword_Redesign_And_HandSocket_Alignment_Audit()) passed++;
-            if (Test_AttackAnimationPacing_ControllerSpeeds_And_HitboxTiming_Audit()) passed++;
-            if (Test_VehicleDrivingHUD_Suppression_And_KinematicEnemySafety_Audit()) passed++;
-            if (Test_Day1_DayToNight_CutsceneAndStorylineDeconfliction_Audit()) passed++;
-            if (Test_OpeningCutscene_DialogueSuppression_And_Night1CamClearance_Audit()) passed++;
-            if (Test_Day1_StorageChestStarterKit_And_SideQuestRetrieve_Audit()) passed++;
-            if (Test_CookingQuest_Progression_And_Double_Click_Audit()) passed++;
-            if (Test_ShopInteractable_ComponentInstantiation_And_StockInitialization()) passed++;
-            if (Test_ShopInteractable_DayProgressionGating_And_MerchantShopUI_Activation()) passed++;
-            if (Test_PlayerWallet_TransactionIntegrity_BuyDeduction_SellIncrement_And_FullInventoryRefund()) passed++;
-            if (Test_DailyEconomyManager_DailyPriceRolling_DirtyDiscount_And_DayTransitionSnapshot()) passed++;
-            if (Test_TradingPost_Complex_Architecture_Clearances_And_ShopCounter_Audit()) passed++;
-            if (Test_WeaponUpgrade_Level1To10_DamageScalingAndCost()) passed++;
-            if (Test_ArmorUpgrade_Level1To10_MitigationProgression()) passed++;
-            if (Test_SpecializationTree_SinglePathExclusivity_And_Progression()) passed++;
-            if (Test_SweetPotatoCombatSet_BonusEvaluation()) passed++;
-            if (Test_EquipmentSlotUI_DragAndDropEquip_And_Unequip()) passed++;
-            if (Test_Workbench_SaveLoadHydration_FullStatePreservation()) passed++;
-
-            if (Test_ContextualCombatStance_And_NightHotbarRestrictions()) passed++;
-            if (Test_CombatKinesthetics_ImpactTierScaling_ParryRiposte_And_DodgeStrike()) passed++;
-            if (Test_EnvironmentalWallSplat_And_BranchingHeavyFinishers()) passed++;
-            if (Test_CornCobRepeater_RangedWeaponAsset_And_CornSpecScaling()) passed++;
-            if (Test_BioCatalystNightOverdrive_CropGrowthAndLootEscalation()) passed++;
-            if (Test_WeaponsAndArmor_CompleteAccessibility_CraftingAndPurchasing_Audit()) passed++;
-            if (Test_Vehicle_InteractionRangeTuned_And_InputBlockedDuringCutscene_Audit()) passed++;
-            if (Test_StarterKit_DoesNotContainCombatArmor_Audit()) passed++;
-            if (Test_BossCore_DropRate100Percent_Guaranteed_Audit()) passed++;
-            if (Test_MonsterLootTables_ContainSeedDrops_Audit()) passed++;
-            if (Test_KitchenRecipe_TaroCornStew_CostCalibration_Audit()) passed++;
-            if (Test_WaterBottle_ShopRepurchasePrice_Audit()) passed++;
-            if (Test_EquipmentOwnershipGating_BeforeUpgrade_Audit()) passed++;
-            if (Test_CornSpecialization_Node1_AwardsHomesteadSlingshot_And_SetBonus6Piece_Audit()) passed++;
-            if (Test_Farmland_Day1CapacityAndWorkbenchExpansion_Audit()) passed++;
-            if (Test_Axis1_EconomyMonteCarloSolvency_And_LandDeedROI_Audit()) passed++;
-            if (Test_Axis2_CombatKinematics_ComboBranching_PoiseImpulse_And_SkillTokenGating_Audit()) passed++;
-            if (Test_Axis3_InteractionEdges_SwingCancelCleanup_And_NightVehicleAutoDismount_Audit()) passed++;
-            if (Test_Axis4_ZeroGC_TickInvariants_CountdownCache_And_CutsceneHasInstance_Audit()) passed++;
-            if (Test_PlaytestAudit_11Bugs_RegressionSuite()) passed++;
-            if (Test_WorldMap_ProjectionMath_ZeroGC_And_StyleCBoundaryCalculations()) passed++;
-            if (Test_WorldMap_ModalStack_And_PlayerTracking_Audit()) passed++;
-            if (Test_MeleeAttack_LineOfSight_ObstacleOcclusion_Audit()) passed++;
-            if (Test_PlaytestFeedback_11CriticalFixes_Audit()) passed++;
-            if (Test_ExplicitStateMachines_PauseLock_RefillFSM_And_ActionHygiene_Audit()) passed++;
-            if (Test_SystemArchitecture_AssetDeduplication_SharedProceduralCache_And_CatalogUnification_Audit()) passed++;
-            if (Test_BoardOrders_GDDDirtyCleanPricing_Multiplier12x_Delivery_And_ScenePlacement_Audit()) passed++;
-            if (Test_QuestLogUI_Aggregation_Progress_FinishUnfinishFilters_And_ZeroGC_Audit()) passed++;
-            if (Test_QAHub_ComprehensiveBugFixes_Audit()) passed++;
-            if (Test_PlayerModular_CombatOverhaul_HeavyChain_RecoveryHold_ActionCancels_And_ZeroWarnings_Audit()) passed++;
-            if (Test_WoodenBoardPanels_TwoColumnThemeAndHierarchy_Audit()) passed++;
-            if (Test_ArchitectureHardening_ZeroSendMessage_ZeroEmptyCatch_And_Contracts_Audit()) passed++;
-            if (Test_CombatPolish_FrameData_CancelMatrix_TrackingLockOff_TokenFairness_And_ZeroGC_Audit()) passed++;
-            if (Test_PlayerModular_AttackTrail_Alignment_Scale_And_BareHands_Lifecycle_Audit()) passed++;
-            if (Test_MonsterSpawn_NoTreeTopOrCanopySpawn_And_GroundClearance_Audit()) passed++;
-            if (Test_MerchantShop_And_KitchenSink_WoodenBoard_SceneLayout_NoOverlap_Audit()) passed++;
-            if (Test_ArmorSystem_FullStatWiring_MitigationMath_And_InformativeUI_Audit()) passed++;
-            if (Test_KitchenRecipe_MVPCookingDurations_Audit()) passed++;
-            if (Test_DayNightTransition_BlocksPauseMenu_And_ReleasesCleanly_Audit()) passed++;
-            if (Test_NightFoodCarry_Cooldown3s_And_NonStackingBuffs_Audit()) passed++;
-            if (Test_PlayerHitReaction_AllMonsterHits_And_Guards_Audit()) passed++;
-            if (Test_AchievementsCore_Catalog74_Engine_And_SavePersistence_Audit()) passed++;
-            if (Test_AchievementsHooks_AllCategories_And_RewardPayout_Audit()) passed++;
-            if (Test_AchievementsUI_Modal_Filters_And_UnlockToast_Audit()) passed++;
-            if (Test_WaveProgression100Day_BossCadence_StatScaling_And_500WaveQuota_Audit()) passed++;
-            if (Test_HundredDayGreenhollowStoryline_MilestonesJournalsAndObjectives_Audit()) passed++;
+            for (int i = 0; i < total; i++)
+            {
+                if (TestRegistry[i].Run())
+                {
+                    passed++;
+                }
+            }
 
             Debug.Log("[AUDIT-SUITE] ========================================================");
             Debug.Log($"[AUDIT-SUITE] Complete! Passed: {passed}/{total}");
@@ -331,6 +319,7 @@ namespace FarmBeware.EditorTests
         {
             private bool _isPlaying = false;
             public bool IsCutscenePlaying => _isPlaying;
+            public bool IsBossFocusActive => false;
             public event System.Action OnCutsceneStarted;
             public event System.Action OnCutsceneEnded;
 
@@ -339,6 +328,24 @@ namespace FarmBeware.EditorTests
                 _isPlaying = playing;
                 if (playing) OnCutsceneStarted?.Invoke();
                 else OnCutsceneEnded?.Invoke();
+            }
+
+            public void PlayCutscene(CutsceneId cutsceneId, System.Action onComplete = null)
+            {
+                switch (cutsceneId)
+                {
+                    case CutsceneId.Day0Opening:
+                        PlayOpeningCutscene(onComplete);
+                        break;
+                    case CutsceneId.Night1FirstRaid:
+                        PlayNight1Cutscene(onComplete);
+                        break;
+                    default:
+                        SetPlaying(true);
+                        onComplete?.Invoke();
+                        SetPlaying(false);
+                        break;
+                }
             }
 
             public void PlayOpeningCutscene(System.Action onComplete)
@@ -562,5 +569,35 @@ namespace FarmBeware.EditorTests
             }
         }
         #endregion
+    }
+
+    /// <summary>
+    /// NUnit EditMode test fixture exposing all 55 consolidated audit tests to Unity Test Runner and CI.
+    /// </summary>
+    [TestFixture]
+    public class GameplayAndHUDNUnitSuite
+    {
+        private const string MainScenePath = "Assets/Scenes/MainScene.unity";
+
+        [OneTimeSetUp]
+        public void OneTimeSetUp()
+        {
+            if (SceneManager.GetActiveScene().path != MainScenePath)
+            {
+                EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
+            }
+        }
+
+        [SetUp]
+        public void SetUp() => GameplayAndHUDTests.PrepareSingleTestHarness();
+
+        [TearDown]
+        public void TearDown() => GameplayAndHUDTests.CleanupTransientFloatingText();
+
+        [TestCaseSource(typeof(GameplayAndHUDTests), nameof(GameplayAndHUDTests.GetNUnitTestCases))]
+        public void AuditTest(string testName)
+        {
+            Assert.IsTrue(GameplayAndHUDTests.RunTestByName(testName), $"{testName} failed. Check Unity Console logs for details.");
+        }
     }
 }

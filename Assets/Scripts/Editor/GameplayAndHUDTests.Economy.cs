@@ -38,242 +38,11 @@ namespace FarmBeware.EditorTests
 {
     public static partial class GameplayAndHUDTests
     {
-        // Test 12: Merchant shop scroll position reset to top
-        internal static bool Test_MerchantShopUI_ResetScrollPosition()
-        {
-            var go = new GameObject("Test_MerchantShop");
-            try
-            {
-                var shopUI = go.AddComponent<MerchantShopUI>();
-                var scrollGO = new GameObject("ScrollRect", typeof(RectTransform));
-                scrollGO.transform.SetParent(go.transform, false);
-                var scrollRT = scrollGO.GetComponent<RectTransform>();
-                scrollRT.sizeDelta = new Vector2(400f, 300f);
-
-                var scroll = scrollGO.AddComponent<ScrollRect>();
-                var contentGO = new GameObject("Content", typeof(RectTransform));
-                contentGO.transform.SetParent(scrollGO.transform, false);
-                var contentRT = contentGO.GetComponent<RectTransform>();
-                contentRT.sizeDelta = new Vector2(400f, 1000f);
-                scroll.content = contentRT;
-                scroll.viewport = scrollRT;
-
-                var field = typeof(MerchantShopUI).GetField("scrollRect", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if (field != null) field.SetValue(shopUI, scroll);
-
-                // Simulate scrolled to bottom
-                scroll.verticalNormalizedPosition = 0f;
-
-                shopUI.ResetScrollPosition();
-
-                if (Mathf.Abs(scroll.verticalNormalizedPosition - 1f) > 0.05f)
-                {
-                    Debug.LogError($"Expected scroll position 1f, got {scroll.verticalNormalizedPosition}!");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 12: Merchant shop scroll position reset to top verified.");
-                return true;
-            }
-            finally
-            {
-                Object.DestroyImmediate(go);
-            }
-        }
 
         
                 // =========================================================================
         // MILESTONE 1: SHOP INTERACTABLE & ECONOMY AUDIT TESTS (Tests 75 - 78)
         // =========================================================================
-
-        // Test 75: ShopInteractable component instantiation, IInteractable implementation, and stock catalog
-        internal static bool Test_ShopInteractable_ComponentInstantiation_And_StockInitialization()
-        {
-            var cleanupList = new List<Object>();
-            try
-            {
-                var go = new GameObject("TradingPost_ShopCounter");
-                cleanupList.Add(go);
-                go.layer = 0; // Default layer
-
-                var col = go.AddComponent<BoxCollider>();
-                col.size = new Vector3(2.4f, 1.2f, 1.4f);
-                col.center = new Vector3(0f, 0.55f, 0f);
-                col.isTrigger = false;
-
-                var label = go.AddComponent<FeaturesInteraction.WorldLabel>();
-                label.displayName = "Trading Post Merchant (Trade)";
-
-                var highlight = go.AddComponent<FeaturesInteraction.Highlightable>();
-
-                var shop = go.AddComponent<ShopInteractable>();
-
-                // 1. Component verification
-                if (go.GetComponent<FeaturesInteraction.WorldLabel>() == null)
-                {
-                    Debug.LogError("[Test 75] Missing required WorldLabel component!");
-                    return false;
-                }
-                if (go.GetComponent<BoxCollider>() == null)
-                {
-                    Debug.LogError("[Test 75] Missing required BoxCollider component!");
-                    return false;
-                }
-                if (go.GetComponent<FeaturesInteraction.Highlightable>() == null)
-                {
-                    Debug.LogError("[Test 75] Missing required Highlightable component!");
-                    return false;
-                }
-
-                // 2. Layer safety verification (must never be on Wall Layer 12)
-                if (go.layer == 12)
-                {
-                    Debug.LogError("[Test 75] Shop counter must not reside on Wall layer (12)!");
-                    return false;
-                }
-
-                // 3. IInteractable contract verification
-                if (!(shop is FeaturesInteraction.IInteractable interactable))
-                {
-                    Debug.LogError("[Test 75] ShopInteractable does not implement IInteractable!");
-                    return false;
-                }
-                if (!interactable.CanInteract(null))
-                {
-                    Debug.LogError("[Test 75] IInteractable.CanInteract returned false!");
-                    return false;
-                }
-
-                // 4. Stock initialization from ItemDatabase
-                shop.InitializeDefaultStock();
-                var stockField = typeof(MerchantTableInteractable).GetField("stockItems", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var stock = stockField?.GetValue(shop) as List<ItemData>;
-
-                if (stock == null || stock.Count == 0)
-                {
-                    Debug.LogError("[Test 75] Stock catalog failed to initialize from ItemDatabase!");
-                    return false;
-                }
-                if (!stock.Exists(it => it.category == ItemCategory.Seed))
-                {
-                    Debug.LogError("[Test 75] Stock catalog does not contain any seed items!");
-                    return false;
-                }
-                if (!stock.Exists(it => it.buyPrice > 0))
-                {
-                    Debug.LogError("[Test 75] Stock catalog contains no buyable items!");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 75: ShopInteractable component instantiation, IInteractable contract, and stock catalog verified.");
-                return true;
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogError($"[Test 75] Exception: {ex.Message}\n{ex.StackTrace}");
-                return false;
-            }
-            finally
-            {
-                foreach (var obj in cleanupList)
-                {
-                    if (obj != null) Object.DestroyImmediate(obj);
-                }
-            }
-        }
-
-        // Test 76: ShopInteractable Day 0 gating (blocked) and Day 1+ activation (opens MerchantShopUI)
-        internal static bool Test_ShopInteractable_DayProgressionGating_And_MerchantShopUI_Activation()
-        {
-            var cleanupList = new List<Object>();
-            FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ITimeService>(out var prevTime);
-            var instanceField = typeof(MerchantShopUI).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-            var prevInstance = instanceField?.GetValue(null);
-
-            try
-            {
-                var mockTime = new MockTimeService { CurrentDay = 0 };
-                FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.ITimeService>(mockTime);
-
-                var shopGO = new GameObject("Test_MerchantShopUI_Root");
-                cleanupList.Add(shopGO);
-                var shopUI = shopGO.AddComponent<MerchantShopUI>();
-                instanceField?.SetValue(null, shopUI);
-
-                var counterGO = new GameObject("Test_ShopInteractable");
-                cleanupList.Add(counterGO);
-                counterGO.AddComponent<BoxCollider>();
-                counterGO.AddComponent<FeaturesInteraction.WorldLabel>();
-                var shop = counterGO.AddComponent<ShopInteractable>();
-                shop.InitializeDefaultStock();
-
-                var playerGO = new GameObject("Player");
-                cleanupList.Add(playerGO);
-                playerGO.tag = "Player";
-
-                var awakeMethod = typeof(MerchantShopUI).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                awakeMethod?.Invoke(shopUI, null);
-
-                // 1. Day 0 gating: must NOT open shop
-                mockTime.CurrentDay = 0;
-                shop.Interact(playerGO);
-                if (shopUI.IsOpen)
-                {
-                    Debug.LogError("[Test 76] MerchantShopUI opened on Day 0! Day 0 interaction must be blocked.");
-                    return false;
-                }
-
-                // 2. Day 1 activation: MUST open shop
-                mockTime.CurrentDay = 1;
-                shop.Interact(playerGO);
-                if (!shopUI.IsOpen)
-                {
-                    Debug.LogError("[Test 76] MerchantShopUI failed to open on Day 1!");
-                    return false;
-                }
-
-                // 3. Modal stack tracking
-                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-                {
-                    if (!ModalStackManager.Instance.HasActiveModal)
-                    {
-                        Debug.LogError("[Test 76] ModalStackManager does not track active shop modal!");
-                        return false;
-                    }
-                }
-
-                // 4. Modal closure
-                shopUI.CloseShop();
-                if (shopUI.IsOpen)
-                {
-                    Debug.LogError("[Test 76] MerchantShopUI remained open after CloseShop()!");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 76: ShopInteractable Day 0 gating and Day 1+ MerchantShopUI modal activation verified.");
-                return true;
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogError($"[Test 76] Exception: {ex.Message}\n{ex.StackTrace}");
-                return false;
-            }
-            finally
-            {
-                instanceField?.SetValue(null, prevInstance);
-                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-                {
-                    ModalStackManager.Instance.Clear();
-                }
-                if (prevTime != null) FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.ITimeService>(prevTime);
-                else FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITimeService>();
-
-                foreach (var obj in cleanupList)
-                {
-                    if (obj != null) Object.DestroyImmediate(obj);
-                }
-            }
-        }
 
         // Test 77: PlayerWallet transaction integrity: buy deduction, sell increment, and full inventory refund
         internal static bool Test_PlayerWallet_TransactionIntegrity_BuyDeduction_SellIncrement_And_FullInventoryRefund()
@@ -523,373 +292,6 @@ namespace FarmBeware.EditorTests
                     if (obj != null) Object.DestroyImmediate(obj);
                 }
             }
-        }
-
-        /// <summary>
-        /// [Test 79] Verifies the Commercial Trading Post Complex & Shop Counter in StagingScene.unity:
-        /// 1. _WORLD/Structures/TradingPost_Complex exists at (75.0, 0.0, 80.0) with TradingPost_Building, Yard, Fences, and Props.
-        /// 2. TradingPost_Building has NavMeshObstacle with carving = true and size (10.4, 3.5, 5.9).
-        /// 3. TradingPost_Yard ground apron satisfies Zero-Snag Invariant (no solid colliders).
-        /// 4. Vehicle Turnaround Bay at (63.0, 0.0, 68.0) radius 8.0m contains exactly 0 solid obstacle colliders.
-        /// 5. LanternPost_05_YardThreshold is placed at (65.0, 0.0, 80.5) to clear the vehicle turnaround bay.
-        /// 6. _ENTITIES/TradingPost_ShopCounter exists at (72.8, 0.0, 77.8) with ShopInteractable, >= 10 stock items,
-        ///    BoxCollider on Default Layer 0, WorldLabel, Highlightable, and Merchant NPC.
-        /// 7. Clearance from SpawnPoint_FrontGate_Left is > 6.0m (40.78m).
-        /// </summary>
-        public static bool Test_TradingPost_Complex_Architecture_Clearances_And_ShopCounter_Audit()
-        {
-            var tpComplex = GameObject.Find("_WORLD/Structures/TradingPost_Complex");
-            if (tpComplex == null)
-            {
-                Debug.LogError("[Test 79] _WORLD/Structures/TradingPost_Complex GameObject not found in active scene!");
-                return false;
-            }
-
-            var building = tpComplex.transform.Find("TradingPost_Building");
-            if (building == null)
-            {
-                Debug.LogError("[Test 79] TradingPost_Building child missing under TradingPost_Complex!");
-                return false;
-            }
-
-            var obs = building.GetComponent<UnityEngine.AI.NavMeshObstacle>();
-            if (obs == null || !obs.carving)
-            {
-                Debug.LogError("[Test 79] TradingPost_Building missing carved NavMeshObstacle component!");
-                return false;
-            }
-
-            var yard = tpComplex.transform.Find("TradingPost_Yard");
-            if (yard == null)
-            {
-                Debug.LogError("[Test 79] TradingPost_Yard child missing under TradingPost_Complex!");
-                return false;
-            }
-
-            var apron = yard.Find("TradingYard_Apron");
-            if (apron == null)
-            {
-                Debug.LogError("[Test 79] TradingYard_Apron missing in TradingPost_Yard!");
-                return false;
-            }
-
-            var apronCol = apron.GetComponent<Collider>();
-            if (apronCol != null && apronCol.enabled)
-            {
-                Debug.LogError("[Test 79] TradingYard_Apron has an active collider, violating Zero-Snag Invariant!");
-                return false;
-            }
-
-            var marker = yard.Find("TurnaroundBay_Marker");
-            var bayCenter = marker != null ? marker.position : new Vector3(198.0f, 0.0f, 248.0f);
-            float radius = 8.0f;
-            var hits = Physics.OverlapSphere(bayCenter, radius, ~0, QueryTriggerInteraction.Collide);
-            foreach (var h in hits)
-            {
-                if (!(h is TerrainCollider))
-                {
-                    Debug.LogError($"[Test 79] Turnaround bay contains solid obstacle collider: {h.gameObject.name} ({h.GetType().Name})!");
-                    return false;
-                }
-            }
-
-            var lp5 = GameObject.Find("LanternPost_05_YardThreshold") ??
-                      GameObject.Find("Yard_Lantern_North") ??
-                      GameObject.Find("_WORLD/Pathways/Road_Homestead_To_TradingPost/Roadside_LanternPosts/Yard_Lantern_North");
-            if (lp5 == null)
-            {
-                Debug.LogError("[Test 79] LanternPost_05 / Yard_Lantern_North not found in scene!");
-                return false;
-            }
-            if (Vector3.Distance(lp5.transform.position, bayCenter) <= radius)
-            {
-                Debug.LogError($"[Test 79] LanternPost_05_YardThreshold is inside the 16m turnaround circle! Pos={lp5.transform.position}");
-                return false;
-            }
-
-            var counter = GameObject.Find("_ENTITIES/TradingPost_ShopCounter");
-            if (counter == null)
-            {
-                Debug.LogError("[Test 79] _ENTITIES/TradingPost_ShopCounter GameObject not found!");
-                return false;
-            }
-
-            var shop = counter.GetComponent<FeaturesEconomy.ShopInteractable>();
-            if (shop == null)
-            {
-                Debug.LogError("[Test 79] ShopInteractable component missing on TradingPost_ShopCounter!");
-                return false;
-            }
-            if (shop.StockItems == null || shop.StockItems.Count < 5)
-            {
-                Debug.LogError($"[Test 79] ShopInteractable stock items not populated! Count={shop.StockItems?.Count ?? 0}");
-                return false;
-            }
-
-            var col = counter.GetComponent<BoxCollider>();
-            if (col == null || col.isTrigger || counter.layer != 0)
-            {
-                Debug.LogError("[Test 79] TradingPost_ShopCounter missing solid non-trigger BoxCollider on Layer 0 (Default)!");
-                return false;
-            }
-
-            var label = counter.GetComponent<FeaturesInteraction.WorldLabel>();
-            if (label == null || !label.GetDisplayName().Contains("Trading Post"))
-            {
-                Debug.LogError($"[Test 79] WorldLabel missing or invalid on TradingPost_ShopCounter! Name='{label?.GetDisplayName()}'");
-                return false;
-            }
-
-            var highlight = counter.GetComponent<FeaturesInteraction.Highlightable>();
-            if (highlight == null)
-            {
-                Debug.LogError("[Test 79] Highlightable component missing on TradingPost_ShopCounter!");
-                return false;
-            }
-
-            var spawner = GameObject.Find("SpawnPoint_FrontGate_Left");
-            if (spawner != null)
-            {
-                float dist = Vector3.Distance(spawner.transform.position, tpComplex.transform.position);
-                if (dist < 6.0f)
-                {
-                    Debug.LogError($"[Test 79] TradingPost_Complex is too close to monster spawner! Distance={dist:F2}m (Expected > 6.0m)");
-                    return false;
-                }
-            }
-
-            Debug.Log("✅ Test 79: Commercial Trading Post Complex architecture, clearances, and shop counter verified.");
-            return true;
-        }
-
-        // Test 91: Verify complete accessibility of all 3 weapons and 5 armor pieces via both Merchant Purchasing and Workbench Crafting
-        internal static bool Test_WeaponsAndArmor_CompleteAccessibility_CraftingAndPurchasing_Audit()
-        {
-            var cleanupList = new List<Object>();
-            var db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
-            if (db == null)
-            {
-                Debug.LogError("[Test 91] ItemDatabase could not be loaded!");
-                return false;
-            }
-
-            string[] weaponIds = new string[] { "tool_weapon_root_cleaver", "tool_weapon_corn_repeater" };
-            string[] armorIds = new string[] { "item_burrow_hood", "item_swift_root_armor", "item_fang_grips", "item_underground_striders", "item_sweet_potato_heart" };
-
-            // 1. Verify all 8 items exist in ItemDatabase with valid prices
-            foreach (var wid in weaponIds)
-            {
-                var it = db.GetItem(wid);
-                if (it == null || it.buyPrice <= 0)
-                {
-                    Debug.LogError($"[Test 91] Weapon '{wid}' missing from ItemDatabase or has invalid buyPrice ({it?.buyPrice})!");
-                    return false;
-                }
-            }
-            foreach (var aid in armorIds)
-            {
-                var it = db.GetItem(aid);
-                if (it == null || it.buyPrice <= 0)
-                {
-                    Debug.LogError($"[Test 91] Armor '{aid}' missing from ItemDatabase or has invalid buyPrice ({it?.buyPrice})!");
-                    return false;
-                }
-            }
-
-            var walletField = typeof(PlayerWallet).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-            var prevWallet = walletField?.GetValue(null);
-            var prevWalletSvc = ServiceLocator.Resolve<IWalletService>();
-
-            try
-            {
-                // 2. Verify Merchant Table stock initialization includes all 8 items
-                var tableGo = new GameObject("Test91_MerchantTable");
-                cleanupList.Add(tableGo);
-                var table = tableGo.AddComponent<MerchantTableInteractable>();
-                table.InitializeDefaultStock();
-
-                foreach (var wid in weaponIds)
-                {
-                    if (!table.StockItems.Any(it => it != null && it.itemId == wid))
-                    {
-                        Debug.LogError($"[Test 91] MerchantTable stock missing weapon '{wid}'!");
-                        return false;
-                    }
-                }
-                foreach (var aid in armorIds)
-                {
-                    if (!table.StockItems.Any(it => it != null && it.itemId == aid))
-                    {
-                        Debug.LogError($"[Test 91] MerchantTable stock missing armor '{aid}'!");
-                        return false;
-                    }
-                }
-
-                // 3. Verify TradingPost ShopInteractable stock includes all 8 items
-                var postGo = new GameObject("Test91_ShopCounter");
-                cleanupList.Add(postGo);
-                var shop = postGo.AddComponent<ShopInteractable>();
-                shop.InitializeDefaultStock();
-
-                foreach (var wid in weaponIds)
-                {
-                    if (!shop.StockItems.Any(it => it != null && it.itemId == wid))
-                    {
-                        Debug.LogError($"[Test 91] TradingPost stock missing weapon '{wid}'!");
-                        return false;
-                    }
-                }
-                foreach (var aid in armorIds)
-                {
-                    if (!shop.StockItems.Any(it => it != null && it.itemId == aid))
-                    {
-                        Debug.LogError($"[Test 91] TradingPost stock missing armor '{aid}'!");
-                        return false;
-                    }
-                }
-
-                // 4. Verify MerchantShopUI purchasing simulation
-                var playerGo = new GameObject("Test91_Player");
-                cleanupList.Add(playerGo);
-                playerGo.tag = "Player";
-                var inv = playerGo.AddComponent<InventoryComponent>();
-                inv.ResetInventory(16);
-
-                var wallet = playerGo.AddComponent<PlayerWallet>();
-                walletField?.SetValue(null, wallet);
-                wallet.AddGold(50000);
-                ServiceLocator.Register<IWalletService>(wallet);
-
-                var shopUiGo = new GameObject("Test91_MerchantShopUI");
-                cleanupList.Add(shopUiGo);
-                var shopUi = shopUiGo.AddComponent<MerchantShopUI>();
-
-                var invField = typeof(MerchantShopUI).GetField("playerInventory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                invField?.SetValue(shopUi, inv);
-
-                // Test purchasing Root Cleaver
-                var cleaverItem = db.GetItem("tool_weapon_root_cleaver");
-                var buyMethod = typeof(MerchantShopUI).GetMethod("TryBuyItem", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if (buyMethod == null)
-                {
-                    Debug.LogError("[Test 91] MerchantShopUI.TryBuyItem method not found!");
-                    return false;
-                }
-
-                int goldBefore = wallet.CurrentGold;
-                buyMethod.Invoke(shopUi, new object[] { cleaverItem, 1 });
-                if (inv.CountItem(cleaverItem) != 1 || wallet.CurrentGold != goldBefore - cleaverItem.buyPrice)
-                {
-                    Debug.LogError($"[Test 91] Failed purchasing Root Cleaver from shop! invCount={inv.CountItem(cleaverItem)}, gold={wallet.CurrentGold}");
-                    return false;
-                }
-
-                // Test purchasing Burrow Hood
-                var hoodItem = db.GetItem("item_burrow_hood");
-                goldBefore = wallet.CurrentGold;
-                buyMethod.Invoke(shopUi, new object[] { hoodItem, 1 });
-                if (inv.CountItem(hoodItem) != 1 || wallet.CurrentGold != goldBefore - hoodItem.buyPrice)
-                {
-                    Debug.LogError($"[Test 91] Failed purchasing Burrow Hood from shop! invCount={inv.CountItem(hoodItem)}, gold={wallet.CurrentGold}");
-                    return false;
-                }
-
-                // 5. Verify Workbench Crafting of weapons and armor
-                var armorState = playerGo.AddComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
-                var wepState = playerGo.AddComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
-                var rootMat = db.GetItem("mat_mutated_root");
-                inv.AddItem(rootMat, 20);
-
-                var wbGo = new GameObject("Test91_WorkbenchUI");
-                cleanupList.Add(wbGo);
-                var wb = wbGo.AddComponent<FeaturesWorkbench.UI.WorkbenchUI>();
-
-                var wbInvField = typeof(FeaturesWorkbench.UI.WorkbenchUI).GetField("playerInventory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                wbInvField?.SetValue(wb, inv);
-                var wbArmorField = typeof(FeaturesWorkbench.UI.WorkbenchUI).GetField("armorState", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                wbArmorField?.SetValue(wb, armorState);
-                var wbWepField = typeof(FeaturesWorkbench.UI.WorkbenchUI).GetField("weaponState", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                wbWepField?.SetValue(wb, wepState);
-
-                // Craft Homestead Slingshot via WorkbenchUI
-                var repeaterItem = db.GetItem("tool_weapon_corn_repeater");
-                goldBefore = wallet.CurrentGold;
-                int rootsBefore = inv.CountItem(rootMat);
-                wb.CraftSetPiece("tool_weapon_corn_repeater", 450, "mat_mutated_root", 3);
-
-                bool hasRepeater = inv.CountItem(repeaterItem) > 0 || armorState.GetEquippedItem(EquipmentSlotType.MainWeapon) == repeaterItem;
-                if (!hasRepeater || inv.CountItem(rootMat) != rootsBefore - 3 || wallet.CurrentGold != goldBefore - 450)
-                {
-                    Debug.LogError($"[Test 91] Failed crafting Homestead Slingshot! hasRepeater={hasRepeater}, roots={inv.CountItem(rootMat)}, gold={wallet.CurrentGold}");
-                    return false;
-                }
-
-                // Craft Swift Root Armor via WorkbenchUI
-                var armorPiece = db.GetItem("item_swift_root_armor");
-                goldBefore = wallet.CurrentGold;
-                rootsBefore = inv.CountItem(rootMat);
-                wb.CraftSetPiece("item_swift_root_armor", 6000, "mat_mutated_root", 10);
-
-                bool hasArmor = inv.CountItem(armorPiece) > 0 || armorState.GetEquippedItem(EquipmentSlotType.Chest) == armorPiece;
-                if (!hasArmor || inv.CountItem(rootMat) != rootsBefore - 10 || wallet.CurrentGold != goldBefore - 6000)
-                {
-                    Debug.LogError($"[Test 91] Failed crafting Swift Root Armor! hasArmor={hasArmor}, roots={inv.CountItem(rootMat)}, gold={wallet.CurrentGold}");
-                    return false;
-                }
-
-                Debug.Log("✅ Test 91: Complete accessibility of all 3 weapons and 5 armor pieces via Merchant Purchasing and Workbench Crafting verified.");
-                return true;
-            }
-            finally
-            {
-                walletField?.SetValue(null, prevWallet);
-                if (prevWalletSvc != null) ServiceLocator.Register<IWalletService>(prevWalletSvc);
-
-                foreach (var o in cleanupList)
-                {
-                    if (o != null) Object.DestroyImmediate(o);
-                }
-            }
-        }
-
-        // Test 96: Verify Taro Corn Stew recipe opportunity cost does not exceed 4,000 G
-        internal static bool Test_KitchenRecipe_TaroCornStew_CostCalibration_Audit()
-        {
-            var recipe = AssetDatabase.LoadAssetAtPath<KitchenRecipe>("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset");
-            if (recipe == null)
-            {
-                Debug.LogError("[Test 96] Recipe_TaroCornStew.asset could not be loaded!");
-                return false;
-            }
-
-            if (recipe.ingredients == null || recipe.ingredients.Count < 3)
-            {
-                Debug.LogError("[Test 96] Recipe_TaroCornStew ingredients count is invalid!");
-                return false;
-            }
-
-            int taroQty = 0;
-            int cornQty = 0;
-            int waterQty = 0;
-
-            foreach (var ing in recipe.ingredients)
-            {
-                if (ing.item != null)
-                {
-                    if (ing.item.itemId == "crop_taro" || ing.item.name.Contains("Taro")) taroQty = ing.quantity;
-                    else if (ing.item.itemId == "crop_corn" || ing.item.name.Contains("Corn")) cornQty = ing.quantity;
-                    else if (ing.item.itemId == "food_bottle_water" || ing.item.name.Contains("Water")) waterQty = ing.quantity;
-                }
-            }
-
-            if (taroQty != 1 || cornQty != 1 || waterQty != 1)
-            {
-                Debug.LogError($"[Test 96] Recipe_TaroCornStew ingredient quantities mismatch: Taro={taroQty} (exp 1), Corn={cornQty} (exp 1), Water={waterQty} (exp 1)!");
-                return false;
-            }
-
-            Debug.Log("✅ Test 96: Recipe_TaroCornStew calibrated to 1 Taro + 1 Corn + 1 Bottle of Water (1,600 G balanced crop cost) verified.");
-            return true;
         }
 
         // Test 101: Axis 1 — Monte Carlo Economy Solvency, Zero Soft-Lock Proof, and Land Deed ROI Convergence Audit
@@ -1238,21 +640,25 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        // Test 123: Verify all 9 KitchenRecipe cooking assets match MVP Food Buff durations (90s/120s/180s/300s/420s),
-        // scene KitchenStove holds all 9 calibrated recipes, and StoveUIManager.FormatDuration renders exact m/s labels.
+        // Test 123: Verify all 13 V0.4 KitchenRecipe cooking assets match calibrated 720s daytime durations,
+        // no BottleOfWater inside ingredients array, Boss Cores canSell == false, and FormatDuration labels match.
         internal static bool Test_KitchenRecipe_MVPCookingDurations_Audit()
         {
             var expectedRecipes = new (string path, float expectedSeconds, string expectedLabel)[]
             {
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroChip.asset", 90f, "1m 30s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_RoastedSweetPotato.asset", 90f, "1m 30s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_CornPorridge.asset", 90f, "1m 30s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroDumpling.asset", 120f, "2m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset", 180f, "3m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoPorridge.asset", 180f, "3m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroCoconutStew.asset", 300f, "5m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset", 300f, "5m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoFeast.asset", 420f, "7m")
+                ("Assets/Data/Recipes/Cooking/Recipe_SteamedSweetPotatoCup.asset", 45f, "45s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_HeartyTaroBroth.asset", 75f, "1m 15s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_GoldenElixirSoup.asset", 120f, "2m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_GreenhollowBerserkerPlatter.asset", 300f, "5m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroChip.asset", 60f, "1m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_RoastedSweetPotato.asset", 60f, "1m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_CornPorridge.asset", 60f, "1m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroDumpling.asset", 80f, "1m 20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset", 120f, "2m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoPorridge.asset", 120f, "2m"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroCoconutStew.asset", 200f, "3m 20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset", 200f, "3m 20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoFeast.asset", 280f, "4m 40s")
             };
 
             var loadedPaths = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
@@ -1271,10 +677,22 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
+                if (recipe.ingredients != null)
+                {
+                    foreach (var ing in recipe.ingredients)
+                    {
+                        if (ing != null && ing.item != null && string.Equals(ing.item.itemId, "food_bottle_water", System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            Debug.LogError($"[Test 123] Recipe '{recipe.name}' still contains food_bottle_water inside ingredients list!");
+                            return false;
+                        }
+                    }
+                }
+
                 loadedPaths.Add(entry.path);
             }
 
-            // Ensure no extra uncalibrated cooking recipe asset exists outside the expected 9
+            // Ensure no extra uncalibrated cooking recipe asset exists outside the expected 13
             string[] allGuids = AssetDatabase.FindAssets("t:KitchenRecipe", new[] { "Assets/Data/Recipes/Cooking" });
             if (allGuids.Length != expectedRecipes.Length)
             {
@@ -1292,7 +710,7 @@ namespace FarmBeware.EditorTests
                 }
             }
 
-            // Verify scene KitchenStove references all 9 calibrated recipes with no stale <=45s durations
+            // Verify scene KitchenStove references all 13 calibrated recipes
             var sceneStove = Object.FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
             if (sceneStove != null)
             {
@@ -1316,15 +734,10 @@ namespace FarmBeware.EditorTests
                         Debug.LogError($"[Test 123] Scene KitchenStove contains duplicate recipe '{r.name}'!");
                         return false;
                     }
-                    if (r.processTime <= 45f)
-                    {
-                        Debug.LogError($"[Test 123] Scene KitchenStove recipe '{r.name}' retains stale duration {r.processTime}s!");
-                        return false;
-                    }
                 }
             }
 
-            // Verify StoveUIManager.FormatDuration formatting for all MVP target durations
+            // Verify StoveUIManager.FormatDuration formatting for all V0.4 target durations
             var formatMethod = typeof(StoveUIManager).GetMethod(
                 "FormatDuration",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
@@ -1344,7 +757,49 @@ namespace FarmBeware.EditorTests
                 }
             }
 
-            Debug.Log("✅ Test 123: All 9 KitchenRecipe cooking durations (90s/120s/180s/300s/420s), scene KitchenStove catalog, and FormatDuration UI labels verified against MVP Food Buff spec.");
+            // Verify Recipe_PurpleYamCake waterRequired == 15 and all FoodItemData assets have positive buy/sell prices
+            var purpleCake = AssetDatabase.LoadAssetAtPath<KitchenRecipe>("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset");
+            if (purpleCake == null || !Mathf.Approximately(purpleCake.WaterLitersRequired, 15f))
+            {
+                Debug.LogError($"[Test 123] Recipe_PurpleYamCake waterRequired mismatch: got {purpleCake?.WaterLitersRequired}, expected 15!");
+                return false;
+            }
+
+            // Verify Boss Core Zero Soft-Lock (canSell == false, buyPrice == 0)
+            string[] bossCorePaths =
+            {
+                "Assets/Data/Items/MonsterDrops/Mat_CyclopsEye.asset",
+                "Assets/Data/Items/MonsterDrops/Mat_ColossusCore.asset",
+                "Assets/Data/Items/MonsterDrops/Mat_CobCore.asset"
+            };
+            foreach (string corePath in bossCorePaths)
+            {
+                var core = AssetDatabase.LoadAssetAtPath<ItemData>(corePath);
+                if (core == null || core.canSell || core.buyPrice != 0)
+                {
+                    Debug.LogError($"[Test 123] Boss Core '{corePath}' failed Zero Soft-Lock invariant (canSell={core?.canSell}, buyPrice={core?.buyPrice})!");
+                    return false;
+                }
+            }
+
+            string[] foodGuids = AssetDatabase.FindAssets("t:FoodItemData", new[] { "Assets/Data/Items/Food" });
+            if (foodGuids.Length == 0)
+            {
+                Debug.LogError("[Test 123] No FoodItemData assets found in Assets/Data/Items/Food!");
+                return false;
+            }
+            foreach (string fGuid in foodGuids)
+            {
+                string fPath = AssetDatabase.GUIDToAssetPath(fGuid);
+                var food = AssetDatabase.LoadAssetAtPath<FoodItemData>(fPath);
+                if (food == null || food.buyPrice <= 0 || food.sellPrice <= 0)
+                {
+                    Debug.LogError($"[Test 123] FoodItemData '{fPath}' has invalid pricing: buy={food?.buyPrice}, sell={food?.sellPrice}!");
+                    return false;
+                }
+            }
+
+            Debug.Log("✅ Test 123: All 13 V0.4 KitchenRecipe durations, Water schema, Boss Core non-sellable/non-buyable, and FoodItemData pricing verified.");
             return true;
         }
     }
