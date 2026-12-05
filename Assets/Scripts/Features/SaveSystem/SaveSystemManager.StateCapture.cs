@@ -90,7 +90,11 @@ namespace FeaturesSaveSystem
                             description = sb.Description
                         });
                     }
+                    data.activeGastronomyBuff = buffService.ActiveGastronomyBuffId;
                 }
+
+                var vitalsCapture = player.GetComponent<IPlayerVitalsAction>();
+                data.hasWellRestedBuff = vitalsCapture != null && vitalsCapture.IsWellRestedActive;
             }
 
             // 2. Gold
@@ -102,10 +106,12 @@ namespace FeaturesSaveSystem
             // 3. Water Bottle, Plant Waterer & Garden Well
             if (PlayerWaterBottle.Instance != null)
             {
+                data.waterBottleLevel = PlayerWaterBottle.Instance.BottleLevel;
                 data.waterBottleAmount = PlayerWaterBottle.Instance.CurrentWater;
             }
             if (FeaturesFarming.PlantWaterer.Instance != null)
             {
+                data.plantWatererLevel = FeaturesFarming.PlantWaterer.Instance.WatererLevel;
                 data.plantWatererAmount = FeaturesFarming.PlantWaterer.Instance.CurrentWater;
             }
             if (FeaturesFarming.WaterWellInteractable.Instance != null)
@@ -141,9 +147,16 @@ namespace FeaturesSaveSystem
             }
 
             // 5. Farmland Crops & Capacity
-            data.unlockedFarmlandPlots = FeaturesFarming.FarmlandExpansionManager.Instance != null
-                ? FeaturesFarming.FarmlandExpansionManager.Instance.UnlockedPlotCount
-                : 6;
+            if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
+            {
+                data.unlockedFarmlandPlots = FeaturesFarming.FarmlandExpansionManager.Instance.UnlockedPlotCount;
+                data.isHarvestMoonNextDay = FeaturesFarming.FarmlandExpansionManager.Instance.IsHarvestMoonNextDay;
+                data.isHarvestMoonActiveToday = FeaturesFarming.FarmlandExpansionManager.Instance.IsHarvestMoonActiveToday;
+            }
+            else
+            {
+                data.unlockedFarmlandPlots = 6;
+            }
             var tiles = FindObjectsByType<FarmlandTile>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             if (tiles != null)
             {
@@ -163,7 +176,8 @@ namespace FeaturesSaveSystem
                         seedItemId = seedId,
                         growthProgress = tile.GrowthProgress,
                         currentTimer = tile.CurrentTimer,
-                        growthDuration = tile.GrowthDuration
+                        growthDuration = tile.GrowthDuration,
+                        remainingPerfectTimingSeconds = tile.RemainingPerfectTimingSeconds
                     });
                 }
             }
@@ -199,6 +213,9 @@ namespace FeaturesSaveSystem
                 data.sweetPotatoPathUnlocked = wu.sweetPotatoPathUnlocked;
                 data.taroPathUnlocked = wu.taroPathUnlocked;
                 data.cornPathUnlocked = wu.cornPathUnlocked;
+                data.hasEverUnlockedSweetPotato = wu.hasEverUnlockedSweetPotato || wu.sweetPotatoPathUnlocked;
+                data.hasEverUnlockedTaro = wu.hasEverUnlockedTaro || wu.taroPathUnlocked;
+                data.hasEverUnlockedCorn = wu.hasEverUnlockedCorn || wu.cornPathUnlocked;
             }
             if (FeaturesWorkbench.PlayerArmorUpgradeState.Instance != null)
             {
@@ -261,6 +278,7 @@ namespace FeaturesSaveSystem
             var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
             if (kitchenSink != null)
             {
+                data.kitchenSinkLevel = kitchenSink.SinkLevel;
                 var inSlot = kitchenSink.InputSlot;
                 if (inSlot != null && !inSlot.IsEmpty && inSlot.item != null)
                 {
@@ -286,6 +304,10 @@ namespace FeaturesSaveSystem
 
             // 9c. Kitchen Stove Active Burners & Output State
             var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            if (kitchenStove != null)
+            {
+                data.kitchenStoveLevel = kitchenStove.StoveLevel;
+            }
             if (kitchenStove != null && kitchenStove.CookingSlots != null)
             {
                 for (int i = 0; i < kitchenStove.CookingSlots.Length; i++)
@@ -334,6 +356,8 @@ namespace FeaturesSaveSystem
 
                 storyService.ExportCooldowns(out data.lastPlayedBeatKeys, out data.lastPlayedDays);
                 storyService.ExportPendingModals(out data.pendingModalBeatIds);
+                data.readJournalIds = new List<string>(storyService.ReadJournalIds);
+                data.hasCompletedDay100Ending = storyService.HasCompletedDay100Ending;
             }
 
             // 11. Quest Progress Persistence
@@ -351,6 +375,48 @@ namespace FeaturesSaveSystem
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// Restores and clamps (&gt;= 1) V0.4 Homestead/Kitchen/Water upgrade levels BEFORE restoring water volumes
+        /// or active stove burner slots, preserving backward compatibility with Alpha 0.3.0 saves.
+        /// </summary>
+        public static void RestoreV04HomesteadLevelsAndWater(
+            GameSaveData data,
+            KitchenSinkInteractable kitchenSink,
+            KitchenStove kitchenStove,
+            PlayerWaterBottle waterBottle,
+            FeaturesFarming.PlantWaterer plantWaterer)
+        {
+            if (data == null) return;
+
+            if (kitchenSink != null)
+            {
+                kitchenSink.SetSinkLevel(Mathf.Max(1, data.kitchenSinkLevel));
+            }
+
+            if (kitchenStove != null)
+            {
+                kitchenStove.SetStoveLevel(Mathf.Max(1, data.kitchenStoveLevel));
+            }
+
+            if (waterBottle != null)
+            {
+                int bottleLv = Mathf.Max(1, data.waterBottleLevel);
+                waterBottle.SetBottleLevel(bottleLv);
+                float maxCap = waterBottle.MaxWater;
+                float bottleAmt = data.waterBottleAmount >= 0f ? Mathf.Clamp(data.waterBottleAmount, 0f, maxCap) : maxCap;
+                waterBottle.SetWater(bottleAmt);
+            }
+
+            if (plantWaterer != null)
+            {
+                int watererLv = Mathf.Max(1, data.plantWatererLevel);
+                plantWaterer.SetWatererLevel(watererLv);
+                float maxCap = plantWaterer.MaxWater;
+                float plantAmt = data.plantWatererAmount >= 0f ? Mathf.Clamp(data.plantWatererAmount, 0f, maxCap) : maxCap;
+                plantWaterer.SetWater(plantAmt);
+            }
         }
 
         private void ApplyLoadedGameState(GameSaveData data)
@@ -460,7 +526,9 @@ namespace FeaturesSaveSystem
                         }
                         buffService.RestoreFromBuffSnapshots(snapshots);
                     }
+                    buffService.RestoreGastronomyBuff(data.activeGastronomyBuff, -1f);
                 }
+                player.GetComponent<IPlayerVitalsAction>()?.SetWellRestedActive(data.hasWellRestedBuff);
             }
 
             // 4. Gold
@@ -469,17 +537,16 @@ namespace FeaturesSaveSystem
                 PlayerWallet.Instance.SetGold(data.gold);
             }
 
-            // 5. Water Bottle, Plant Waterer & Garden Well
-            if (PlayerWaterBottle.Instance != null)
-            {
-                float bottleAmt = data.waterBottleAmount >= 0f ? Mathf.Clamp(data.waterBottleAmount, 0f, 100f) : 100f;
-                PlayerWaterBottle.Instance.SetWater(bottleAmt);
-            }
-            if (FeaturesFarming.PlantWaterer.Instance != null)
-            {
-                float plantAmt = data.plantWatererAmount >= 0f ? data.plantWatererAmount : 100f;
-                FeaturesFarming.PlantWaterer.Instance.SetWater(plantAmt);
-            }
+            // 5. Restore & clamp V0.4 Kitchen/Water upgrade levels (>= 1 for backward-compat with Alpha 0.3.0 saves)
+            //    BEFORE restoring water volumes, sink state, and active stove burner slots!
+            var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            RestoreV04HomesteadLevelsAndWater(
+                data,
+                kitchenSink,
+                kitchenStove,
+                PlayerWaterBottle.Instance,
+                FeaturesFarming.PlantWaterer.Instance);
             if (FeaturesFarming.WaterWellInteractable.Instance != null)
             {
                 FeaturesFarming.WaterWellInteractable.Instance.RestoreWellState(
@@ -505,6 +572,9 @@ namespace FeaturesSaveSystem
                     wu.taroPathUnlocked = data.taroPathUnlocked;
                     wu.cornPathUnlocked = data.cornPathUnlocked;
                 }
+                wu.hasEverUnlockedSweetPotato = data.hasEverUnlockedSweetPotato || wu.sweetPotatoPathUnlocked;
+                wu.hasEverUnlockedTaro = data.hasEverUnlockedTaro || wu.taroPathUnlocked;
+                wu.hasEverUnlockedCorn = data.hasEverUnlockedCorn || wu.cornPathUnlocked;
                 wu.RecalculateStats();
             }
             if (FeaturesWorkbench.PlayerArmorUpgradeState.Instance != null)
@@ -529,7 +599,6 @@ namespace FeaturesSaveSystem
             RestoreContainerInventories(data);
 
             // 7b. Kitchen Sink Washing & Bottle Refill State
-            var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
             if (kitchenSink != null)
             {
                 kitchenSink.RestoreSinkState(
@@ -547,7 +616,6 @@ namespace FeaturesSaveSystem
             }
 
             // 7c. Kitchen Stove Active Burners & Output State
-            var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
             if (kitchenStove != null)
             {
                 kitchenStove.RestoreStoveState(data.stoveBurnerSlots, ResolveItem);
@@ -577,7 +645,7 @@ namespace FeaturesSaveSystem
             if (FeaturesTime.DayNightTimeManager.Instance != null)
             {
                 float targetHour = data.currentHour > 0f ? data.currentHour : (data.currentPhase == 1 ? 18.0f : 6.0f);
-                FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(data.currentDay, targetHour);
+                FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(data.currentDay, targetHour, notifyEvents: false);
             }
 
             // 10. Instant Atmospheric Environment Sync
@@ -635,9 +703,13 @@ namespace FeaturesSaveSystem
             }
 
             // 12. Farmland Crops & Capacity
-            if (FeaturesFarming.FarmlandExpansionManager.Instance != null && data.unlockedFarmlandPlots >= 6)
+            if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
             {
-                FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(data.unlockedFarmlandPlots);
+                if (data.unlockedFarmlandPlots >= 6)
+                {
+                    FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(data.unlockedFarmlandPlots);
+                }
+                FeaturesFarming.FarmlandExpansionManager.Instance.SetHarvestMoonState(data.isHarvestMoonActiveToday, data.isHarvestMoonNextDay);
             }
 
             var tiles = FindObjectsByType<FarmlandTile>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -668,6 +740,7 @@ namespace FeaturesSaveSystem
                             savedTile.currentTimer,
                             savedTile.growthDuration
                         );
+                        tile.RestorePerfectTimingRemaining(savedTile.remainingPerfectTimingSeconds);
                     }
                 }
             }
@@ -708,20 +781,27 @@ namespace FeaturesSaveSystem
                 );
             }
 
-            // 16. Storyline Progression
+            // 16. Storyline Progression (hydrated after Day/Time without pre-load DayChanged side effects)
             var loadedStoryService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IStorylineService>();
-            if (loadedStoryService != null && data.triggeredStoryBeats != null)
+            if (loadedStoryService != null)
             {
                 loadedStoryService.RestoreState(
                     data.storyChapter,
-                    data.triggeredStoryBeats,
-                    data.unlockedJournalEntries,
+                    data.triggeredStoryBeats ?? new List<string>(),
+                    data.unlockedJournalEntries ?? new List<string>(),
                     data.isStoryComplete,
                     data.narrativeFacts,
                     data.lastPlayedBeatKeys,
                     data.lastPlayedDays,
-                    data.pendingModalBeatIds
+                    data.pendingModalBeatIds,
+                    data.readJournalIds,
+                    data.hasCompletedDay100Ending
                 );
+
+                int activeThreats = FeaturesCombat.NightBrawlManager.Instance != null
+                    ? FeaturesCombat.NightBrawlManager.Instance.ActiveEnemiesCount
+                    : (data.activeEnemies != null ? data.activeEnemies.Count : 0);
+                loadedStoryService.SyncAfterSaveLoad(data.currentDay, activeThreats);
             }
 
             // 17. Quest Progress Persistence
@@ -736,6 +816,29 @@ namespace FeaturesSaveSystem
             if (loadedAchievementService != null)
             {
                 loadedAchievementService.ImportSavePayload(data.achievementPayload);
+            }
+
+            // 19. Reconcile V0.5 saves so already-achieved 16 plots or Lv.10 + 5-armor loadouts cannot soft-lock V0.6 rules
+            int reconciledPlots = FeaturesFarming.FarmlandExpansionManager.Instance != null
+                ? FeaturesFarming.FarmlandExpansionManager.Instance.UnlockedPlotCount
+                : Mathf.Max(6, data.unlockedFarmlandPlots);
+            AchievementTelemetryHooks.ReportFarmlandPlotsExpanded(reconciledPlots);
+
+            var wuRecon = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+            var auRecon = FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+            if (wuRecon != null || auRecon != null)
+            {
+                int armorPieces = auRecon != null ? auRecon.GetAggregatedArmorStats().EquippedArmorPieceCount : 0;
+                AchievementTelemetryHooks.ReportEquipmentSnapshot(
+                    wuRecon != null ? wuRecon.weaponLevel : 1,
+                    auRecon != null ? auRecon.armorLevel : 1,
+                    armorPieces,
+                    wuRecon != null ? (int)wuRecon.activeSpecialization : 0,
+                    wuRecon != null ? wuRecon.specializationNodeLevel : 0,
+                    wuRecon != null && (wuRecon.hasEverUnlockedSweetPotato || wuRecon.sweetPotatoPathUnlocked),
+                    wuRecon != null && (wuRecon.hasEverUnlockedTaro || wuRecon.taroPathUnlocked),
+                    wuRecon != null && (wuRecon.hasEverUnlockedCorn || wuRecon.cornPathUnlocked),
+                    goldSpent: 0);
             }
         }
 

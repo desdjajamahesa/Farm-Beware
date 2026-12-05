@@ -67,6 +67,7 @@ namespace FeaturesStoryline.UI
 
         private readonly List<JournalEntryData> _unlockedEntries = new List<JournalEntryData>();
         private readonly List<Image> _entryButtonBackgrounds = new List<Image>();
+        private readonly List<TextMeshProUGUI> _entryLabelTexts = new List<TextMeshProUGUI>();
         private int _currentIndex = 0;
 
         public bool IsOpen => journalRoot != null && journalRoot.activeSelf;
@@ -202,6 +203,7 @@ namespace FeaturesStoryline.UI
                 else DestroyImmediate(child.gameObject);
             }
             _entryButtonBackgrounds.Clear();
+            _entryLabelTexts.Clear();
 
             if (_unlockedEntries.Count == 0)
             {
@@ -246,13 +248,24 @@ namespace FeaturesStoryline.UI
                 trt.offsetMax = new Vector2(-10f, -4f);
 
                 var tmp = txtGO.GetComponent<TextMeshProUGUI>();
-                tmp.text = $"<b>{i + 1}.</b> {entry.title}";
+                tmp.text = FormatEntrySidebarLabel(i, entry);
                 tmp.fontSize = 13f;
                 tmp.color = WoodenBoardStyle.TextCream;
                 tmp.alignment = TextAlignmentOptions.MidlineLeft;
                 tmp.overflowMode = TextOverflowModes.Ellipsis;
                 tmp.raycastTarget = false;
+                _entryLabelTexts.Add(tmp);
             }
+        }
+
+        private static string FormatEntrySidebarLabel(int index, JournalEntryData entry)
+        {
+            if (entry == null) return string.Empty;
+            bool isUnread = StorylineManager.Instance != null &&
+                            StorylineManager.Instance.Engine != null &&
+                            !StorylineManager.Instance.Engine.IsJournalRead(entry.entryId);
+            string prefix = isUnread ? "<color=#F5D166>[NEW]</color> " : string.Empty;
+            return $"{prefix}<b>{index + 1}.</b> {entry.title}";
         }
 
         private void SelectEntry(int index)
@@ -268,7 +281,7 @@ namespace FeaturesStoryline.UI
             {
                 if (pageTitleText != null) pageTitleText.text = "No Story Documents Unlocked";
                 if (pageAuthorText != null) pageAuthorText.text = string.Empty;
-                if (pageBodyText != null) pageBodyText.text = "Explore the farm, clear new plots, and survive the mutant attacks to recover declassified factory dossiers and field logs.";
+                if (pageBodyText != null) pageBodyText.text = "Explore Greenhollow, tend the terraces, and survive the night sieges to recover Grandfather's ledger notes and Heartroot records.";
                 if (pageNumberText != null) pageNumberText.text = "0 / 0";
                 if (prevPageButton != null) prevPageButton.interactable = false;
                 if (nextPageButton != null) nextPageButton.interactable = false;
@@ -277,6 +290,12 @@ namespace FeaturesStoryline.UI
 
             _currentIndex = Mathf.Clamp(_currentIndex, 0, _unlockedEntries.Count - 1);
             var entry = _unlockedEntries[_currentIndex];
+
+            ServiceLocator.Resolve<IStorylineService>()?.MarkJournalRead(entry.entryId);
+            if (_currentIndex < _entryLabelTexts.Count && _entryLabelTexts[_currentIndex] != null)
+            {
+                _entryLabelTexts[_currentIndex].text = FormatEntrySidebarLabel(_currentIndex, entry);
+            }
 
             if (pageTitleText != null) pageTitleText.text = entry.title;
             if (pageAuthorText != null) pageAuthorText.text = $"Written by: {entry.author} (Chapter {entry.chapter})";

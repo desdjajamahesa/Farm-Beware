@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: FIRST_HARVEST_REACTION
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: FIRST_HARVEST_REACTION
+  chapter: 1
+  tags: []
+  triggerType: 9
+  triggerDay: 0
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 3
+  cooldownDays: 0
+  deliveryType: 0
+  title: Clean Roots Reclaimed
+  speakerName: Ucup
+  narrativeText: A full basket harvested before nightfall. Clean them at the sink
+    or cook rations at the stove!
+  hudBannerText: A full basket harvested before nightfall. Clean them at the sink
+    or cook rations at the stove!
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

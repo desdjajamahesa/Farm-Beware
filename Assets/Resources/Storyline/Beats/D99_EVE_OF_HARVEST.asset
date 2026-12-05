@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D99_EVE_OF_HARVEST
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D99_EVE_OF_HARVEST
+  chapter: 10
+  tags: []
+  triggerType: 2
+  triggerDay: 99
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 9
+  cooldownDays: 0
+  deliveryType: 0
+  title: Eve of Day 100
+  speakerName: Ucup
+  narrativeText: One more sunrise until stabilization. Make every seed, forge upgrade,
+    and dish count!
+  hudBannerText: One more sunrise until stabilization. Make every seed, forge upgrade,
+    and dish count!
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

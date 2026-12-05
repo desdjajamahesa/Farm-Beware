@@ -63,8 +63,10 @@ namespace FeaturesStoryline.UI
         private Coroutine _activeIntroRoutine;
         private Transform _cameraFocusPivot;
         private Transform _previousCameraTarget;
+        private bool _isBossFocusActive = false;
 
         public bool IsPlayingIntro => _activeIntroRoutine != null;
+        public bool IsBossFocusActive => _isBossFocusActive;
 
         private void Awake()
         {
@@ -170,6 +172,8 @@ namespace FeaturesStoryline.UI
                 StopCoroutine(_activeIntroRoutine);
                 _activeIntroRoutine = null;
             }
+            _isBossFocusActive = false;
+            UIModalHelper.RemovePauseLock("BossIntro");
             if (bossCardPanel != null)
             {
                 bossCardPanel.SetActive(false);
@@ -196,6 +200,11 @@ namespace FeaturesStoryline.UI
 
         public void PlayBossIntro(string bossTitle, string subtitle, string loreText, Vector3? focusWorldPosition = null, float duration = 3.5f, Action onComplete = null)
         {
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke();
+                return;
+            }
             EnsureUIHierarchy();
 
             // Gating 1: If DayTransitionUI is actively playing, defer boss intro presentation until transition completes
@@ -242,6 +251,9 @@ namespace FeaturesStoryline.UI
 
         private IEnumerator RoutineBossIntro(string title, string subtitle, string lore, Vector3? focusPos, float duration, Action onComplete)
         {
+            _isBossFocusActive = true;
+            UIModalHelper.AddPauseLock("BossIntro");
+
             var isoCam = FeaturesCamera.IsometricCameraController.Instance;
             if (focusPos.HasValue && isoCam != null)
             {
@@ -263,30 +275,38 @@ namespace FeaturesStoryline.UI
                     if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = 0f;
                 }
 
-                // Fade in card
+                // Fade in card (unscaled time so PauseLock Time.timeScale=0f does not freeze intro)
                 float t = 0f;
-                while (t < 0.4f)
+                while (t < 0.25f)
                 {
                     t += Time.unscaledDeltaTime;
-                    if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = Mathf.Clamp01(t / 0.4f);
+                    if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = Mathf.Clamp01(t / 0.25f);
                     yield return null;
                 }
                 if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = 1f;
 
-                // Wait for display duration
-                yield return new WaitForSecondsRealtime(duration);
+                // Focus hold (~1.5s camera focus window)
+                float holdDuration = Mathf.Clamp(duration, 0.8f, 1.8f);
+                float holdElapsed = 0f;
+                while (holdElapsed < holdDuration)
+                {
+                    holdElapsed += Time.unscaledDeltaTime;
+                    yield return null;
+                }
 
                 // Fade out
                 t = 0f;
-                while (t < 0.4f)
+                while (t < 0.25f)
                 {
                     t += Time.unscaledDeltaTime;
-                    if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = 1f - Mathf.Clamp01(t / 0.4f);
+                    if (bossCardCanvasGroup != null) bossCardCanvasGroup.alpha = 1f - Mathf.Clamp01(t / 0.25f);
                     yield return null;
                 }
             }
             finally
             {
+                _isBossFocusActive = false;
+                UIModalHelper.RemovePauseLock("BossIntro");
                 if (bossCardPanel != null) bossCardPanel.SetActive(false);
                 RestoreCameraTarget();
                 _activeIntroRoutine = null;

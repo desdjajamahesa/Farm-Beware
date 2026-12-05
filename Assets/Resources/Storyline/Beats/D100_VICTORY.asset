@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D100_VICTORY
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D100_VICTORY
+  chapter: 10
+  tags: []
+  triggerType: 7
+  triggerDay: 100
+  triggerWave: 0
+  triggerBossType: 5
+  prerequisiteBeatIds: []
+  criteria:
+  - key: 0
+    op: 1
+    targetValue: 100
+    scoreWeight: 10
+    isRequired: 1
+  mutations:
+  - key: 20
+    op: 0
+    operandValue: 1
+  - key: 16
+    op: 0
+    operandValue: 10
+  - key: 18
+    op: 0
+    operandValue: 0
+  - key: 14
+    op: 3
+    operandValue: 4
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 3
+  title: Heartroot Regulator Repaired
+  speakerName: Ucup
+  narrativeText: The Ranger dissolves into amber spores as Ucup slams the replacement
+    collar onto the Heartroot Regulator! Across Greenhollow, the trembling earth
+    exhales into stillness.
+  hudBannerText: The Ranger dissolves into amber spores as Ucup slams the replacement
+    collar onto the Heartroot Regulator! Across Greenhollow, the trembling earth
+    exhales into stillness.
+  unlocksJournalEntry: 1
+  journalEntry: {fileID: 11400000, guid: 98023b066eb1b204793b900e8a6a27d6, type: 2}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines:
+  - speaker: Ucup
+    portrait: {fileID: 0}
+    text: The Ranger scatters into harmless gold pollen! Clear out any remaining
+      stragglers before locking the collar!
+    voiceCue: {fileID: 0}
+  - speaker: Ucup
+    portrait: {fileID: 0}
+    text: "Tonight Greenhollow breaks free of the blight\u2014Grandfather's homestead
+      will finally know dawn without siege."
+    voiceCue: {fileID: 0}
+  choices: []
+  isNonBlockingBark: 0

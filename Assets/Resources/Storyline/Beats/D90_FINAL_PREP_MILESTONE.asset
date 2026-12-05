@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D90_FINAL_PREP_MILESTONE
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D90_FINAL_PREP_MILESTONE
+  chapter: 9
+  tags: []
+  triggerType: 1
+  triggerDay: 90
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 18
+    op: 2
+    operandValue: 94
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 3
+  title: "Day 90 \u2014 Regulator Seals Forged"
+  speakerName: Ucup
+  narrativeText: "Ninety nights behind me, and the brass Regulator sleeve sits packed
+    by the workbench. Tomorrow begins the final ten nights\u2014The Last Harvest."
+  hudBannerText: "Ninety nights behind me, and the brass Regulator sleeve sits packed
+    by the workbench. Tomorrow begins the final ten nights\u2014The Last Harvest."
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

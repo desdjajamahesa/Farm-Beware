@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D85_DUAL_COLOSSUS_BARK
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D85_DUAL_COLOSSUS_BARK
+  chapter: 9
+  tags: []
+  triggerType: 6
+  triggerDay: 85
+  triggerWave: 0
+  triggerBossType: 3
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 8
+  cooldownDays: 0
+  deliveryType: 8
+  title: "Day 85 \u2014 Twin Siege (Colossus)"
+  speakerName: Ucup
+  narrativeText: "And a Taro Colossus beside it\u2014isolate one giant at a time!"
+  hudBannerText: "And a Taro Colossus beside it\u2014isolate one giant at a time!"
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 1

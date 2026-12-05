@@ -38,7 +38,8 @@ namespace FeaturesStoryline.Data
         BossIntro,         // Cinematic title card and intro camera focus (Cutscene mode)
         FullScreenOverlay, // Cinematic black screen fade with centered lore text (prologue/epilogue)
         DreamSequence,     // Dream vignette during night rest transition
-        TimelineCutscene   // Unity Timeline PlayableDirector cinematic cutscene
+        TimelineCutscene,  // Unity Timeline PlayableDirector cinematic cutscene
+        CombatBark         // Non-blocking combat toast/bark (0s input lock, bypasses combat gating)
     }
 
     /// <summary>

@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D81_ARC9_START
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D81_ARC9_START
+  chapter: 9
+  tags: []
+  triggerType: 1
+  triggerDay: 81
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 9
+  cooldownDays: 0
+  deliveryType: 3
+  title: 'Arc 9: The Final Preparation'
+  speakerName: Ucup
+  narrativeText: Drawn from Grandfather's schematics, I drafted the Regulator stabilization
+    list at the bench. Ten days left to finish forging tools, armor, and rations.
+  hudBannerText: Drawn from Grandfather's schematics, I drafted the Regulator stabilization
+    list at the bench. Ten days left to finish forging tools, armor, and rations.
+  unlocksJournalEntry: 1
+  journalEntry: {fileID: 11400000, guid: eb45534dcec9c1b489cadbf49a034669, type: 2}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

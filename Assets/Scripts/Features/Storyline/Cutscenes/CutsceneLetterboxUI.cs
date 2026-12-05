@@ -813,10 +813,10 @@ namespace FeaturesStoryline.Cutscenes
 
             string[] cardTexts = new string[4]
             {
-                "“Ten years in the army was enough.\nAt thirty, I just wanted a quiet life.”",
-                "“I used all my savings to buy a cheap piece of land\nfar away from the city.”",
-                "“For a while, everything went fine.\nI cleared the weeds and built a few small farm plots.”",
-                "“Life was peaceful...\nuntil the day I started digging in an untouched part of the field.”"
+                "\"Years away from Greenhollow kept my blades sharp,\nbut Grandfather's last letter called me home.\"",
+                "\"He wrote that the old valley soil still remembers every hand\nthat tended it—and that the Heartroot needs a keeper.\"",
+                "\"I cleared the overgrown weeds and rebuilt the first terrace beds.\nFor a quiet moment, the homestead breathed again.\"",
+                "\"Until one dusk when I unearthed the stone Seal beneath the field\nand felt something ancient stir beneath the roots.\""
             };
 
             for (int i = 0; i < 4; i++)

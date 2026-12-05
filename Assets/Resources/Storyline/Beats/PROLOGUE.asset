@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: PROLOGUE
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: PROLOGUE
+  chapter: 1
+  tags: []
+  triggerType: 0
+  triggerDay: 0
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 16
+    op: 0
+    operandValue: 1
+  - key: 18
+    op: 0
+    operandValue: 5
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 5
+  title: Greenhollow Homestead
+  speakerName: Ucup
+  narrativeText: Years after Grandfather left the keys behind, Ucup returns to the
+    silent homestead at the edge of Greenhollow. Get inside before dark, rest until
+    Dawn, and see what still sleeps beneath this soil.
+  hudBannerText: Years after Grandfather left the keys behind, Ucup returns to the
+    silent homestead at the edge of Greenhollow. Get inside before dark, rest until
+    Dawn, and see what still sleeps beneath this soil.
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

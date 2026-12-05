@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D40_CYCLOPS_SPAWN
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D40_CYCLOPS_SPAWN
+  chapter: 4
+  tags: []
+  triggerType: 6
+  triggerDay: 40
+  triggerWave: 0
+  triggerBossType: 1
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 4
+  title: Cyclops Tuber Maw
+  speakerName: System
+  narrativeText: "The First Guardian tears out of the sinkhole clearing\u2014one
+    glaring eye locked onto the farmhouse!"
+  hudBannerText: "The First Guardian tears out of the sinkhole clearing\u2014one
+    glaring eye locked onto the farmhouse!"
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 1
+  screenShakeIntensity: 0.7
+  screenShakeDuration: 0.9
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

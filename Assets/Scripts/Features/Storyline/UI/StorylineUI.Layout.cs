@@ -13,8 +13,12 @@ namespace FeaturesStoryline.UI
         {
             if (targetCanvas == null)
             {
-                var canvasObj = GameObject.Find("UI_Canvas");
-                if (canvasObj != null) targetCanvas = canvasObj.GetComponent<Canvas>();
+                targetCanvas = GetComponentInParent<Canvas>(true);
+                if (targetCanvas == null)
+                {
+                    var canvasObj = GameObject.Find("UI_Canvas");
+                    if (canvasObj != null) targetCanvas = canvasObj.GetComponent<Canvas>();
+                }
                 if (targetCanvas == null) targetCanvas = FindFirstObjectByType<Canvas>();
             }
 
@@ -181,7 +185,7 @@ namespace FeaturesStoryline.UI
                     btnRT.sizeDelta = new Vector2(140f, 36f);
                     btnGO.GetComponent<Image>().color = new Color(0.2f, 0.45f, 0.3f);
                     dialogueContinueButton = btnGO.GetComponent<Button>();
-                    dialogueContinueButton.onClick.AddListener(DismissDialogue);
+                    dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
 
                     var btnTextGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
                     btnTextGO.transform.SetParent(btnGO.transform, false);
@@ -216,8 +220,15 @@ namespace FeaturesStoryline.UI
                     if (dialogueContinueButton != null)
                     {
                         dialogueContinueButton.onClick.RemoveListener(DismissDialogue);
-                        dialogueContinueButton.onClick.AddListener(DismissDialogue);
+                        dialogueContinueButton.onClick.RemoveListener(HandleContinueClicked);
+                        dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
                     }
+                }
+                else
+                {
+                    dialogueContinueButton.onClick.RemoveListener(DismissDialogue);
+                    dialogueContinueButton.onClick.RemoveListener(HandleContinueClicked);
+                    dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
                 }
                 var btnTxt = dialoguePanel.transform.Find("DialogueButton/Text")?.GetComponent<TextMeshProUGUI>()
                           ?? dialoguePanel.transform.Find("DialogueButton")?.GetComponentInChildren<TextMeshProUGUI>();
@@ -237,6 +248,44 @@ namespace FeaturesStoryline.UI
                 {
                     dialoguePanel.AddComponent<GraphicRaycaster>();
                 }
+
+                // Portrait container (auto-hidden whenever Portrait sprite == null)
+                if (dialoguePortraitContainer == null)
+                {
+                    var existingPortraitContainer = dialoguePanel.transform.Find("DialoguePortraitContainer");
+                    if (existingPortraitContainer != null)
+                    {
+                        dialoguePortraitContainer = existingPortraitContainer.gameObject;
+                        dialoguePortraitImage = existingPortraitContainer.Find("DialoguePortrait")?.GetComponent<Image>();
+                    }
+                    else
+                    {
+                        dialoguePortraitContainer = new GameObject("DialoguePortraitContainer", typeof(RectTransform), typeof(Image));
+                        dialoguePortraitContainer.transform.SetParent(dialoguePanel.transform, false);
+                        var pRT = dialoguePortraitContainer.GetComponent<RectTransform>();
+                        pRT.anchorMin = new Vector2(0f, 0.5f);
+                        pRT.anchorMax = new Vector2(0f, 0.5f);
+                        pRT.pivot = new Vector2(0f, 0.5f);
+                        pRT.anchoredPosition = new Vector2(20f, 0f);
+                        pRT.sizeDelta = new Vector2(104f, 104f);
+                        dialoguePortraitContainer.GetComponent<Image>().color = new Color(0.14f, 0.18f, 0.22f, 0.92f);
+
+                        var portraitImgGO = new GameObject("DialoguePortrait", typeof(RectTransform), typeof(Image));
+                        portraitImgGO.transform.SetParent(dialoguePortraitContainer.transform, false);
+                        var imgRT = portraitImgGO.GetComponent<RectTransform>();
+                        imgRT.anchorMin = Vector2.zero;
+                        imgRT.anchorMax = Vector2.one;
+                        imgRT.offsetMin = new Vector2(6f, 6f);
+                        imgRT.offsetMax = new Vector2(-6f, -6f);
+                        dialoguePortraitImage = portraitImgGO.GetComponent<Image>();
+                        dialoguePortraitImage.preserveAspect = true;
+                    }
+                }
+                if (dialoguePortraitContainer != null)
+                {
+                    dialoguePortraitContainer.SetActive(false);
+                }
+
                 dialoguePanel.SetActive(false);
             }
 
@@ -397,7 +446,82 @@ namespace FeaturesStoryline.UI
             {
                 if (dreamBodyText == null) dreamBodyText = dreamPanel.transform.Find("DreamBody")?.GetComponent<TextMeshProUGUI>() ?? dreamPanel.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (dreamCanvasGroup == null) dreamCanvasGroup = dreamPanel.GetComponent<CanvasGroup>() ?? dreamPanel.AddComponent<CanvasGroup>();
+                var dreamCanvas = dreamPanel.GetComponent<Canvas>();
+                if (dreamCanvas == null) dreamCanvas = dreamPanel.AddComponent<Canvas>();
+                dreamCanvas.overrideSorting = true;
+                dreamCanvas.sortingOrder = 800;
+                if (!dreamPanel.TryGetComponent<GraphicRaycaster>(out _)) dreamPanel.AddComponent<GraphicRaycaster>();
                 dreamPanel.SetActive(false);
+            }
+
+            // 5. Procedural Combat Bark Panel (non-blocking 0s input lock toast)
+            if (combatBarkPanel == null)
+            {
+                var existingBark = targetCanvas.transform.Find("StoryCombatBarkPanel");
+                if (existingBark != null)
+                {
+                    combatBarkPanel = existingBark.gameObject;
+                    combatBarkCanvasGroup = combatBarkPanel.GetComponent<CanvasGroup>() ?? combatBarkPanel.AddComponent<CanvasGroup>();
+                    combatBarkSpeakerText = combatBarkPanel.transform.Find("CombatBarkSpeaker")?.GetComponent<TextMeshProUGUI>();
+                    combatBarkBodyText = combatBarkPanel.transform.Find("CombatBarkBody")?.GetComponent<TextMeshProUGUI>();
+                }
+                else
+                {
+                    combatBarkPanel = new GameObject("StoryCombatBarkPanel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+                    combatBarkPanel.transform.SetParent(targetCanvas.transform, false);
+
+                    var rt = combatBarkPanel.GetComponent<RectTransform>();
+                    rt.anchorMin = new Vector2(0.5f, 1f);
+                    rt.anchorMax = new Vector2(0.5f, 1f);
+                    rt.pivot = new Vector2(0.5f, 1f);
+                    rt.anchoredPosition = new Vector2(0f, -92f);
+                    rt.sizeDelta = new Vector2(640f, 82f);
+
+                    var bg = combatBarkPanel.GetComponent<Image>();
+                    bg.color = new Color(0.14f, 0.05f, 0.05f, 0.90f);
+                    bg.raycastTarget = false;
+
+                    combatBarkCanvasGroup = combatBarkPanel.GetComponent<CanvasGroup>();
+                    combatBarkCanvasGroup.alpha = 0f;
+                    combatBarkCanvasGroup.blocksRaycasts = false;
+                    combatBarkCanvasGroup.interactable = false;
+
+                    var spkGO = new GameObject("CombatBarkSpeaker", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    spkGO.transform.SetParent(combatBarkPanel.transform, false);
+                    var spkRT = spkGO.GetComponent<RectTransform>();
+                    spkRT.anchorMin = new Vector2(0f, 0.58f);
+                    spkRT.anchorMax = new Vector2(1f, 1f);
+                    spkRT.offsetMin = new Vector2(16f, 0f);
+                    spkRT.offsetMax = new Vector2(-16f, -6f);
+                    combatBarkSpeakerText = spkGO.GetComponent<TextMeshProUGUI>();
+                    combatBarkSpeakerText.fontSize = 15;
+                    combatBarkSpeakerText.fontStyle = FontStyles.Bold;
+                    combatBarkSpeakerText.color = new Color(1f, 0.8f, 0.35f);
+                    combatBarkSpeakerText.raycastTarget = false;
+
+                    var bodyGO = new GameObject("CombatBarkBody", typeof(RectTransform), typeof(TextMeshProUGUI));
+                    bodyGO.transform.SetParent(combatBarkPanel.transform, false);
+                    var bodyRT = bodyGO.GetComponent<RectTransform>();
+                    bodyRT.anchorMin = new Vector2(0f, 0f);
+                    bodyRT.anchorMax = new Vector2(1f, 0.62f);
+                    bodyRT.offsetMin = new Vector2(16f, 8f);
+                    bodyRT.offsetMax = new Vector2(-16f, 0f);
+                    combatBarkBodyText = bodyGO.GetComponent<TextMeshProUGUI>();
+                    combatBarkBodyText.fontSize = 16;
+                    combatBarkBodyText.color = Color.white;
+                    combatBarkBodyText.textWrappingMode = TextWrappingModes.Normal;
+                    combatBarkBodyText.raycastTarget = false;
+                }
+            }
+            if (combatBarkPanel != null)
+            {
+                if (combatBarkCanvasGroup != null)
+                {
+                    combatBarkCanvasGroup.alpha = 0f;
+                    combatBarkCanvasGroup.blocksRaycasts = false;
+                    combatBarkCanvasGroup.interactable = false;
+                }
+                combatBarkPanel.SetActive(false);
             }
 
             EnsureTypewriterAudio();

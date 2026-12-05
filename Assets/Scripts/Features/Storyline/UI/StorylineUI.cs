@@ -112,6 +112,14 @@ namespace FeaturesStoryline.UI
         [SerializeField] private TextMeshProUGUI dialogueSpeakerText;
         [SerializeField] private TextMeshProUGUI dialogueBodyText;
         [SerializeField] private Button dialogueContinueButton;
+        [SerializeField] private GameObject dialoguePortraitContainer;
+        [SerializeField] private Image dialoguePortraitImage;
+
+        [Header("Combat Bark Elements (Non-Blocking 0s Input Lock)")]
+        [SerializeField] private GameObject combatBarkPanel;
+        [SerializeField] private TextMeshProUGUI combatBarkSpeakerText;
+        [SerializeField] private TextMeshProUGUI combatBarkBodyText;
+        [SerializeField] private CanvasGroup combatBarkCanvasGroup;
 
         [Header("Typewriter & Audio Feedback")]
         [SerializeField] private float typewriterCharactersPerSecond = 35f;
@@ -129,6 +137,27 @@ namespace FeaturesStoryline.UI
         private bool _hasPendingChoices = false;
         private DialogueChoice[] _currentChoices;
         private Action<int> _onChoiceSelected;
+
+        private struct CombatBarkRequest
+        {
+            public string Speaker;
+            public string Message;
+            public float Duration;
+            public Action OnComplete;
+        }
+
+        private readonly Queue<CombatBarkRequest> _pendingCombatBarks = new Queue<CombatBarkRequest>();
+        private Coroutine _activeCombatBarkRoutine;
+        private DialogueLine[] _queuedDialogueLines;
+        private int _queuedDialogueIndex;
+        private bool _queuedDialoguePausesGameplay;
+        private DialogueChoice[] _queuedFinalLineChoices;
+        private bool _holdsDialoguePauseLock;
+        private Action _onDreamCompleted;
+        private INarrativeFactBoard _queuedFactsSnapshot;
+        private StoryBeatData _queuedSourceBeat;
+
+        public bool IsDreamPlaying => _activeDreamRoutine != null;
 
         public DialogueDisplayState CurrentDisplayState
         {
@@ -192,11 +221,42 @@ namespace FeaturesStoryline.UI
             _isQuitting = true;
         }
 
+        private void OnDisable()
+        {
+            ReleaseDialoguePauseLock();
+            StopCombatBarkQueue();
+        }
+
         private void OnDestroy()
         {
+            ReleaseDialoguePauseLock();
+            StopCombatBarkQueue();
             if (_instance == this)
             {
                 _instance = null;
+            }
+        }
+
+        private void ReleaseDialoguePauseLock()
+        {
+            if (_holdsDialoguePauseLock)
+            {
+                _holdsDialoguePauseLock = false;
+                UIModalHelper.RemovePauseLock("StoryDialogue");
+            }
+        }
+
+        private void StopCombatBarkQueue()
+        {
+            if (_activeCombatBarkRoutine != null)
+            {
+                StopCoroutine(_activeCombatBarkRoutine);
+                _activeCombatBarkRoutine = null;
+            }
+            _pendingCombatBarks.Clear();
+            if (combatBarkPanel != null)
+            {
+                combatBarkPanel.SetActive(false);
             }
         }
 
@@ -288,8 +348,30 @@ namespace FeaturesStoryline.UI
                     }
                     else if (!_hasPendingChoices)
                     {
-                        DismissDialogue();
+                        HandleContinueClicked();
                     }
+                }
+            }
+
+            // Allow Space, Enter, or Click to skip active Dream vignette
+            if (_activeDreamRoutine != null && dreamPanel != null && dreamPanel.activeSelf)
+            {
+                bool skipDream = false;
+                if (UnityEngine.InputSystem.Keyboard.current != null)
+                {
+                    if (UnityEngine.InputSystem.Keyboard.current.spaceKey.wasPressedThisFrame ||
+                        UnityEngine.InputSystem.Keyboard.current.enterKey.wasPressedThisFrame)
+                    {
+                        skipDream = true;
+                    }
+                }
+                if (UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame)
+                {
+                    skipDream = true;
+                }
+                if (skipDream)
+                {
+                    SkipDream();
                 }
             }
 
@@ -351,8 +433,16 @@ namespace FeaturesStoryline.UI
                     ShowBanner(formattedTitle, formattedHudText, beat.displayDuration, onComplete);
                     break;
 
+                case StoryDeliveryType.CombatBark:
+                    ShowCombatBark(
+                        string.IsNullOrEmpty(beat.speakerName) ? beat.title : beat.speakerName,
+                        formattedText,
+                        Mathf.Max(2.2f, beat.displayDuration),
+                        onComplete);
+                    break;
+
                 case StoryDeliveryType.DialogueBox:
-                    ShowDialogue(beat.speakerName, formattedText, onComplete);
+                    DisplayDialogueBeat(beat, facts, formattedText, onComplete);
                     break;
 
                 case StoryDeliveryType.FullScreenOverlay:
@@ -369,12 +459,210 @@ namespace FeaturesStoryline.UI
                     break;
 
                 case StoryDeliveryType.JournalPage:
-                    ShowDialogue(string.IsNullOrEmpty(beat.speakerName) ? "Field Notes" : beat.speakerName, formattedText, onComplete);
+                    ShowDialogue(string.IsNullOrEmpty(beat.speakerName) ? "Field Notes" : beat.speakerName, formattedText, onComplete, null, beat.pausesGameplay);
                     break;
 
                 default:
-                    ShowBanner(formattedTitle, formattedText, beat.displayDuration, onComplete);
+                    if (beat.isNonBlockingBark)
+                    {
+                        ShowCombatBark(
+                            string.IsNullOrEmpty(beat.speakerName) ? beat.title : beat.speakerName,
+                            formattedText,
+                            Mathf.Max(2.2f, beat.displayDuration),
+                            onComplete);
+                    }
+                    else
+                    {
+                        ShowBanner(formattedTitle, formattedText, beat.displayDuration, onComplete);
+                    }
                     break;
+            }
+        }
+
+        private void DisplayDialogueBeat(StoryBeatData beat, INarrativeFactBoard facts, string fallbackFormattedText, Action onComplete)
+        {
+            DialogueChoice[] mappedChoices = null;
+            if (beat.choices != null && beat.choices.Length > 0)
+            {
+                mappedChoices = new DialogueChoice[beat.choices.Length];
+                for (int i = 0; i < beat.choices.Length; i++)
+                {
+                    var c = beat.choices[i];
+                    mappedChoices[i] = new DialogueChoice(c.choiceText, c.mutation);
+                }
+            }
+
+            if (beat.dialogueLines != null && beat.dialogueLines.Length > 0)
+            {
+                _queuedDialogueLines = beat.dialogueLines;
+                _queuedDialogueIndex = 0;
+                _queuedDialoguePausesGameplay = beat.pausesGameplay;
+                _queuedFinalLineChoices = mappedChoices;
+                _queuedFactsSnapshot = facts;
+                _queuedSourceBeat = beat;
+                ShowQueuedLineAt(0, onComplete);
+                return;
+            }
+
+            _queuedDialogueLines = null;
+            _queuedDialogueIndex = 0;
+            _queuedFinalLineChoices = null;
+            _queuedSourceBeat = null;
+
+            if (mappedChoices != null && mappedChoices.Length > 0)
+            {
+                _hasPendingChoices = true;
+                _currentChoices = mappedChoices;
+                _onChoiceSelected = null;
+            }
+            ShowDialogue(beat.speakerName, fallbackFormattedText, onComplete, null, beat.pausesGameplay);
+        }
+
+        private void ShowQueuedLineAt(int index, Action onComplete)
+        {
+            if (_queuedDialogueLines == null || index < 0 || index >= _queuedDialogueLines.Length)
+            {
+                DismissDialogue();
+                return;
+            }
+
+            var line = _queuedDialogueLines[index];
+            string speaker = !string.IsNullOrEmpty(line.speaker)
+                ? line.speaker
+                : (_queuedSourceBeat != null ? _queuedSourceBeat.speakerName : "Ucup");
+            string text = _queuedSourceBeat != null
+                ? _queuedSourceBeat.FormatLineText(line.text, _queuedFactsSnapshot)
+                : line.text;
+            if (line.voiceCue != null && typewriterAudioSource != null)
+            {
+                typewriterAudioSource.PlayOneShot(line.voiceCue);
+            }
+
+            bool isLastLine = index >= _queuedDialogueLines.Length - 1;
+            if (isLastLine && _queuedFinalLineChoices != null && _queuedFinalLineChoices.Length > 0)
+            {
+                _hasPendingChoices = true;
+                _currentChoices = _queuedFinalLineChoices;
+                _onChoiceSelected = null;
+            }
+            else
+            {
+                _hasPendingChoices = false;
+                _currentChoices = null;
+                _onChoiceSelected = null;
+            }
+
+            ShowDialogue(speaker, text, onComplete, line.portrait, _queuedDialoguePausesGameplay);
+        }
+
+        /// <summary>
+        /// Advances multi-line dialogue to the next line, or closes the dialogue box on the last line.
+        /// </summary>
+        public void HandleContinueClicked()
+        {
+            if (_isTypewriterActive)
+            {
+                _isTypewriterActive = false;
+                if (dialogueBodyText != null)
+                {
+                    dialogueBodyText.maxVisibleCharacters = _typewriterTotalCharacters;
+                }
+                OnTypewriterCompleted();
+                return;
+            }
+
+            if (_queuedDialogueLines != null && _queuedDialogueIndex + 1 < _queuedDialogueLines.Length)
+            {
+                _queuedDialogueIndex++;
+                ShowQueuedLineAt(_queuedDialogueIndex, _onDialogueDismissed);
+                return;
+            }
+
+            DismissDialogue();
+        }
+
+        /// <summary>
+        /// Displays a non-blocking combat bark toast (0s input lock, no ModalStack push).
+        /// Queues back-to-back calls safely for Dual Boss waves such as Day 85.
+        /// </summary>
+        public void ShowCombatBark(string speaker, string message, float duration = 3.2f, Action onComplete = null)
+        {
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+
+            EnsureUIHierarchy();
+            if (combatBarkPanel == null || combatBarkCanvasGroup == null)
+            {
+                ShowBanner(speaker, message, duration, onComplete);
+                return;
+            }
+
+            _pendingCombatBarks.Enqueue(new CombatBarkRequest
+            {
+                Speaker = string.IsNullOrEmpty(speaker) ? "Ucup" : speaker,
+                Message = message ?? string.Empty,
+                Duration = Mathf.Max(1.8f, duration),
+                OnComplete = onComplete
+            });
+
+            if (_activeCombatBarkRoutine == null)
+            {
+                _activeCombatBarkRoutine = StartCoroutine(RoutineDrainCombatBarks());
+            }
+        }
+
+        private IEnumerator RoutineDrainCombatBarks()
+        {
+            try
+            {
+                while (_pendingCombatBarks.Count > 0)
+                {
+                    var req = _pendingCombatBarks.Dequeue();
+
+                    if (combatBarkSpeakerText != null) combatBarkSpeakerText.text = req.Speaker.ToUpperInvariant();
+                    if (combatBarkBodyText != null) combatBarkBodyText.text = req.Message;
+
+                    combatBarkPanel.SetActive(true);
+                    combatBarkCanvasGroup.alpha = 0f;
+                    combatBarkCanvasGroup.blocksRaycasts = false;
+                    combatBarkCanvasGroup.interactable = false;
+
+                    float t = 0f;
+                    while (t < 0.2f)
+                    {
+                        t += Time.unscaledDeltaTime;
+                        combatBarkCanvasGroup.alpha = Mathf.Clamp01(t / 0.2f);
+                        yield return null;
+                    }
+                    combatBarkCanvasGroup.alpha = 1f;
+
+                    float hold = 0f;
+                    while (hold < req.Duration)
+                    {
+                        hold += Time.unscaledDeltaTime;
+                        yield return null;
+                    }
+
+                    t = 0f;
+                    while (t < 0.25f)
+                    {
+                        t += Time.unscaledDeltaTime;
+                        combatBarkCanvasGroup.alpha = 1f - Mathf.Clamp01(t / 0.25f);
+                        yield return null;
+                    }
+                    combatBarkCanvasGroup.alpha = 0f;
+                    combatBarkPanel.SetActive(false);
+
+                    req.OnComplete?.Invoke();
+                }
+            }
+            finally
+            {
+                if (combatBarkPanel != null) combatBarkPanel.SetActive(false);
+                _activeCombatBarkRoutine = null;
             }
         }
 
@@ -442,7 +730,7 @@ namespace FeaturesStoryline.UI
             onComplete?.Invoke();
         }
 
-        public void ShowDialogue(string speaker, string message, Action onDismiss = null)
+        public void ShowDialogue(string speaker, string message, Action onDismiss = null, Sprite portrait = null, bool pausesGameplay = false)
         {
             EnsureUIHierarchy();
             if (dialoguePanel == null)
@@ -458,7 +746,7 @@ namespace FeaturesStoryline.UI
                 {
                     if (DayTransitionUI.Instance != null)
                         DayTransitionUI.Instance.OnTransitionCompleted -= OnTransitionDone;
-                    ShowDialogue(speaker, message, onDismiss);
+                    ShowDialogue(speaker, message, onDismiss, portrait, pausesGameplay);
                 }
                 DayTransitionUI.Instance.OnTransitionCompleted += OnTransitionDone;
                 return;
@@ -534,14 +822,42 @@ namespace FeaturesStoryline.UI
 
             dialoguePanel.transform.SetAsLastSibling();
 
+            // Configure portrait container visibility & dynamic text padding
+            bool hasPortrait = portrait != null;
+            if (dialoguePortraitContainer != null)
+            {
+                dialoguePortraitContainer.SetActive(hasPortrait);
+            }
+            if (dialoguePortraitImage != null)
+            {
+                dialoguePortraitImage.sprite = portrait;
+                dialoguePortraitImage.enabled = hasPortrait;
+            }
+            float textLeftMargin = hasPortrait ? 138f : 24f;
             if (dialogueSpeakerText != null)
+            {
+                var spkRT = dialogueSpeakerText.rectTransform;
+                spkRT.offsetMin = new Vector2(textLeftMargin, spkRT.offsetMin.y);
                 dialogueSpeakerText.text = string.IsNullOrEmpty(speaker) ? "Ucup" : speaker;
+            }
 
             if (dialogueBodyText != null)
             {
+                var bodyRT = dialogueBodyText.rectTransform;
+                bodyRT.offsetMin = new Vector2(textLeftMargin, bodyRT.offsetMin.y);
                 dialogueBodyText.text = message;
                 dialogueBodyText.maxVisibleCharacters = 0;
                 dialogueBodyText.rectTransform.anchorMax = new Vector2(1f, dialogueBodyText.rectTransform.anchorMax.y);
+            }
+
+            if (pausesGameplay && !_holdsDialoguePauseLock)
+            {
+                _holdsDialoguePauseLock = true;
+                UIModalHelper.AddPauseLock("StoryDialogue");
+            }
+            else if (!pausesGameplay && _holdsDialoguePauseLock)
+            {
+                ReleaseDialoguePauseLock();
             }
 
             _typewriterTotalCharacters = !string.IsNullOrEmpty(message) ? message.Length : 0;
@@ -723,10 +1039,16 @@ namespace FeaturesStoryline.UI
         {
             if (dialoguePanel == null) return;
 
+            ReleaseDialoguePauseLock();
             _isTypewriterActive = false;
             _hasPendingChoices = false;
             _currentChoices = null;
             _onChoiceSelected = null;
+            _queuedDialogueLines = null;
+            _queuedDialogueIndex = 0;
+            _queuedFinalLineChoices = null;
+            _queuedSourceBeat = null;
+            if (dialoguePortraitContainer != null) dialoguePortraitContainer.SetActive(false);
             if (choiceContainer != null) choiceContainer.SetActive(false);
             if (dialogueBodyText != null)
             {
@@ -833,12 +1155,25 @@ namespace FeaturesStoryline.UI
         {
             if (overlayPanel == null || !overlayPanel.activeSelf) return;
 
+            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
             UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
 
             if (_activeOverlayRoutine != null)
             {
                 StopCoroutine(_activeOverlayRoutine);
                 _activeOverlayRoutine = null;
+            }
+
+            if (!Application.isPlaying)
+            {
+                if (overlayCanvasGroup != null) overlayCanvasGroup.alpha = 0f;
+                overlayPanel.SetActive(false);
+                var modalStack = ServiceLocator.Resolve<IModalStackService>();
+                modalStack?.PopSpecific(this);
+                var cb = _onOverlayDismissed;
+                _onOverlayDismissed = null;
+                cb?.Invoke();
+                return;
             }
 
             StartCoroutine(RoutineDismissOverlay());
@@ -869,6 +1204,12 @@ namespace FeaturesStoryline.UI
 
         public void ShowDream(string message, float duration = 4f, Action onComplete = null)
         {
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+
             EnsureUIHierarchy();
             if (dreamPanel == null || dreamCanvasGroup == null)
             {
@@ -876,11 +1217,36 @@ namespace FeaturesStoryline.UI
                 return;
             }
 
+            var dreamCanvas = dreamPanel.GetComponent<Canvas>() ?? dreamPanel.AddComponent<Canvas>();
+            dreamCanvas.overrideSorting = true;
+            dreamCanvas.sortingOrder = 800;
+            dreamPanel.transform.SetAsLastSibling();
+
             if (_activeDreamRoutine != null) StopCoroutine(_activeDreamRoutine);
-            _activeDreamRoutine = StartCoroutine(RoutineDream(message, duration, onComplete));
+            _onDreamCompleted = onComplete;
+            _activeDreamRoutine = StartCoroutine(RoutineDream(message, duration));
         }
 
-        private IEnumerator RoutineDream(string message, float duration, Action onComplete)
+        /// <summary>Immediately skips the active dream vignette and invokes its completion callback.</summary>
+        public void SkipDream()
+        {
+            if (_activeDreamRoutine == null) return;
+
+            StopCoroutine(_activeDreamRoutine);
+            _activeDreamRoutine = null;
+
+            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+            UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
+
+            if (dreamCanvasGroup != null) dreamCanvasGroup.alpha = 0f;
+            if (dreamPanel != null) dreamPanel.SetActive(false);
+
+            var cb = _onDreamCompleted;
+            _onDreamCompleted = null;
+            cb?.Invoke();
+        }
+
+        private IEnumerator RoutineDream(string message, float duration)
         {
             if (dreamBodyText != null) dreamBodyText.text = message;
             dreamPanel.SetActive(true);
@@ -895,7 +1261,12 @@ namespace FeaturesStoryline.UI
             }
             dreamCanvasGroup.alpha = 1f;
 
-            yield return new WaitForSecondsRealtime(duration);
+            float hold = 0f;
+            while (hold < duration)
+            {
+                hold += Time.unscaledDeltaTime;
+                yield return null;
+            }
 
             t = 0f;
             while (t < 0.5f)
@@ -908,7 +1279,9 @@ namespace FeaturesStoryline.UI
             dreamPanel.SetActive(false);
             _activeDreamRoutine = null;
 
-            onComplete?.Invoke();
+            var cb = _onDreamCompleted;
+            _onDreamCompleted = null;
+            cb?.Invoke();
         }
 
         private void ShowFloatingText(string message)

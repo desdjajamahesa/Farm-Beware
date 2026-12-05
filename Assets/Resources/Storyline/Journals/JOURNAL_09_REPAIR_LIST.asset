@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e335bb9441815c42bf6a2068a0a4f60, type: 3}
+  m_Name: JOURNAL_09_REPAIR_LIST
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.JournalEntryData
+  entryId: JOURNAL_09_REPAIR_LIST
+  chapter: 9
+  title: Regulator Stabilization Checklist
+  author: Ucup's Workbench Diagram
+  sortOrder: 9
+  content: "Replacement sleeves machined from tempered Taro shell, Sweet Potato tension
+    springs, and Corn seals are packed and ready for final assembly.\n\nOne dominant
+    sentinel\u2014The Ranger\u2014still commands the ridge gunfire above the main
+    shaft. Hold the yard through Night 100 and lock the Heartroot Regulator home."
+  pageIllustration: {fileID: 0}

@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D20_ARC2_MILESTONE
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D20_ARC2_MILESTONE
+  chapter: 2
+  tags: []
+  triggerType: 1
+  triggerDay: 20
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 18
+    op: 2
+    operandValue: 30
+  repeatPolicy: 0
+  saliencePriority: 9
+  cooldownDays: 0
+  deliveryType: 3
+  title: "Day 20 \u2014 Grandfather's Research"
+  speakerName: Ucup
+  narrativeText: 'Cross-checking Grandfather''s notebook confirms it: the contamination
+    radiates upward from beneath the cellar line, strengthening both our crops and
+    the creatures hunting them.'
+  hudBannerText: 'Cross-checking Grandfather''s notebook confirms it: the contamination
+    radiates upward from beneath the cellar line, strengthening both our crops and
+    the creatures hunting them.'
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

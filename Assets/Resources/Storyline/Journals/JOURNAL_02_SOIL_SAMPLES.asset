@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e335bb9441815c42bf6a2068a0a4f60, type: 3}
+  m_Name: JOURNAL_02_SOIL_SAMPLES
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.JournalEntryData
+  entryId: JOURNAL_02_SOIL_SAMPLES
+  chapter: 2
+  title: 'Field Survey: Mutated Soil'
+  author: Grandfather's Research Notebook
+  sortOrder: 2
+  content: 'Daylight Survey Log #14:
+
+
+    Faint radiation traces linger in the subsoil
+    across Greenhollow''s lower terraces. Sweet Potato vines warp first into aggressive
+    swarms, while deeper Taro clusters fuse minerals around their hides. Fresh well
+    water in the kitchen sink still strips the glowing residue right off harvested
+    roots.'
+  pageIllustration: {fileID: 0}

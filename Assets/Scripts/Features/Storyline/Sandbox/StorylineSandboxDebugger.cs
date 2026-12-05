@@ -43,8 +43,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
         [SerializeField] private string plantWatererItemId = "tool_plant_waterer";
         [SerializeField] private string waterBottleItemId = "food_bottle_water";
         [SerializeField] private string sweetPotatoSeedItemId = "seed_sweet_potato";
-        [SerializeField] private string taroSeedItemId = "seed_taro";
-        [SerializeField] private int seedStackAmount = 6;
+        [SerializeField] private int seedStackAmount = 3;
 
         #endregion
 
@@ -416,13 +415,11 @@ namespace FarmBeware.Features.Storyline.Sandbox
             ItemData plantWaterer = itemDb.GetItem(plantWatererItemId);
             ItemData waterBottle = itemDb.GetItem(waterBottleItemId);
             ItemData sweetPotatoSeed = itemDb.GetItem(sweetPotatoSeedItemId);
-            ItemData taroSeed = itemDb.GetItem(taroSeedItemId);
 
             if (hoe != null) inventory.AddItem(hoe, 1);
             if (plantWaterer != null) inventory.AddItem(plantWaterer, 1);
             if (waterBottle != null) inventory.AddItem(waterBottle, 1);
             if (sweetPotatoSeed != null) inventory.AddItem(sweetPotatoSeed, seedStackAmount);
-            if (taroSeed != null) inventory.AddItem(taroSeed, seedStackAmount);
 
             // Guarantee full water reserves via PlantWaterer and IWaterService
             if (PlantWaterer.Instance != null)
@@ -437,7 +434,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
             }
 
             inventory.OnInventoryChanged?.Invoke();
-            Debug.Log("[StorylineSandboxDebugger] 🎒 Injected Starter Gear: Hoe, Waterer, Bottle, 6 Sweet Potato seeds, 6 Taro seeds.");
+            Debug.Log("[StorylineSandboxDebugger] 🎒 Injected Starter Gear: Hoe, Waterer, Bottle, 3 Sweet Potato seeds.");
         }
 
         /// <summary>
@@ -573,7 +570,20 @@ namespace FarmBeware.Features.Storyline.Sandbox
             if (GUILayout.Button("Day 40", _buttonStyle)) JumpToDay(40);
             if (GUILayout.Button("Day 50", _buttonStyle)) JumpToDay(50);
             if (GUILayout.Button("Day 70", _buttonStyle)) JumpToDay(70);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Day 78", _buttonStyle)) JumpToDay(78);
+            if (GUILayout.Button("Day 85", _buttonStyle)) JumpToDay(85);
             if (GUILayout.Button("Day 100", _buttonStyle)) JumpToDay(100);
+            if (GUILayout.Button("Day 101", _buttonStyle)) JumpToDay(101);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label("4 Canonical Cutscenes", _sectionLabelStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("CS #1: Day 0", _buttonStyle)) ServiceLocator.Resolve<ICutsceneService>()?.PlayCutscene(CutsceneId.Day0Opening);
+            if (GUILayout.Button("CS #2: Night 1", _buttonStyle)) ServiceLocator.Resolve<ICutsceneService>()?.PlayCutscene(CutsceneId.Night1FirstRaid);
+            if (GUILayout.Button("CS #3: Day 50", _buttonStyle)) ServiceLocator.Resolve<ICutsceneService>()?.PlayCutscene(CutsceneId.Day50HeartrootDiscovery);
+            if (GUILayout.Button("CS #4: Day 100", _buttonStyle)) ServiceLocator.Resolve<ICutsceneService>()?.PlayCutscene(CutsceneId.Day100RegulatorEpilogue);
             GUILayout.EndHorizontal();
 
             if (GUILayout.Button("🔄 One-Click Day 1 State Reset", _buttonStyle))
@@ -595,8 +605,8 @@ namespace FarmBeware.Features.Storyline.Sandbox
             // 4. Wave & Boss Spawner Section
             GUILayout.Label("Wave & Boss Spawners", _sectionLabelStyle);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Spawn Tuber Maw", _buttonStyle)) SpawnDebugEnemy(EnemyType.CyclopsTuberMaw);
-            if (GUILayout.Button("Spawn Taro Brute", _buttonStyle)) SpawnDebugEnemy(EnemyType.TaroColossus);
+            if (GUILayout.Button("Spawn Tuber Maw", _buttonStyle)) SpawnDebugEnemy(EnemyType.TuberMaw);
+            if (GUILayout.Button("Spawn Taro Brute", _buttonStyle)) SpawnDebugEnemy(EnemyType.TaroBrute);
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Boss: Cyclops C-1", _buttonStyle)) SpawnDebugEnemy(EnemyType.CyclopsTuberMaw);

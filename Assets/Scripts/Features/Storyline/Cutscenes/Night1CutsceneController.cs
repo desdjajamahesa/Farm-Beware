@@ -21,7 +21,7 @@ namespace FeaturesStoryline.Cutscenes
     /// and seamlessly transitions into Night Brawl Wave 1 combat.
     /// </summary>
     [DisallowMultipleComponent]
-    public class Night1CutsceneController : MonoBehaviour, ICutsceneService
+    public class Night1CutsceneController : CutsceneDirectorBase, ICutsceneService
     {
         private static Night1CutsceneController _instance;
         private static int _lastSearchedSceneHandle = -1;
@@ -90,7 +90,6 @@ namespace FeaturesStoryline.Cutscenes
         [SerializeField] private float shot2Duration = 4.5f;
         [SerializeField] private float shot3Duration = 3.5f;
         [SerializeField] private float shot4Duration = 3.5f;
-        [SerializeField] private float skipHoldThreshold = 0.5f;
 
         [Header("Audio")]
         [SerializeField] private AudioSource audioSource;
@@ -107,12 +106,17 @@ namespace FeaturesStoryline.Cutscenes
         private static Material _mistParticleMaterial;
 
         public bool IsNight1CutscenePlaying => _isCutscenePlaying;
+        public bool IsBossFocusActive => BossIntroSequence.HasInstance && BossIntroSequence.Instance != null && BossIntroSequence.Instance.IsBossFocusActive;
         public bool IsCutscenePlaying
         {
             get
             {
                 if (_isCutscenePlaying) return true;
                 if (OpeningCutsceneController.HasInstance && OpeningCutsceneController.Instance.IsOpeningCutscenePlaying)
+                {
+                    return true;
+                }
+                if (MilestoneCutsceneDirector.Instance != null && MilestoneCutsceneDirector.Instance.IsPlaying)
                 {
                     return true;
                 }
@@ -138,8 +142,9 @@ namespace FeaturesStoryline.Cutscenes
             }
         }
 
-        private void Awake()
+        protected override void Awake()
         {
+            base.Awake();
             _isQuitting = false;
             if (Instance != null && Instance != this)
             {
@@ -156,8 +161,9 @@ namespace FeaturesStoryline.Cutscenes
             EnsureAudioSource();
         }
 
-        private void OnEnable()
+        protected override void OnEnable()
         {
+            base.OnEnable();
             _isQuitting = false;
             if (ServiceLocator.Resolve<ICutsceneService>() == null)
             {
@@ -165,7 +171,7 @@ namespace FeaturesStoryline.Cutscenes
             }
         }
 
-        private void OnDisable()
+        protected override void ForceTeardownIfActive()
         {
             TeardownCutscene();
         }
@@ -205,15 +211,7 @@ namespace FeaturesStoryline.Cutscenes
         private void TeardownCutscene()
         {
             CleanupCinematicActors();
-
-            if (!_isQuitting)
-            {
-                var player = GetValidPlayerContext();
-                if (player != null)
-                {
-                    player.RemoveInputLock("Night1Cutscene");
-                }
-            }
+            ReleaseCutsceneRuntimeLocks("Night1Cutscene");
 
             if (_isCutscenePlaying)
             {
@@ -277,51 +275,35 @@ namespace FeaturesStoryline.Cutscenes
         {
             if (!_isCutscenePlaying) return;
 
-            HandleSkipInput();
+            UpdateStandardSkipInput(ref _skipHoldTimer, SkipCurrentCutscene);
         }
 
-        private void HandleSkipInput()
+        /// <summary>
+        /// Unified ICutsceneService router forwarding canonical cutscenes to the active controller.
+        /// </summary>
+        public void PlayCutscene(CutsceneId cutsceneId, Action onComplete = null)
         {
-            // 1. Instant Skip: [ESC] key
-            bool instantSkip = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
-
-            if (instantSkip)
+            switch (cutsceneId)
             {
-                Debug.Log("[Night1CutsceneController] ⏭️ Instant skip requested (ESC). Skipping cutscene.");
-                SkipCurrentCutscene();
-                return;
-            }
-
-            // 2. Hold-to-Skip: [SPACE] or Left Mouse Button
-            bool isHoldingSkip = (Keyboard.current != null && Keyboard.current.spaceKey.isPressed) ||
-                                 (Mouse.current != null && Mouse.current.leftButton.isPressed);
-
-            if (isHoldingSkip)
-            {
-                _skipHoldTimer += Time.unscaledDeltaTime;
-                float progress = Mathf.Clamp01(_skipHoldTimer / skipHoldThreshold);
-
-                if (CutsceneLetterboxUI.Instance != null)
-                {
-                    CutsceneLetterboxUI.Instance.UpdateSkipProgress(progress);
-                }
-
-                if (_skipHoldTimer >= skipHoldThreshold)
-                {
-                    Debug.Log("[Night1CutsceneController] ⏭️ Hold-to-skip completed. Skipping cutscene.");
-                    SkipCurrentCutscene();
-                    return;
-                }
-            }
-            else if (_skipHoldTimer > 0f)
-            {
-                _skipHoldTimer = Mathf.MoveTowards(_skipHoldTimer, 0f, Time.unscaledDeltaTime * 4f);
-                float progress = Mathf.Clamp01(_skipHoldTimer / skipHoldThreshold);
-
-                if (CutsceneLetterboxUI.Instance != null)
-                {
-                    CutsceneLetterboxUI.Instance.UpdateSkipProgress(progress);
-                }
+                case CutsceneId.Day0Opening:
+                    PlayOpeningCutscene(onComplete);
+                    break;
+                case CutsceneId.Night1FirstRaid:
+                    PlayNight1Cutscene(onComplete);
+                    break;
+                case CutsceneId.Day50HeartrootDiscovery:
+                    var d50 = MilestoneCutsceneDirector.EnsureInstance();
+                    if (d50 != null) d50.PlayDay50HeartrootCutscene(onComplete);
+                    else onComplete?.Invoke();
+                    break;
+                case CutsceneId.Day100RegulatorEpilogue:
+                    var d100 = MilestoneCutsceneDirector.EnsureInstance();
+                    if (d100 != null) d100.PlayDay100RegulatorEpilogueCutscene(onComplete);
+                    else onComplete?.Invoke();
+                    break;
+                default:
+                    onComplete?.Invoke();
+                    break;
             }
         }
 
@@ -331,6 +313,11 @@ namespace FeaturesStoryline.Cutscenes
         public void PlayNight1Cutscene(Action onComplete = null)
         {
             if (_isCutscenePlaying) return;
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke();
+                return;
+            }
 
             _onCompleteCallback = onComplete;
             _isCutscenePlaying = true;
@@ -356,12 +343,9 @@ namespace FeaturesStoryline.Cutscenes
                 modalStack.CloseAll();
             }
 
-            // Lock player movement input
+            // Acquire unified runtime safety locks (Time pause, PauseLock, PauseMenuBlock, Player lock, Animator)
             var player = GetValidPlayerContext();
-            if (player != null)
-            {
-                player.AddInputLock("Night1Cutscene");
-            }
+            AcquireCutsceneRuntimeLocks("Night1Cutscene", (player as Component)?.gameObject);
 
             // Switch camera to Cinematic Mode & Perspective Projection (50mm Cinema Lens)
             var cam = ServiceLocator.Resolve<ICameraService>();
@@ -409,7 +393,18 @@ namespace FeaturesStoryline.Cutscenes
         public void SkipCurrentCutscene()
         {
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-            if (!_isCutscenePlaying) return;
+            if (!_isCutscenePlaying)
+            {
+                if (OpeningCutsceneController.HasInstance && OpeningCutsceneController.Instance.IsOpeningCutscenePlaying)
+                {
+                    OpeningCutsceneController.Instance.SkipCurrentCutscene();
+                }
+                else if (MilestoneCutsceneDirector.Instance != null && MilestoneCutsceneDirector.Instance.IsPlaying)
+                {
+                    MilestoneCutsceneDirector.Instance.SkipActiveCutscene();
+                }
+                return;
+            }
 
             Debug.Log("[Night1CutsceneController] ⏭️ Skipping Night 1 cutscene and transitioning into combat.");
             CompleteCutscene();
@@ -433,11 +428,11 @@ namespace FeaturesStoryline.Cutscenes
             float shot1Elapsed = 0f;
             while (shot1Elapsed < shot1Duration)
             {
-                shot1Elapsed += Time.deltaTime;
+                shot1Elapsed += GetCutsceneDeltaTime();
                 if (mainCam != null)
                 {
-                    float jitterX = (Mathf.PerlinNoise(Time.time * 20f, 0f) - 0.5f) * 0.08f;
-                    float jitterY = (Mathf.PerlinNoise(0f, Time.time * 20f) - 0.5f) * 0.08f;
+                    float jitterX = (Mathf.PerlinNoise(shot1Elapsed * 20f, 0f) - 0.5f) * 0.08f;
+                    float jitterY = (Mathf.PerlinNoise(0f, shot1Elapsed * 20f) - 0.5f) * 0.08f;
                     Vector3 jitterOffset = new Vector3(jitterX, jitterY, 0f);
 
                     mainCam.transform.position = shot1CamPosition + jitterOffset;
@@ -462,7 +457,7 @@ namespace FeaturesStoryline.Cutscenes
             float shot2Elapsed = 0f;
             while (shot2Elapsed < shot2Duration)
             {
-                shot2Elapsed += Time.deltaTime;
+                shot2Elapsed += GetCutsceneDeltaTime();
                 float progress = Mathf.Clamp01(shot2Elapsed / 1.5f);
 
                 // Scale mutant up from subterranean burst
@@ -476,8 +471,8 @@ namespace FeaturesStoryline.Cutscenes
                 if (mainCam != null)
                 {
                     float shakeIntensity = Mathf.Lerp(0.25f, 0.04f, shot2Elapsed / shot2Duration);
-                    float shakeX = (Mathf.PerlinNoise(Time.time * 28f, 10f) - 0.5f) * shakeIntensity;
-                    float shakeY = (Mathf.PerlinNoise(10f, Time.time * 28f) - 0.5f) * shakeIntensity;
+                    float shakeX = (Mathf.PerlinNoise(shot2Elapsed * 28f, 10f) - 0.5f) * shakeIntensity;
+                    float shakeY = (Mathf.PerlinNoise(10f, shot2Elapsed * 28f) - 0.5f) * shakeIntensity;
 
                     mainCam.transform.position = shot2CamPosition + new Vector3(shakeX, shakeY, 0f);
                     Vector3 lookTarget = emergencePointPosition + Vector3.up * Mathf.Lerp(0.2f, 1.2f, progress);
@@ -504,7 +499,7 @@ namespace FeaturesStoryline.Cutscenes
 
             while (shot3Elapsed < shot3Duration)
             {
-                shot3Elapsed += Time.deltaTime;
+                shot3Elapsed += GetCutsceneDeltaTime();
                 float t = Mathf.SmoothStep(0f, 1f, shot3Elapsed / 1.2f);
 
                 if (mainCam != null)
@@ -570,10 +565,10 @@ namespace FeaturesStoryline.Cutscenes
 
             while (shot4Elapsed < shot4Duration)
             {
-                shot4Elapsed += Time.deltaTime;
+                shot4Elapsed += GetCutsceneDeltaTime();
                 float progress = Mathf.Clamp01(shot4Elapsed / shot4Duration);
 
-                // At 1.5 seconds into shot: MC recovers military composure and assumes guard stance
+                // At 1.5 seconds into shot: MC steadies composure and assumes guard stance
                 if (shot4Elapsed >= 1.5f && !enteredCombatStance)
                 {
                     enteredCombatStance = true;
@@ -592,7 +587,7 @@ namespace FeaturesStoryline.Cutscenes
                     }
                     if (CutsceneLetterboxUI.Instance != null)
                     {
-                        CutsceneLetterboxUI.Instance.SetSubtitle("Good thing my army reflexes are still sharp—defend the farm!", 0.25f);
+                        CutsceneLetterboxUI.Instance.SetSubtitle("Years away kept my instincts sharp—stand fast and defend Greenhollow!", 0.25f);
                     }
                 }
 
@@ -763,18 +758,14 @@ namespace FeaturesStoryline.Cutscenes
                 mainCam.orthographic = true;
             }
 
-            // 5. Release player input lock
-            var player = GetValidPlayerContext();
-            if (player != null)
-            {
-                player.RemoveInputLock("Night1Cutscene");
-            }
+            // 5. Release unified cutscene runtime locks & input lock
+            ReleaseCutsceneRuntimeLocks("Night1Cutscene");
 
             // 6. Update narrative facts and canonical story beat
             if (ServiceLocator.TryResolve<INarrativeFactBoard>(out var facts) && facts != null)
             {
                 facts.SetFact(NarrativeFactKey.Night1CutsceneCompleted, 1);
-                facts.SetFact(NarrativeFactKey.NexaPhytoTruthLevel, 2);
+                facts.SetFact(NarrativeFactKey.HeartrootTruthLevel, 2);
             }
             if (StorylineManager.Instance != null && StorylineManager.Instance.Engine != null)
             {
@@ -821,6 +812,7 @@ namespace FeaturesStoryline.Cutscenes
             _soilBurstVfxObj.transform.position = position;
 
             var ps = _soilBurstVfxObj.AddComponent<ParticleSystem>();
+            ConfigureUnscaledParticleSystem(ps);
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
             var main = ps.main;
@@ -873,6 +865,7 @@ namespace FeaturesStoryline.Cutscenes
             _gateMistVfxObj.transform.position = position;
 
             var ps = _gateMistVfxObj.AddComponent<ParticleSystem>();
+            ConfigureUnscaledParticleSystem(ps);
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
             var main = ps.main;

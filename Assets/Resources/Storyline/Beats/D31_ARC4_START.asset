@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D31_ARC4_START
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D31_ARC4_START
+  chapter: 4
+  tags: []
+  triggerType: 1
+  triggerDay: 31
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 18
+    op: 2
+    operandValue: 50
+  repeatPolicy: 0
+  saliencePriority: 9
+  cooldownDays: 0
+  deliveryType: 3
+  title: 'Arc 4: The First Guardian'
+  speakerName: Ucup
+  narrativeText: Deep thuds shake the floorboards before first light. Grandfather's
+    tower sketch warns of an alpha single-eyed Tuber Maw guarding the sinkhole approach.
+  hudBannerText: Deep thuds shake the floorboards before first light. Grandfather's
+    tower sketch warns of an alpha single-eyed Tuber Maw guarding the sinkhole approach.
+  unlocksJournalEntry: 1
+  journalEntry: {fileID: 11400000, guid: 4479cc1d442050241885eb8b74321001, type: 2}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

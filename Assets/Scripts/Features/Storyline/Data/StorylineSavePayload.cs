@@ -28,6 +28,10 @@ namespace FeaturesStoryline.Data
         // Persistent deferred modal beats (Hard Safety Invariant)
         public List<string> pendingModalBeatIds = new List<string>();
 
+        // V0.5 journal read tracking & Day 100 ending completion flag
+        public List<string> readJournals = new List<string>();
+        public bool hasCompletedDay100Ending = false;
+
         public StorylineSavePayload()
         {
             chapter = 1;
@@ -38,6 +42,8 @@ namespace FeaturesStoryline.Data
             lastPlayedBeatKeys = new List<string>();
             lastPlayedDays = new List<int>();
             pendingModalBeatIds = new List<string>();
+            readJournals = new List<string>();
+            hasCompletedDay100Ending = false;
         }
 
         public StorylineSavePayload(
@@ -47,7 +53,9 @@ namespace FeaturesStoryline.Data
             bool isComplete,
             int[] facts = null,
             Dictionary<string, int> lastPlayedMap = null,
-            IEnumerable<string> pendingModals = null)
+            IEnumerable<string> pendingModals = null,
+            IEnumerable<string> readJournals = null,
+            bool hasCompletedDay100Ending = false)
         {
             this.chapter = chapter;
             this.triggeredBeats = beats != null ? new List<string>(beats) : new List<string>();
@@ -72,6 +80,8 @@ namespace FeaturesStoryline.Data
             }
 
             this.pendingModalBeatIds = pendingModals != null ? new List<string>(pendingModals) : new List<string>();
+            this.readJournals = readJournals != null ? new List<string>(readJournals) : new List<string>();
+            this.hasCompletedDay100Ending = hasCompletedDay100Ending;
         }
     }
 }

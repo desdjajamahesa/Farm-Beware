@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: EPILOGUE_STATS
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: EPILOGUE_STATS
+  chapter: 10
+  tags: []
+  triggerType: 17
+  triggerDay: 0
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds:
+  - D100_VICTORY
+  criteria:
+  - key: 20
+    op: 1
+    targetValue: 1
+    scoreWeight: 10
+    isRequired: 1
+  mutations: []
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 5
+  title: Greenhollow Restored
+  speakerName: Greenhollow Ledger
+  narrativeText: 'After 100 nights of toil and defense, the Heartroot Regulator beats
+    steady beneath Grandfather''s farm.
+
+
+    Greenhollow awakens to uncorrupted
+    morning sun. Thank you for bringing the Last Harvest home.'
+  hudBannerText: 'After 100 nights of toil and defense, the Heartroot Regulator beats
+    steady beneath Grandfather''s farm.
+
+
+    Greenhollow awakens to uncorrupted
+    morning sun. Thank you for bringing the Last Harvest home.'
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

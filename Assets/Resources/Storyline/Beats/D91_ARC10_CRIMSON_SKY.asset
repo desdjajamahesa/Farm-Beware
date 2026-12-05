@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D91_ARC10_CRIMSON_SKY
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D91_ARC10_CRIMSON_SKY
+  chapter: 10
+  tags: []
+  triggerType: 1
+  triggerDay: 91
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 18
+    op: 0
+    operandValue: 100
+  repeatPolicy: 0
+  saliencePriority: 10
+  cooldownDays: 0
+  deliveryType: 3
+  title: 'Arc 10: Crimson Horizon'
+  speakerName: Ucup
+  narrativeText: "A deep crimson glow hangs over Greenhollow at dawn. The Heartroot
+    Regulator is redlining\u2014hold the line across these final ten nights!"
+  hudBannerText: "A deep crimson glow hangs over Greenhollow at dawn. The Heartroot
+    Regulator is redlining\u2014hold the line across these final ten nights!"
+  unlocksJournalEntry: 0
+  journalEntry: {fileID: 0}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 1
+  screenShakeIntensity: 0.35
+  screenShakeDuration: 0.6
+  triggersAtmosphericChange: 1
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

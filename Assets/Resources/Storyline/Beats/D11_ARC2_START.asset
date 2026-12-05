@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d662f55218f2498268dbec52b4580, type: 3}
+  m_Name: D11_ARC2_START
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.StoryBeatData
+  beatId: D11_ARC2_START
+  chapter: 2
+  tags: []
+  triggerType: 1
+  triggerDay: 11
+  triggerWave: 0
+  triggerBossType: 0
+  prerequisiteBeatIds: []
+  criteria: []
+  mutations:
+  - key: 16
+    op: 2
+    operandValue: 4
+  - key: 18
+    op: 2
+    operandValue: 22
+  repeatPolicy: 0
+  saliencePriority: 9
+  cooldownDays: 0
+  deliveryType: 3
+  title: 'Arc 2: The Corrupted Soil'
+  speakerName: Ucup
+  narrativeText: "Thick-shelled Taro stalks were waiting near the trellises before
+    sunrise. I pulled Grandfather's soil notebook out of storage\u2014radiation telemetry
+    down the terraces is climbing."
+  hudBannerText: "Thick-shelled Taro stalks were waiting near the trellises before
+    sunrise. I pulled Grandfather's soil notebook out of storage\u2014radiation telemetry
+    down the terraces is climbing."
+  unlocksJournalEntry: 1
+  journalEntry: {fileID: 11400000, guid: 81eac041ea5d93042b3184933a3cac38, type: 2}
+  displayDuration: 5
+  pausesGameplay: 0
+  narrativeAudioCue: {fileID: 0}
+  triggersScreenShake: 0
+  screenShakeIntensity: 0.3
+  screenShakeDuration: 0.5
+  triggersAtmosphericChange: 0
+  timelineAsset: {fileID: 0}
+  dialogueLines: []
+  choices: []
+  isNonBlockingBark: 0

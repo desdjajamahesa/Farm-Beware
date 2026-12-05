@@ -6,6 +6,43 @@ using FarmBeware.Core.Runtime;
 namespace FeaturesStoryline.Data
 {
     /// <summary>
+    /// Single line of a multi-line dialogue sequence with optional speaker, portrait sprite, and voice cue.
+    /// </summary>
+    [Serializable]
+    public struct DialogueLine
+    {
+        public string speaker;
+        public Sprite portrait;
+        [TextArea(2, 5)]
+        public string text;
+        public AudioClip voiceCue;
+
+        public DialogueLine(string speaker, string text, Sprite portrait = null, AudioClip voiceCue = null)
+        {
+            this.speaker = speaker;
+            this.text = text;
+            this.portrait = portrait;
+            this.voiceCue = voiceCue;
+        }
+    }
+
+    /// <summary>
+    /// Serializable branching dialogue choice option bound to a NarrativeFactMutation.
+    /// </summary>
+    [Serializable]
+    public struct StoryDialogueChoiceData
+    {
+        public string choiceText;
+        public NarrativeFactMutation mutation;
+
+        public StoryDialogueChoiceData(string choiceText, NarrativeFactMutation mutation)
+        {
+            this.choiceText = choiceText;
+            this.mutation = mutation;
+        }
+    }
+
+    /// <summary>
     /// ScriptableObject defining an atomic narrative beat or storylet rule.
     /// Operates as a discrete card in the Salience-Based Quality-Based Narrative (QBN) engine,
     /// defining activation preconditions against the Zero-GC Narrative Fact Blackboard,
@@ -111,6 +148,23 @@ namespace FeaturesStoryline.Data
         [Tooltip("Unity Timeline PlayableAsset played if deliveryType is TimelineCutscene.")]
         public UnityEngine.Playables.PlayableAsset timelineAsset;
 
+        [Header("Multi-Line Dialogue & Choices (V0.5)")]
+        [Tooltip("Optional multi-line dialogue sequence; when populated, StorylineUI steps through each line with portrait support.")]
+        public DialogueLine[] dialogueLines = Array.Empty<DialogueLine>();
+
+        [Tooltip("Optional player dialogue choices displayed after the final dialogue line.")]
+        public StoryDialogueChoiceData[] choices = Array.Empty<StoryDialogueChoiceData>();
+
+        [Tooltip("When true, delivers as a non-blocking combat bark/toast with 0s input lock, bypassing combat threat gating.")]
+        public bool isNonBlockingBark = false;
+
+        /// <summary>True when this beat uses a non-blocking HUD channel (0s input lock).</summary>
+        public bool IsNonBlockingDelivery =>
+            isNonBlockingBark ||
+            deliveryType == StoryDeliveryType.HudBanner ||
+            deliveryType == StoryDeliveryType.FloatingWorldText ||
+            deliveryType == StoryDeliveryType.CombatBark;
+
         /// <summary>
         /// Formats dynamic token replacements into the narrative text without heap allocation when tokens are absent.
         /// </summary>
@@ -126,6 +180,14 @@ namespace FeaturesStoryline.Data
         {
             string source = !string.IsNullOrEmpty(hudBannerText) ? hudBannerText : narrativeText;
             return FormatTokenString(source, facts, playerName);
+        }
+
+        /// <summary>
+        /// Formats dynamic token replacements into an arbitrary dialogue line without heap allocation when tokens are absent.
+        /// </summary>
+        public string FormatLineText(string rawText, INarrativeFactBoard facts, string playerName = "Ucup")
+        {
+            return FormatTokenString(rawText, facts, playerName);
         }
 
         private static string FormatTokenString(string text, INarrativeFactBoard facts, string playerName)

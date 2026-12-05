@@ -18,9 +18,11 @@ namespace FeaturesStoryline
         private int _maxChapter = 10;
         private readonly HashSet<string> _triggeredBeats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _unlockedJournals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _readJournals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _lastPlayedDayMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Queue<StoryBeatData> _pendingModalBeats = new Queue<StoryBeatData>();
         private bool _isStoryComplete = false;
+        private bool _hasCompletedDay100Ending = false;
 
         public int CurrentChapter => _currentChapter;
         public int MaxChapter
@@ -29,17 +31,33 @@ namespace FeaturesStoryline
             set => _maxChapter = Math.Max(1, value);
         }
         public bool IsStoryComplete => _isStoryComplete;
+        public bool HasCompletedDay100Ending => _hasCompletedDay100Ending;
         public int UnlockedJournalCount => _unlockedJournals.Count;
+        public int UnreadJournalCount
+        {
+            get
+            {
+                int unread = 0;
+                foreach (var id in _unlockedJournals)
+                {
+                    if (!_readJournals.Contains(id)) unread++;
+                }
+                return unread;
+            }
+        }
+        public bool HasUnreadJournals => UnreadJournalCount > 0;
         public int TriggeredBeatCount => _triggeredBeats.Count;
         public int PendingModalCount => _pendingModalBeats.Count;
         public bool HasPendingModalBeats => _pendingModalBeats.Count > 0;
 
         public IReadOnlyCollection<string> TriggeredBeatIds => _triggeredBeats;
         public IReadOnlyCollection<string> UnlockedJournalIds => _unlockedJournals;
+        public IReadOnlyCollection<string> ReadJournalIds => _readJournals;
         public IReadOnlyDictionary<string, int> LastPlayedDayMap => _lastPlayedDayMap;
 
         public event Action<string> OnBeatTriggered;
         public event Action<string> OnJournalUnlocked;
+        public event Action<int> OnUnreadJournalCountChanged;
         public event Action<int> OnChapterChanged;
         public event Action OnStoryCompleted;
 
@@ -48,11 +66,11 @@ namespace FeaturesStoryline
             if (string.IsNullOrEmpty(entryId)) return entryId;
             return entryId switch
             {
-                "LOG_NEXAPHYTO_01" => "JOURNAL_01_WAIVER",
-                "LOG_NEXAPHYTO_02" => "JOURNAL_02_REAGENT7",
-                "LOG_NEXAPHYTO_03" => "JOURNAL_03_INCIDENT042",
-                "LOG_NEXAPHYTO_04" => "JOURNAL_04_APEX_BIO",
-                "LOG_NEXAPHYTO_05" => "JOURNAL_05_FAILSAFE",
+                "LOG_NEXAPHYTO_01" or "JOURNAL_01_WAIVER" => "JOURNAL_01_HOMESTEAD_DEED",
+                "LOG_NEXAPHYTO_02" or "JOURNAL_02_REAGENT7" => "JOURNAL_02_SOIL_SAMPLES",
+                "LOG_NEXAPHYTO_03" or "JOURNAL_03_INCIDENT042" => "JOURNAL_03_THREE_SEEDS",
+                "LOG_NEXAPHYTO_04" or "JOURNAL_04_APEX_BIO" => "JOURNAL_04_CYCLOPS_RECORD",
+                "LOG_NEXAPHYTO_05" or "JOURNAL_05_FAILSAFE" => "JOURNAL_05_HEARTROOT_ENTRY",
                 _ => entryId
             };
         }
@@ -275,7 +293,25 @@ namespace FeaturesStoryline
 
             _unlockedJournals.Add(canonicalId);
             OnJournalUnlocked?.Invoke(canonicalId);
+            OnUnreadJournalCountChanged?.Invoke(UnreadJournalCount);
             return true;
+        }
+
+        public bool MarkJournalRead(string entryId)
+        {
+            if (string.IsNullOrEmpty(entryId)) return false;
+            string canonicalId = NormalizeJournalId(entryId);
+            if (!_unlockedJournals.Contains(canonicalId)) return false;
+            if (!_readJournals.Add(canonicalId)) return false;
+
+            OnUnreadJournalCountChanged?.Invoke(UnreadJournalCount);
+            return true;
+        }
+
+        public bool IsJournalRead(string entryId)
+        {
+            if (string.IsNullOrEmpty(entryId)) return false;
+            return _readJournals.Contains(NormalizeJournalId(entryId));
         }
 
         public const int TotalStoryArcs = 10;
@@ -322,6 +358,12 @@ namespace FeaturesStoryline
             OnStoryCompleted?.Invoke();
         }
 
+        public void MarkDay100EndingCompleted()
+        {
+            _hasCompletedDay100Ending = true;
+            MarkStoryComplete();
+        }
+
         // Modal Queue Management (Hard Safety Invariant)
         public void EnqueuePendingModalBeat(StoryBeatData beat)
         {
@@ -364,7 +406,9 @@ namespace FeaturesStoryline
                 _isStoryComplete,
                 rawFacts,
                 _lastPlayedDayMap,
-                pendingIds
+                pendingIds,
+                _readJournals,
+                _hasCompletedDay100Ending
             );
         }
 
@@ -374,6 +418,7 @@ namespace FeaturesStoryline
 
             _currentChapter = Math.Max(1, payload.chapter);
             _isStoryComplete = payload.isComplete;
+            _hasCompletedDay100Ending = payload.hasCompletedDay100Ending || payload.isComplete;
 
             _triggeredBeats.Clear();
             if (payload.triggeredBeats != null)
@@ -393,6 +438,19 @@ namespace FeaturesStoryline
                     if (!string.IsNullOrEmpty(canonicalId))
                     {
                         _unlockedJournals.Add(canonicalId);
+                    }
+                }
+            }
+
+            _readJournals.Clear();
+            if (payload.readJournals != null)
+            {
+                for (int i = 0; i < payload.readJournals.Count; i++)
+                {
+                    string canonicalId = NormalizeJournalId(payload.readJournals[i]);
+                    if (!string.IsNullOrEmpty(canonicalId) && _unlockedJournals.Contains(canonicalId))
+                    {
+                        _readJournals.Add(canonicalId);
                     }
                 }
             }
@@ -429,6 +487,8 @@ namespace FeaturesStoryline
             {
                 facts.LoadRawFacts(payload.rawFacts);
             }
+
+            OnUnreadJournalCountChanged?.Invoke(UnreadJournalCount);
         }
 
         public void ImportState(StorylineSavePayload payload)
@@ -446,10 +506,13 @@ namespace FeaturesStoryline
         {
             _currentChapter = 1;
             _isStoryComplete = false;
+            _hasCompletedDay100Ending = false;
             _triggeredBeats.Clear();
             _unlockedJournals.Clear();
+            _readJournals.Clear();
             _lastPlayedDayMap.Clear();
             _pendingModalBeats.Clear();
+            OnUnreadJournalCountChanged?.Invoke(0);
         }
     }
 }

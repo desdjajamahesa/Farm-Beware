@@ -65,6 +65,7 @@ public partial class MainMenuController : MonoBehaviour
 
     private PlayerControl playerControl;
     private bool menuActive = false;
+    private bool isShowingPauseMode = false;
     private bool hasStartedGame = false;
     private bool isReturningToMainMenu = false;
     private Vector3 titleOriginalPos;
@@ -83,6 +84,13 @@ public partial class MainMenuController : MonoBehaviour
     private CanvasGroup mainPanelCG;
     private CanvasGroup settingsCG;
     private System.DateTime lastFrameTime;
+    private GameObject pauseSidePanel;
+    private Button pauseJournalButton;
+    private TextMeshProUGUI pauseJournalButtonText;
+    private Button pauseAchievementsButton;
+    private TextMeshProUGUI pauseAchievementsButtonText;
+    private FarmBeware.Core.Runtime.IAchievementService subscribedAchievementService;
+    private FarmBeware.Core.Runtime.IStorylineService subscribedStorylineService;
 
     void Awake()
     {
@@ -97,6 +105,16 @@ public partial class MainMenuController : MonoBehaviour
         if (quitButton != null) { quitButton.onClick.RemoveListener(OnQuitClicked); quitButton.onClick.AddListener(OnQuitClicked); }
         if (quitDesktopButton != null) { quitDesktopButton.onClick.RemoveListener(OnQuitDesktopClicked); quitDesktopButton.onClick.AddListener(OnQuitDesktopClicked); }
         if (settingsBackButton != null) { settingsBackButton.onClick.RemoveListener(OnSettingsBackClicked); settingsBackButton.onClick.AddListener(OnSettingsBackClicked); }
+    }
+
+    void OnDisable()
+    {
+        UnsubscribePauseSidePanelEvents();
+    }
+
+    void OnDestroy()
+    {
+        UnsubscribePauseSidePanelEvents();
     }
 
     private void ResolveReferences()
@@ -499,6 +517,7 @@ public partial class MainMenuController : MonoBehaviour
         }
 
         menuActive = true;
+        isShowingPauseMode = isPause;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
 
@@ -630,6 +649,11 @@ public partial class MainMenuController : MonoBehaviour
         if (titleText != null) titleText.gameObject.SetActive(active);
         if (loadGameButton != null) loadGameButton.gameObject.SetActive(active);
 
+        if (!active)
+        {
+            if (pauseSidePanel != null) pauseSidePanel.SetActive(false);
+            UnsubscribePauseSidePanelEvents();
+        }
     }
 
     private void UpdateStartButtonLabel()
@@ -717,6 +741,250 @@ public partial class MainMenuController : MonoBehaviour
                 }
             }
         }
+
+        EnsurePauseSidePanel(!isMainMenu && isShowingPauseMode);
+    }
+
+    private void EnsurePauseSidePanel(bool showForPause)
+    {
+        if (!showForPause || mainMenuPanel == null)
+        {
+            if (pauseSidePanel != null)
+            {
+                pauseSidePanel.SetActive(false);
+            }
+            UnsubscribePauseSidePanelEvents();
+            return;
+        }
+
+        if (pauseSidePanel == null)
+        {
+            Transform existingPanel = mainMenuPanel.transform.Find("PauseSidePanel");
+            if (existingPanel != null)
+            {
+                pauseSidePanel = existingPanel.gameObject;
+                pauseJournalButton = existingPanel.Find("Btn_Journal")?.GetComponent<Button>();
+                pauseJournalButtonText = pauseJournalButton != null ? pauseJournalButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+                pauseAchievementsButton = existingPanel.Find("Btn_Achievements")?.GetComponent<Button>();
+                pauseAchievementsButtonText = pauseAchievementsButton != null ? pauseAchievementsButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+            }
+            else
+            {
+                pauseSidePanel = new GameObject(
+                    "PauseSidePanel",
+                    typeof(RectTransform),
+                    typeof(Image),
+                    typeof(Outline),
+                    typeof(VerticalLayoutGroup));
+                pauseSidePanel.transform.SetParent(mainMenuPanel.transform, false);
+
+                var panelRt = pauseSidePanel.GetComponent<RectTransform>();
+                panelRt.anchorMin = new Vector2(1f, 0.5f);
+                panelRt.anchorMax = new Vector2(1f, 0.5f);
+                panelRt.pivot = new Vector2(0f, 0.5f);
+                panelRt.anchoredPosition = new Vector2(24f, 0f);
+                panelRt.sizeDelta = new Vector2(264f, 178f);
+
+                var panelBg = pauseSidePanel.GetComponent<Image>();
+                panelBg.sprite = FarmBeware.Core.Runtime.ProceduralUIAssetCache.GetRoundedBarSprite();
+                panelBg.type = Image.Type.Sliced;
+                panelBg.color = FarmBeware.Core.Runtime.WoodenBoardStyle.DarkOakHeader;
+                panelBg.raycastTarget = true;
+
+                var panelOutline = pauseSidePanel.GetComponent<Outline>();
+                panelOutline.effectColor = FarmBeware.Core.Runtime.WoodenBoardStyle.GoldTrim;
+                panelOutline.effectDistance = new Vector2(2f, -2f);
+
+                var vlg = pauseSidePanel.GetComponent<VerticalLayoutGroup>();
+                vlg.padding = new RectOffset(14, 14, 14, 14);
+                vlg.spacing = 10f;
+                vlg.childAlignment = TextAnchor.MiddleCenter;
+                vlg.childControlWidth = true;
+                vlg.childControlHeight = true;
+                vlg.childForceExpandWidth = true;
+                vlg.childForceExpandHeight = false;
+
+                var headerGo = new GameObject("SidePanelHeader", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+                headerGo.transform.SetParent(pauseSidePanel.transform, false);
+                var headerLe = headerGo.GetComponent<LayoutElement>();
+                headerLe.minHeight = 20f;
+                headerLe.preferredHeight = 22f;
+                var headerTmp = headerGo.GetComponent<TextMeshProUGUI>();
+                headerTmp.text = "FIELD RECORDS";
+                headerTmp.fontSize = 12f;
+                headerTmp.fontStyle = FontStyles.Bold;
+                headerTmp.color = FarmBeware.Core.Runtime.WoodenBoardStyle.TextGoldAccent;
+                headerTmp.alignment = TextAlignmentOptions.Center;
+                headerTmp.raycastTarget = false;
+
+                pauseJournalButton = CreatePauseSidePanelButton(pauseSidePanel.transform, "Btn_Journal", "JOURNAL [J]", out pauseJournalButtonText);
+                pauseAchievementsButton = CreatePauseSidePanelButton(pauseSidePanel.transform, "Btn_Achievements", "ACHIEVEMENTS [K]", out pauseAchievementsButtonText);
+            }
+        }
+
+        if (pauseJournalButton != null)
+        {
+            pauseJournalButton.onClick.RemoveListener(OnJournalClicked);
+            pauseJournalButton.onClick.AddListener(OnJournalClicked);
+            pauseJournalButton.gameObject.SetActive(true);
+        }
+
+        if (pauseAchievementsButton != null)
+        {
+            pauseAchievementsButton.onClick.RemoveListener(OnAchievementsClicked);
+            pauseAchievementsButton.onClick.AddListener(OnAchievementsClicked);
+            pauseAchievementsButton.gameObject.SetActive(true);
+        }
+
+        pauseSidePanel.SetActive(true);
+        SubscribePauseSidePanelEvents();
+        RefreshPauseSidePanelBadges();
+    }
+
+    private static Button CreatePauseSidePanelButton(Transform parent, string name, string defaultLabel, out TextMeshProUGUI labelOut)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Outline), typeof(Button), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+
+        var le = go.GetComponent<LayoutElement>();
+        le.minHeight = 50f;
+        le.preferredHeight = 52f;
+
+        var img = go.GetComponent<Image>();
+        img.sprite = FarmBeware.Core.Runtime.ProceduralUIAssetCache.GetRoundedBarSprite();
+        img.type = Image.Type.Sliced;
+        img.color = FarmBeware.Core.Runtime.WoodenBoardStyle.BtnSecondary;
+        img.raycastTarget = true;
+
+        var outline = go.GetComponent<Outline>();
+        outline.effectColor = FarmBeware.Core.Runtime.WoodenBoardStyle.GoldTrim;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+        var labelGo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        labelGo.transform.SetParent(go.transform, false);
+        var lrt = labelGo.GetComponent<RectTransform>();
+        lrt.anchorMin = Vector2.zero;
+        lrt.anchorMax = Vector2.one;
+        lrt.offsetMin = new Vector2(8f, 4f);
+        lrt.offsetMax = new Vector2(-8f, -4f);
+
+        var tmp = labelGo.GetComponent<TextMeshProUGUI>();
+        tmp.text = defaultLabel;
+        tmp.fontSize = 14f;
+        tmp.fontStyle = FontStyles.Bold;
+        tmp.color = FarmBeware.Core.Runtime.WoodenBoardStyle.TextCream;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.richText = true;
+        tmp.raycastTarget = false;
+
+        labelOut = tmp;
+        return go.GetComponent<Button>();
+    }
+
+    private void SubscribePauseSidePanelEvents()
+    {
+        var achSvc = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IAchievementService>();
+        if (achSvc != null && !ReferenceEquals(subscribedAchievementService, achSvc))
+        {
+            if (subscribedAchievementService != null)
+            {
+                subscribedAchievementService.OnNotificationCountChanged -= HandlePauseBadgeChanged;
+            }
+            subscribedAchievementService = achSvc;
+            subscribedAchievementService.OnNotificationCountChanged += HandlePauseBadgeChanged;
+        }
+
+        var storySvc = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IStorylineService>();
+        if (storySvc != null && !ReferenceEquals(subscribedStorylineService, storySvc))
+        {
+            if (subscribedStorylineService != null)
+            {
+                subscribedStorylineService.OnUnreadJournalCountChanged -= HandlePauseJournalBadgeChanged;
+            }
+            subscribedStorylineService = storySvc;
+            subscribedStorylineService.OnUnreadJournalCountChanged += HandlePauseJournalBadgeChanged;
+        }
+    }
+
+    private void UnsubscribePauseSidePanelEvents()
+    {
+        if (subscribedAchievementService != null)
+        {
+            subscribedAchievementService.OnNotificationCountChanged -= HandlePauseBadgeChanged;
+            subscribedAchievementService = null;
+        }
+
+        if (subscribedStorylineService != null)
+        {
+            subscribedStorylineService.OnUnreadJournalCountChanged -= HandlePauseJournalBadgeChanged;
+            subscribedStorylineService = null;
+        }
+    }
+
+    private void HandlePauseBadgeChanged()
+    {
+        RefreshPauseSidePanelBadges();
+    }
+
+    private void HandlePauseJournalBadgeChanged(int _)
+    {
+        RefreshPauseSidePanelBadges();
+    }
+
+    private void RefreshPauseSidePanelBadges()
+    {
+        if (pauseJournalButtonText != null)
+        {
+            int unreadJournal = 0;
+            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IStorylineService>(out var storySvc) && storySvc != null)
+            {
+                unreadJournal = storySvc.UnreadJournalCount;
+            }
+            pauseJournalButtonText.gameObject.SetActive(true);
+            pauseJournalButtonText.text = unreadJournal > 0
+                ? $"JOURNAL [J]\n<size=11><color=#FFD54F>({unreadJournal} NEW)</color></size>"
+                : "JOURNAL [J]";
+        }
+
+        if (pauseAchievementsButtonText != null)
+        {
+            int unclaimed = 0;
+            int unreadAch = 0;
+            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IAchievementService>(out var achSvc) && achSvc != null)
+            {
+                unclaimed = achSvc.UnclaimedRewardCount;
+                unreadAch = achSvc.UnreadCount;
+            }
+            pauseAchievementsButtonText.gameObject.SetActive(true);
+            if (unclaimed > 0)
+            {
+                pauseAchievementsButtonText.text = $"ACHIEVEMENTS [K]\n<size=11><color=#81C784>({unclaimed} CLAIM)</color></size>";
+            }
+            else if (unreadAch > 0)
+            {
+                pauseAchievementsButtonText.text = $"ACHIEVEMENTS [K]\n<size=11><color=#FFD54F>({unreadAch} NEW)</color></size>";
+            }
+            else
+            {
+                pauseAchievementsButtonText.text = "ACHIEVEMENTS [K]";
+            }
+        }
+    }
+
+    public void OnJournalClicked()
+    {
+        ResumeGame();
+        FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+        FarmBeware.Core.Runtime.UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
+        FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IStorylineService>()?.ShowJournal();
+    }
+
+    public void OnAchievementsClicked()
+    {
+        ResumeGame();
+        FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+        FarmBeware.Core.Runtime.UIModalHelper.LastFramePointerConsumedByUI = Time.frameCount;
+        FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IAchievementService>()?.ShowAchievements();
     }
 
     public void OnContinueClicked()
@@ -731,6 +999,7 @@ public partial class MainMenuController : MonoBehaviour
         Debug.Log("[MainMenuController] Resuming gameplay from Pause Menu.");
         hasStartedGame = true;
         menuActive = false;
+        isShowingPauseMode = false;
         currentState = MenuState.Hidden;
         FarmBeware.Core.Runtime.UIModalHelper.RemovePauseLock("PauseMenu");
         LockPlayerInput(false);

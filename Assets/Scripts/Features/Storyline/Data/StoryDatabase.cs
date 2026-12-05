@@ -154,7 +154,7 @@ namespace FeaturesStoryline.Data
             // =========================================================================
             // ARC 1 (DAYS 1–10): THE RETURN
             // =========================================================================
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
+            var arc1Beat = StoryBeatData.CreateRuntimeInstance(
                 "D1_MANIFEST_FOUND", 1, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
                 "Arc 1: The Return",
                 "Grandfather's homestead deed and margin letter were tucked inside the front ledger box. " +
@@ -166,7 +166,14 @@ namespace FeaturesStoryline.Data
                     new NarrativeFactCondition(NarrativeFactKey.IntroCutsceneCompleted, FactOperator.GreaterOrEqual, 1)
                 },
                 saliencePriority: 10,
-                speaker: "Ucup"));
+                speaker: "Ucup");
+            arc1Beat.dialogueLines = new[]
+            {
+                new DialogueLine { speaker = "Ucup", text = "Morning light finally reaches the porch. Grandfather's homestead deed was tucked right inside the ledger box." },
+                new DialogueLine { speaker = "Ucup", text = "In the margin he wrote: 'Tend the terraces, draw clean aquifer water, and fortify the fence before sunset.'" },
+                new DialogueLine { speaker = "Ucup", text = "Let's check the fridge stores, till the first loam plot, and plant Sweet Potato before Dusk settles." }
+            };
+            beats.Add(arc1Beat);
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
                 "D1_WELL_WATER_100", 1, StoryTriggerType.WellWaterRefilled, StoryDeliveryType.HudBanner,
@@ -375,7 +382,7 @@ namespace FeaturesStoryline.Data
                 saliencePriority: 8,
                 speaker: "Ucup"));
 
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
+            var d50Beat = StoryBeatData.CreateRuntimeInstance(
                 "D50_HEARTROOT_DISCOVERY", 5, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
                 "Day 50 — The Heartroot",
                 "Halfway through the season, I traced the conduits down to the cavern floor: the Heartroot itself. " +
@@ -384,11 +391,18 @@ namespace FeaturesStoryline.Data
                 journal: GetJournal("JOURNAL_05_HEARTROOT_ENTRY"),
                 mutations: new[]
                 {
-                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 7),
-                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 58)
+                    new NarrativeFactMutation(NarrativeFactKey.HeartrootTruthLevel, FactMutationOp.Max, 7),
+                    new NarrativeFactMutation(NarrativeFactKey.HeartrootCorruptionLevel, FactMutationOp.Max, 58)
                 },
                 saliencePriority: 10,
-                speaker: "Ucup"));
+                speaker: "Ucup");
+            d50Beat.dialogueLines = new[]
+            {
+                new DialogueLine { speaker = "Ucup", text = "The stone stair beneath the south sinkhole opens right onto a vaulted cavern bathed in amber veins." },
+                new DialogueLine { speaker = "Ucup", text = "That's the Heartroot from Grandfather's notes—a living taproot feeding the entire valley, running fever-hot." },
+                new DialogueLine { speaker = "Ucup", text = "Keep holding the perimeter above ground. If we locate its cracked Regulator, we can stop the mutation at the source." }
+            };
+            beats.Add(d50Beat);
 
             // =========================================================================
             // ARC 6 (DAYS 51–60): THE BROKEN REGULATOR (DAY 60 REGULATOR TRUTH)
@@ -561,22 +575,116 @@ namespace FeaturesStoryline.Data
                 speaker: "System",
                 shake: true, shakeIntensity: 1.0f, shakeDuration: 1.2f));
 
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
+            var d100Victory = StoryBeatData.CreateRuntimeInstance(
                 "D100_VICTORY", 10, StoryTriggerType.BossDeath, StoryDeliveryType.DialogueBox,
                 "Heartroot Regulator Repaired",
                 "The Ranger dissolves into amber spores as Ucup slams the replacement collar onto the Heartroot Regulator! " +
                 "Across Greenhollow, the trembling earth exhales into stillness.",
                 day: 100, bossType: EnemyType.TheRanger,
                 journal: GetJournal("JOURNAL_10_HEARTROOT_DAWN"),
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.GreaterOrEqual, 100)
+                },
                 mutations: new[]
                 {
                     new NarrativeFactMutation(NarrativeFactKey.TheRangerSlayed, FactMutationOp.Set, 1),
-                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 10),
-                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Set, 0),
+                    new NarrativeFactMutation(NarrativeFactKey.HeartrootTruthLevel, FactMutationOp.Set, 10),
+                    new NarrativeFactMutation(NarrativeFactKey.HeartrootCorruptionLevel, FactMutationOp.Set, 0),
                     new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 4)
                 },
                 saliencePriority: 10,
-                speaker: "Ucup"));
+                speaker: "Ucup");
+            d100Victory.dialogueLines = new[]
+            {
+                new DialogueLine { speaker = "Ucup", text = "The Ranger scatters into harmless gold pollen! Clear out any remaining stragglers before locking the collar!" },
+                new DialogueLine { speaker = "Ucup", text = "Tonight Greenhollow breaks free of the blight—Grandfather's homestead will finally know dawn without siege." }
+            };
+            beats.Add(d100Victory);
+
+            // =========================================================================
+            // 15 REACTIVE BOSS COMBAT BARKS (NON-BLOCKING 0s INPUT LOCK) + DAY 101+ ENDLESS
+            // =========================================================================
+            StoryBeatData CreateCombatBark(string id, int arc, int dayNum, EnemyType boss, string title, string line, int priority = 8, NarrativeFactCondition[] crit = null, RepeatPolicy policy = RepeatPolicy.MatchOnce)
+            {
+                var b = StoryBeatData.CreateRuntimeInstance(
+                    id, arc, StoryTriggerType.BossSpawn, StoryDeliveryType.CombatBark,
+                    title, line, day: dayNum, bossType: boss,
+                    criteria: crit, repeatPolicy: policy, saliencePriority: priority, speaker: "Ucup");
+                b.isNonBlockingBark = true;
+                return b;
+            }
+
+            beats.Add(CreateCombatBark("D45_CYCLOPS_BARK", 5, 45, EnemyType.CyclopsTuberMaw,
+                "Day 45 — Twilight Stalker", "Another single-eyed Cyclops stalks up from the sinkhole mist—stay mobile!"));
+            beats.Add(CreateCombatBark("D50_CYCLOPS_BARK", 5, 50, EnemyType.CyclopsTuberMaw,
+                "Day 50 — Cavern Sentinel", "A cavern Cyclops surged up after our discovery! Cut it down before it reaches the plots!"));
+            beats.Add(CreateCombatBark("D55_CYCLOPS_BARK", 6, 55, EnemyType.CyclopsTuberMaw,
+                "Day 55 — Sinkhole Alpha", "Pressure spikes underground draw another Cyclops Alpha toward the fence!"));
+            beats.Add(CreateCombatBark("D60_CYCLOPS_BARK", 6, 60, EnemyType.CyclopsTuberMaw,
+                "Day 60 — Conduit Warden", "Watch your flanks—an alpha Cyclops is guarding the broken conduit ridge!"));
+            beats.Add(CreateCombatBark("D75_COLOSSUS_BARK", 8, 75, EnemyType.TaroColossus,
+                "Day 75 — Basalt Breaker", "An armored Taro Colossus hits the perimeter! Bait its slam and punish the backswing!"));
+            beats.Add(CreateCombatBark("D78_RANGER_VANGUARD_SPAWN", 8, 78, EnemyType.TheRanger,
+                "Day 78 — Ranger Vanguard", "Watch the shadows—The Ranger's vanguard marksman has stepped onto the field early!"));
+
+            var vanguardRetreat = StoryBeatData.CreateRuntimeInstance(
+                "D78_RANGER_VANGUARD_RETREAT", 8, StoryTriggerType.BossDeath, StoryDeliveryType.CombatBark,
+                "Vanguard Driven Back",
+                "That vanguard marksman vanished into the spore haze before hitting the dust—it's only probing our defenses ahead of Day 100!",
+                day: 0, bossType: EnemyType.TheRanger,
+                criteria: new[] { new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.LessOrEqual, 99) },
+                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.RangerVanguardKills, FactMutationOp.Add, 1) },
+                repeatPolicy: RepeatPolicy.AlwaysRepeatable, saliencePriority: 9, speaker: "Ucup");
+            vanguardRetreat.isNonBlockingBark = true;
+            beats.Add(vanguardRetreat);
+
+            beats.Add(CreateCombatBark("D80_COLOSSUS_BARK", 8, 80, EnemyType.TaroColossus,
+                "Day 80 — Stoneheart Colossus", "A Stoneheart Colossus lumbers through the gate—hold the terrace line!"));
+            beats.Add(CreateCombatBark("D82_RANGER_VANGUARD_BARK", 9, 82, EnemyType.TheRanger,
+                "Day 82 — Vanguard Snipers", "A Ranger sniper prowls the brush—keep moving between shots!"));
+            beats.Add(CreateCombatBark("D85_DUAL_GUARDIAN_BARK", 9, 85, EnemyType.CyclopsTuberMaw,
+                "Day 85 — Twin Siege (Cyclops)", "Two bosses at once?! Watch the Cyclops lunging from the brush!"));
+            beats.Add(CreateCombatBark("D85_DUAL_COLOSSUS_BARK", 9, 85, EnemyType.TaroColossus,
+                "Day 85 — Twin Siege (Colossus)", "And a Taro Colossus beside it—isolate one giant at a time!"));
+            beats.Add(CreateCombatBark("D86_RANGER_VANGUARD_BARK", 9, 86, EnemyType.TheRanger,
+                "Day 86 — Ranger Scout", "The Ranger's shadow returns on the ridge—don't drop your guard!"));
+            beats.Add(CreateCombatBark("D90_COLOSSUS_BARK", 9, 90, EnemyType.TaroColossus,
+                "Day 90 — Warden of Outer Seals", "Last Colossus before the Crimson Surge—crack its basalt shell!"));
+            beats.Add(CreateCombatBark("D92_RANGER_VANGUARD_BARK", 10, 92, EnemyType.TheRanger,
+                "Day 92 — Redline Overseer", "The Ranger enters the crimson haze—its main confrontation awaits on Day 100!"));
+            beats.Add(CreateCombatBark("D95_COLOSSUS_BARK", 10, 95, EnemyType.TaroColossus,
+                "Day 95 — Siege Colossus", "A massive Taro Colossus charges under red skies—five nights left!"));
+            beats.Add(CreateCombatBark("D96_RANGER_VANGUARD_BARK", 10, 96, EnemyType.TheRanger,
+                "Day 96 — Ranger Commando", "Another Vanguard phantom! Drive it off and prepare for Day 100!"));
+
+            var endlessDawn = StoryBeatData.CreateRuntimeInstance(
+                "D101_ENDLESS_DAWN", 10, StoryTriggerType.Dawn, StoryDeliveryType.HudBanner,
+                "Day 101+ — Endless Free-Farm",
+                "With the Heartroot Regulator sealed, Greenhollow welcomes peaceful harvests—and endless nights for defenders who stay!",
+                day: 101,
+                saliencePriority: 9,
+                speaker: "Ucup");
+            beats.Add(endlessDawn);
+
+            var endlessCrit = new[] { new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.GreaterOrEqual, 101) };
+            var endlessCyclops = CreateCombatBark("ENDLESS_CYCLOPS_BARK", 10, 0, EnemyType.CyclopsTuberMaw,
+                "Endless Ridge Stalker", "A stray Cyclops Tuber Maw prowls Greenhollow's restored perimeter!",
+                priority: 5, crit: endlessCrit, policy: RepeatPolicy.CooldownDays);
+            endlessCyclops.cooldownDays = 1;
+            beats.Add(endlessCyclops);
+
+            var endlessColossus = CreateCombatBark("ENDLESS_COLOSSUS_BARK", 10, 0, EnemyType.TaroColossus,
+                "Endless Stone Warden", "A wandering Taro Colossus rises beyond the terraces—show it we still hold this valley!",
+                priority: 5, crit: endlessCrit, policy: RepeatPolicy.CooldownDays);
+            endlessColossus.cooldownDays = 1;
+            beats.Add(endlessColossus);
+
+            var endlessRanger = CreateCombatBark("ENDLESS_RANGER_BARK", 10, 0, EnemyType.TheRanger,
+                "Endless Phantom Ranger", "A shadow Ranger emerges under open skies—stand your ground!",
+                priority: 5, crit: endlessCrit, policy: RepeatPolicy.CooldownDays);
+            endlessRanger.cooldownDays = 1;
+            beats.Add(endlessRanger);
 
             var epilogueBeat = StoryBeatData.CreateRuntimeInstance(
                 "EPILOGUE_STATS", 10, StoryTriggerType.Custom, StoryDeliveryType.FullScreenOverlay,
@@ -612,16 +720,18 @@ namespace FeaturesStoryline.Data
                 saliencePriority: 3,
                 speaker: "Ucup"));
 
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
+            var merchantBeat = StoryBeatData.CreateRuntimeInstance(
                 "MERCHANT_WELCOME", 1, StoryTriggerType.MerchantOpen, StoryDeliveryType.HudBanner,
                 "Supply Exchange",
                 "Fresh heirloom seed packets and pantry stock ready to sustain another stretch in Greenhollow.",
                 day: 0,
                 repeatPolicy: RepeatPolicy.CooldownDays,
                 saliencePriority: 2,
-                speaker: "Merchant"));
+                speaker: "Merchant");
+            merchantBeat.cooldownDays = 3;
+            beats.Add(merchantBeat);
 
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
+            var trophyBeat = StoryBeatData.CreateRuntimeInstance(
                 "TROPHY_INSPECTED", 4, StoryTriggerType.TrophyInspected, StoryDeliveryType.DialogueBox,
                 "Cabinet of Guardians",
                 "Fossilized horns and brass shards resting inside Grandfather's oak trophy case—proof the valley is healing.",
@@ -632,7 +742,9 @@ namespace FeaturesStoryline.Data
                 },
                 repeatPolicy: RepeatPolicy.CooldownDays,
                 saliencePriority: 3,
-                speaker: "Ucup"));
+                speaker: "Ucup");
+            trophyBeat.cooldownDays = 2;
+            beats.Add(trophyBeat);
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
                 "DREAM_ARC1", 1, StoryTriggerType.Sleep, StoryDeliveryType.DreamSequence,

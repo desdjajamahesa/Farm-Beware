@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e335bb9441815c42bf6a2068a0a4f60, type: 3}
+  m_Name: JOURNAL_03_THREE_SEEDS
+  m_EditorClassIdentifier: FarmBeware.Features.Storyline::FeaturesStoryline.Data.JournalEntryData
+  entryId: JOURNAL_03_THREE_SEEDS
+  chapter: 3
+  title: Almanac of the Three Seeds
+  author: Grandfather's Seed Ledger
+  sortOrder: 3
+  content: "Sweet Potato, Taro, and Corn react violently\u2014yet predictably\u2014to
+    the underground anomaly.\n\nRefined extracts at the workbench turn Sweet Potato
+    into swift agility gear, Taro into dense carapace plating, and Corn into pressurized
+    ballistic shells. Grow all three, or the night will outpace you."
+  pageIllustration: {fileID: 0}

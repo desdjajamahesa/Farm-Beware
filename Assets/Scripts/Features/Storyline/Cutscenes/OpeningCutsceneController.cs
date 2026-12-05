@@ -16,7 +16,7 @@ namespace FeaturesStoryline.Cutscenes
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayableDirector))]
-    public class OpeningCutsceneController : MonoBehaviour, ICutsceneService
+    public class OpeningCutsceneController : CutsceneDirectorBase, ICutsceneService
     {
         private static OpeningCutsceneController _instance;
         private static int _lastSearchedSceneHandle = -1;
@@ -75,7 +75,6 @@ namespace FeaturesStoryline.Cutscenes
         [Header("Timeline Configuration")]
         [SerializeField] private PlayableDirector playableDirector;
         [SerializeField] private PlayableAsset openingTimelineAsset;
-        [SerializeField] private float skipHoldThreshold = 0.5f;
 
         [Header("UI Canvas")]
         [SerializeField] private Canvas targetCanvas;
@@ -104,12 +103,17 @@ namespace FeaturesStoryline.Cutscenes
         private readonly System.Collections.Generic.List<GameObject> _hiddenHudPanels = new System.Collections.Generic.List<GameObject>();
 
         public bool IsOpeningCutscenePlaying => _isCutscenePlaying;
+        public bool IsBossFocusActive => FeaturesStoryline.UI.BossIntroSequence.HasInstance && FeaturesStoryline.UI.BossIntroSequence.Instance != null && FeaturesStoryline.UI.BossIntroSequence.Instance.IsBossFocusActive;
         public bool IsCutscenePlaying
         {
             get
             {
                 if (_isCutscenePlaying) return true;
                 if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsNight1CutscenePlaying)
+                {
+                    return true;
+                }
+                if (MilestoneCutsceneDirector.Instance != null && MilestoneCutsceneDirector.Instance.IsPlaying)
                 {
                     return true;
                 }
@@ -122,8 +126,9 @@ namespace FeaturesStoryline.Cutscenes
         public void NotifyCutsceneStarted() => OnCutsceneStarted?.Invoke();
         public void NotifyCutsceneEnded() => OnCutsceneEnded?.Invoke();
 
-        private void Awake()
+        protected override void Awake()
         {
+            base.Awake();
             _isQuitting = false;
             if (Instance != null && Instance != this)
             {
@@ -158,8 +163,9 @@ namespace FeaturesStoryline.Cutscenes
             EnsureTimelineAssetLoaded();
         }
 
-        private void OnEnable()
+        protected override void OnEnable()
         {
+            base.OnEnable();
             _isQuitting = false;
             if (Instance == null || Instance == this)
             {
@@ -180,15 +186,26 @@ namespace FeaturesStoryline.Cutscenes
             return playerObj != null ? playerObj.GetComponent<IPlayerContext>() : null;
         }
 
-        private void OnDisable()
+        protected override void ForceTeardownIfActive()
         {
-            if (_isCutscenePlaying)
+            if (!_isCutscenePlaying) return;
+            _isCutscenePlaying = false;
+            _skipHoldTimer = 0f;
+            StopAllCoroutines();
+            _cutsceneRoutine = null;
+            CleanupCameraAnimator();
+            if (CutsceneLetterboxUI.Instance != null)
             {
-                _isCutscenePlaying = false;
-                _skipHoldTimer = 0f;
-                StopAllCoroutines();
-                _cutsceneRoutine = null;
+                CutsceneLetterboxUI.Instance.SnapLetterboxHidden();
             }
+            RestoreGameplayCameraProjection();
+            RestoreGameplayCameraSafe();
+            ReleaseCutsceneRuntimeLocks("OpeningCutscene");
+            SetGameplayHUDVisible(true);
+            OnCutsceneEnded?.Invoke();
+            var cb = _onCompleteCallback;
+            _onCompleteCallback = null;
+            cb?.Invoke();
         }
 
         private void OnApplicationQuit()
@@ -223,64 +240,45 @@ namespace FeaturesStoryline.Cutscenes
                 FeaturesStoryline.UI.StorylineUI.Instance.DismissDialogue();
             }
 
-            UpdateHoldToSkip();
+            UpdateStandardSkipInput(ref _skipHoldTimer, SkipCurrentCutscene);
         }
 
-        private void UpdateHoldToSkip()
+        private System.Collections.IEnumerator WaitCutsceneSeconds(float duration)
         {
-            bool isHolding = false;
-            bool skipInstant = false;
-
-            // Unity Input System support
-            if (Keyboard.current != null)
+            float elapsed = 0f;
+            while (elapsed < duration)
             {
-                if (Keyboard.current.escapeKey.wasPressedThisFrame)
-                {
-                    skipInstant = true;
-                }
-                if (Keyboard.current.spaceKey.isPressed)
-                {
-                    isHolding = true;
-                }
+                elapsed += GetCutsceneDeltaTime();
+                yield return null;
             }
-            if (Mouse.current != null && Mouse.current.leftButton.isPressed)
+        }
+
+        /// <summary>
+        /// Unified ICutsceneService router dispatching all V0.5 canonical cutscenes.
+        /// </summary>
+        public void PlayCutscene(CutsceneId cutsceneId, Action onComplete = null)
+        {
+            switch (cutsceneId)
             {
-                isHolding = true;
-            }
-
-            if (skipInstant)
-            {
-                Debug.Log("[OpeningCutsceneController] ⏭️ Instant skip requested (ESC). Skipping cutscene.");
-                SkipCurrentCutscene();
-                return;
-            }
-
-            if (isHolding)
-            {
-                _skipHoldTimer += Time.unscaledDeltaTime;
-                float progress = Mathf.Clamp01(_skipHoldTimer / skipHoldThreshold);
-
-                if (CutsceneLetterboxUI.Instance != null)
-                {
-                    CutsceneLetterboxUI.Instance.UpdateSkipProgress(progress);
-                }
-
-                if (_skipHoldTimer >= skipHoldThreshold)
-                {
-                    Debug.Log("[OpeningCutsceneController] ⏭️ Hold-to-skip completed. Skipping cutscene.");
-                    SkipCurrentCutscene();
-                    return;
-                }
-            }
-            else if (_skipHoldTimer > 0f)
-            {
-                _skipHoldTimer = Mathf.MoveTowards(_skipHoldTimer, 0f, Time.unscaledDeltaTime * 4f);
-                float progress = Mathf.Clamp01(_skipHoldTimer / skipHoldThreshold);
-
-                if (CutsceneLetterboxUI.Instance != null)
-                {
-                    CutsceneLetterboxUI.Instance.UpdateSkipProgress(progress);
-                }
+                case CutsceneId.Day0Opening:
+                    PlayOpeningCutscene(onComplete);
+                    break;
+                case CutsceneId.Night1FirstRaid:
+                    PlayNight1Cutscene(onComplete);
+                    break;
+                case CutsceneId.Day50HeartrootDiscovery:
+                    var d50 = MilestoneCutsceneDirector.EnsureInstance();
+                    if (d50 != null) d50.PlayDay50HeartrootCutscene(onComplete);
+                    else onComplete?.Invoke();
+                    break;
+                case CutsceneId.Day100RegulatorEpilogue:
+                    var d100 = MilestoneCutsceneDirector.EnsureInstance();
+                    if (d100 != null) d100.PlayDay100RegulatorEpilogueCutscene(onComplete);
+                    else onComplete?.Invoke();
+                    break;
+                default:
+                    onComplete?.Invoke();
+                    break;
             }
         }
 
@@ -307,6 +305,11 @@ namespace FeaturesStoryline.Cutscenes
         public void PlayOpeningCutscene(Action onComplete = null)
         {
             if (_isCutscenePlaying) return;
+            if (!Application.isPlaying)
+            {
+                onComplete?.Invoke();
+                return;
+            }
             string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             if (activeSceneName != "MainScene" && activeSceneName != "StagingScene")
             {
@@ -366,12 +369,9 @@ namespace FeaturesStoryline.Cutscenes
             // 1. Position vehicle at road start and seat player inside
             InitializeVehicleAndPlayerForCutscene();
 
-            // 2. Lock player input
+            // 2. Acquire unified runtime safety locks (Time pause, PauseLock, PauseMenuBlock, Player lock, Animator)
             var player = GetValidPlayerContext();
-            if (player != null)
-            {
-                player.AddInputLock("OpeningCutscene");
-            }
+            AcquireCutsceneRuntimeLocks("OpeningCutscene", (player as Component)?.gameObject);
 
             // 3. Switch camera to Cinematic Mode & Perspective Projection (50mm Cinema Lens)
             var cam = ServiceLocator.Resolve<ICameraService>();
@@ -424,6 +424,7 @@ namespace FeaturesStoryline.Cutscenes
                     }
                 }
 
+                playableDirector.timeUpdateMode = DirectorUpdateMode.UnscaledGameTime;
                 playableDirector.time = 0;
                 playableDirector.Play();
             }
@@ -496,9 +497,13 @@ namespace FeaturesStoryline.Cutscenes
 
             if (!_isCutscenePlaying)
             {
-                if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsCutscenePlaying)
+                if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsNight1CutscenePlaying)
                 {
                     Night1CutsceneController.Instance.SkipCurrentCutscene();
+                }
+                else if (MilestoneCutsceneDirector.Instance != null && MilestoneCutsceneDirector.Instance.IsPlaying)
+                {
+                    MilestoneCutsceneDirector.Instance.SkipActiveCutscene();
                 }
                 return;
             }
@@ -576,25 +581,25 @@ namespace FeaturesStoryline.Cutscenes
             else
             {
                 // Fallback coroutine sequence if PlayableDirector is absent
-                if (ui != null) ui.SetIntroStoryCard("Ten years in the army was enough. At thirty, I just wanted a quiet life.", 0.6f);
-                yield return new WaitForSecondsRealtime(3.2f);
+                if (ui != null) ui.SetIntroStoryCard("Years away from Greenhollow kept my blades sharp, but Grandfather's last letter called me home.", 0.6f);
+                yield return WaitCutsceneSeconds(3.2f);
                 if (ui != null) ui.ClearIntroStoryCard(0.4f);
-                yield return new WaitForSecondsRealtime(0.4f);
+                yield return WaitCutsceneSeconds(0.4f);
 
-                if (ui != null) ui.SetIntroStoryCard("I used all my savings to buy a cheap piece of land far away from the city.", 0.6f);
-                yield return new WaitForSecondsRealtime(3.2f);
+                if (ui != null) ui.SetIntroStoryCard("He wrote that the old valley soil remembers every hand that tended it—and that the Heartroot needs a keeper.", 0.6f);
+                yield return WaitCutsceneSeconds(3.2f);
                 if (ui != null) ui.ClearIntroStoryCard(0.4f);
-                yield return new WaitForSecondsRealtime(0.4f);
+                yield return WaitCutsceneSeconds(0.4f);
 
-                if (ui != null) ui.SetIntroStoryCard("For a while, everything went fine. I cleared the weeds and built a few small farm plots.", 0.6f);
-                yield return new WaitForSecondsRealtime(3.2f);
+                if (ui != null) ui.SetIntroStoryCard("I cleared the overgrown weeds and rebuilt the first terrace beds. For a quiet moment, the homestead breathed again.", 0.6f);
+                yield return WaitCutsceneSeconds(3.2f);
                 if (ui != null) ui.ClearIntroStoryCard(0.4f);
-                yield return new WaitForSecondsRealtime(0.4f);
+                yield return WaitCutsceneSeconds(0.4f);
 
-                if (ui != null) ui.SetIntroStoryCard("Life was peaceful... until the day I started digging in an untouched part of the field.", 0.6f);
-                yield return new WaitForSecondsRealtime(3.2f);
+                if (ui != null) ui.SetIntroStoryCard("Until one dusk when I unearthed the stone Seal beneath the field and felt something ancient stir beneath the roots.", 0.6f);
+                yield return WaitCutsceneSeconds(3.2f);
                 if (ui != null) ui.ClearIntroStoryCard(0.4f);
-                yield return new WaitForSecondsRealtime(0.4f);
+                yield return WaitCutsceneSeconds(0.4f);
             }
 
             // Crossfade out the dark backdrop into the 3D dawn world
@@ -630,7 +635,8 @@ namespace FeaturesStoryline.Cutscenes
 
             while (elapsed1 < shot1Duration)
             {
-                elapsed1 += Time.unscaledDeltaTime;
+                float dt = GetCutsceneDeltaTime();
+                elapsed1 += dt;
                 float t = Mathf.Clamp01(elapsed1 / shot1Duration);
                 float smoothT = Mathf.SmoothStep(0f, 1f, t);
 
@@ -644,11 +650,11 @@ namespace FeaturesStoryline.Cutscenes
                 {
                     Vector3 targetLook = (truckObj != null) ? truckObj.transform.position + Vector3.up * 1.1f : new Vector3(10.0f, 1.2f, 53.5f);
                     Vector3 targetCamPos = Vector3.Lerp(shot1CamStart, shot1CamEnd, smoothT);
-                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, Time.unscaledDeltaTime * 4f);
+                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, dt * 4f);
                     Vector3 dir = targetLook - camTransform.position;
                     if (dir.sqrMagnitude > 0.001f)
                     {
-                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), Time.unscaledDeltaTime * 6f);
+                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), dt * 6f);
                     }
                 }
                 yield return null;
@@ -656,11 +662,10 @@ namespace FeaturesStoryline.Cutscenes
 
             // -------------------------------------------------------------
             // SHOT 2 (4.5s - 9.0s): Approaching gate, deceleration curve, stops outside gate
-            // Subtitle: "The land was dirt cheap because an old factory used to stand near here decades ago."
             // -------------------------------------------------------------
             if (ui != null)
             {
-                ui.SetSubtitle("The land was dirt cheap because an old factory used to stand near here decades ago.");
+                ui.SetSubtitle("Grandfather carved out this Greenhollow valley long ago—the soil still hums beneath the frost.");
             }
 
             float shot2Duration = 4.5f;
@@ -669,7 +674,8 @@ namespace FeaturesStoryline.Cutscenes
 
             while (elapsed2 < shot2Duration)
             {
-                elapsed2 += Time.unscaledDeltaTime;
+                float dt = GetCutsceneDeltaTime();
+                elapsed2 += dt;
                 float t = Mathf.Clamp01(elapsed2 / shot2Duration);
                 float easeOutT = 1f - Mathf.Pow(1f - t, 3f);
 
@@ -683,11 +689,11 @@ namespace FeaturesStoryline.Cutscenes
                 {
                     Vector3 targetCamPos = Vector3.Lerp(shot1CamEnd, shot2CamEnd, easeOutT);
                     Vector3 targetLook = (truckObj != null) ? truckObj.transform.position + Vector3.up * 1.1f : vehicleGateStopPosition + Vector3.up * 1.0f;
-                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, Time.unscaledDeltaTime * 3f);
+                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, dt * 3f);
                     Vector3 dir = targetLook - camTransform.position;
                     if (dir.sqrMagnitude > 0.001f)
                     {
-                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), Time.unscaledDeltaTime * 5f);
+                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), dt * 5f);
                     }
                 }
                 yield return null;
@@ -700,11 +706,10 @@ namespace FeaturesStoryline.Cutscenes
 
             // -------------------------------------------------------------
             // SHOT 3 (9.0s - 13.0s): Vehicle stopped, engine idles and cuts off, close on driver side
-            // Subtitle: "Doesn't matter to me. No more orders, no more war—just my own cabin and open ground."
             // -------------------------------------------------------------
             if (ui != null)
             {
-                ui.SetSubtitle("Doesn't matter to me. No more orders, no more war—just my own cabin and open ground.");
+                ui.SetSubtitle("Years away kept my instincts sharp—now all that matters is restoring Grandfather's homestead.");
             }
 
             // Cut vehicle engine audio
@@ -725,18 +730,19 @@ namespace FeaturesStoryline.Cutscenes
 
             while (elapsed3 < shot3Duration)
             {
-                elapsed3 += Time.unscaledDeltaTime;
+                float dt = GetCutsceneDeltaTime();
+                elapsed3 += dt;
                 float t = Mathf.Clamp01(elapsed3 / shot3Duration);
                 float smoothT = Mathf.SmoothStep(0f, 1f, t);
 
                 if (camTransform != null)
                 {
                     Vector3 targetCamPos = Vector3.Lerp(shot2CamEnd, shot3CamEnd, smoothT);
-                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, Time.unscaledDeltaTime * 4f);
+                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, dt * 4f);
                     Vector3 dir = driverFocusPoint - camTransform.position;
                     if (dir.sqrMagnitude > 0.001f)
                     {
-                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), Time.unscaledDeltaTime * 6f);
+                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), dt * 6f);
                     }
                 }
                 yield return null;
@@ -768,7 +774,8 @@ namespace FeaturesStoryline.Cutscenes
 
             while (elapsed4 < shot4Duration)
             {
-                elapsed4 += Time.unscaledDeltaTime;
+                float dt4 = GetCutsceneDeltaTime();
+                elapsed4 += dt4;
                 float t = Mathf.Clamp01(elapsed4 / shot4Duration);
                 float smoothT = Mathf.SmoothStep(0f, 1f, t);
 
@@ -776,11 +783,11 @@ namespace FeaturesStoryline.Cutscenes
                 {
                     Vector3 targetCamPos = Vector3.Lerp(shot3CamEnd, shot4CamEnd, smoothT);
                     Vector3 targetLook = playerObj.transform.position + Vector3.up * 1.0f;
-                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, Time.unscaledDeltaTime * 3f);
+                    camTransform.position = Vector3.Lerp(camTransform.position, targetCamPos, dt4 * 3f);
                     Vector3 dir = targetLook - camTransform.position;
                     if (dir.sqrMagnitude > 0.001f)
                     {
-                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), Time.unscaledDeltaTime * 5f);
+                        camTransform.rotation = Quaternion.Slerp(camTransform.rotation, Quaternion.LookRotation(dir), dt4 * 5f);
                     }
                 }
                 yield return null;
@@ -791,7 +798,7 @@ namespace FeaturesStoryline.Cutscenes
             {
                 ui.ClearSubtitle(0.3f);
             }
-            yield return new WaitForSecondsRealtime(0.5f);
+            yield return WaitCutsceneSeconds(0.5f);
 
             CompleteCutscene(isSkipped: false);
         }
@@ -869,23 +876,19 @@ namespace FeaturesStoryline.Cutscenes
                 IsometricCameraController.Instance.SnapToTarget();
             }
 
-            // 5. Release player input lock
-            var player = GetValidPlayerContext();
-            if (player != null)
-            {
-                player.RemoveInputLock("OpeningCutscene");
-            }
+            // 5. Release unified cutscene runtime locks & input lock
+            ReleaseCutsceneRuntimeLocks("OpeningCutscene");
 
             // 6. Update Narrative Fact Blackboard & Storyline State
             if (ServiceLocator.TryResolve<INarrativeFactBoard>(out var facts) && facts != null)
             {
                 facts.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
-                facts.SetFact(NarrativeFactKey.NexaPhytoTruthLevel, 1);
+                facts.SetFact(NarrativeFactKey.HeartrootTruthLevel, 1);
             }
             else if (StorylineManager.Instance != null && StorylineManager.Instance.FactBoard != null)
             {
                 StorylineManager.Instance.FactBoard.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
-                StorylineManager.Instance.FactBoard.SetFact(NarrativeFactKey.NexaPhytoTruthLevel, 1);
+                StorylineManager.Instance.FactBoard.SetFact(NarrativeFactKey.HeartrootTruthLevel, 1);
             }
 
             if (ServiceLocator.TryResolve<IStorylineService>(out var storySvc) && storySvc != null)
