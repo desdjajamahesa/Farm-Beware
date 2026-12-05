@@ -66,10 +66,7 @@ namespace FeaturesCombat
             lockedDir.y = 0f;
             LockedStrikeDirection = lockedDir.sqrMagnitude > 0.001f ? lockedDir.normalized : Vector3.forward;
 
-            if (rb != null)
-            {
-                SetLinearVelocity(Vector3.zero);
-            }
+            RequestStopMovement(preserveVerticalVelocity: false);
 
             if (profile.WindupSuperArmor && poiseTracker != null)
             {
@@ -216,10 +213,7 @@ namespace FeaturesCombat
             currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.TelegraphAttack;
             EnsureTelegraphElements();
 
-            if (rb != null)
-            {
-                SetLinearVelocity(Vector3.zero);
-            }
+            RequestStopMovement(preserveVerticalVelocity: false);
 
             // 1. Aiming Telegraph (0.55s total)
             if (laserSightLine != null)
@@ -315,7 +309,7 @@ namespace FeaturesCombat
             // Brief backward recoil kick
             if (rb != null && !rb.isKinematic)
             {
-                rb.AddForce(-aimDir * 2.5f, ForceMode.Impulse);
+                RequestImpulse(-aimDir * 2.5f);
             }
 
             // 3. Recovery (0.2s)
@@ -341,10 +335,7 @@ namespace FeaturesCombat
             IsInRecoveryPunishWindow = false;
             CurrentWindupProgress = 0f;
 
-            if (rb != null)
-            {
-                SetLinearVelocity(Vector3.zero);
-            }
+            RequestStopMovement(preserveVerticalVelocity: false);
 
             // 1. Aiming Telegraph (Tracking -> Lock-Off at TrackingCutoffRatio)
             if (laserSightLine != null)
@@ -560,7 +551,7 @@ namespace FeaturesCombat
 
                     if (rb != null)
                     {
-                        SetLinearVelocity(new Vector3(moveDir.x * (moveSpeed * 1.35f), GetLinearVelocityY(), moveDir.z * (moveSpeed * 1.35f)));
+                        RequestHorizontalVelocity(new Vector3(moveDir.x * (moveSpeed * 1.35f), 0f, moveDir.z * (moveSpeed * 1.35f)), 0f, instant: true);
                     }
 
                     if (moveDir.sqrMagnitude > 0.01f)
@@ -580,10 +571,7 @@ namespace FeaturesCombat
             }
 
             // Halt retreat movement
-            if (rb != null)
-            {
-                SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
-            }
+            RequestStopMovement(preserveVerticalVelocity: true);
 
             // 2. Heal self up to 50 current health
             if (FloatingCombatTextManager.Instance != null)
@@ -663,8 +651,8 @@ namespace FeaturesCombat
             if (rb != null)
             {
                 rb.position = transform.position;
-                SetLinearVelocity(Vector3.zero);
             }
+            RequestStopMovement(preserveVerticalVelocity: false);
 
             float telegraphDuration = 0.55f;
             float eruptionRadius = 2.4f;
@@ -700,8 +688,8 @@ namespace FeaturesCombat
             if (rb != null)
             {
                 rb.position = transform.position;
-                SetLinearVelocity(Vector3.zero);
             }
+            RequestStopMovement(preserveVerticalVelocity: false);
             Physics.SyncTransforms();
 
             if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position) && Vector3.Distance(transform.position, playerTarget.position) <= eruptionRadius)
@@ -885,8 +873,8 @@ namespace FeaturesCombat
             if (rb != null)
             {
                 rb.position = slamTarget;
-                SetLinearVelocity(Vector3.zero);
             }
+            RequestStopMovement(preserveVerticalVelocity: false);
             Physics.SyncTransforms();
 
             if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position) && Vector3.Distance(transform.position, playerTarget.position) <= 4f)
@@ -957,7 +945,7 @@ namespace FeaturesCombat
 
                     if (rb != null && !rb.isKinematic)
                     {
-                        rb.AddForce(-aimDir * 1.8f, ForceMode.Impulse);
+                        RequestImpulse(-aimDir * 1.8f);
                     }
                 }
                 yield return new WaitForSeconds(0.14f);

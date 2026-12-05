@@ -126,10 +126,9 @@ namespace FeaturesCombat
             }
 
             // Briefly halt boss momentum
-            var rb = GetComponent<Rigidbody>();
-            if (rb != null)
+            if (bossEnemy != null)
             {
-                rb.linearVelocity = Vector3.zero;
+                bossEnemy.RequestStopMovement(preserveVerticalVelocity: false);
             }
 
             yield return new WaitForSeconds(0.4f);

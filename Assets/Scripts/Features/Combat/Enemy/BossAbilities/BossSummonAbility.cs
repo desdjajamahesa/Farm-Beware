@@ -121,10 +121,9 @@ namespace FeaturesCombat
             }
 
             // Halt movement while channeling
-            var rb = GetComponent<Rigidbody>();
-            if (rb != null)
+            if (bossEnemy != null)
             {
-                rb.linearVelocity = Vector3.zero;
+                bossEnemy.RequestStopMovement(preserveVerticalVelocity: false);
             }
 
             // Visual alert above the boss

@@ -140,6 +140,68 @@ namespace FeaturesCombat
         private Color originalColor;
         private MaterialPropertyBlock mpb;
 
+        private enum EnemyPhysicsIntentMode
+        {
+            None,
+            MoveHorizontal,
+            StopHorizontal,
+            StopAll
+        }
+
+        private EnemyPhysicsIntentMode _physicsIntentMode = EnemyPhysicsIntentMode.None;
+        private Vector3 _desiredHorizontalVelocity = Vector3.zero;
+        private float _desiredMoveAcceleration = 16f;
+        private bool _applyHorizontalVelocityInstant = false;
+        private Vector3 _pendingImpulse = Vector3.zero;
+        private bool _hasPendingImpulse = false;
+        private float _knockbackLocomotionSuppressTimer = 0f;
+
+        /// <summary>
+        /// Queues a velocity stop intent to execute inside the next FixedUpdate physics step.
+        /// </summary>
+        public void RequestStopMovement(bool preserveVerticalVelocity = false)
+        {
+            _desiredHorizontalVelocity = Vector3.zero;
+            _applyHorizontalVelocityInstant = false;
+            _physicsIntentMode = preserveVerticalVelocity
+                ? EnemyPhysicsIntentMode.StopHorizontal
+                : EnemyPhysicsIntentMode.StopAll;
+        }
+
+        /// <summary>
+        /// Queues a horizontal target velocity to be applied inside the next FixedUpdate physics step
+        /// while preserving existing vertical gravity velocity.
+        /// </summary>
+        public void RequestHorizontalVelocity(Vector3 targetHorizontalVelocity, float acceleration, bool instant = false)
+        {
+            _desiredHorizontalVelocity = new Vector3(targetHorizontalVelocity.x, 0f, targetHorizontalVelocity.z);
+            _desiredMoveAcceleration = acceleration;
+            _applyHorizontalVelocityInstant = instant;
+            _physicsIntentMode = EnemyPhysicsIntentMode.MoveHorizontal;
+        }
+
+        /// <summary>
+        /// Queues a physics impulse to apply inside FixedUpdate while momentarily suppressing locomotion overwrite.
+        /// </summary>
+        public void RequestImpulse(Vector3 impulse, float suppressLocomotionDuration = 0.15f)
+        {
+            if (impulse.sqrMagnitude <= 0.0001f) return;
+            _pendingImpulse += impulse;
+            _hasPendingImpulse = true;
+            _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, suppressLocomotionDuration);
+        }
+
+        private void ClearPhysicsIntents()
+        {
+            _physicsIntentMode = EnemyPhysicsIntentMode.None;
+            _desiredHorizontalVelocity = Vector3.zero;
+            _desiredMoveAcceleration = 16f;
+            _applyHorizontalVelocityInstant = false;
+            _pendingImpulse = Vector3.zero;
+            _hasPendingImpulse = false;
+            _knockbackLocomotionSuppressTimer = 0f;
+        }
+
         private void SetLinearVelocity(Vector3 velocity)
         {
             if (rb != null && !rb.isKinematic)
@@ -159,6 +221,73 @@ namespace FeaturesCombat
         private float GetLinearVelocityY()
         {
             return (rb != null && !rb.isKinematic) ? rb.linearVelocity.y : 0f;
+        }
+
+        private void FixedUpdate()
+        {
+            if (rb == null || rb.isKinematic)
+            {
+                _pendingImpulse = Vector3.zero;
+                _hasPendingImpulse = false;
+                return;
+            }
+
+            if (_knockbackLocomotionSuppressTimer > 0f)
+            {
+                _knockbackLocomotionSuppressTimer = Mathf.Max(0f, _knockbackLocomotionSuppressTimer - Time.fixedDeltaTime);
+            }
+
+            if (_hasPendingImpulse)
+            {
+                rb.AddForce(_pendingImpulse, ForceMode.Impulse);
+                _pendingImpulse = Vector3.zero;
+                _hasPendingImpulse = false;
+            }
+
+            if (IsDead)
+            {
+                ClearPhysicsIntents();
+                return;
+            }
+
+            bool suppressLocomotion =
+                _knockbackLocomotionSuppressTimer > 0f ||
+                (airborneHazard != null && airborneHazard.IsHazardActive) ||
+                (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance &&
+                 FeaturesCombat.Adapters.HitstopCoordinator.Instance.IsEntityInHitstop(gameObject));
+
+            switch (_physicsIntentMode)
+            {
+                case EnemyPhysicsIntentMode.StopAll:
+                    SetLinearVelocity(Vector3.zero);
+                    SetAngularVelocity(Vector3.zero);
+                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
+                    break;
+
+                case EnemyPhysicsIntentMode.StopHorizontal:
+                    SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
+                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
+                    break;
+
+                case EnemyPhysicsIntentMode.MoveHorizontal:
+                    if (!suppressLocomotion)
+                    {
+                        Vector3 nextHoriz;
+                        if (_applyHorizontalVelocityInstant || _desiredMoveAcceleration <= 0f)
+                        {
+                            nextHoriz = _desiredHorizontalVelocity;
+                        }
+                        else
+                        {
+                            Vector3 currentHoriz = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                            nextHoriz = Vector3.MoveTowards(currentHoriz, _desiredHorizontalVelocity, _desiredMoveAcceleration * Time.fixedDeltaTime);
+                        }
+
+                        SetLinearVelocity(new Vector3(nextHoriz.x, GetLinearVelocityY(), nextHoriz.z));
+                    }
+                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
+                    break;
+            }
         }
         private float lastAttackTime = 0f;
         private float skillCooldownTimer = 0f;
@@ -288,6 +417,7 @@ namespace FeaturesCombat
 
         private void OnEnable()
         {
+            ClearPhysicsIntents();
             if (rb == null) rb = GetComponent<Rigidbody>();
             if (rb != null)
             {
@@ -307,6 +437,7 @@ namespace FeaturesCombat
 
         private void OnDisable()
         {
+            ClearPhysicsIntents();
             OnAnyEnemyDied -= HandlePackMemberDied;
             if (combatTelegraph != null) combatTelegraph.Hide();
             if (laserSightLine != null) laserSightLine.enabled = false;
@@ -537,11 +668,7 @@ namespace FeaturesCombat
                 cutscene != null &&
                 (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
             {
-                if (rb != null && !rb.isKinematic)
-                {
-                    SetLinearVelocity(Vector3.zero);
-                    SetAngularVelocity(Vector3.zero);
-                }
+                RequestStopMovement(preserveVerticalVelocity: false);
                 return;
             }
 
@@ -576,9 +703,10 @@ namespace FeaturesCombat
                 if (rb != null)
                 {
                     rb.position = safeOutdoor;
-                    SetLinearVelocity(Vector3.zero);
                 }
                 transform.position = safeOutdoor;
+                RequestStopMovement(preserveVerticalVelocity: false);
+                Physics.SyncTransforms();
             }
 
             if (playerTarget == null)
@@ -764,14 +892,14 @@ namespace FeaturesCombat
                     {
                         ChaseTarget(currentAmbientWanderTarget, 0.35f);
                     }
-                    else if (rb != null)
+                    else
                     {
-                        SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
+                        RequestStopMovement(preserveVerticalVelocity: true);
                     }
                 }
-                else if (rb != null)
+                else
                 {
-                    SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
+                    RequestStopMovement(preserveVerticalVelocity: true);
                 }
             }
         }
@@ -881,10 +1009,8 @@ namespace FeaturesCombat
 
             var profile = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(enemyType);
             Vector3 targetHorizVel = new Vector3(finalMoveDir.x * effectiveSpeed, 0f, finalMoveDir.z * effectiveSpeed);
-            Vector3 currentHorizVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
             float accel = profile.MoveAcceleration > 0.1f ? profile.MoveAcceleration : 16f;
-            Vector3 smoothedHorizVel = Vector3.MoveTowards(currentHorizVel, targetHorizVel, accel * Time.deltaTime);
-            SetLinearVelocity(new Vector3(smoothedHorizVel.x, GetLinearVelocityY(), smoothedHorizVel.z));
+            RequestHorizontalVelocity(targetHorizVel, accel, instant: false);
 
             // Smoothly rotate monster to face its navigation movement direction at archetype turn rate
             if (finalMoveDir.sqrMagnitude > 0.01f)
@@ -1080,7 +1206,7 @@ namespace FeaturesCombat
                             }
                             else
                             {
-                                rb.AddForce(pushDir * launchMag + Vector3.up * 3f, ForceMode.Impulse);
+                                RequestImpulse(pushDir * launchMag + Vector3.up * 3f);
                             }
                         }
                     }
@@ -1097,10 +1223,11 @@ namespace FeaturesCombat
                             if (FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
                             {
                                 FeaturesCombat.Adapters.HitstopCoordinator.Instance.QueueKnockbackOrApply(gameObject, kbImpulse);
+                                _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, 0.15f);
                             }
                             else if (!rb.isKinematic)
                             {
-                                rb.AddForce(kbImpulse, ForceMode.Impulse);
+                                RequestImpulse(kbImpulse);
                             }
                         }
                     }
@@ -1115,10 +1242,11 @@ namespace FeaturesCombat
                     if (FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
                     {
                         FeaturesCombat.Adapters.HitstopCoordinator.Instance.QueueKnockbackOrApply(gameObject, kbImpulse);
+                        _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, 0.15f);
                     }
                     else if (!rb.isKinematic)
                     {
-                        rb.AddForce(kbImpulse, ForceMode.Impulse);
+                        RequestImpulse(kbImpulse);
                     }
                 }
             }
@@ -1135,6 +1263,7 @@ namespace FeaturesCombat
         private void Die()
         {
             currentHealth = 0;
+            ClearPhysicsIntents();
 
             StopAllCoroutines();
             OnActionInterrupted?.Invoke();
@@ -1262,6 +1391,7 @@ namespace FeaturesCombat
 
             if (rb != null)
             {
+                ClearPhysicsIntents();
                 rb.isKinematic = false;
                 rb.position = transform.position;
                 rb.rotation = transform.rotation;

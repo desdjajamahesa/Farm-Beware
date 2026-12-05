@@ -173,12 +173,6 @@ namespace FeaturesCombat
                     yield return null;
                 }
                 transform.position = finalGroundPos;
-                var colossusRb = GetComponent<Rigidbody>();
-                if (colossusRb != null)
-                {
-                    colossusRb.position = finalGroundPos;
-                    colossusRb.linearVelocity = Vector3.zero;
-                }
                 Physics.SyncTransforms();
 
                 // AoE Slam Shockwave Damage & Knockback
@@ -219,6 +213,10 @@ namespace FeaturesCombat
             if (rb != null)
             {
                 rb.isKinematic = false;
+            }
+            if (bossEnemy != null)
+            {
+                bossEnemy.RequestStopMovement(preserveVerticalVelocity: false);
             }
 
             bossEnemy.IsPerformingSkill = false;
