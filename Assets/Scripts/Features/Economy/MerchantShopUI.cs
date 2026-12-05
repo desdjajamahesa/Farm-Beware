@@ -1060,7 +1060,7 @@ namespace FeaturesEconomy
             }
 
             // 2. Pre-flight inventory capacity check (blocks partial overflow item duplication exploit)
-            if (!playerInventory.HasSpaceFor(item, count))
+            if (!playerInventory.CanAddItemFully(item, count))
             {
                 ShowFloatingNotify("Backpack is full!", new Color(1f, 0.6f, 0.2f));
                 UpdateBuyButtonStates();
@@ -1077,14 +1077,14 @@ namespace FeaturesEconomy
             }
 
             // 4. Add to inventory with atomic rollback defense-in-depth
-            int addedAmount = playerInventory.AddItemAmount(item, count);
-            if (addedAmount < count)
+            int remainder = playerInventory.AddItemReturningRemainder(item, count);
+            if (remainder > 0)
             {
-                if (addedAmount > 0)
-                {
-                    playerInventory.RemoveItem(item, addedAmount);
-                }
-                PlayerWallet.Instance.AddGold(totalCost);
+                int addedAmount = count - remainder;
+                bool rolledBack = addedAmount == 0 || playerInventory.RemoveItem(item, addedAmount);
+                int refundUnits = rolledBack ? count : remainder;
+                int refundGold = item.buyPrice * refundUnits;
+                PlayerWallet.Instance.AddGold(refundGold, countTowardEarnedAchievements: false);
                 ShowFloatingNotify("Backpack is full! Gold refunded.", new Color(1f, 0.6f, 0.2f));
                 UpdateBuyButtonStates();
                 return;
