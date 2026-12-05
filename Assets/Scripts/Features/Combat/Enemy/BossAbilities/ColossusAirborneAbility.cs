@@ -196,7 +196,8 @@ namespace FeaturesCombat
                     if (dist <= aoeRadius)
                     {
                         var playerDmg = bossEnemy.PlayerTarget.GetComponent<IDamageable>();
-                        playerDmg?.TakeDamage(aoeDamage, bossEnemy.PlayerTarget.position, (bossEnemy.PlayerTarget.position - transform.position).normalized);
+                        int scaledAoeDmg = Mathf.Max(1, Mathf.RoundToInt(aoeDamage * bossEnemy.DayDamageScale));
+                        playerDmg?.TakeDamage(scaledAoeDmg, bossEnemy.PlayerTarget.position, (bossEnemy.PlayerTarget.position - transform.position).normalized);
 
                         var playerCtrl = bossEnemy.PlayerTarget.GetComponent<IPlayerContext>();
                         if (playerCtrl != null)
@@ -236,11 +237,12 @@ namespace FeaturesCombat
                 dir.y = 0f;
                 dir.Normalize();
 
+                int scaledRockDmg = bossEnemy != null ? Mathf.Max(1, Mathf.RoundToInt(rockProjectileDamage * bossEnemy.DayDamageScale)) : rockProjectileDamage;
                 CombatProjectile.Spawn(
                     gameObject,
                     origin,
                     dir,
-                    rockProjectileDamage,
+                    scaledRockDmg,
                     12.5f,
                     new Color(0.75f, 0.45f, 0.20f) // Granite Earth Amber
                 );

@@ -194,5 +194,19 @@ namespace FeaturesCombat.Core.PureLogic
             _riposteTimer = 0f;
             _dodgeEmpowerTimer = 0f;
         }
+
+        /// <summary>
+        /// Evaluates whether an incoming damage event should trigger the player's HitReact stagger animation.
+        /// Fires on any non-lethal combat hit (&gt; 0 effective damage) unless guarded by Super Armor or an active attack.
+        /// </summary>
+        public static bool ShouldTriggerHitReaction(
+            int effectiveDamage,
+            int remainingHealth,
+            bool hasSuperArmor,
+            bool isAttacking,
+            bool isCombatHit = true)
+        {
+            return isCombatHit && effectiveDamage > 0 && remainingHealth > 0 && !hasSuperArmor && !isAttacking;
+        }
     }
 }

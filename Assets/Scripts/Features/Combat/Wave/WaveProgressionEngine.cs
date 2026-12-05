@@ -47,12 +47,16 @@ namespace FeaturesCombat.Wave
     }
 
     /// <summary>
-    /// Pure C# POCO class governing the 5-day wave progression rules, enemy scheduling,
-    /// and win condition tracking for the Night Brawl combat phase.
+    /// Pure C# POCO class governing wave progression rules, enemy scheduling across 100-Day Greenhollow
+    /// and legacy 5-Day MVP modes, and win condition tracking for the Night Brawl combat phase.
     /// Operates without MonoBehaviour lifecycle or per-frame polling.
     /// </summary>
     public class WaveProgressionEngine
     {
+        public static WaveCampaignMode DefaultCampaignMode { get; set; } = WaveCampaignMode.HundredDayGreenhollow;
+
+        public WaveCampaignMode CampaignMode { get; set; } = DefaultCampaignMode;
+
         private int _currentDay = 1;
         private int _currentWaveIndex = 0;
         private int _totalWavesForDay = 1;
@@ -87,10 +91,40 @@ namespace FeaturesCombat.Wave
             return type == EnemyType.CyclopsTuberMaw || type == EnemyType.TaroColossus || type == EnemyType.TheRanger;
         }
 
+        public static int GetTotalWavesForDay(int day, WaveCampaignMode mode = WaveCampaignMode.HundredDayGreenhollow)
+        {
+            int safeDay = Math.Max(1, day);
+            if (mode == WaveCampaignMode.FiveDayMvp)
+            {
+                return Math.Min(5, safeDay);
+            }
+
+            if (safeDay <= 4) return safeDay;
+            if (safeDay <= 90) return 5;
+            if (safeDay <= 100) return 6;
+            return (safeDay % 10 == 0) ? 6 : 5;
+        }
+
+        public static int SumWavesUpToDay(int maxDay, WaveCampaignMode mode = WaveCampaignMode.HundredDayGreenhollow)
+        {
+            int total = 0;
+            for (int d = 1; d <= maxDay; d++)
+            {
+                total += GetTotalWavesForDay(d, mode);
+            }
+            return total;
+        }
+
         public void StartNight(int day)
         {
+            StartNight(day, CampaignMode);
+        }
+
+        public void StartNight(int day, WaveCampaignMode mode)
+        {
+            CampaignMode = mode;
             _currentDay = Math.Max(1, day);
-            _totalWavesForDay = Math.Min(5, Math.Max(1, _currentDay));
+            _totalWavesForDay = GetTotalWavesForDay(_currentDay, CampaignMode);
             _currentWaveIndex = 0;
             _activeEnemiesRemaining = 0;
             _isNightActive = true;
@@ -109,7 +143,7 @@ namespace FeaturesCombat.Wave
         public void RestoreNightState(int day, int waveIndex, int activeEnemies)
         {
             _currentDay = Math.Max(1, day);
-            _totalWavesForDay = Math.Min(5, Math.Max(1, _currentDay));
+            _totalWavesForDay = GetTotalWavesForDay(_currentDay, CampaignMode);
             _currentWaveIndex = waveIndex;
             _activeEnemiesRemaining = activeEnemies;
             _isNightActive = true;
@@ -120,7 +154,7 @@ namespace FeaturesCombat.Wave
             int cumulative = 0;
             for (int w = 1; w < _currentWaveIndex; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
                 cumulative += schedule.Count;
             }
             _totalDefeatedEnemies = cumulative;
@@ -142,7 +176,7 @@ namespace FeaturesCombat.Wave
             // Pass 1: Compute total scheduled enemies
             for (int w = 1; w <= _totalWavesForDay; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
                 cumulative += schedule.Count;
             }
 
@@ -153,7 +187,7 @@ namespace FeaturesCombat.Wave
             cumulative = 0;
             for (int w = 1; w <= _totalWavesForDay; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
                 cumulative += schedule.Count;
 
                 bool isBoss = false;
@@ -168,9 +202,26 @@ namespace FeaturesCombat.Wave
                 }
 
                 float normalizedPos = (w == _totalWavesForDay) ? 1.0f : (cumulative * invTotal);
-                string title = isBoss
-                    ? (w == 5 && _currentDay == 5 ? "Final Climax: Dual Bosses" : $"Boss Encounter: {bossName}")
-                    : $"Wave {w}";
+                string title;
+                if (isBoss)
+                {
+                    if (CampaignMode == WaveCampaignMode.FiveDayMvp && w == 5 && _currentDay == 5)
+                    {
+                        title = "Final Climax: Dual Bosses";
+                    }
+                    else if (CampaignMode == WaveCampaignMode.HundredDayGreenhollow && _currentDay == 100 && w == _totalWavesForDay)
+                    {
+                        title = "Final Climax: The Ranger";
+                    }
+                    else
+                    {
+                        title = $"Boss Encounter: {bossName}";
+                    }
+                }
+                else
+                {
+                    title = $"Wave {w}";
+                }
 
                 milestones[w - 1] = new WaveMilestoneData(w, schedule.Count, cumulative, normalizedPos, isBoss, title);
             }
@@ -195,7 +246,7 @@ namespace FeaturesCombat.Wave
             if (!_isNightActive) return new List<EnemyType>();
 
             _currentWaveIndex++;
-            List<EnemyType> enemies = GetEnemiesScheduleForDayAndWave(_currentDay, _currentWaveIndex);
+            List<EnemyType> enemies = GetEnemiesScheduleForDayAndWave(_currentDay, _currentWaveIndex, CampaignMode);
 
             // Enforce design rule: in boss waves, all non-boss monsters spawn first, and the boss(es) spawn strictly last as the climax
             enemies.Sort((a, b) =>
@@ -264,9 +315,104 @@ namespace FeaturesCombat.Wave
         }
 
         /// <summary>
-        /// Returns the predetermined enemy composition for a given day and wave according to the design specification.
+        /// Returns the predetermined enemy composition using the active DefaultCampaignMode.
         /// </summary>
         public static List<EnemyType> GetEnemiesScheduleForDayAndWave(int day, int wave)
+        {
+            return GetEnemiesScheduleForDayAndWave(day, wave, DefaultCampaignMode);
+        }
+
+        /// <summary>
+        /// Returns the predetermined enemy composition for a given day, wave, and campaign mode.
+        /// </summary>
+        public static List<EnemyType> GetEnemiesScheduleForDayAndWave(int day, int wave, WaveCampaignMode mode)
+        {
+            if (mode == WaveCampaignMode.FiveDayMvp)
+            {
+                return GetFiveDayMvpSchedule(day, wave);
+            }
+
+            return GetHundredDayGreenhollowSchedule(day, wave);
+        }
+
+        private static List<EnemyType> GetHundredDayGreenhollowSchedule(int day, int wave)
+        {
+            int safeDay = Math.Max(1, day);
+            int totalWaves = GetTotalWavesForDay(safeDay, WaveCampaignMode.HundredDayGreenhollow);
+            int safeWave = Math.Clamp(wave, 1, totalWaves);
+            var list = new List<EnemyType>(10);
+
+            // Milestone Boss Climax Waves: Day 40 Cyclops, Day 70 Colossus, Day 100 The Ranger
+            if (safeWave == totalWaves)
+            {
+                if (safeDay == 40)
+                {
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.CyclopsTuberMaw);
+                    return list;
+                }
+
+                if (safeDay == 70)
+                {
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.CornMusketeer);
+                    list.Add(EnemyType.CornMusketeer);
+                    list.Add(EnemyType.TaroColossus);
+                    return list;
+                }
+
+                if (safeDay == 100)
+                {
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.CornMusketeer);
+                    list.Add(EnemyType.CornMusketeer);
+                    list.Add(EnemyType.TheRanger);
+                    return list;
+                }
+            }
+
+            // Story Arc Roster Progression:
+            // Days 1-10: The Return (Sweet Potato TuberMaw only)
+            // Days 11-20: The Corrupted Soil (TuberMaw + TaroBrute)
+            // Days 21+: The Three Seeds onward (TuberMaw + TaroBrute + CornMusketeer)
+            int arcTier = (safeDay - 1) / 10; // 0..9 across Days 1..100
+            int baseCount = 3 + safeWave + (arcTier / 3);
+            if (safeDay == 1) baseCount = 4;
+            int enemyCount = Math.Clamp(baseCount, 4, 8);
+
+            for (int i = 0; i < enemyCount; i++)
+            {
+                if (safeDay <= 10)
+                {
+                    list.Add(EnemyType.TuberMaw);
+                }
+                else if (safeDay <= 20)
+                {
+                    bool useTaro = ((i + safeWave + safeDay) % 3) == 1;
+                    list.Add(useTaro ? EnemyType.TaroBrute : EnemyType.TuberMaw);
+                }
+                else
+                {
+                    int mod = (i + safeWave * 2 + safeDay) % 4;
+                    if (mod == 0) list.Add(EnemyType.TuberMaw);
+                    else if (mod == 1) list.Add(EnemyType.TaroBrute);
+                    else if (mod == 2) list.Add(EnemyType.CornMusketeer);
+                    else list.Add(safeDay >= 61 ? EnemyType.TaroBrute : EnemyType.TuberMaw);
+                }
+            }
+
+            return list;
+        }
+
+        private static List<EnemyType> GetFiveDayMvpSchedule(int day, int wave)
         {
             var list = new List<EnemyType>();
 

@@ -126,11 +126,12 @@ namespace FeaturesCombat
                 dir.y = 0f;
                 dir.Normalize();
 
+                int scaledBurstDmg = bossEnemy != null ? Mathf.Max(1, Mathf.RoundToInt(burstDamage * bossEnemy.DayDamageScale)) : burstDamage;
                 CombatProjectile.Spawn(
                     gameObject,
                     origin,
                     dir,
-                    burstDamage,
+                    scaledBurstDmg,
                     projectileSpeed,
                     new Color(1f, 0.35f, 0.05f) // Molten Corn Flame
                 );

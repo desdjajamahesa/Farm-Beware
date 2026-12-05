@@ -92,7 +92,26 @@ namespace FeaturesCombat
         public float CurrentWindupProgress { get; private set; }
         public bool IsInRecoveryPunishWindow { get; private set; }
         private bool _wasStaggerTinted = false;
+        private bool _pendingSpecEffectDamage = false;
+        private bool _killedBySpecEffect = false;
+        private bool _hasCapturedBaseStats = false;
+        private EnemyType _baseCapturedType = EnemyType.TuberMaw;
+        private int _baseMaxHealth = 100;
+        private int _baseArmor = 20;
+        private int _baseContactDamage = 15;
+        private int _baseMinGold = 200;
+        private int _baseMaxGold = 500;
+        protected float _dayDamageScale = 1.0f;
+        public float DayDamageScale => _dayDamageScale;
         private Transform playerTarget;
+
+        /// <summary>
+        /// Marks the immediate next damage hit on this enemy as triggered by a weapon specialization effect.
+        /// </summary>
+        public void MarkNextHitAsSpecEffect()
+        {
+            _pendingSpecEffectDamage = true;
+        }
         private Rigidbody rb;
         private Renderer meshRenderer;
         private Color originalColor;
@@ -358,6 +377,7 @@ namespace FeaturesCombat
 
                 originalArmor = armor;
                 currentHealth = maxHealth;
+                CaptureUnscaledBaseStats();
                 if (tacticalEvaluator != null)
                 {
                     tacticalEvaluator.OrbitMinRadius = Mathf.Max(1.4f, attackRange + 0.4f);
@@ -469,6 +489,7 @@ namespace FeaturesCombat
 
             originalArmor = armor;
             currentHealth = maxHealth;
+            CaptureUnscaledBaseStats();
             if (tacticalEvaluator != null)
             {
                 tacticalEvaluator.OrbitMinRadius = Mathf.Max(1.4f, attackRange + 0.4f);
@@ -928,13 +949,21 @@ namespace FeaturesCombat
             float explicitKnockbackForce,
             float explicitImpulse)
         {
-            if (IsDead) return;
+            if (IsDead)
+            {
+                _pendingSpecEffectDamage = false;
+                return;
+            }
+
+            bool isSpecHit = _pendingSpecEffectDamage;
+            _pendingSpecEffectDamage = false;
 
             // GodMode one-hit kill bypass
             if (damage >= 9999)
             {
                 currentHealth = 0;
                 OnHealthChanged?.Invoke(currentHealth, maxHealth);
+                _killedBySpecEffect = isSpecHit;
                 Die();
                 return;
             }
@@ -964,6 +993,10 @@ namespace FeaturesCombat
 
                 if ((poiseBroken || staggerTier != FeaturesCombat.Core.PureLogic.StaggerTier.None) && !IsUnstaggerable)
                 {
+                    if (isBoss)
+                    {
+                        FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportBossStaggered(enemyType.ToString());
+                    }
                     if (profile.EvictTokenOnStagger)
                     {
                         NightBrawlManager.Instance?.TokenDispatcher?.ReleaseAllForEntity(gameObject.GetInstanceID());
@@ -1047,6 +1080,7 @@ namespace FeaturesCombat
 
             if (currentHealth <= 0)
             {
+                _killedBySpecEffect = isSpecHit;
                 Die();
             }
         }
@@ -1085,6 +1119,7 @@ namespace FeaturesCombat
             EnemyLootDropHandler.ProcessDeathDrops(this);
 
             OnAnyEnemyDied?.Invoke(this);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEnemyDefeated(enemyType.ToString(), isBoss, _killedBySpecEffect);
             ServiceLocator.Resolve<IDailyEconomyService>()?.RecordMonsterSlain();
 
             if (Application.isPlaying)
@@ -1136,6 +1171,17 @@ namespace FeaturesCombat
             isRootGuarded = false;
             isSummonedMinion = false;
             armor = originalArmor;
+            if (_hasCapturedBaseStats && _baseCapturedType == enemyType)
+            {
+                maxHealth = _baseMaxHealth;
+                armor = _baseArmor;
+                originalArmor = _baseArmor;
+                contactDamage = _baseContactDamage;
+                minGold = _baseMinGold;
+                maxGold = _baseMaxGold;
+                currentHealth = maxHealth;
+            }
+            _dayDamageScale = 1.0f;
             skillCooldownTimer = 0f;
             lastAttackTime = 0f;
             isRetreatingAndHealing = false;
@@ -1145,6 +1191,8 @@ namespace FeaturesCombat
             CurrentWindupProgress = 0f;
             IsInRecoveryPunishWindow = false;
             _wasStaggerTinted = false;
+            _pendingSpecEffectDamage = false;
+            _killedBySpecEffect = false;
             currentPathIndex = 1;
             hasValidNavPath = false;
             nextRepathTime = 0f;
@@ -1196,8 +1244,43 @@ namespace FeaturesCombat
             };
         }
 
+        private void CaptureUnscaledBaseStats()
+        {
+            _baseCapturedType = enemyType;
+            _baseMaxHealth = maxHealth;
+            _baseArmor = armor;
+            _baseContactDamage = contactDamage;
+            _baseMinGold = minGold;
+            _baseMaxGold = maxGold;
+            _dayDamageScale = 1.0f;
+            _hasCapturedBaseStats = true;
+        }
+
         /// <summary>
-        /// Updates renderer color using MaterialPropertyBlock (without material duplication).
+        /// Applies non-compounding day-based combat stat scaling derived from unscaled base stats.
+        /// Safe for pooled reuse across days.
+        /// </summary>
+        public void ApplyDayScaling(int day, Wave.WaveCampaignMode mode)
+        {
+            if (!_hasCapturedBaseStats || _baseCapturedType != enemyType)
+            {
+                InitializeStatsByType();
+            }
+
+            var profile = Wave.EnemyDayScalingEvaluator.Evaluate(day, mode);
+            maxHealth = Mathf.Max(1, Mathf.RoundToInt(_baseMaxHealth * profile.HealthMultiplier));
+            armor = Mathf.Max(0, Mathf.RoundToInt(_baseArmor * profile.ArmorMultiplier));
+            originalArmor = armor;
+            contactDamage = Mathf.Max(1, Mathf.RoundToInt(_baseContactDamage * profile.DamageMultiplier));
+            minGold = Mathf.Max(0, Mathf.RoundToInt(_baseMinGold * profile.GoldMultiplier));
+            maxGold = Mathf.Max(minGold, Mathf.RoundToInt(_baseMaxGold * profile.GoldMultiplier));
+            _dayDamageScale = profile.DamageMultiplier;
+            currentHealth = maxHealth;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        }
+
+        /// <summary>
+        /// Sets the renderer color using MaterialPropertyBlock without duplicating materials.
         /// Preserves SRP Batcher compatibility and prevents pink/magenta rendering.
         /// </summary>
         private void SetRendererColor(Color color)

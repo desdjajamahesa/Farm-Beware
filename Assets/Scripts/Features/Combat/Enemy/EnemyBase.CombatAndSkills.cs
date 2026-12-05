@@ -810,7 +810,8 @@ namespace FeaturesCombat
                 var target = hit.collider.GetComponent<IDamageable>() ?? hit.collider.GetComponentInParent<IDamageable>();
                 if (target != null && hit.collider.CompareTag("Player") && !NightBrawlManager.IsInsideHouse(hit.point))
                 {
-                    target.TakeDamage(25, hit.point, shootDir);
+                    int scaledBeamDamage = Mathf.Max(1, Mathf.RoundToInt(25f * _dayDamageScale));
+                    target.TakeDamage(scaledBeamDamage, hit.point, shootDir);
                 }
             }
 
@@ -896,7 +897,8 @@ namespace FeaturesCombat
                 if (!FarmBeware.Core.Runtime.NonAllocPhysics.IsLineOfSightBlocked(enemyChest, playerChest, playerCol, gameObject, 0))
                 {
                     var target = playerTarget.GetComponent<IDamageable>();
-                    target?.TakeDamage(35, slamTarget, Vector3.up);
+                    int scaledSlamDamage = Mathf.Max(1, Mathf.RoundToInt(35f * _dayDamageScale));
+                    target?.TakeDamage(scaledSlamDamage, slamTarget, Vector3.up);
                 }
             }
 
@@ -1010,7 +1012,8 @@ namespace FeaturesCombat
                 if (toPlayer.magnitude <= blastRadius)
                 {
                     var target = playerTarget.GetComponent<IDamageable>();
-                    target?.TakeDamage(30, impactPos, Vector3.down);
+                    int scaledAirborneDamage = Mathf.Max(1, Mathf.RoundToInt(30f * _dayDamageScale));
+                    target?.TakeDamage(scaledAirborneDamage, impactPos, Vector3.down);
                 }
             }
 

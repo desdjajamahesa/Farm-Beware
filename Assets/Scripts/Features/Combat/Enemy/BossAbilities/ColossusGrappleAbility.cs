@@ -147,7 +147,8 @@ namespace FeaturesCombat
                     {
                         // Slam phase
                         var playerDmg = playerCtrl.GetPlayerComponent<IDamageable>() ?? bossEnemy.PlayerTarget.GetComponent<IDamageable>();
-                        playerDmg?.TakeDamage(grappleDamage, playerCtrl.Transform.position, Vector3.down);
+                        int scaledGrappleDmg = Mathf.Max(1, Mathf.RoundToInt(grappleDamage * bossEnemy.DayDamageScale));
+                        playerDmg?.TakeDamage(scaledGrappleDmg, playerCtrl.Transform.position, Vector3.down);
 
                         // Apply stun and measured knockback within PlayerControl bounds
                         playerCtrl.ApplyStun(stunDuration);

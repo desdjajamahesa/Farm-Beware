@@ -317,8 +317,11 @@ namespace FeaturesCombat.UI
 
             if (isBoss)
             {
-                string bossTitle = wave == totalWaves && day == 5
-                    ? "FINAL CLIMAX: DUAL BOSSES!"
+                bool isFinalClimax = (wave == totalWaves) && (day == 100 || (day == 5 &&
+                    NightBrawlManager.Instance != null &&
+                    NightBrawlManager.Instance.CampaignMode == Wave.WaveCampaignMode.FiveDayMvp));
+                string bossTitle = isFinalClimax
+                    ? (day == 100 ? "FINAL CLIMAX: THE RANGER!" : "FINAL CLIMAX: DUAL BOSSES!")
                     : "BOSS ENCOUNTER INCOMING!";
                 string subtitle = "Steel your resolve. A monstrous threat approaches!";
                 ShowAnnouncement(bossTitle, subtitle, bossAnnouncementColor);

@@ -58,6 +58,7 @@ namespace FeaturesCombat.Projectiles
         private bool isDespawning = false;
 
         // Player ranged weapon modifiers (Piercing, Knockback, Kernel Explosion)
+        private int _initialPierces = 0;
         private int _remainingPierces = 0;
         private float _knockbackForce = 0f;
         private bool _explodeOnHit = false;
@@ -156,6 +157,7 @@ namespace FeaturesCombat.Projectiles
             poolRef = pool;
             isDespawning = false;
 
+            _initialPierces = 0;
             _remainingPierces = 0;
             _knockbackForce = 0f;
             _explodeOnHit = false;
@@ -193,7 +195,8 @@ namespace FeaturesCombat.Projectiles
         /// </summary>
         public void ConfigureRangedModifiers(int pierceCount, float knockbackForce, bool explodeOnHit, float explosionRadius, bool isCritShot = false)
         {
-            _remainingPierces = Mathf.Max(0, pierceCount);
+            _initialPierces = Mathf.Max(0, pierceCount);
+            _remainingPierces = _initialPierces;
             _knockbackForce = Mathf.Max(0f, knockbackForce);
             _explodeOnHit = explodeOnHit;
             _explosionRadius = Mathf.Max(0f, explosionRadius);
@@ -295,6 +298,11 @@ namespace FeaturesCombat.Projectiles
                     }
                 }
 
+                if (isPlayerShot && damageable is EnemyBase specTarget && (_remainingPierces < _initialPierces || (_explodeOnHit && _isCritShot)))
+                {
+                    specTarget.MarkNextHitAsSpecEffect();
+                }
+
                 damageable.TakeDamage(effectiveDamage, hitPoint, moveDirection);
 
                 if (isPlayerShot)
@@ -361,6 +369,10 @@ namespace FeaturesCombat.Projectiles
 
                 Vector3 dir = (col.transform.position - center).normalized;
                 if (dir.sqrMagnitude < 0.01f) dir = moveDirection;
+                if (target is EnemyBase splashEnemy)
+                {
+                    splashEnemy.MarkNextHitAsSpecEffect();
+                }
                 target.TakeDamage(splashDamage, col.ClosestPoint(center), dir);
 
                 if (FloatingCombatTextManager.Instance != null)

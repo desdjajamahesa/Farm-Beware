@@ -85,7 +85,7 @@ namespace FeaturesCombat.Core.PureLogic
             if (stance == PlayerStanceMode.Agricultural) return true;
 
             // In CombatBrawl stance at night:
-            // Consumables (Food buffs, hydration sips) are strictly permitted (GDD: "Only 3 food slots into night")
+            // Consumables (unlimited food carry with 3s cooldown, plus hydration sips) are permitted
             if (isConsumable) return true;
 
             // Farming tools are strictly prohibited during night brawl
