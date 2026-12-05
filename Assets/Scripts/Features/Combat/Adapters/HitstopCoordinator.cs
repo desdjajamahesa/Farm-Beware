@@ -62,9 +62,22 @@ namespace FeaturesCombat.Adapters
             public bool InUse;
         }
 
+        private struct PendingFixedImpulse
+        {
+            public int InstanceId;
+            public Rigidbody TargetRigidbody;
+            public Vector3 Impulse;
+            public bool InUse;
+        }
+
         private const int MAX_CONCURRENT_HITSTOPS = 64;
+        private const int MAX_PENDING_IMPULSES = 64;
         private readonly HitstopEntry[] _registry = new HitstopEntry[MAX_CONCURRENT_HITSTOPS];
+        private readonly PendingFixedImpulse[] _pendingImpulses = new PendingFixedImpulse[MAX_PENDING_IMPULSES];
         private int _activeCount = 0;
+        private int _pendingImpulseCount = 0;
+
+        public int PendingFixedImpulseCount => _pendingImpulseCount;
 
         private void Awake()
         {
@@ -218,9 +231,57 @@ namespace FeaturesCombat.Adapters
             var rb = target.GetComponent<Rigidbody>() ?? target.GetComponentInParent<Rigidbody>();
             if (rb != null && !rb.isKinematic)
             {
-                rb.AddForce(impulse, ForceMode.Impulse);
+                EnqueueFixedImpulse(targetId, rb, impulse);
             }
             return false;
+        }
+
+        private void EnqueueFixedImpulse(int instanceId, Rigidbody rb, Vector3 impulse)
+        {
+            if (rb == null || rb.isKinematic || impulse.sqrMagnitude <= 0.0001f) return;
+
+            for (int i = 0; i < MAX_PENDING_IMPULSES; i++)
+            {
+                if (_pendingImpulses[i].InUse && _pendingImpulses[i].InstanceId == instanceId)
+                {
+                    _pendingImpulses[i].TargetRigidbody = rb;
+                    _pendingImpulses[i].Impulse += impulse;
+                    return;
+                }
+            }
+
+            for (int i = 0; i < MAX_PENDING_IMPULSES; i++)
+            {
+                if (!_pendingImpulses[i].InUse)
+                {
+                    _pendingImpulses[i] = new PendingFixedImpulse
+                    {
+                        InstanceId = instanceId,
+                        TargetRigidbody = rb,
+                        Impulse = impulse,
+                        InUse = true
+                    };
+                    _pendingImpulseCount++;
+                    return;
+                }
+            }
+        }
+
+        private void ClearPendingFixedImpulse(int instanceId)
+        {
+            if (_pendingImpulseCount == 0) return;
+
+            for (int i = 0; i < MAX_PENDING_IMPULSES; i++)
+            {
+                if (_pendingImpulses[i].InUse && _pendingImpulses[i].InstanceId == instanceId)
+                {
+                    _pendingImpulses[i].InUse = false;
+                    _pendingImpulses[i].InstanceId = 0;
+                    _pendingImpulses[i].TargetRigidbody = null;
+                    _pendingImpulses[i].Impulse = Vector3.zero;
+                    _pendingImpulseCount = Mathf.Max(0, _pendingImpulseCount - 1);
+                }
+            }
         }
 
         private void Update()
@@ -243,6 +304,31 @@ namespace FeaturesCombat.Adapters
             }
         }
 
+        private void FixedUpdate()
+        {
+            if (Time.timeScale <= 0f || FarmBeware.Core.Runtime.UIModalHelper.HasActivePauseLock) return;
+            if (_pendingImpulseCount == 0) return;
+
+            for (int i = 0; i < MAX_PENDING_IMPULSES; i++)
+            {
+                if (!_pendingImpulses[i].InUse) continue;
+
+                Rigidbody rb = _pendingImpulses[i].TargetRigidbody;
+                Vector3 impulse = _pendingImpulses[i].Impulse;
+
+                _pendingImpulses[i].InUse = false;
+                _pendingImpulses[i].InstanceId = 0;
+                _pendingImpulses[i].TargetRigidbody = null;
+                _pendingImpulses[i].Impulse = Vector3.zero;
+                _pendingImpulseCount = Mathf.Max(0, _pendingImpulseCount - 1);
+
+                if (rb != null && !rb.isKinematic)
+                {
+                    rb.AddForce(impulse, ForceMode.Impulse);
+                }
+            }
+        }
+
         private void RestoreSlot(int index, bool restoreComponents = true, bool applyPendingKnockback = true)
         {
             ref HitstopEntry entry = ref _registry[index];
@@ -255,14 +341,22 @@ namespace FeaturesCombat.Adapters
                     entry.TargetAnimator.speed = entry.OriginalAnimatorSpeed > 0.01f ? entry.OriginalAnimatorSpeed : 1.0f;
                 }
 
-                // Restore Rigidbody damping and release any deferred knockback impulse
+                // Restore Rigidbody damping and enqueue any deferred knockback impulse for FixedUpdate
                 if (entry.TargetRigidbody != null)
                 {
                     entry.TargetRigidbody.linearDamping = entry.OriginalLinearDamping;
                     if (applyPendingKnockback && entry.HasPendingKnockback && !entry.TargetRigidbody.isKinematic)
                     {
-                        entry.TargetRigidbody.AddForce(entry.PendingKnockbackImpulse, ForceMode.Impulse);
+                        EnqueueFixedImpulse(entry.InstanceId, entry.TargetRigidbody, entry.PendingKnockbackImpulse);
                     }
+                    else if (!applyPendingKnockback)
+                    {
+                        ClearPendingFixedImpulse(entry.InstanceId);
+                    }
+                }
+                else if (!applyPendingKnockback)
+                {
+                    ClearPendingFixedImpulse(entry.InstanceId);
                 }
 
                 // Safe Warp & Restore NavMeshAgent
@@ -299,8 +393,15 @@ namespace FeaturesCombat.Adapters
         /// </summary>
         public void Unregister(GameObject target, bool restoreState = false, bool applyPendingKnockback = true)
         {
-            if (target == null || _activeCount == 0) return;
+            if (target == null) return;
             int targetId = target.GetInstanceID();
+
+            if (!applyPendingKnockback)
+            {
+                ClearPendingFixedImpulse(targetId);
+            }
+
+            if (_activeCount == 0) return;
 
             for (int i = 0; i < MAX_CONCURRENT_HITSTOPS; i++)
             {
