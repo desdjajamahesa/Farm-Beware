@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 641113920033579613}
   - component: {fileID: 8702122495243373716}
   - component: {fileID: -1500125722396341916}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Boss_TheRanger
   m_TagString: Enemy
   m_Icon: {fileID: 0}
@@ -161,6 +161,7 @@ MonoBehaviour:
   enemyData: {fileID: 0}
   displayName: The Ranger
   isBoss: 1
+  isSummonedMinion: 0
   maxHealth: 750
   currentHealth: 750
   armor: 30

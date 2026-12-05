@@ -14,7 +14,7 @@ GameObject:
   - component: {fileID: 6814473109215709885}
   - component: {fileID: 1287215213953816657}
   - component: {fileID: 1804314080630592358}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Enemy_TuberMaw
   m_TagString: Enemy
   m_Icon: {fileID: 0}
@@ -159,6 +159,7 @@ MonoBehaviour:
   enemyData: {fileID: 0}
   displayName: Tuber Maw
   isBoss: 0
+  isSummonedMinion: 0
   maxHealth: 100
   currentHealth: 100
   armor: 20

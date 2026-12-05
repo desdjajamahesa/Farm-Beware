@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 1455978399487498977}
   - component: {fileID: 3529086239607447264}
   - component: {fileID: 4210852165846919619}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Boss_TaroColossus
   m_TagString: Enemy
   m_Icon: {fileID: 0}
@@ -159,6 +159,7 @@ MonoBehaviour:
   enemyData: {fileID: 0}
   displayName: Taro Colossus
   isBoss: 1
+  isSummonedMinion: 0
   maxHealth: 900
   currentHealth: 900
   armor: 55

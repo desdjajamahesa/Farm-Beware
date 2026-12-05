@@ -15,7 +15,7 @@ GameObject:
   - component: {fileID: 2191057622233592778}
   - component: {fileID: 6345606160759981422}
   - component: {fileID: 308960406051585097}
-  m_Layer: 0
+  m_Layer: 13
   m_Name: Boss_CyclopsTuberMaw
   m_TagString: Enemy
   m_Icon: {fileID: 0}
@@ -160,6 +160,7 @@ MonoBehaviour:
   enemyData: {fileID: 11400000, guid: 83177a7d40c8fad478dca0d49745ae4c, type: 2}
   displayName: Cyclops Tuber Maw
   isBoss: 1
+  isSummonedMinion: 0
   maxHealth: 600
   currentHealth: 600
   armor: 40
