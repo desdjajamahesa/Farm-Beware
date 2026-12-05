@@ -78,6 +78,9 @@ namespace FarmBeware.Core.Runtime
         public int plantedCount;
         public int wateredCount;
         public bool isCompleted;
+        public bool hasEnteredKitchen;
+        public bool hasCookedStew;
+        public bool hasConsumedStew;
         public List<NarrativeObjectiveSaveData> activeStoryObjectives = new List<NarrativeObjectiveSaveData>();
     }
 

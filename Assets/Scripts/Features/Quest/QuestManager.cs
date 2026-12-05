@@ -223,6 +223,7 @@ namespace FarmBeware.Features.Quest
             if (_model.CurrentStage == QuestStage.GatheringSupplies)
             {
                 RefreshInventoryEvaluation();
+                RefreshFarmingProgress();
             }
             else if (_model.CurrentStage == QuestStage.PlantingCrop || _model.CurrentStage == QuestStage.WateringCrop)
             {
@@ -234,11 +235,13 @@ namespace FarmBeware.Features.Quest
                 if (_firstStepsCompletedTimer >= TransitionToCookingQuestDelay)
                 {
                     _model.AdvanceToCookingQuest();
+                    RefreshInventoryEvaluation();
                 }
             }
             else if (_model.CurrentStage == QuestStage.EnterKitchen)
             {
                 CheckPlayerInKitchen();
+                RefreshInventoryEvaluation();
             }
             else if (_model.CurrentStage == QuestStage.RetrieveIngredients || _model.CurrentStage == QuestStage.CookStew)
             {
@@ -361,7 +364,7 @@ namespace FarmBeware.Features.Quest
 
         public void RefreshFarmingProgress()
         {
-            if (_model.CurrentStage == QuestStage.GatheringSupplies || _model.CurrentStage == QuestStage.Completed)
+            if (_model.CurrentStage >= QuestStage.Completed)
                 return;
 
             if (_cachedFarmlandTiles == null || _cachedFarmlandTiles.Length == 0 || _cachedFarmlandTiles[0] == null)
@@ -626,7 +629,10 @@ namespace FarmBeware.Features.Quest
                 currentStage = (int)_model.CurrentStage,
                 plantedCount = _model.PlantedCount,
                 wateredCount = _model.WateredCount,
-                isCompleted = _model.IsCompleted
+                isCompleted = _model.IsCompleted,
+                hasEnteredKitchen = _model.HasEnteredKitchen,
+                hasCookedStew = _model.HasCookedStew,
+                hasConsumedStew = _model.HasConsumedStew
             };
 
             for (int i = 0; i < _storyObjectives.Count; i++)
@@ -663,7 +669,10 @@ namespace FarmBeware.Features.Quest
                 payload.plantedCount,
                 payload.wateredCount,
                 payload.plantedCount > 0,
-                payload.isCompleted
+                payload.isCompleted,
+                payload.hasEnteredKitchen,
+                payload.hasCookedStew,
+                payload.hasConsumedStew
             );
 
             _storyObjectives.Clear();

@@ -75,6 +75,56 @@ namespace FarmBeware.Logic.Quests
         public event Action OnStateChanged;
 
         /// <summary>
+        /// Advances stages monotonically forward across out-of-order milestone completion.
+        /// </summary>
+        private void CascadeStages()
+        {
+            if (CurrentStage == QuestStage.GatheringSupplies && IsAllSuppliesGathered)
+            {
+                CurrentStage = QuestStage.PlantingCrop;
+            }
+
+            if (CurrentStage == QuestStage.PlantingCrop && (HasPlantedCrop || PlantedCount > 0))
+            {
+                HasPlantedCrop = true;
+                CurrentStage = QuestStage.WateringCrop;
+            }
+
+            if (CurrentStage == QuestStage.WateringCrop && ((PlantedCount > 0 && WateredCount >= PlantedCount) || HasWateredCrop))
+            {
+                HasWateredCrop = true;
+                CurrentStage = QuestStage.Completed;
+            }
+
+            if (CurrentStage == QuestStage.EnterKitchen && (HasEnteredKitchen || HasCookedStew || HasConsumedStew))
+            {
+                HasEnteredKitchen = true;
+                CurrentStage = QuestStage.RetrieveIngredients;
+            }
+
+            if (CurrentStage == QuestStage.RetrieveIngredients && (IsAllCookingIngredientsGathered || HasCookedStew || HasConsumedStew))
+            {
+                if (HasCookedStew || HasConsumedStew)
+                {
+                    HasTaro = true;
+                    HasCoconut = true;
+                }
+                CurrentStage = QuestStage.CookStew;
+            }
+
+            if (CurrentStage == QuestStage.CookStew && (HasCookedStew || HasConsumedStew))
+            {
+                HasCookedStew = true;
+                CurrentStage = QuestStage.ConsumeDish;
+            }
+
+            if (CurrentStage == QuestStage.ConsumeDish && HasConsumedStew)
+            {
+                CurrentStage = QuestStage.CookingQuestCompleted;
+            }
+        }
+
+        /// <summary>
         /// Transitions from First Steps to Home Cooking side quest.
         /// </summary>
         public bool AdvanceToCookingQuest()
@@ -82,6 +132,7 @@ namespace FarmBeware.Logic.Quests
             if (CurrentStage == QuestStage.Completed)
             {
                 CurrentStage = QuestStage.EnterKitchen;
+                CascadeStages();
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -93,10 +144,16 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool OnEnteredKitchen()
         {
-            if (CurrentStage == QuestStage.EnterKitchen)
+            if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
+
+            bool prevEntered = HasEnteredKitchen;
+            QuestStage prevStage = CurrentStage;
+
+            HasEnteredKitchen = true;
+            CascadeStages();
+
+            if (!prevEntered || prevStage != CurrentStage)
             {
-                HasEnteredKitchen = true;
-                CurrentStage = QuestStage.RetrieveIngredients;
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -108,10 +165,24 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool OnStewCooked()
         {
-            if (CurrentStage == QuestStage.CookStew)
+            if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
+
+            bool prevCooked = HasCookedStew;
+            bool prevTaro = HasTaro;
+            bool prevCoconut = HasCoconut;
+            QuestStage prevStage = CurrentStage;
+
+            HasCookedStew = true;
+            if (CurrentStage >= QuestStage.RetrieveIngredients)
             {
-                HasCookedStew = true;
-                CurrentStage = QuestStage.ConsumeDish;
+                HasEnteredKitchen = true;
+                HasTaro = true;
+                HasCoconut = true;
+            }
+            CascadeStages();
+
+            if (!prevCooked || !prevTaro || !prevCoconut || prevStage != CurrentStage)
+            {
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -123,23 +194,79 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool OnDishConsumed(string itemId)
         {
-            if (CurrentStage == QuestStage.ConsumeDish && IsStewMatch(itemId))
+            if (CurrentStage == QuestStage.CookingQuestCompleted || !IsStewMatch(itemId)) return false;
+
+            bool prevConsumed = HasConsumedStew;
+            bool prevCooked = HasCookedStew;
+            QuestStage prevStage = CurrentStage;
+
+            HasCookedStew = true;
+            HasConsumedStew = true;
+            if (CurrentStage >= QuestStage.RetrieveIngredients)
             {
-                HasConsumedStew = true;
-                CurrentStage = QuestStage.CookingQuestCompleted;
+                HasEnteredKitchen = true;
+                HasTaro = true;
+                HasCoconut = true;
+            }
+            CascadeStages();
+
+            if (!prevConsumed || !prevCooked || prevStage != CurrentStage)
+            {
                 OnStateChanged?.Invoke();
                 return true;
             }
             return false;
         }
 
-        /// <summary>
-        /// Evaluates the player's current item collection against quest requirements using zero-allocation indexing.
-        /// </summary>
-        public bool EvaluateInventory(IReadOnlyList<string> itemIds)
+        private void ClassifyInventoryItem(
+            string id,
+            ref bool foundHoe,
+            ref bool foundWaterer,
+            ref bool foundBottle,
+            ref bool foundSeed,
+            ref bool foundTaro,
+            ref bool foundCoconut,
+            ref bool foundStew)
         {
-            if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
+            if (IsHoeMatch(id))
+            {
+                foundHoe = true;
+            }
+            else if (IsPlantWatererMatch(id))
+            {
+                foundWaterer = true;
+            }
+            else if (IsWaterBottleMatch(id))
+            {
+                foundBottle = true;
+            }
+            else if (IsSweetPotatoSeedMatch(id))
+            {
+                foundSeed = true;
+            }
+            else if (IsTaroMatch(id))
+            {
+                foundTaro = true;
+            }
+            else if (IsCoconutMatch(id))
+            {
+                foundCoconut = true;
+            }
+            else if (IsStewMatch(id))
+            {
+                foundStew = true;
+            }
+        }
 
+        private bool FinalizeInventoryEvaluation(
+            bool foundHoe,
+            bool foundWaterer,
+            bool foundBottle,
+            bool foundSeed,
+            bool foundTaro,
+            bool foundCoconut,
+            bool foundStew)
+        {
             bool hadHoe = HasHoe;
             bool hadWaterer = HasPlantWaterer;
             bool hadBottle = HasWaterBottle;
@@ -149,69 +276,17 @@ namespace FarmBeware.Logic.Quests
             bool hadCookedStew = HasCookedStew;
             QuestStage previousStage = CurrentStage;
 
-            HasHoe = false;
-            HasPlantWaterer = false;
-            HasWaterBottle = false;
-            HasSweetPotatoSeed = false;
-            HasTaro = false;
-            HasCoconut = false;
-            HasCookedStew = false;
+            // Preserve monotonic milestones from already-planted/watered crops or previously cooked/consumed dishes.
+            HasHoe = foundHoe || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
+            HasPlantWaterer = foundWaterer || HasWateredCrop || WateredCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
+            HasWaterBottle = foundBottle || CurrentStage >= QuestStage.PlantingCrop;
+            HasSweetPotatoSeed = foundSeed || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
 
-            if (itemIds != null)
-            {
-                int count = itemIds.Count;
-                for (int i = 0; i < count; i++)
-                {
-                    string rawId = itemIds[i];
-                    if (string.IsNullOrEmpty(rawId)) continue;
-                    string id = rawId.Trim();
+            HasCookedStew = hadCookedStew || foundStew || HasConsumedStew || CurrentStage >= QuestStage.ConsumeDish;
+            HasTaro = foundTaro || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
+            HasCoconut = foundCoconut || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
 
-                    if (IsHoeMatch(id))
-                    {
-                        HasHoe = true;
-                    }
-                    else if (IsPlantWatererMatch(id))
-                    {
-                        HasPlantWaterer = true;
-                    }
-                    else if (IsWaterBottleMatch(id))
-                    {
-                        HasWaterBottle = true;
-                    }
-                    else if (IsSweetPotatoSeedMatch(id))
-                    {
-                        HasSweetPotatoSeed = true;
-                    }
-                    else if (IsTaroMatch(id))
-                    {
-                        HasTaro = true;
-                    }
-                    else if (IsCoconutMatch(id))
-                    {
-                        HasCoconut = true;
-                    }
-                    else if (IsStewMatch(id))
-                    {
-                        HasCookedStew = true;
-                    }
-                }
-            }
-
-            // Quest 1: First Steps progression
-            if (IsAllSuppliesGathered && CurrentStage == QuestStage.GatheringSupplies)
-            {
-                CurrentStage = QuestStage.PlantingCrop;
-            }
-
-            // Quest 2: Home Cooking progression
-            if (CurrentStage == QuestStage.RetrieveIngredients && IsAllCookingIngredientsGathered)
-            {
-                CurrentStage = QuestStage.CookStew;
-            }
-            else if (CurrentStage == QuestStage.CookStew && HasCookedStew)
-            {
-                CurrentStage = QuestStage.ConsumeDish;
-            }
+            CascadeStages();
 
             bool changed = (hadHoe != HasHoe) || (hadWaterer != HasPlantWaterer) ||
                            (hadBottle != HasWaterBottle) || (hadSeed != HasSweetPotatoSeed) ||
@@ -225,6 +300,50 @@ namespace FarmBeware.Logic.Quests
             }
 
             return changed;
+        }
+
+        /// <summary>
+        /// Evaluates the player's current item collection against quest requirements using zero-allocation indexing.
+        /// </summary>
+        public bool EvaluateInventory(IReadOnlyList<string> itemIds)
+        {
+            if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
+
+            bool foundHoe = false;
+            bool foundWaterer = false;
+            bool foundBottle = false;
+            bool foundSeed = false;
+            bool foundTaro = false;
+            bool foundCoconut = false;
+            bool foundStew = false;
+
+            if (itemIds != null)
+            {
+                int count = itemIds.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    string rawId = itemIds[i];
+                    if (string.IsNullOrEmpty(rawId)) continue;
+                    ClassifyInventoryItem(
+                        rawId.Trim(),
+                        ref foundHoe,
+                        ref foundWaterer,
+                        ref foundBottle,
+                        ref foundSeed,
+                        ref foundTaro,
+                        ref foundCoconut,
+                        ref foundStew);
+                }
+            }
+
+            return FinalizeInventoryEvaluation(
+                foundHoe,
+                foundWaterer,
+                foundBottle,
+                foundSeed,
+                foundTaro,
+                foundCoconut,
+                foundStew);
         }
 
         /// <summary>
@@ -245,117 +364,59 @@ namespace FarmBeware.Logic.Quests
                 return EvaluateInventory(readOnlyList);
             }
 
+            if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
+
+            bool foundHoe = false;
+            bool foundWaterer = false;
+            bool foundBottle = false;
+            bool foundSeed = false;
+            bool foundTaro = false;
+            bool foundCoconut = false;
+            bool foundStew = false;
+
             if (itemIds is IList<string> list)
             {
-                if (CurrentStage == QuestStage.Completed) return false;
-
-                bool hadHoe = HasHoe;
-                bool hadWaterer = HasPlantWaterer;
-                bool hadBottle = HasWaterBottle;
-                bool hadSeed = HasSweetPotatoSeed;
-                QuestStage previousStage = CurrentStage;
-
-                HasHoe = false;
-                HasPlantWaterer = false;
-                HasWaterBottle = false;
-                HasSweetPotatoSeed = false;
-
                 int count = list.Count;
                 for (int i = 0; i < count; i++)
                 {
                     string rawId = list[i];
                     if (string.IsNullOrEmpty(rawId)) continue;
-                    string id = rawId.Trim();
-
-                    if (IsHoeMatch(id))
-                    {
-                        HasHoe = true;
-                    }
-                    else if (IsPlantWatererMatch(id))
-                    {
-                        HasPlantWaterer = true;
-                    }
-                    else if (IsWaterBottleMatch(id))
-                    {
-                        HasWaterBottle = true;
-                    }
-                    else if (IsSweetPotatoSeedMatch(id))
-                    {
-                        HasSweetPotatoSeed = true;
-                    }
+                    ClassifyInventoryItem(
+                        rawId.Trim(),
+                        ref foundHoe,
+                        ref foundWaterer,
+                        ref foundBottle,
+                        ref foundSeed,
+                        ref foundTaro,
+                        ref foundCoconut,
+                        ref foundStew);
                 }
-
-                if (IsAllSuppliesGathered && CurrentStage == QuestStage.GatheringSupplies)
-                {
-                    CurrentStage = QuestStage.PlantingCrop;
-                }
-
-                bool changed = (hadHoe != HasHoe) || (hadWaterer != HasPlantWaterer) ||
-                               (hadBottle != HasWaterBottle) || (hadSeed != HasSweetPotatoSeed) ||
-                               (previousStage != CurrentStage);
-
-                if (changed)
-                {
-                    OnStateChanged?.Invoke();
-                }
-
-                return changed;
             }
-
-            if (CurrentStage == QuestStage.Completed) return false;
-
-            bool fHadHoe = HasHoe;
-            bool fHadWaterer = HasPlantWaterer;
-            bool fHadBottle = HasWaterBottle;
-            bool fHadSeed = HasSweetPotatoSeed;
-            QuestStage fPreviousStage = CurrentStage;
-
-            HasHoe = false;
-            HasPlantWaterer = false;
-            HasWaterBottle = false;
-            HasSweetPotatoSeed = false;
-
-            if (itemIds != null)
+            else if (itemIds != null)
             {
                 foreach (var rawId in itemIds)
                 {
                     if (string.IsNullOrEmpty(rawId)) continue;
-                    string id = rawId.Trim();
-
-                    if (IsHoeMatch(id))
-                    {
-                        HasHoe = true;
-                    }
-                    else if (IsPlantWatererMatch(id))
-                    {
-                        HasPlantWaterer = true;
-                    }
-                    else if (IsWaterBottleMatch(id))
-                    {
-                        HasWaterBottle = true;
-                    }
-                    else if (IsSweetPotatoSeedMatch(id))
-                    {
-                        HasSweetPotatoSeed = true;
-                    }
+                    ClassifyInventoryItem(
+                        rawId.Trim(),
+                        ref foundHoe,
+                        ref foundWaterer,
+                        ref foundBottle,
+                        ref foundSeed,
+                        ref foundTaro,
+                        ref foundCoconut,
+                        ref foundStew);
                 }
             }
 
-            if (IsAllSuppliesGathered && CurrentStage == QuestStage.GatheringSupplies)
-            {
-                CurrentStage = QuestStage.PlantingCrop;
-            }
-
-            bool fChanged = (fHadHoe != HasHoe) || (fHadWaterer != HasPlantWaterer) ||
-                            (fHadBottle != HasWaterBottle) || (fHadSeed != HasSweetPotatoSeed) ||
-                            (fPreviousStage != CurrentStage);
-
-            if (fChanged)
-            {
-                OnStateChanged?.Invoke();
-            }
-
-            return fChanged;
+            return FinalizeInventoryEvaluation(
+                foundHoe,
+                foundWaterer,
+                foundBottle,
+                foundSeed,
+                foundTaro,
+                foundCoconut,
+                foundStew);
         }
 
         /// <summary>
@@ -363,13 +424,15 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool OnCropPlanted(string seedItemId)
         {
-            if (CurrentStage != QuestStage.PlantingCrop && CurrentStage != QuestStage.WateringCrop) return false;
+            if (CurrentStage >= QuestStage.Completed) return false;
 
             if (IsSweetPotatoSeedMatch(seedItemId))
             {
                 PlantedCount++;
                 HasPlantedCrop = true;
-                CurrentStage = QuestStage.WateringCrop;
+                HasSweetPotatoSeed = true;
+                HasHoe = true;
+                CascadeStages();
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -382,16 +445,17 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool OnCropWatered(string seedItemId = null)
         {
-            if (CurrentStage != QuestStage.WateringCrop) return false;
+            if (CurrentStage >= QuestStage.Completed) return false;
 
             if (string.IsNullOrEmpty(seedItemId) || IsSweetPotatoSeedMatch(seedItemId))
             {
                 WateredCount++;
+                HasPlantWaterer = true;
                 if (PlantedCount > 0 && WateredCount >= PlantedCount)
                 {
                     HasWateredCrop = true;
-                    CurrentStage = QuestStage.Completed;
                 }
+                CascadeStages();
                 OnStateChanged?.Invoke();
                 return true;
             }
@@ -405,11 +469,19 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public bool SyncCropCounts(int totalPlanted, int watered)
         {
-            if (CurrentStage == QuestStage.GatheringSupplies || CurrentStage == QuestStage.Completed || CurrentStage >= QuestStage.EnterKitchen)
+            if (CurrentStage >= QuestStage.Completed)
                 return false;
 
             int newPlanted = totalPlanted > PlantedCount ? totalPlanted : PlantedCount;
-            int newWatered = watered > newPlanted ? newPlanted : watered;
+            int newWatered = watered > WateredCount ? watered : WateredCount;
+            if (newWatered > newPlanted) newWatered = newPlanted;
+
+            bool prevHasSeed = HasSweetPotatoSeed;
+            bool prevHasHoe = HasHoe;
+            bool prevHasWaterer = HasPlantWaterer;
+            bool prevHasPlanted = HasPlantedCrop;
+            bool prevHasWatered = HasWateredCrop;
+            QuestStage prevStage = CurrentStage;
 
             bool changed = (newPlanted != PlantedCount) || (newWatered != WateredCount);
             PlantedCount = newPlanted;
@@ -418,23 +490,28 @@ namespace FarmBeware.Logic.Quests
             if (PlantedCount > 0)
             {
                 HasPlantedCrop = true;
+                HasSweetPotatoSeed = true;
+                HasHoe = true;
+                if (WateredCount > 0)
+                {
+                    HasPlantWaterer = true;
+                }
                 if (WateredCount >= PlantedCount)
                 {
                     HasWateredCrop = true;
-                    if (CurrentStage != QuestStage.Completed)
-                    {
-                        CurrentStage = QuestStage.Completed;
-                        changed = true;
-                    }
                 }
-                else
-                {
-                    if (CurrentStage != QuestStage.WateringCrop)
-                    {
-                        CurrentStage = QuestStage.WateringCrop;
-                        changed = true;
-                    }
-                }
+            }
+
+            CascadeStages();
+
+            if (!changed)
+            {
+                changed = (prevHasSeed != HasSweetPotatoSeed) ||
+                          (prevHasHoe != HasHoe) ||
+                          (prevHasWaterer != HasPlantWaterer) ||
+                          (prevHasPlanted != HasPlantedCrop) ||
+                          (prevHasWatered != HasWateredCrop) ||
+                          (prevStage != CurrentStage);
             }
 
             if (changed)
@@ -450,19 +527,46 @@ namespace FarmBeware.Logic.Quests
         /// </summary>
         public void RestoreState(QuestStage stage, int plantedCount, int wateredCount, bool hasPlantedCrop, bool hasWateredCrop)
         {
+            RestoreState(
+                stage,
+                plantedCount,
+                wateredCount,
+                hasPlantedCrop,
+                hasWateredCrop,
+                hasEnteredKitchen: stage >= QuestStage.RetrieveIngredients,
+                hasCookedStew: stage >= QuestStage.ConsumeDish,
+                hasConsumedStew: stage >= QuestStage.CookingQuestCompleted);
+        }
+
+        /// <summary>
+        /// Restores complete quest progress and Home Cooking milestone flags from persistent save data.
+        /// </summary>
+        public void RestoreState(
+            QuestStage stage,
+            int plantedCount,
+            int wateredCount,
+            bool hasPlantedCrop,
+            bool hasWateredCrop,
+            bool hasEnteredKitchen,
+            bool hasCookedStew,
+            bool hasConsumedStew)
+        {
             CurrentStage = stage;
             PlantedCount = plantedCount;
             WateredCount = wateredCount;
-            HasPlantedCrop = hasPlantedCrop;
-            HasWateredCrop = hasWateredCrop;
+            HasPlantedCrop = hasPlantedCrop || plantedCount > 0 || stage >= QuestStage.WateringCrop;
+            HasWateredCrop = hasWateredCrop || stage >= QuestStage.Completed;
 
-            if (stage != QuestStage.GatheringSupplies)
-            {
-                HasHoe = true;
-                HasPlantWaterer = true;
-                HasWaterBottle = true;
-                HasSweetPotatoSeed = true;
-            }
+            HasHoe = stage >= QuestStage.PlantingCrop || HasPlantedCrop;
+            HasPlantWaterer = stage >= QuestStage.PlantingCrop || WateredCount > 0 || HasWateredCrop;
+            HasWaterBottle = stage >= QuestStage.PlantingCrop;
+            HasSweetPotatoSeed = stage >= QuestStage.PlantingCrop || HasPlantedCrop;
+
+            HasEnteredKitchen = hasEnteredKitchen || stage >= QuestStage.RetrieveIngredients;
+            HasCookedStew = hasCookedStew || hasConsumedStew || stage >= QuestStage.ConsumeDish;
+            HasTaro = stage >= QuestStage.CookStew || HasCookedStew;
+            HasCoconut = stage >= QuestStage.CookStew || HasCookedStew;
+            HasConsumedStew = hasConsumedStew || stage >= QuestStage.CookingQuestCompleted;
 
             OnStateChanged?.Invoke();
         }
