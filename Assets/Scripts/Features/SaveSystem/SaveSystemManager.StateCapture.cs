@@ -91,6 +91,9 @@ namespace FeaturesSaveSystem
                         });
                     }
                     data.activeGastronomyBuff = buffService.ActiveGastronomyBuffId;
+                    data.activeGastronomyBuffRemaining = buffService.ActiveGastronomyBuffId != 0
+                        ? buffService.ActiveGastronomyBuffRemaining
+                        : 0f;
                 }
 
                 var vitalsCapture = player.GetComponent<IPlayerVitalsAction>();
@@ -458,20 +461,7 @@ namespace FeaturesSaveSystem
                     Physics.SyncTransforms();
                 }
 
-                // 2. Stats
-                int restoredHealth = Mathf.Max(1, data.health > 0 ? data.health : 100);
-                float restoredStamina = Mathf.Max(10f, data.stamina > 0f ? data.stamina : 100f);
-                float restoredHunger = Mathf.Max(10f, data.hunger > 0f ? data.hunger : 100f);
-                float restoredThirst = Mathf.Max(10f, data.thirst > 0f ? data.thirst : 100f);
-
-                if (playerCtx != null)
-                {
-                    playerCtx.RestoreStats(restoredHealth, restoredStamina, restoredHunger, restoredThirst);
-                    playerCtx.IsInputLocked = false;
-                    playerCtx.SetControlLock(false);
-                }
-
-                // 3. Inventory & Hotbar Selection
+                // 2. Inventory & Hotbar Selection
                 var inv = player.GetComponent<InventoryComponent>();
                 if (inv != null && inv.slots != null)
                 {
@@ -484,15 +474,18 @@ namespace FeaturesSaveSystem
                         }
                     }
 
-                    foreach (var savedSlot in data.inventorySlots)
+                    if (data.inventorySlots != null)
                     {
-                        if (savedSlot.slotIndex >= 0 && savedSlot.slotIndex < inv.slots.Count)
+                        foreach (var savedSlot in data.inventorySlots)
                         {
-                            var item = ResolveItem(savedSlot.itemId);
-                            if (item != null)
+                            if (savedSlot != null && savedSlot.slotIndex >= 0 && savedSlot.slotIndex < inv.slots.Count)
                             {
-                                inv.slots[savedSlot.slotIndex].item = item;
-                                inv.slots[savedSlot.slotIndex].quantity = savedSlot.quantity;
+                                var item = ResolveItem(savedSlot.itemId);
+                                if (item != null)
+                                {
+                                    inv.slots[savedSlot.slotIndex].item = item;
+                                    inv.slots[savedSlot.slotIndex].quantity = savedSlot.quantity;
+                                }
                             }
                         }
                     }
@@ -507,7 +500,45 @@ namespace FeaturesSaveSystem
                     }
                 }
 
-                // 3b. Active Food Buffs (always clear prior buffs if save has none)
+                // 3. Weapon & Armor Upgrades MUST be restored BEFORE player vitals so maxHealth includes armor/spec bonuses
+                if (FeaturesWorkbench.PlayerWeaponUpgradeState.Instance != null)
+                {
+                    var wu = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+                    wu.weaponLevel = Mathf.Clamp(data.weaponLevel, 1, 10);
+                    wu.activeSpecialization = (FeaturesWorkbench.Core.SpecializationPath)data.activeSpecialization;
+                    wu.specializationNodeLevel = data.specializationNodeLevel;
+                    wu.totalBossesDefeated = data.totalBossesDefeated;
+                    if (data.activeSpecialization == 0)
+                    {
+                        wu.sweetPotatoPathUnlocked = data.sweetPotatoPathUnlocked;
+                        wu.taroPathUnlocked = data.taroPathUnlocked;
+                        wu.cornPathUnlocked = data.cornPathUnlocked;
+                    }
+                    wu.hasEverUnlockedSweetPotato = data.hasEverUnlockedSweetPotato || wu.sweetPotatoPathUnlocked;
+                    wu.hasEverUnlockedTaro = data.hasEverUnlockedTaro || wu.taroPathUnlocked;
+                    wu.hasEverUnlockedCorn = data.hasEverUnlockedCorn || wu.cornPathUnlocked;
+                    wu.RecalculateStats();
+                }
+                if (FeaturesWorkbench.PlayerArmorUpgradeState.Instance != null)
+                {
+                    var au = FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+                    au.armorLevel = Mathf.Clamp(data.armorLevel, 1, 10);
+                    au.ClearAllEquippedItems();
+                    if (data.equippedSlots != null)
+                    {
+                        var db = ItemDatabase.Instance;
+                        foreach (var eq in data.equippedSlots)
+                        {
+                            var item = db?.GetItem(eq.itemId);
+                            if (item != null)
+                            {
+                                au.EquipItem((EquipmentSlotType)eq.slotType, item, out _);
+                            }
+                        }
+                    }
+                }
+
+                // 3b. Active Food Buffs MUST also be restored BEFORE player vitals so maxHealth/maxStamina include buff modifiers
                 var buffService = ServiceLocator.Resolve<IBuffStateService>() ?? playerCtx?.GetPlayerComponent<IBuffStateService>();
                 if (buffService != null)
                 {
@@ -526,12 +557,25 @@ namespace FeaturesSaveSystem
                         }
                         buffService.RestoreFromBuffSnapshots(snapshots);
                     }
-                    buffService.RestoreGastronomyBuff(data.activeGastronomyBuff, -1f);
+                    buffService.RestoreGastronomyBuff(data.activeGastronomyBuff, data.activeGastronomyBuffRemaining);
                 }
                 player.GetComponent<IPlayerVitalsAction>()?.SetWellRestedActive(data.hasWellRestedBuff);
+
+                // 4. Stats (restored AFTER armor, specialization, and buffs so currentHealth/currentStamina are not clamped to base 100/120)
+                int restoredHealth = Mathf.Max(1, data.health > 0 ? data.health : 100);
+                float restoredStamina = Mathf.Max(10f, data.stamina > 0f ? data.stamina : 100f);
+                float restoredHunger = Mathf.Max(10f, data.hunger > 0f ? data.hunger : 100f);
+                float restoredThirst = Mathf.Max(10f, data.thirst > 0f ? data.thirst : 100f);
+
+                if (playerCtx != null)
+                {
+                    playerCtx.RestoreStats(restoredHealth, restoredStamina, restoredHunger, restoredThirst);
+                    playerCtx.IsInputLocked = false;
+                    playerCtx.SetControlLock(false);
+                }
             }
 
-            // 4. Gold
+            // 4b. Gold
             if (PlayerWallet.Instance != null)
             {
                 PlayerWallet.Instance.SetGold(data.gold);
@@ -556,43 +600,6 @@ namespace FeaturesSaveSystem
                     data.wellWatererStartAmount,
                     data.wellRefillsUsedToday
                 );
-            }
-
-            // 6. Weapon & Armor Upgrades
-            if (FeaturesWorkbench.PlayerWeaponUpgradeState.Instance != null)
-            {
-                var wu = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
-                wu.weaponLevel = Mathf.Clamp(data.weaponLevel, 1, 10);
-                wu.activeSpecialization = (FeaturesWorkbench.Core.SpecializationPath)data.activeSpecialization;
-                wu.specializationNodeLevel = data.specializationNodeLevel;
-                wu.totalBossesDefeated = data.totalBossesDefeated;
-                if (data.activeSpecialization == 0)
-                {
-                    wu.sweetPotatoPathUnlocked = data.sweetPotatoPathUnlocked;
-                    wu.taroPathUnlocked = data.taroPathUnlocked;
-                    wu.cornPathUnlocked = data.cornPathUnlocked;
-                }
-                wu.hasEverUnlockedSweetPotato = data.hasEverUnlockedSweetPotato || wu.sweetPotatoPathUnlocked;
-                wu.hasEverUnlockedTaro = data.hasEverUnlockedTaro || wu.taroPathUnlocked;
-                wu.hasEverUnlockedCorn = data.hasEverUnlockedCorn || wu.cornPathUnlocked;
-                wu.RecalculateStats();
-            }
-            if (FeaturesWorkbench.PlayerArmorUpgradeState.Instance != null)
-            {
-                var au = FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
-                au.armorLevel = Mathf.Clamp(data.armorLevel, 1, 10);
-                if (data.equippedSlots != null)
-                {
-                    var db = ItemDatabase.Instance;
-                    foreach (var eq in data.equippedSlots)
-                    {
-                        var item = db?.GetItem(eq.itemId);
-                        if (item != null)
-                        {
-                            au.EquipItem((EquipmentSlotType)eq.slotType, item, out _);
-                        }
-                    }
-                }
             }
 
             // 7. Container Inventories (Storage, Refrigerator, Trophy Cabinet)
@@ -646,6 +653,9 @@ namespace FeaturesSaveSystem
             {
                 float targetHour = data.currentHour > 0f ? data.currentHour : (data.currentPhase == 1 ? 18.0f : 6.0f);
                 FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(data.currentDay, targetHour, notifyEvents: false);
+                bool isDay0 = data.currentDay == 0;
+                FeaturesTime.DayNightTimeManager.Instance.SetPaused(isDay0);
+                FeaturesTime.DayNightTimeManager.Instance.SetGameplayHUDState(!isDay0);
             }
 
             // 10. Instant Atmospheric Environment Sync
@@ -804,11 +814,29 @@ namespace FeaturesSaveSystem
                 loadedStoryService.SyncAfterSaveLoad(data.currentDay, activeThreats);
             }
 
-            // 17. Quest Progress Persistence
+            // 17. Quest Progress Persistence (reset cleanly when null or empty legacy default payload)
             var loadedQuestService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.INarrativeObjectiveService>();
-            if (loadedQuestService != null && data.questPayload != null)
+            if (loadedQuestService != null)
             {
-                loadedQuestService.ImportSavePayload(data.questPayload);
+                bool isEmptyLegacyPayload = data.questPayload == null ||
+                    (string.IsNullOrEmpty(data.questPayload.activeQuestId) &&
+                     data.questPayload.currentStage == 0 &&
+                     data.questPayload.plantedCount == 0 &&
+                     data.questPayload.wateredCount == 0 &&
+                     !data.questPayload.isCompleted &&
+                     (data.questPayload.activeStoryObjectives == null || data.questPayload.activeStoryObjectives.Count == 0));
+
+                if (isEmptyLegacyPayload)
+                {
+                    if (loadedQuestService is IResettableQuestService resettableQuests)
+                    {
+                        resettableQuests.ResetQuests();
+                    }
+                }
+                else
+                {
+                    loadedQuestService.ImportSavePayload(data.questPayload);
+                }
             }
 
             // 18. Achievement Progress Persistence (import or clear cleanly for older slots)
@@ -918,14 +946,81 @@ namespace FeaturesSaveSystem
                     data.containerInventories.Add(saved);
                 }
             }
+
+            // Capture all StorageInteractable chests using stable hierarchy-path keys
+            var storageChests = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (storageChests != null)
+            {
+                for (int c = 0; c < storageChests.Length; c++)
+                {
+                    var storage = storageChests[c];
+                    if (storage == null) continue;
+                    var inv = storage.GetComponent<InventoryComponent>();
+                    if (inv == null) continue;
+
+                    inv.EnsureSlotsAllocated();
+                    var saved = new SavedContainerInventory { containerId = GetStorageContainerKey(storage) };
+                    if (inv.slots != null)
+                    {
+                        for (int i = 0; i < inv.slots.Count; i++)
+                        {
+                            var s = inv.slots[i];
+                            if (s != null && !s.IsEmpty && s.item != null)
+                            {
+                                string id = !string.IsNullOrEmpty(s.item.itemId) ? s.item.itemId : s.item.name;
+                                saved.slots.Add(new SavedInventorySlot { slotIndex = i, itemId = id, quantity = s.quantity });
+                            }
+                        }
+                    }
+                    data.containerInventories.Add(saved);
+                }
+            }
+        }
+
+        private static string BuildHierarchyPath(Transform tr)
+        {
+            if (tr == null) return string.Empty;
+            string path = tr.name;
+            Transform current = tr.parent;
+            while (current != null)
+            {
+                path = current.name + "/" + path;
+                current = current.parent;
+            }
+            return path;
+        }
+
+        private static string GetStorageContainerKey(StorageInteractable storage)
+        {
+            return storage != null ? "Storage:" + BuildHierarchyPath(storage.transform) : string.Empty;
         }
 
         private void RestoreContainerInventories(GameSaveData data)
         {
             if (data.containerInventories == null) return;
 
+            var storageChests = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Dictionary<string, StorageInteractable> storageByKey = null;
+            Dictionary<string, StorageInteractable> storageByName = null;
+            if (storageChests != null && storageChests.Length > 0)
+            {
+                storageByKey = new Dictionary<string, StorageInteractable>(storageChests.Length, StringComparer.Ordinal);
+                storageByName = new Dictionary<string, StorageInteractable>(storageChests.Length, StringComparer.Ordinal);
+                for (int c = 0; c < storageChests.Length; c++)
+                {
+                    var st = storageChests[c];
+                    if (st == null) continue;
+                    string key = GetStorageContainerKey(st);
+                    if (!storageByKey.ContainsKey(key))
+                        storageByKey.Add(key, st);
+                    if (!storageByName.ContainsKey(st.gameObject.name))
+                        storageByName.Add(st.gameObject.name, st);
+                }
+            }
+
             foreach (var container in data.containerInventories)
             {
+                if (container == null || string.IsNullOrEmpty(container.containerId)) continue;
                 if (container.containerId == "Refrigerator")
                 {
                     var fridge = FindFirstObjectByType<RefrigeratorInteractable>(FindObjectsInactive.Include);
@@ -1028,6 +1123,58 @@ namespace FeaturesSaveSystem
                             }
                         }
                         inv.OnInventoryChanged?.Invoke();
+                    }
+                }
+                else if (container.containerId.StartsWith("Storage:", StringComparison.Ordinal) ||
+                         container.containerId == "StorageChest")
+                {
+                    StorageInteractable targetStorage = null;
+                    if (storageByKey != null && !storageByKey.TryGetValue(container.containerId, out targetStorage))
+                    {
+                        if (storageByName != null)
+                        {
+                            string fallbackName = container.containerId.StartsWith("Storage:", StringComparison.Ordinal)
+                                ? container.containerId.Substring("Storage:".Length)
+                                : container.containerId;
+                            int lastSlash = fallbackName.LastIndexOf('/');
+                            if (lastSlash >= 0 && lastSlash < fallbackName.Length - 1)
+                            {
+                                fallbackName = fallbackName.Substring(lastSlash + 1);
+                            }
+                            storageByName.TryGetValue(fallbackName, out targetStorage);
+                        }
+                    }
+
+                    if (targetStorage != null)
+                    {
+                        var inv = targetStorage.GetComponent<InventoryComponent>();
+                        if (inv != null)
+                        {
+                            inv.EnsureSlotsAllocated();
+                            if (inv.slots != null)
+                            {
+                                for (int i = 0; i < inv.slots.Count; i++)
+                                {
+                                    if (inv.slots[i] != null) { inv.slots[i].item = null; inv.slots[i].quantity = 0; }
+                                }
+                                if (container.slots != null)
+                                {
+                                    foreach (var s in container.slots)
+                                    {
+                                        if (s != null && s.slotIndex >= 0 && s.slotIndex < inv.slots.Count)
+                                        {
+                                            var item = ResolveItem(s.itemId);
+                                            if (item != null)
+                                            {
+                                                inv.slots[s.slotIndex].item = item;
+                                                inv.slots[s.slotIndex].quantity = s.quantity;
+                                            }
+                                        }
+                                    }
+                                }
+                                inv.OnInventoryChanged?.Invoke();
+                            }
+                        }
                     }
                 }
             }
