@@ -40,11 +40,32 @@ namespace FarmBeware.Core.Runtime
         /// <summary>Whether the journal UI is currently visible.</summary>
         bool IsJournalOpen { get; }
 
+        /// <summary>Whether a blocking modal dialogue or full-screen overlay is currently active.</summary>
+        bool IsBlockingDialogueActive { get; }
+
+        /// <summary>Whether a night-cleared dream sequence is currently playing.</summary>
+        bool IsDreamPlaying { get; }
+
+        /// <summary>Whether the Day 100 Regulator repair ending has been completed.</summary>
+        bool HasCompletedDay100Ending { get; }
+
         /// <summary>Returns readonly list of all triggered beat IDs.</summary>
         IReadOnlyCollection<string> TriggeredBeatIds { get; }
 
         /// <summary>Returns readonly list of all unlocked journal entry IDs.</summary>
         IReadOnlyCollection<string> UnlockedJournalIds { get; }
+
+        /// <summary>Returns readonly list of all read journal entry IDs.</summary>
+        IReadOnlyCollection<string> ReadJournalIds { get; }
+
+        /// <summary>Number of unlocked journal entries that have not yet been opened/read.</summary>
+        int UnreadJournalCount { get; }
+
+        /// <summary>Whether at least one unlocked journal entry remains unread.</summary>
+        bool HasUnreadJournals { get; }
+
+        /// <summary>Marks an unlocked journal entry as read and updates unread counters.</summary>
+        void MarkJournalRead(string entryId);
 
         /// <summary>Fact blackboard associated with the narrative state.</summary>
         INarrativeFactBoard FactBoard { get; }
@@ -57,6 +78,12 @@ namespace FarmBeware.Core.Runtime
 
         /// <summary>Restores extended narrative state with facts, last-played maps, and deferred modal beat IDs.</summary>
         void RestoreState(int chapter, IEnumerable<string> beats, IEnumerable<string> journals, bool isComplete, int[] rawFacts, IList<string> lastPlayedKeys, IList<int> lastPlayedDays, IList<string> pendingModalBeatIds);
+
+        /// <summary>Restores full V0.5 narrative state including read journals and Day 100 ending completion.</summary>
+        void RestoreState(int chapter, IEnumerable<string> beats, IEnumerable<string> journals, bool isComplete, int[] rawFacts, IList<string> lastPlayedKeys, IList<int> lastPlayedDays, IList<string> pendingModalBeatIds, IEnumerable<string> readJournals, bool hasCompletedDay100Ending);
+
+        /// <summary>Synchronizes day, chapter, active threat count, and atmosphere after save load hydration.</summary>
+        void SyncAfterSaveLoad(int currentDay, int activeCombatThreats);
 
         /// <summary>Exports cooldown and repeat maps for persistence.</summary>
         void ExportCooldowns(out List<string> keys, out List<int> days);
@@ -72,6 +99,9 @@ namespace FarmBeware.Core.Runtime
 
         /// <summary>Fired when a new journal entry is unlocked.</summary>
         event Action<string> OnJournalEntryUnlocked;
+
+        /// <summary>Fired when the unread journal count changes.</summary>
+        event Action<int> OnUnreadJournalCountChanged;
 
         /// <summary>Fired when story chapter advances.</summary>
         event Action<int> OnChapterChanged;

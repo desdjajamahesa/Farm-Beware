@@ -10,5 +10,6 @@ namespace FarmBeware.Core.Runtime
         bool CanAfford(int amount);
         bool SpendGold(int amount);
         void AddGold(int amount);
+        void AddGold(int amount, bool countTowardEarnedAchievements);
     }
 }

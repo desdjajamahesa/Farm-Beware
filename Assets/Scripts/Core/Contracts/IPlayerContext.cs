@@ -30,9 +30,11 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public interface IBuffStateService
     {
+        int ActiveGastronomyBuffId { get; }
         void ClearAllBuffs();
         void ExportBuffSnapshots(List<BuffSnapshotData> output);
         void RestoreFromBuffSnapshots(IReadOnlyList<BuffSnapshotData> snapshots);
+        void RestoreGastronomyBuff(int buffTypeId, float fallbackDuration = -1f);
     }
 
     /// <summary>

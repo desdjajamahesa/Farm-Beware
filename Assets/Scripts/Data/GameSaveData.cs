@@ -68,9 +68,15 @@ namespace FeaturesSaveSystem
         public int dailyMonstersSlain;
         public int dailyGoldEarnedCombat;
 
-        // Water Bottle & Plant Waterer
+        // Water Bottle & Plant Waterer (V0.4 upgrade levels backward-safe defaults = 1)
         public float waterBottleAmount = -1f;
         public float plantWatererAmount = -1f;
+        public int waterBottleLevel = 1;
+        public int plantWatererLevel = 1;
+        public int kitchenSinkLevel = 1;
+        public int kitchenStoveLevel = 1;
+        public bool hasWellRestedBuff = false;
+        public int activeGastronomyBuff = 0;
 
         // Garden Water Well Station
         public bool wellHasWaterer;
@@ -92,6 +98,8 @@ namespace FeaturesSaveSystem
 
         // Farmland Crops & Capacity
         public int unlockedFarmlandPlots = 6;
+        public bool isHarvestMoonNextDay = false;
+        public bool isHarvestMoonActiveToday = false;
         public List<SavedFarmlandTile> farmlandTiles = new List<SavedFarmlandTile>();
 
         // Wardrobe
@@ -107,6 +115,9 @@ namespace FeaturesSaveSystem
         public bool sweetPotatoPathUnlocked;
         public bool taroPathUnlocked;
         public bool cornPathUnlocked;
+        public bool hasEverUnlockedSweetPotato;
+        public bool hasEverUnlockedTaro;
+        public bool hasEverUnlockedCorn;
         public List<SavedEquippedSlot> equippedSlots = new List<SavedEquippedSlot>();
 
         // Combat & Night Brawl
@@ -144,6 +155,8 @@ namespace FeaturesSaveSystem
         public List<string> lastPlayedBeatKeys = new List<string>();
         public List<int> lastPlayedDays = new List<int>();
         public List<string> pendingModalBeatIds = new List<string>();
+        public List<string> readJournalIds = new List<string>();
+        public bool hasCompletedDay100Ending = false;
 
         // Quest Progress Persistence
         public QuestSavePayload questPayload;
@@ -195,6 +208,7 @@ namespace FeaturesSaveSystem
         public float growthProgress;
         public float currentTimer;
         public float growthDuration;
+        public float remainingPerfectTimingSeconds = -1f;
     }
 
     [Serializable]

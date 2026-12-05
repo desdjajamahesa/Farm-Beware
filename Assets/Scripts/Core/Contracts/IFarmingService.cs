@@ -12,5 +12,6 @@ namespace FarmBeware.Core.Runtime
         int MaxPlotCount { get; }
         bool IsFullyExpanded { get; }
         bool TryExpandPlots(IWalletService wallet);
+        void SetHarvestMoonNextDay(bool active);
     }
 }

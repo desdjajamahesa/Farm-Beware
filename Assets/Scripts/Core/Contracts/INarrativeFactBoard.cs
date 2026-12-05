@@ -26,12 +26,20 @@ namespace FarmBeware.Core.Runtime
         TrophyUnlockedBitmask = 14,          // Bitmask of slain bosses (1=C-1, 2=Colossus, 4=Ranger)
         PlayerLowHealthTriggered = 15,       // Adrenaline trigger state (0 or 1)
         NexaPhytoTruthLevel = 16,            // Narrative knowledge progression (0-10)
+        HeartrootTruthLevel = NexaPhytoTruthLevel,
         IntroCutsceneCompleted = 17,         // Whether the opening timeline cutscene was completed/skipped (0 or 1)
         NexaPhytoCorruptionLevel = 18,       // Environmental corruption percentage (0-100)
+        HeartrootCorruptionLevel = NexaPhytoCorruptionLevel,
         DeadCropsCount = 19,                 // Cumulative withered / dead crops
         TheRangerSlayed = 20,                // Final boss defeat state (0 or 1)
         WashedCount_Taro = 21,               // Cumulative washed taro crops in sink
         Night1CutsceneCompleted = 22,        // Whether the Night Day 1 cinematic cutscene was completed/skipped (0 or 1)
+        WeaponBaseLevel = 23,                // V0.4 weapon base level (1-10)
+        ActiveSpecPath = 24,                 // V0.4 active weapon specialization path (0-3)
+        ActiveSpecNodeLevel = 25,            // V0.4 active specialization node level (0-6)
+        Day50CutsceneCompleted = 26,         // Whether Day 50 Heartroot discovery cutscene completed (0 or 1)
+        Day100CutsceneCompleted = 27,        // Whether Day 100 Regulator repair epilogue cutscene completed (0 or 1)
+        RangerVanguardKills = 28,            // Pre-Day 100 Ranger Vanguard defeats (Days 78-96)
         MaxCount = 128
     }
 

@@ -46,6 +46,8 @@ public class ItemData : ScriptableObject
     [Header("Economy")]
     public int buyPrice = 0;
     public int sellPrice = 0;
+    [Tooltip("Jika false, item tidak boleh dijual ke Merchant (misal Boss Core agar Ult Lv 6 anti soft-lock).")]
+    public bool canSell = true;
 
     [Header("Dirty / Clean System")]
     [Tooltip("True jika item ini dalam keadaan kotor dan bisa dicuci di wastafel.")]
@@ -67,4 +69,4 @@ public class ItemData : ScriptableObject
                 maxStack = 1;
         }
     }
-}
+}

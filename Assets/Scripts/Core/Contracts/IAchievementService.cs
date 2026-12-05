@@ -119,6 +119,11 @@ namespace FarmBeware.Core.Runtime
         public bool runDefeatedCyclops;
         public bool runDefeatedColossus;
         public bool runDefeatedRanger;
+        public int sweetPotatoMaxNodeLevel;
+        public int taroMaxNodeLevel;
+        public int cornMaxNodeLevel;
+        public int highestFarmlandPlotsUnlocked = 6;
+        public int highestEquippedArmorPieceCount;
     }
 
     [Serializable]
@@ -128,6 +133,7 @@ namespace FarmBeware.Core.Runtime
         public List<AchievementSaveEntry> entries = new List<AchievementSaveEntry>();
         public AchievementCountersSaveData counters = new AchievementCountersSaveData();
         public List<string> unlockedCosmetics = new List<string>();
+        public List<string> unreadAchievementIds = new List<string>();
     }
 
     /// <summary>
@@ -137,14 +143,22 @@ namespace FarmBeware.Core.Runtime
     {
         int TotalCount { get; }
         int UnlockedCount { get; }
+        int UnclaimedRewardCount { get; }
+        int UnreadCount { get; }
         bool IsUnlocked(string achievementId);
+        bool IsRewardClaimed(string achievementId);
         int GetProgress(string achievementId);
         bool IsCosmeticUnlocked(string cosmeticId);
+        bool TryClaimReward(string achievementId);
+        int TryClaimAllRewards();
+        void MarkAllRead();
+        void ShowAchievements();
         AchievementSavePayload ExportSavePayload();
         void ImportSavePayload(AchievementSavePayload payload);
         void ResetAchievements();
         event Action<string> OnAchievementUnlocked;
         event Action OnAchievementsChanged;
+        event Action OnNotificationCountChanged;
     }
 
     /// <summary>
@@ -174,6 +188,8 @@ namespace FarmBeware.Core.Runtime
         public static event Action<int> OnDayChanged;
         public static event Action OnDaySkippedToNight;
         public static event Action<int, int, bool, bool, bool, int, int> OnEquipmentUpgraded;
+        public static event Action<int, int, int, int, int, bool, bool, bool, int> OnEquipmentSnapshotChanged;
+        public static event Action<int> OnFarmlandPlotsExpanded;
         public static event Action<string> OnCosmeticUnlocked;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -201,6 +217,8 @@ namespace FarmBeware.Core.Runtime
             OnDayChanged = null;
             OnDaySkippedToNight = null;
             OnEquipmentUpgraded = null;
+            OnEquipmentSnapshotChanged = null;
+            OnFarmlandPlotsExpanded = null;
             OnCosmeticUnlocked = null;
         }
 
@@ -276,6 +294,21 @@ namespace FarmBeware.Core.Runtime
             int activeSpecNodeLevel,
             int goldSpent)
             => OnEquipmentUpgraded?.Invoke(weaponLevel, armorLevel, spUnlocked, taroUnlocked, cornUnlocked, activeSpecNodeLevel, goldSpent);
+
+        public static void ReportEquipmentSnapshot(
+            int weaponLevel,
+            int armorLevel,
+            int equippedArmorPieceCount,
+            int activeSpecPath,
+            int activeSpecNodeLevel,
+            bool spUnlocked,
+            bool taroUnlocked,
+            bool cornUnlocked,
+            int goldSpent)
+            => OnEquipmentSnapshotChanged?.Invoke(weaponLevel, armorLevel, equippedArmorPieceCount, activeSpecPath, activeSpecNodeLevel, spUnlocked, taroUnlocked, cornUnlocked, goldSpent);
+
+        public static void ReportFarmlandPlotsExpanded(int unlockedPlotCount)
+            => OnFarmlandPlotsExpanded?.Invoke(unlockedPlotCount);
 
         public static void ReportCosmeticUnlocked(string cosmeticId)
             => OnCosmeticUnlocked?.Invoke(cosmeticId ?? string.Empty);
