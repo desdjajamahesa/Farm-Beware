@@ -259,28 +259,30 @@ namespace FeaturesCombat
 
             if (playerInventory != null && item != null)
             {
-                // Full-inventory protection: never destroy the item when inventory lacks space!
-                if (!playerInventory.HasSpaceFor(item, quantity))
+                // Full-inventory protection: never destroy or partially add when full
+                if (!playerInventory.CanAddItemFully(item, quantity))
                 {
                     isFlyingToPlayer = false;
                     startPos = transform.position;
                     return;
                 }
 
-                bool added = playerInventory.AddItem(item, quantity);
-                if (added)
+                int remainder = playerInventory.AddItemReturningRemainder(item, quantity);
+                int addedCount = quantity - remainder;
+                if (remainder == 0)
                 {
                     if (FloatingCombatTextManager.Instance != null && playerTransform != null)
                     {
                         FloatingCombatTextManager.Instance.SpawnText(
                             playerTransform.position + Vector3.up * 1.5f,
-                            $"+{quantity} {item.itemName}",
+                            $"+{addedCount} {item.itemName}",
                             new Color(0.95f, 0.85f, 0.25f));
                     }
                     Destroy(gameObject);
                 }
                 else
                 {
+                    quantity = remainder;
                     isFlyingToPlayer = false;
                     startPos = transform.position;
                 }

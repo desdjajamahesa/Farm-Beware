@@ -276,7 +276,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 0; i < hotbarEnd && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (!slot.IsEmpty && slot.item == item)
+                if (slot != null && !slot.IsEmpty && slot.item == item)
                 {
                     int space = maxStack - slot.quantity;
                     int toAdd = Mathf.Min(space, remaining);
@@ -292,7 +292,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 4; i < slots.Count && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (!slot.IsEmpty && slot.item == item)
+                if (slot != null && !slot.IsEmpty && slot.item == item)
                 {
                     int space = maxStack - slot.quantity;
                     int toAdd = Mathf.Min(space, remaining);
@@ -308,7 +308,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 4; i < slots.Count && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (slot.IsEmpty)
+                if (slot != null && slot.IsEmpty)
                 {
                     int toAdd = Mathf.Min(maxStack, remaining);
                     slot.item = item;
@@ -321,7 +321,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 0; i < hotbarEnd && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (slot.IsEmpty)
+                if (slot != null && slot.IsEmpty)
                 {
                     int toAdd = Mathf.Min(maxStack, remaining);
                     slot.item = item;
@@ -337,7 +337,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 0; i < slots.Count && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (!slot.IsEmpty && slot.item == item)
+                if (slot != null && !slot.IsEmpty && slot.item == item)
                 {
                     int space = maxStack - slot.quantity;
                     int toAdd = Mathf.Min(space, remaining);
@@ -353,7 +353,7 @@ public class InventoryComponent : MonoBehaviour
             for (int i = 0; i < slots.Count && remaining > 0; i++)
             {
                 InventorySlot slot = slots[i];
-                if (slot.IsEmpty)
+                if (slot != null && slot.IsEmpty)
                 {
                     int toAdd = Mathf.Min(maxStack, remaining);
                     slot.item = item;
@@ -374,6 +374,28 @@ public class InventoryComponent : MonoBehaviour
     {
         int added = AddItemAmount(item, amount);
         return added == amount;
+    }
+
+    /// <summary>
+    /// Explicitly verifies whether the entire requested quantity of 'item' fits in this inventory.
+    /// </summary>
+    public bool CanAddItemFully(ItemData item, int amount)
+    {
+        return HasSpaceFor(item, amount);
+    }
+
+    /// <summary>
+    /// Adds as much of 'amount' as fits cleanly and returns the exact unadded remainder (0 if all fit).
+    /// </summary>
+    public int AddItemReturningRemainder(ItemData item, int amount)
+    {
+        if (item == null || amount <= 0)
+        {
+            return 0;
+        }
+
+        int added = AddItemAmount(item, amount);
+        return Mathf.Max(0, amount - added);
     }
 
     /// <summary>

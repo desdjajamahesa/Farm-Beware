@@ -493,31 +493,34 @@ namespace FeaturesFarming
                     yieldCount = Core.FarmingGearBonusEvaluator.CalculateBonusHarvestYield(yieldCount, gearBonuses.CropDropBonus, Random.value);
                     if (yieldCount < 1) yieldCount = 1;
 
-                    bool fruitAdded = inventory.AddItem(dropItem, yieldCount);
-                    if (!fruitAdded)
+                    int fruitRemainder = inventory.AddItemReturningRemainder(dropItem, yieldCount);
+                    bool fruitAdded = fruitRemainder == 0;
+                    int fruitBagCount = yieldCount - fruitRemainder;
+                    if (fruitRemainder > 0)
                     {
-                        // Inventory full for crop yield: drop yield onto the ground
+                        // Drop only the unadded crop remainder onto the ground (never duplicate partial stacks)
                         FeaturesCombat.WorldItemPickup.Spawn(
                             transform.position + Vector3.up * 0.4f,
                             dropItem,
-                            yieldCount,
+                            fruitRemainder,
                             Vector3.up + Random.insideUnitSphere * 0.3f);
                     }
 
                     // Drop bonus seeds per the MVP economy specification table
                     int seedBonusCount = CalculateSeedDrop(plantedSeed);
                     bool seedAdded = false;
+                    int seedRemainder = 0;
                     if (seedBonusCount > 0)
                     {
-                        seedAdded = inventory.AddItem(plantedSeed, seedBonusCount);
-                        if (!seedAdded)
+                        seedRemainder = inventory.AddItemReturningRemainder(plantedSeed, seedBonusCount);
+                        seedAdded = seedRemainder == 0;
+                        if (seedRemainder > 0)
                         {
-                            // Inventory full (e.g., only 1 slot left and already filled by crop yield):
-                            // Drop seeds onto the ground so they are not lost!
+                            // Drop only the unadded seed remainder onto the ground so they are neither lost nor duplicated
                             FeaturesCombat.WorldItemPickup.Spawn(
                                 transform.position + Vector3.up * 0.4f,
                                 plantedSeed,
-                                seedBonusCount,
+                                seedRemainder,
                                 Vector3.up + Random.insideUnitSphere * 0.3f);
                         }
                     }
@@ -542,13 +545,19 @@ namespace FeaturesFarming
                     {
                         harvestMsg = $"+{yieldCount} {dropItem.itemName}, +{seedBonusCount} {plantedSeed.itemName}";
                     }
-                    else if (fruitAdded && !seedAdded && seedBonusCount > 0)
+                    else if (fruitBagCount > 0 && seedRemainder > 0)
                     {
-                        harvestMsg = $"+{yieldCount} {dropItem.itemName} (+{seedBonusCount} seeds on ground!)";
+                        harvestMsg = fruitRemainder > 0
+                            ? $"+{fruitBagCount} {dropItem.itemName} (+{fruitRemainder} & {seedRemainder} seeds on ground!)"
+                            : $"+{fruitBagCount} {dropItem.itemName} (+{seedRemainder} seeds on ground!)";
                     }
                     else if (fruitAdded)
                     {
                         harvestMsg = $"+{yieldCount} {dropItem.itemName}";
+                    }
+                    else if (fruitBagCount > 0)
+                    {
+                        harvestMsg = $"+{fruitBagCount} {dropItem.itemName} (+{fruitRemainder} on ground!)";
                     }
                     else
                     {

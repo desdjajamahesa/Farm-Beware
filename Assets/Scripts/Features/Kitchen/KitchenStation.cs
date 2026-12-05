@@ -181,10 +181,13 @@ public abstract class KitchenStation : MonoBehaviour, FarmBeware.Core.Runtime.IS
         if (slot != null && !slot.IsEmpty && slot.item == recipe.input)
             stationInventory.RemoveFromSlot(slotIndex, qty);
 
-        // Output: auto-return to resultTarget, or place directly in station slot (batch output).
-        bool stored = resultTarget != null && resultTarget.AddItem(recipe.output, qty * recipe.outputCount);
-        if (!stored)
-            stationInventory.ReplaceItemAt(slotIndex, recipe.output, qty * recipe.outputCount);
+        // Output: auto-return to resultTarget, or place only unadded remainder in station slot (batch output).
+        int totalOutput = qty * recipe.outputCount;
+        int remainder = resultTarget != null
+            ? resultTarget.AddItemReturningRemainder(recipe.output, totalOutput)
+            : totalOutput;
+        if (remainder > 0)
+            stationInventory.ReplaceItemAt(slotIndex, recipe.output, remainder);
 
         OnProcessCompleted?.Invoke(slotIndex);
     }
