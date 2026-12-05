@@ -275,9 +275,8 @@ public class PlayerStanceManager : MonoBehaviour
 
         if (isConsumable)
         {
-            // Food buffs are directly consumable during night brawl per GDD
-            inv.UseItem(slotIndex);
-            return true;
+            // Food buffs are directly consumable during night brawl; respects 3s food dish delay
+            return inv.TryUseItem(slotIndex);
         }
 
         if (PlayerStanceContext.IsToolForbiddenAtNight(item.itemId, isHoe, isWateringCan))

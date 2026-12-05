@@ -219,6 +219,15 @@ namespace FeaturesWorkbench
 
                 OnUpgradesChanged?.Invoke();
                 FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponUpgraded(weaponLevel, sweetPotatoPathUnlocked, taroPathUnlocked, cornPathUnlocked);
+                var armor = PlayerArmorUpgradeState.Instance;
+                FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentUpgraded(
+                    weaponLevel,
+                    armor != null ? armor.armorLevel : 1,
+                    sweetPotatoPathUnlocked,
+                    taroPathUnlocked,
+                    cornPathUnlocked,
+                    specializationNodeLevel,
+                    cost);
                 return true;
             }
 
@@ -365,6 +374,15 @@ namespace FeaturesWorkbench
 
             OnUpgradesChanged?.Invoke();
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponUpgraded(weaponLevel, sweetPotatoPathUnlocked, taroPathUnlocked, cornPathUnlocked);
+            var armor = PlayerArmorUpgradeState.Instance;
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentUpgraded(
+                weaponLevel,
+                armor != null ? armor.armorLevel : 1,
+                sweetPotatoPathUnlocked,
+                taroPathUnlocked,
+                cornPathUnlocked,
+                specializationNodeLevel,
+                nodeInfo.GoldCost);
             return true;
         }
 

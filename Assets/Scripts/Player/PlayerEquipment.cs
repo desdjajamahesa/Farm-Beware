@@ -1669,6 +1669,15 @@ public partial class PlayerEquipment : MonoBehaviour
 
                 if (target is FeaturesCombat.EnemyBase enemyTarget)
                 {
+                    var specState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+                    if (specState != null &&
+                        specState.activeSpecialization != FeaturesWorkbench.Core.SpecializationPath.None &&
+                        specState.specializationNodeLevel > 0 &&
+                        (isExecutingSkill || isDash || (isHeavy && specState.taroPathUnlocked)))
+                    {
+                        enemyTarget.MarkNextHitAsSpecEffect();
+                    }
+
                     // TriggerHit registers hitstop first so EnemyBase queues knockback cleanly for post-hitstop release
                     enemyTarget.TakeDamage(effectiveDamage, hitPoint, hitDir, poiseDmg, calibratedKb, staggerImpulse);
                 }

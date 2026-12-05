@@ -140,10 +140,16 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             currentThirst = maxThirst;
         }
 
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        EmitHealthChanged();
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
         OnHungerChanged?.Invoke(currentHunger, maxHunger);
         OnThirstChanged?.Invoke(currentThirst, maxThirst);
+    }
+
+    private void EmitHealthChanged()
+    {
+        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        AchievementTelemetryHooks.ReportPlayerHealthSnapshot(currentHealth, maxHealth);
     }
 
     /// <summary>
@@ -171,7 +177,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             {
                 currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
             }
-            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            EmitHealthChanged();
         }
     }
 
@@ -194,7 +200,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         {
             maxHealth = newMaxHealth;
             currentHealth = Mathf.Clamp(currentHealth, 0, maxHealth);
-            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            EmitHealthChanged();
         }
 
         if (Mathf.Abs(newMaxStamina - maxStamina) > 0.01f)
@@ -240,7 +246,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             currentStamina = maxStamina;
             currentHunger = maxHunger;
             currentThirst = maxThirst;
-            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            EmitHealthChanged();
             OnStaminaChanged?.Invoke(currentStamina, maxStamina);
             OnHungerChanged?.Invoke(currentHunger, maxHunger);
             OnThirstChanged?.Invoke(currentThirst, maxThirst);
@@ -305,7 +311,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         {
             if (Time.time >= nextDamageTime)
             {
-                TakeDamage(emptyPenaltyDamage);
+                ApplyIncomingDamage(emptyPenaltyDamage, isCombatHit: false);
                 nextDamageTime = Time.time + damageInterval;
             }
         }
@@ -319,7 +325,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         currentHealth = Mathf.Clamp(currentHealth + amount, 0, maxHealth);
         if (currentHealth > 0) isDeadHandled = false;
         int actualHealed = currentHealth - prev;
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        EmitHealthChanged();
         if (actualHealed > 0)
             OnHealed?.Invoke(actualHealed);
 
@@ -379,6 +385,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     public void TakeDamage(int amount)
     {
+        ApplyIncomingDamage(amount, isCombatHit: true);
+    }
+
+    private void ApplyIncomingDamage(int amount, bool isCombatHit)
+    {
         if (isGodMode || amount <= 0 || currentHealth <= 0 || isDeadHandled) return;
 
         var mods = GetCombatStatModifiers();
@@ -403,6 +414,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
             if (dodged)
             {
+                AchievementTelemetryHooks.ReportPlayerDodgedAttack();
                 if (PlayerUI.FloatingCombatTextManager.Instance != null)
                 {
                     PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
@@ -439,14 +451,20 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         }
 
         currentHealth = Mathf.Clamp(currentHealth - amount, 0, maxHealth);
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        EmitHealthChanged();
         OnDamageTaken?.Invoke(amount);
+        AchievementTelemetryHooks.ReportPlayerDamaged(amount, currentHealth, maxHealth, isCombatHit);
 
         var facts = ServiceLocator.Resolve<INarrativeFactBoard>();
         if (facts != null)
         {
             bool isLowHealth = currentHealth > 0 && currentHealth <= (maxHealth * 0.25f);
             facts.SetFact(NarrativeFactKey.PlayerLowHealthTriggered, isLowHealth ? 1 : 0);
+        }
+
+        if (playerAnimator == null)
+        {
+            playerAnimator = GetComponentInChildren<Animator>();
         }
 
         if (currentHealth <= 0 && !isDeadHandled)
@@ -458,6 +476,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
                 playerAnimator.SetBool("IsDead", true);
             }
             OnPlayerDied?.Invoke();
+            var timeSvc = ServiceLocator.Resolve<ITimeService>();
+            bool isDuringNight = (timeSvc != null && timeSvc.IsNight) ||
+                                 (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
+                                 (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
+            AchievementTelemetryHooks.ReportPlayerDied(isDuringNight);
         }
 
         // 1. Red flash on player body to indicate incoming hit
@@ -470,15 +493,15 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             FeaturesCamera.IsometricCameraController.Instance.TriggerShake(0.14f, 0.20f);
         }
 
-        // 3. Stagger reaction on heavy hits (>= 20 HP) when not attacking and without Super Armor
-        if (amount >= 20 && !mods.HasPassiveSuperArmor)
+        // 3. Hit reaction on all non-lethal monster hits (> 0 DMG) unless Super Armor or actively attacking
+        var pc = GetComponent<PlayerControl>();
+        bool isAttacking = pc != null && pc.IsAttacking;
+        if (FeaturesCombat.Core.PureLogic.DefenseEvaluator.ShouldTriggerHitReaction(
+                amount, currentHealth, mods.HasPassiveSuperArmor, isAttacking, isCombatHit) &&
+            PlayerControl.HasAnimatorParameter(playerAnimator, "HitReact", AnimatorControllerParameterType.Trigger))
         {
-            var pc = GetComponent<PlayerControl>();
-            if (pc != null && !pc.IsAttacking && playerAnimator != null)
-            {
-                playerAnimator.ResetTrigger("HitReact");
-                playerAnimator.SetTrigger("HitReact");
-            }
+            playerAnimator.ResetTrigger("HitReact");
+            playerAnimator.SetTrigger("HitReact");
         }
     }
 
@@ -589,7 +612,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         lastNotifiedHunger = currentHunger;
         lastNotifiedThirst = currentThirst;
 
-        OnHealthChanged?.Invoke(currentHealth, maxHealth);
+        EmitHealthChanged();
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
         OnHungerChanged?.Invoke(currentHunger, maxHunger);
         OnThirstChanged?.Invoke(currentThirst, maxThirst);

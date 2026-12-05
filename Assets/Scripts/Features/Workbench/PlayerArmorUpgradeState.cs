@@ -274,6 +274,15 @@ namespace FeaturesWorkbench
             armorLevel++;
             RecalculateSnapshot();
             OnArmorUpgraded?.Invoke();
+            var wpn = PlayerWeaponUpgradeState.Instance;
+            AchievementTelemetryHooks.ReportEquipmentUpgraded(
+                wpn != null ? wpn.weaponLevel : 1,
+                armorLevel,
+                wpn != null && wpn.sweetPotatoPathUnlocked,
+                wpn != null && wpn.taroPathUnlocked,
+                wpn != null && wpn.cornPathUnlocked,
+                wpn != null ? wpn.specializationNodeLevel : 0,
+                cost);
             return true;
         }
 

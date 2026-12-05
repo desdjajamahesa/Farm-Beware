@@ -27,6 +27,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
     [SerializeField] private List<ActiveBuff> activeBuffs = new List<ActiveBuff>();
 
     private PlayerStats playerStats;
+    private int _foodHealCumulativeThisMeal;
     public PlayerStats PlayerStatsRef => playerStats != null ? playerStats : (playerStats = GetComponent<PlayerStats>());
 
     public IReadOnlyList<ActiveBuff> ActiveBuffs => activeBuffs;
@@ -104,6 +105,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
         if (activeBuffs == null || activeBuffs.Count == 0) return;
 
         activeBuffs.Clear();
+        _foodHealCumulativeThisMeal = 0;
         ApplyBuffModifiersToPlayer();
         OnBuffsChanged?.Invoke();
         Debug.Log("[PlayerBuffManager] ☀️ All food buffs have been cleared upon sleeping. Player wakes up fresh!");
@@ -144,6 +146,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
             activeBuffs = new List<ActiveBuff>();
         else
             activeBuffs.Clear();
+        _foodHealCumulativeThisMeal = 0;
 
         if (snapshots != null)
         {
@@ -264,8 +267,15 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
                     var ps = PlayerStatsRef;
                     if (ps != null)
                     {
+                        int beforeHp = ps.currentHealth;
                         int healPerTick = Mathf.RoundToInt(buff.data.value);
                         ps.Heal(healPerTick);
+                        int gainedHp = Mathf.Max(0, ps.currentHealth - beforeHp);
+                        if (gainedHp > 0)
+                        {
+                            _foodHealCumulativeThisMeal += gainedHp;
+                            AchievementTelemetryHooks.ReportFoodRestoredHealth(_foodHealCumulativeThisMeal, ps.maxHealth);
+                        }
                     }
                 }
             }
@@ -289,31 +299,62 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
     {
         if (newBuff == null) return;
 
-        // Check if an equivalent buff already exists
-        var existing = activeBuffs.Find(b => b.data.buffType == newBuff.buffType && b.data.buffName == newBuff.buffName);
-        if (existing != null)
+        ApplyBuffInternal(newBuff);
+        ApplyBuffModifiersToPlayer();
+        OnBuffsChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Applies a consumed dish's buff bundle using the non-stacking food rule:
+    /// all currently active food buffs are replaced by the newly consumed dish's effects.
+    /// </summary>
+    public void ApplyBuffs(IEnumerable<BuffEffectData> buffs)
+    {
+        if (buffs == null) return;
+
+        bool hasValidBuff = false;
+        foreach (var buff in buffs)
         {
-            // Refresh duration and keep the higher value
-            existing.remainingDuration = Mathf.Max(existing.remainingDuration, newBuff.duration);
-            existing.data.value = Mathf.Max(existing.data.value, newBuff.value);
+            if (buff != null)
+            {
+                hasValidBuff = true;
+                break;
+            }
         }
-        else
+        if (!hasValidBuff) return;
+
+        activeBuffs.Clear();
+        _foodHealCumulativeThisMeal = 0;
+
+        foreach (var buff in buffs)
         {
-            activeBuffs.Add(new ActiveBuff(newBuff));
+            if (buff != null)
+            {
+                ApplyBuffInternal(buff);
+            }
         }
 
         ApplyBuffModifiersToPlayer();
         OnBuffsChanged?.Invoke();
     }
 
-    public void ApplyBuffs(IEnumerable<BuffEffectData> buffs)
+    private void ApplyBuffInternal(BuffEffectData newBuff)
     {
-        if (buffs == null) return;
+        if (newBuff == null) return;
 
-        foreach (var buff in buffs)
+        // Non-stacking per BuffType: replace any existing entry of the same stat type
+        // without mutating the source ScriptableObject's BuffEffectData instance.
+        for (int i = 0; i < activeBuffs.Count; i++)
         {
-            ApplyBuff(buff);
+            var existing = activeBuffs[i];
+            if (existing != null && existing.data != null && existing.data.buffType == newBuff.buffType)
+            {
+                activeBuffs[i] = new ActiveBuff(newBuff);
+                return;
+            }
         }
+
+        activeBuffs.Add(new ActiveBuff(newBuff));
     }
 
     public bool HasBuff(string name)

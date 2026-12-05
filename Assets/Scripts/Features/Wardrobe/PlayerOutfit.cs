@@ -66,17 +66,26 @@ namespace FeaturesWardrobe
             LoadWardrobe();
         }
 
+        private const string MasterFarmerCosmeticId = "vest_master_farmer";
+        private const string MasterFarmerOutfitAsset = "Outfit_Set_Vest_FieldMaster";
+
         private void AutoPopulateUnlockedOutfits()
         {
             if (unlockedOutfits == null) unlockedOutfits = new List<OutfitData>();
             if (unlockedOutfits.Count > 0) return;
+
+            var achService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IAchievementService>();
+            bool masterFarmerUnlocked = achService != null && achService.IsCosmeticUnlocked(MasterFarmerCosmeticId);
 
             var loaded = Resources.LoadAll<OutfitData>("Player/model");
             if (loaded != null && loaded.Length > 0)
             {
                 foreach (var o in loaded)
                 {
-                    if (o != null && !unlockedOutfits.Contains(o))
+                    if (o == null) continue;
+                    if (string.Equals(o.name, MasterFarmerOutfitAsset, System.StringComparison.Ordinal) && !masterFarmerUnlocked)
+                        continue;
+                    if (!unlockedOutfits.Contains(o))
                         unlockedOutfits.Add(o);
                 }
                 Debug.Log($"[PlayerOutfit] Auto-loaded {unlockedOutfits.Count} outfits from Resources/Player/model/.");
@@ -85,6 +94,45 @@ namespace FeaturesWardrobe
             {
                 Debug.LogWarning("[PlayerOutfit] No OutfitData assets found in Resources/Player/model/. Wardrobe grid will be empty.");
             }
+        }
+
+        private void OnEnable()
+        {
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.OnCosmeticUnlocked -= HandleCosmeticUnlocked;
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.OnCosmeticUnlocked += HandleCosmeticUnlocked;
+        }
+
+        private void OnDisable()
+        {
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.OnCosmeticUnlocked -= HandleCosmeticUnlocked;
+        }
+
+        private void HandleCosmeticUnlocked(string cosmeticId)
+        {
+            UnlockCosmeticById(cosmeticId);
+        }
+
+        public bool UnlockCosmeticById(string cosmeticId)
+        {
+            if (string.Equals(cosmeticId, MasterFarmerCosmeticId, System.StringComparison.OrdinalIgnoreCase))
+            {
+                return UnlockOutfitByName(MasterFarmerOutfitAsset);
+            }
+            return false;
+        }
+
+        public bool UnlockOutfitByName(string outfitAssetName)
+        {
+            if (string.IsNullOrEmpty(outfitAssetName)) return false;
+            var outfit = Resources.Load<OutfitData>(OutfitResourcePath + outfitAssetName);
+            if (outfit == null) return false;
+            if (unlockedOutfits == null) unlockedOutfits = new List<OutfitData>();
+            if (unlockedOutfits.Contains(outfit)) return false;
+
+            unlockedOutfits.Add(outfit);
+            SaveWardrobe();
+            Debug.Log($"[PlayerOutfit] Unlocked exclusive outfit: {outfit.outfitName} ({outfitAssetName})");
+            return true;
         }
 
         private void OnDestroy()

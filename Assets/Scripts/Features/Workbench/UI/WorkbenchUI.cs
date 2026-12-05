@@ -1100,6 +1100,10 @@ namespace FeaturesWorkbench.UI
             }
 
             wallet.SpendGold(goldCost);
+            if (goldCost > 0)
+            {
+                AchievementTelemetryHooks.ReportUpgradeGoldSpent(goldCost);
+            }
             playerInventory.RemoveItem(reqMat, matCount);
             playerInventory.AddItem(targetItem, 1);
 
