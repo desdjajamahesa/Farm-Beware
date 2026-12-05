@@ -245,6 +245,28 @@ namespace FeaturesWorkbench
             return false;
         }
 
+        /// <summary>
+        /// Clears all equipped armor/weapon slots cleanly (used before hydrating a loaded save).
+        /// </summary>
+        public void ClearAllEquippedItems()
+        {
+            if (_equippedMap.Count == 0 && equippedEntries.Count == 0)
+            {
+                RecalculateSnapshot();
+                return;
+            }
+
+            var clearedSlots = new List<EquipmentSlotType>(_equippedMap.Keys);
+            _equippedMap.Clear();
+            SyncEntriesList();
+            RecalculateSnapshot();
+
+            for (int i = 0; i < clearedSlots.Count; i++)
+            {
+                OnEquipmentChanged?.Invoke(clearedSlots[i], null);
+            }
+        }
+
         public int GetNextUpgradeCost()
         {
             return EquipmentUpgradeEvaluator.GetArmorUpgradeCost(armorLevel);

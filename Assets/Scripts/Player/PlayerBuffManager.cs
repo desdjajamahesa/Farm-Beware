@@ -30,6 +30,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
 
     public GastronomyBuffType ActiveGastronomyBuff => activeGastronomyRemaining > 0f ? activeGastronomyBuff : GastronomyBuffType.None;
     public int ActiveGastronomyBuffId => (int)ActiveGastronomyBuff;
+    public float ActiveGastronomyBuffRemaining => activeGastronomyRemaining > 0f ? activeGastronomyRemaining : 0f;
 
     public void SetActiveGastronomyBuff(GastronomyBuffType buffType, float durationSeconds)
     {
@@ -40,6 +41,12 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
 
     public void RestoreGastronomyBuff(int buffTypeId, float fallbackDuration = -1f)
     {
+        if (buffTypeId == 0)
+        {
+            SetActiveGastronomyBuff(GastronomyBuffType.None, 0f);
+            return;
+        }
+
         float resolvedDuration = fallbackDuration;
         if (resolvedDuration <= 0f)
         {

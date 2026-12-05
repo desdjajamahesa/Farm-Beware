@@ -656,6 +656,8 @@ namespace FarmBeware.Features.Quest
             if (payload == null) return;
 
             // Zero-reflection typed model state restoration
+            _firstStepsCompletedTimer = 0f;
+            _lastAnnouncedStage = (QuestStage)payload.currentStage;
             _model.RestoreState(
                 (QuestStage)payload.currentStage,
                 payload.plantedCount,

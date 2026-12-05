@@ -77,6 +77,7 @@ namespace FeaturesSaveSystem
         public int kitchenStoveLevel = 1;
         public bool hasWellRestedBuff = false;
         public int activeGastronomyBuff = 0;
+        public float activeGastronomyBuffRemaining = -1f;
 
         // Garden Water Well Station
         public bool wellHasWaterer;
