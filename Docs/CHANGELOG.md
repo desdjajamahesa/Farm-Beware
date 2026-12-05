@@ -4,6 +4,26 @@ Welcome to the **Farm-Beware** patch notes! Here you'll find the latest updates,
 
 ---
 
+## 2026-11-29
+
+### Added
+* **Live Water Bottle Capacity & Sips Display**: Hovering `Bottle of Water` in the player inventory or Kitchen Sink now prominently displays color-coded remaining liters and sip charges (`Water: X/100 L (Y/4 Sips)` or `Empty — Refill at Sink`) and refreshes live when drinking or refilling.
+* **Standalone Build Preservation & Project Metadata**: Added `Assets/link.xml` to preserve all runtime feature assemblies under managed stripping and updated project metadata (`ReiyaStudios`, `com.farmbewarestudio.farmbeware`).
+
+### Changed
+* **Kitchen Sink Quick-Refill Shortcut**: Clicking or dragging `Bottle of Water` inside the Kitchen Sink inventory grid now directly starts refilling the bottle in the sink instead of rejecting it as a non-dirty item.
+* **Melee Chain Recovery & Ground Detection**: Added animator entry synchronization (`InAttackRecovery`), stamina-failure buffer clearing, `SphereCastNonAlloc` ground detection, and direct jump impulse velocity.
+* **Standalone Save Path & Asset Cleanup**: Scoped standalone player and wardrobe save directories cleanly to `Application.persistentDataPath` with legacy migration, and archived unused cloud textures out of `Resources`.
+
+### Fixed
+* Fixed the Kitchen Sink `Refill Water` button not responding when `Panel_Sink` already had its button reference serialized in the scene.
+* Fixed the `Cook` button overlapping `Burner 3` and its `Cancel` / `Take Dish` button inside the wooden-board Kitchen Stove panel.
+* Fixed water-based cooking recipes (`Taro Coconut Stew Bowl`, `Taro Corn Stew`, `Corn Porridge`, `Sweet Potato Porridge Bowl`, `Taro Dumpling`, and `Purple Taro Cake`) allowing cooking without physically carrying `Bottle of Water` in the inventory, and consolidated duplicate water rows in the stove ingredient list.
+* Fixed left-clicking to advance or dismiss a dialogue box triggering an unintended Light Attack on the same frame.
+* Fixed `MainScene.unity` binary scene corruption caused by Git text EOL conversion by marking `*.unity` and `*.asset` as `-text` in `.gitattributes`.
+
+---
+
 ## 2026-11-28
 
 ### Added
@@ -20,6 +40,7 @@ Welcome to the **Farm-Beware** patch notes! Here you'll find the latest updates,
 * Fixed `PlayerModular` weapon attack trail alignment/scale and bare-hands trail lifecycle (`HandSocket` & `BareHandsTrailAnchor`).
 * Fixed monsters occasionally spawning atop roadside pine tree canopies by relocating `SpawnPoint_FrontGate_Right` and enforcing ground-safe NavMesh clearance during wave and summon spawns.
 * Fixed Merchant Shop card clipping and compartment alignment inside `WoodenBoard_TwoColumn`.
+* Fixed the Pause Menu opening during Day/Night transitions or bed sleep fades using scoped pause-menu block tokens.
 
 ---
 

@@ -2,6 +2,33 @@
 
 Semua perubahan penting pada proyek ini oleh Rafi akan dicatat di halaman ini.
 
+## - 2026-12-03
+
+### Ditambahkan, Diubah & Diverifikasi (Tasks 1–7 — `MVP Version Guideline V0.1` Alignment, `131/131 Passed`)
+- **Task 7 — 100-Day *Greenhollow & Heartroot* Storyline (`Test 131`, updated `Tests 36, 43, 66`)**:
+  - Migrasi [`StoryDatabase.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/Data/StoryDatabase.cs), [`StorylineEngine.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/StorylineEngine.cs) (`GetArcChapterForDay`), [`StorylineManager.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/StorylineManager.cs) (`SyncDayProgress`, milestone QuestLog objectives, Arc 10 Days 91–100 Crimson Horizon atmosphere, Day 100 completion + `D100_VICTORY -> EPILOGUE_STATS`), dan [`StorylineSandboxDebugger.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/Sandbox/StorylineSandboxDebugger.cs) ke kampanye **100 Hari Greenhollow & Heartroot Regulator** (10 arc cerita, 10 jurnal koleksi, 11 milestone Days 1–100, serta boss Days 40 / 70 / 100).
+- **Task 6 — 100-Day Wave Progression & Stat Scaling (`Test 130`)**:
+  - Menambahkan `EnemyDayScalingEvaluator.cs` dan mengubah default `WaveProgressionEngine` ke `WaveCampaignMode.HundredDayGreenhollow` (**500** total wave across Days 1–100, boss Days 40/70/100, penskalaan non-kompounding pada `EnemyBase`, serta preset `FiveDayMvp` eksplisit).
+- **Tasks 3–5 — 74 Achievements Core, Hooks & UI (`Tests 127–129`)**:
+  - Membangun modul `FarmBeware.Features.Achievements` (`AchievementDatabase`, `AchievementEngine`, `AchievementManager`), hook lintas 8 kategori (`AchievementTelemetryHooks`, `FoodAchievementClassifier`) dengan pembayaran Gold/Wardrobe idempoten, modal UI `[K]` (`AchievementsUI`), dan toast FIFO (`AchievementToastUI`).
+- **Task 2 — All-Hit Monster Combat HitReact (`Test 126`)**:
+  - Mengaktifkan reaksi hit untuk seluruh serangan monster non-zero (`DefenseEvaluator.ShouldTriggerHitReaction`, `PlayerStats.ApplyIncomingDamage`) sambil menghormati Super Armor / Attack / Death / Starvation guard.
+- **Task 1 — Night Food Carry, 3.0s Cooldown & Non-Stacking Buffs (`Test 125`)**:
+  - Menghapus batas 3 slot makanan malam (`NightBrawlManager`), menambahkan `FoodConsumptionCooldown` (`3.0s`, pengecualian `Bottle of Water`), dan menerapkan buff non-stacking di `PlayerBuffManager`.
+- **Audit & Sinkronisasi Pembaruan `MVP Version Guideline V0.1` ([`MVP_GUIDELINE_SYNC_STATUS.md`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Docs/MVP_GUIDELINE_SYNC_STATUS.md))**:
+  - Memetakan seluruh perubahan dari ekspor Notion terbaru (`MVP Version Guideline V0 1 3d697560e11a80f8b396d0dcc1cfbc28.md`, tambahan sketsa *Hit by Monster* `1000281800.jpg`, penghapusan sub-halaman `Ultimate Specialization (Underground Predator)` yang barisnya tetap ada di CSV, serta tertimpanya kembali catatan lokal `Status` dan tabel Clean/Dirty).
+  - Mendokumentasikan daftar perubahan implementasi yang diperlukan terhadap codebase `V0.3.0`: aturan makanan malam (carry tak terbatas vs batas 3 slot, jeda konsumsi `3s`, dan buff non-stacking), perluasan alur cerita dari 5 hari *NexaPhyto* menjadi 100 hari *Greenhollow & Heartroot Regulator*, serta sistem **74 Achievement** lintas 8 kategori.
+  - Menyinkronkan seluruh dokumentasi proyek (`PROJECT.md`, `README.md`, `AGENTS.md`, `GAME_STATS_REFERENCE.md`, `DEV_REMEDIATION_STATUS.md`, dan `.agents/rules/*.md`) ke status aktual **124/124 Passed**.
+
+## - 2026-11-29
+
+### Ditambahkan, Diubah & Diverifikasi (`7757280`, `8fb635d`, Test 124)
+- **Proteksi Pause Menu Transisi & Build Metadata ([`UIModalHelper.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Core/UI/UIModalHelper.cs), [`GameplayAndHUDTests.Core.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Editor/GameplayAndHUDTests.Core.cs))**:
+  - Menambahkan token lock scoped (`DayTransition`, `BedSleep`) agar Pause Menu tidak terbuka saat transisi siang/malam atau fade tidur (**Test 124**, total **124/124 Passed**).
+  - Menambahkan [`Assets/link.xml`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/link.xml), memperbarui metadata [`ProjectSettings.asset`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/ProjectSettings/ProjectSettings.asset) (`ReiyaStudios`, `com.farmbewarestudio.farmbeware`), menandai `*.unity` & `*.asset` sebagai `-text` di `.gitattributes`, serta memindahkan tekstur awan tak terpakai keluar dari `Resources`.
+- **Perbaikan Dapur, Botol Air & Combat Input ([`SinkManager.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/SinkManager.cs), [`StoveUIManager.Layout.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/UI/StoveUIManager.Layout.cs), [`KitchenStove.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/KitchenStove.cs), [`StorylineUI.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/UI/StorylineUI.cs))**:
+  - Memperbaiki listener tombol `Refill Water`, menambahkan shortcut klik `Bottle of Water` di grid sink, menampilkan info liter & sip live pada tooltip botol (`IWaterService`), memperbaiki posisi tombol `Cook` vs Burner 3, mewajibkan kepemilikan fisik `Bottle of Water` untuk resep berbahan air, mencegah klik penutup dialog memicu Light Attack, serta menyinkronkan recovery kombo melee & deteksi tanah (`PlayerControl.Combat.cs`, `PlayerEquipment.cs`).
+
 ## - 2026-11-28
 
 ### Ditambahkan, Diubah & Diverifikasi (Tests 118–123)

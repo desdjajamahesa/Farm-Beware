@@ -1,6 +1,6 @@
 # Referensi Lengkap Statistik Game — Farm-Beware (`Alpha 0.3.0`)
 
-Dokumen ini adalah **Single Source of Truth** statistik runtime yang diekstrak langsung dari skrip C# (`PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **28 November 2026** (**123/123 Automated Audit Tests Passed**).
+Dokumen ini adalah **Single Source of Truth** statistik runtime yang diekstrak langsung dari skrip C# (`PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **3 Desember 2026** (**131/131 Automated Audit Tests Passed**; termasuk Task 1–7 *MVP Version Guideline V0.1*: makanan malam tak terbatas + jeda `3.0s` + buff non-stacking, HitReact semua serangan monster, **74 Achievement**, dan kampanye 100 hari *Greenhollow & Heartroot* dengan preset `FiveDayMvp`). Lihat ringkasan sinkronisasi di [MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md).
 
 ---
 
@@ -334,9 +334,10 @@ Batas token serentak default (`AttackTokenDispatcher.cs`): maks **`3` Melee** & 
 | **The Ranger** | Mortar / Heavens Fall | Cooldown `14s`; mortar laser `0.45s` (`60` contact DMG); Heavens Fall track `0.65s` + lock `0.55s` (blast `r=3.0m`) |
 | **The Ranger** | Kernel Enrage (`RangerEnrageAbility`) | Aktif saat HP `< 50%`: menembakkan **`20` proyektil**, masing-masing **`18` DMG**, kecepatan `13.5 m/s` |
 
-### 6.4 Progresi Wave Malam (`Day 1` – `Day 5`)
+### 6.4 Progresi Wave Malam (`Day 1` – `Day 100` Default & `FiveDayMvp` Preset)
 - **Intermission Antar Wave**: **`30.0 s`** (`waveIntermissionDelay`)
 - **Interval Spawn Dalam Wave**: `2.0 s – 3.5 s` (auto-clamped `1.0 s – 5.0 s`)
+- **Kurva Kampanye Aktif (`WaveCampaignMode.HundredDayGreenhollow`, Default)**: `1→6` wave/malam (**500** total wave hingga Day 100; arc roster gating: `Days 1–10` Tuber Maw, `Days 11–20` +Taro Brute, `Days 21+` +Corn Musketeer), Boss **Cyclops Tuber Maw** (`Day 40`), **Taro Colossus** (`Day 70`), **The Ranger** (`Day 100`), serta penskalaan non-kompounding HP (`1.0x→4.0x`), DMG (`1.0x→2.35x`), Armor (`1.0x→1.75x`), Gold (`1.0x→2.75x`). Preset **`FiveDayMvp`** tetap tersedia eksplisit di `WaveProgressionEngine` & `NightBrawlManager` dengan rincian Day 1–5 berikut ([MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md)):
 
 | Hari | Jumlah Wave | Komposisi Wave Detail (`WaveProgressionEngine`) | Total Musuh Terjadwal |
 | :---: | :---: |---|---:|
@@ -394,12 +395,15 @@ Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/)
 | **Taro Corn Stew Bowl** | Large | **`300 s`** (`5m`) | `20 L` | `1× Taro`, `1× Corn`, `1× Water` | `1×` | `+15` / `+10` | **`+8% ATK & +8% ATK Spd`** (`120s`) |
 | **Whole Roasted Sweet Potato Feast** | Large | **`420 s`** (`7m`) | `0 L` | `1× Sweet Potato`, `1× Taro`, `1× Seasoning` | `1×` | `+45` / `+20` | `+20% Move Spd`, `+10% Stam Regen`, **`+10% ATK & +10% ATK Spd`** (`120s`) |
 
-### 8.2 Stasiun Dapur & Logistik Air
-- **Bottle of Water** (`food_bottle_water`): Kapasitas **`100 L`**, memulihkan **`+50` Hydration** saat diminum (`25 L` per teguk = `4` charges); harga beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
+### 8.2 Stasiun Dapur, Logistik Air & Aturan Buff Malam
+- **Bottle of Water** (`food_bottle_water`): Kapasitas **`100 L`**, memulihkan **`+50` Hydration** saat diminum (`25 L` per teguk = `4` charges, tooltip inventori/sink menampilkan `Water: X/100 L (Y/4 Sips)`); wajib dibawa di inventori untuk seluruh resep berbahan air; harga beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
 - **Kitchen Sink (`KitchenSinkInteractable`)**:
   - Durasi mencuci crop kotor → bersih: **`10 s / item`**.
-  - Durasi isi ulang Botol Air di wastafel: **`30 s`** (maks **`2× / hari`** sesuai MVP).
+  - Durasi isi ulang Botol Air di wastafel: **`30 s`** (maks **`2× / hari`** sesuai MVP; mendukung shortcut klik langsung `Bottle of Water` di grid sink).
 - **Water Well (`WaterWellInteractable`)**: Mengisi ulang *Plant Waterer* (`100 L`) dalam **`10 s`** (maks **`2× / hari`**).
+- **Aturan Slot & Stacking Makanan Malam**:
+  - **Runtime `V0.3.0` Saat Ini**: `NightBrawlManager.EnforceNightFoodLimit()` masih membatasi maksimal **`3` slot makanan** saat malam tiba (kelebihan dipindah ke kulkas/storage), `InventoryComponent` belum memiliki jeda konsumsi `3 s`, dan `PlayerBuffManager` menjumlahkan buff makanan berbeda bertipe sama.
+  - **Target Pembaruan `MVP Version Guideline V0.1`**: Membawa makanan sebanyak mungkin ke malam hari dengan **delay konsumsi `3 s`** antar makanan dan **food buff tidak stack** (lihat [MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md)).
 
 ---
 

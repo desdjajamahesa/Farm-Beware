@@ -12,6 +12,8 @@ Konsolidasi dokumentasi teknis dari seluruh kontributor tim pengembang (`Rafi`, 
 ---
 
 ## Daftar Isi Kronologis
+- [2026-12-03](#--2026-12-03)
+- [2026-11-29](#--2026-11-29)
 - [2026-11-28](#--2026-11-28)
 - [2026-11-27](#--2026-11-27)
 - [2026-11-22](#--2026-11-22)
@@ -32,6 +34,26 @@ Konsolidasi dokumentasi teknis dari seluruh kontributor tim pengembang (`Rafi`, 
 - [2026-10-02](#--2026-10-02)
 - [2026-10-01](#--2026-10-01)
 - [2026-09-30](#--2026-09-30)
+
+---
+
+## - 2026-12-03
+
+### Diperbarui & Disinkronkan `[Rafi]`
+- **Sinkronisasi Pembaruan `MVP Version Guideline V0.1` ([`MVP_GUIDELINE_SYNC_STATUS.md`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Docs/MVP_GUIDELINE_SYNC_STATUS.md))**:
+  - Melakukan audit diff terhadap ekspor Notion terbaru (`MVP Version Guideline V0 1 3d697560e11a80f8b396d0dcc1cfbc28.md`, sketsa `1000281800.jpg`, penghapusan sub-dokumen *Underground Predator*, dan catatan regresi sinkronisasi pada status & tabel panen).
+  - Menginventarisasi perubahan kode yang dibutuhkan (`NightBrawlManager` / `InventoryComponent` / `PlayerBuffManager` untuk aturan makanan malam + delay `3s` + non-stacking; `StoryDatabase` / `StorylineManager` / `WaveProgressionEngine` untuk perluasan 100 hari *Greenhollow & Heartroot*; serta modul baru untuk **74 Achievement** lintas 8 kategori).
+  - Memperbarui `PROJECT.md`, `README.md`, `AGENTS.md`, `GAME_STATS_REFERENCE.md`, `DEV_REMEDIATION_STATUS.md`, dan `.agents/rules/*.md` ke baseline verifikasi **124/124 Passed**.
+
+---
+
+## - 2026-11-29
+
+### Ditambahkan, Diubah & Diverifikasi (`7757280`, `8fb635d`) `[Rafi]`
+- **Scoped Pause Block, Build Hardening & Scene Binary Integrity ([`UIModalHelper.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Core/UI/UIModalHelper.cs), [`Assets/link.xml`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/link.xml), `Test 124`)**:
+  - Penambahan token `DayTransition` & `BedSleep` guna memblokir Pause Menu selama transisi hari/tidur (**124/124 Passed**), pelestarian assembly lewat `Assets/link.xml`, pembaruan metadata `ReiyaStudios` / `com.farmbewarestudio.farmbeware`, pembersihan tekstur awan lama dari `Resources`, dan proteksi `-text` pada `.gitattributes` untuk `.unity` / `.asset`.
+- **Perbaikan Sink, Stove, Water Check & Input Combat ([`SinkManager.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/SinkManager.cs), [`StoveUIManager.Layout.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/UI/StoveUIManager.Layout.cs), [`KitchenStove.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Kitchen/KitchenStove.cs), [`IWaterService.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Core/Contracts/IWaterService.cs), [`StorylineUI.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Features/Storyline/UI/StorylineUI.cs))**:
+  - Shortcut isi ulang `Bottle of Water` di grid sink, tampilan live kapasitas/sip di tooltip, perbaikan overlap tombol `Cook` pada kompor 3-burner, validasi fisik botol air saat memasak, penjagaan klik penutup dialog agar tidak memicu serangan, serta penyesuaian recovery serangan melee (`PlayerControl.Combat.cs`, `PlayerEquipment.cs`).
 
 ---
 
