@@ -1,6 +1,7 @@
 <linker>
   <assembly fullname="FarmBeware.Core.Runtime" preserve="all"/>
   <assembly fullname="FarmBeware.Data.Runtime" preserve="all"/>
+  <assembly fullname="FarmBeware.Features.Achievements" preserve="all"/>
   <assembly fullname="FarmBeware.Features.Camera" preserve="all"/>
   <assembly fullname="FarmBeware.Features.Combat" preserve="all"/>
   <assembly fullname="FarmBeware.Features.Common" preserve="all"/>
