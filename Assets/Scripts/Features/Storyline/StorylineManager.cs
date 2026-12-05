@@ -84,6 +84,11 @@ namespace FeaturesStoryline
         private bool _isInitialized = false;
         private bool _pendingDay100EpilogueCutscene = false;
         private Vector3? _pendingBossFocusPosition = null;
+        private bool _isSyncingAfterSaveLoad = false;
+        private bool _hasExplicitDaySync = false;
+
+        /// <summary>Raised when a story beat is actually dispatched to UI or BossIntro presentation.</summary>
+        public event Action<string> OnBeatDispatched;
 
         // IStorylineService implementation
         public int CurrentChapter => _engine.CurrentChapter;
@@ -535,6 +540,7 @@ namespace FeaturesStoryline
         public void SyncDayProgress(int day)
         {
             int sanitizedDay = Mathf.Max(0, day);
+            _hasExplicitDaySync = true;
             _facts?.SetFact(NarrativeFactKey.CurrentDay, sanitizedDay);
             _engine?.SyncChapterForDay(sanitizedDay);
         }
@@ -564,6 +570,12 @@ namespace FeaturesStoryline
                     }
 
                     EvaluateTrigger(StoryTriggerType.Dawn, newDay);
+
+                    int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
+                    if (threats == 0 && _engine.HasPendingModalBeats)
+                    {
+                        FlushPendingModalBeats();
+                    }
                 }
             }
         }
@@ -1295,12 +1307,17 @@ namespace FeaturesStoryline
         public void FlushPendingModalBeats()
         {
             // Cannot flush if environmental transition is currently running
-            if (DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
             {
                 return;
             }
 
-            if (IsCutsceneActive())
+            if (IsCutsceneActive() || FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene)
+            {
+                return;
+            }
+
+            if (IsBlockingDialogueActive)
             {
                 return;
             }
@@ -1310,8 +1327,16 @@ namespace FeaturesStoryline
             // Cannot flush if still in combat
             if (threats > 0) return;
 
+            int currentDay = GetCurrentGameDay();
+
             while (_engine.HasPendingModalBeats)
             {
+                var nextBeat = _engine.PeekPendingModalBeat();
+                if (nextBeat != null && nextBeat.triggerDay > 0 && currentDay < nextBeat.triggerDay)
+                {
+                    break;
+                }
+
                 var beat = _engine.DequeuePendingModalBeat();
                 if (beat != null)
                 {
@@ -1386,11 +1411,13 @@ namespace FeaturesStoryline
 
             Action chainedBeatComplete = () =>
             {
-                if (_engine != null && _engine.HasPendingModalBeats)
+                if (!_isSyncingAfterSaveLoad && _engine != null && _engine.HasPendingModalBeats)
                 {
                     FlushPendingModalBeats();
                 }
             };
+
+            OnBeatDispatched?.Invoke(beat.beatId);
 
             if (beat.deliveryType == StoryDeliveryType.BossIntro)
             {
@@ -1509,7 +1536,7 @@ namespace FeaturesStoryline
             if (_facts != null)
             {
                 int factDay = _facts.GetFact(NarrativeFactKey.CurrentDay);
-                if (factDay > 0) return factDay;
+                if (factDay > 0 || _hasExplicitDaySync) return factDay;
             }
             return _engine.CurrentChapter;
         }
@@ -1660,17 +1687,26 @@ namespace FeaturesStoryline
             InitializeContent();
             SyncDayProgress(currentDay);
 
+            int sanitizedThreats = Mathf.Max(0, activeCombatThreats);
             if (_facts != null)
             {
-                _facts.SetFact(NarrativeFactKey.ActiveCombatThreatCount, Mathf.Max(0, activeCombatThreats));
+                _facts.SetFact(NarrativeFactKey.ActiveCombatThreatCount, sanitizedThreats);
                 _facts.SetFact(NarrativeFactKey.CurrentDayPhase, IsNightPhase() ? (int)EnvironmentPhase.Night : (int)EnvironmentPhase.Dawn);
             }
 
             _pendingNonModalBeats.Clear();
-            if (StorylineUI.HasInstance && StorylineUI.Instance != null)
+            _isSyncingAfterSaveLoad = true;
+            try
             {
-                StorylineUI.Instance.DismissDialogue();
-                StorylineUI.Instance.DismissOverlay();
+                if (StorylineUI.HasInstance && StorylineUI.Instance != null)
+                {
+                    StorylineUI.Instance.DismissDialogue();
+                    StorylineUI.Instance.DismissOverlay();
+                }
+            }
+            finally
+            {
+                _isSyncingAfterSaveLoad = false;
             }
 
             ApplyAtmosphericEffects(currentDay);
@@ -1679,6 +1715,11 @@ namespace FeaturesStoryline
             if (jUI != null)
             {
                 jUI.SetEntries(journalEntries, _engine.UnlockedJournalIds);
+            }
+
+            if (sanitizedThreats == 0 && _engine.HasPendingModalBeats)
+            {
+                FlushPendingModalBeats();
             }
         }
 
@@ -1713,6 +1754,8 @@ namespace FeaturesStoryline
         /// </summary>
         public void ResetStorylineSession()
         {
+            _hasExplicitDaySync = false;
+            _isSyncingAfterSaveLoad = false;
             _engine?.Reset();
             _facts?.ResetFacts();
             _facts?.SetFact(NarrativeFactKey.CurrentDay, 1);

@@ -376,6 +376,11 @@ namespace FeaturesStoryline
             _pendingModalBeats.Enqueue(beat);
         }
 
+        public StoryBeatData PeekPendingModalBeat()
+        {
+            return _pendingModalBeats.Count > 0 ? _pendingModalBeats.Peek() : null;
+        }
+
         public StoryBeatData DequeuePendingModalBeat()
         {
             if (_pendingModalBeats.Count == 0) return null;
