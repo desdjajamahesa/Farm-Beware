@@ -8,7 +8,7 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`Alpha 0.3.0`
 
 - **Engine**: Unity `6000.3.20f1`, URP Deferred+, GPU Resident Drawer (BRG), New Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
 - **Pure Logic vs. Thin Adapter**: Deterministic game math (`CropData`, `MapProjectionMath`, `CombatStateEvaluator`, `PoiseTracker`, `RefillStationStateMachine`, `VehicleDynamicsCore`, `DailyEconomyManager`) runs in Zero-GC pure C# POCOs; `MonoBehaviour` classes serve strictly as thin Unity adapters.
-- **Architecture Invariants (Test 117)**: `0` runtime `SendMessage`, `0` empty `catch {}` blocks, typed `Core/Contracts/` cross-module calls, and `ProceduralUIAssetCache` shared asset reuse.
+- **Architecture Invariants**: `0` runtime `SendMessage`, `0` empty `catch {}` blocks, typed `Core/Contracts/` cross-module calls, and `ProceduralUIAssetCache` shared asset reuse.
 
 ---
 
@@ -23,7 +23,7 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`Alpha 0.3.0`
   - `Camera`, `Environment`, `Farming`, `Kitchen`, `Combat`, `Quest` (`QuestManager`, `QuestLogUI`, `QuestHUDUI`), `Storyline`, `Trophy`, `Vehicles`, `Wardrobe`, `Workbench`, `MainMenu`.
 - **Tier 3 Composition & Rendering**:
   - `FarmBeware.Gameplay.Runtime` (`PlayerControl`, `PlayerStats`, `WorldMapUI`), `FarmBeware.Rendering.Runtime`.
-- **Editor CI**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests` + NUnit `EditMode` adapter).
+- **Editor CI**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.cs` + `[TestCaseSource]` NUnit `EditMode` suite, `55/55`).
 
 ---
 

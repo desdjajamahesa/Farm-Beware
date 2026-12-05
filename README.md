@@ -156,11 +156,11 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 [Tier 3: Presentation, Rendering & CI Verification]
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
-└── FarmBeware.Editor.Tests          (GameplayAndHUDTests: 131/131 Menu & NUnit EditMode CI)
+└── FarmBeware.Editor.Tests          (GameplayAndHUDTests: 55/55 Menu & NUnit EditMode CI)
 ```
 
 - **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **131/131** passing via both `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` and Unity Test Runner `EditMode`.
+- **Automated Verification**: **55/55** consolidated audit tests passing via both `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` and Unity Test Runner `EditMode`.
 
 ---
 

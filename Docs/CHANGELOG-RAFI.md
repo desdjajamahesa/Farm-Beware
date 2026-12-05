@@ -2,6 +2,16 @@
 
 Semua perubahan penting pada proyek ini oleh Rafi akan dicatat di halaman ini.
 
+## - 2026-12-05
+
+### Dirampingkan & Disinkronkan (Test Suite Consolidation `131 -> 55` & Documentation Sync)
+- **Konsolidasi EditMode Test Suite (`GameplayAndHUDTests`, `131 -> 55`)**:
+  - Merampingkan test suite dari 131 aktif (+ 2 dead alias) menjadi **55 test inti bernilai tinggi** lintas 5 domain (`Core/UI/Achievements: 19`, `Combat/Waves: 13`, `Economy/Workbench: 10`, `Farming: 5`, `Narrative/Quests: 8`).
+  - Menghapus duplikasi antar-iterasi, bundel bugfix historis (`PlaytestAudit`, `QAHub`, `Axis1–4`), micro-test aset/UI yang tumpang tindih, dan 2 dead test tak terpanggil.
+  - Menghapus [`GameplayAndHUDTests.NUnitAdapter.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Editor/GameplayAndHUDTests.NUnitAdapter.cs) (821 baris boilerplate) dan menyatukan runner menu + NUnit EditMode via `TestRegistry` + `[TestCaseSource]` di [`GameplayAndHUDTests.cs`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scripts/Editor/GameplayAndHUDTests.cs).
+- **Sinkronisasi Dokumentasi Markdown**:
+  - Memperbarui `AGENTS.md`, `PROJECT.md`, `README.md`, `.agents/rules/*.md`, `MVP_GUIDELINE_SYNC_STATUS.md`, `DEV_REMEDIATION_STATUS.md`, `GAME_STATS_REFERENCE.md`, dan changelog agar seluruh referensi target verifikasi selaras ke **55/55**.
+
 ## - 2026-12-03
 
 ### Ditambahkan, Diubah & Diverifikasi (Tasks 1–7 — `MVP Version Guideline V0.1` Alignment, `131/131 Passed`)

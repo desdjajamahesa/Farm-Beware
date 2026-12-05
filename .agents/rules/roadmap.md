@@ -24,7 +24,7 @@ Roadmap and milestone tracking for **Farm-Beware** (`Alpha 0.3.0`).
 - `CombatStateEvaluator` 3-hit & heavy chain FSM, `PoiseTracker`, priority `AttackTokenDispatcher`, `DefenseEvaluator` (300ms dodge i-frames, 350ms parry lockout), pooled overhead & boss health bars, `PlayerModular` rig & action cancels.
 
 ### Milestone 3: Persistence, Menus & NUnit CI (COMPLETED)
-- 3-slot `SaveSystemManager` JSON persistence, stylized fantasy Main/Pause menus, `FarmBeware.Editor.Tests` NUnit EditMode runner (`131/131` passing).
+- 3-slot `SaveSystemManager` JSON persistence, stylized fantasy Main/Pause menus, `FarmBeware.Editor.Tests` NUnit EditMode runner (`55/55` consolidated audit suite).
 
 ### Milestone 4: Farming & Agriculture (COMPLETED)
 - 16–32 farmland plots, calibrated Sweet Potato / Taro / Corn cycles, `PlayerWaterBottle` (100L, well refill cap), crop growth countdown UI.
@@ -43,13 +43,13 @@ Roadmap and milestone tracking for **Farm-Beware** (`Alpha 0.3.0`).
 ## 3. Milestones
 
 ### Milestone 8: QA V0.3.0 Retest & Polish (IN PROGRESS)
-- [x] 60 FPS combat SSOT, trails, ground-safe spawns, 5-stat armor mitigation, `90s–420s` recipes, sip UI, water checks, scoped transition locks (**Tests 118–124**, `124/124`).
+- [x] 60 FPS combat SSOT, trails, ground-safe spawns, 5-stat armor mitigation, `90s–420s` recipes, sip UI, water checks, scoped transition locks (consolidated in `55/55` suite).
 - [ ] Re-verify `BUG-009..024` & `BUG 025..027` in `Alpha 0.3.0` PlayMode QA pass.
 - [ ] Multi-phase boss telegraph polish & Day 100 victory soak test.
 
-### Milestone 9: MVP Guideline V0.1 Sync (COMPLETED — `131/131`)
+### Milestone 9: MVP Guideline V0.1 Sync (COMPLETED — `55/55` Consolidated Suite)
 - See `Docs/MVP_GUIDELINE_SYNC_STATUS.md` for full Task 1–7 summary:
-- [x] **Food Carry & Buffs**: Unlimited night carry, `3.0s` cooldown (`FoodConsumptionCooldown`), non-stacking replacement (**Test 125**).
-- [x] **HitReact Parity**: All non-zero monster combat hits trigger `HitReact` w/ Super Armor/attack/death/starvation guards (**Test 126**).
-- [x] **74 Achievements**: 8 categories, persistence, telemetry hooks, Gold/Wardrobe payouts, `[K]` modal & FIFO toast (**Tests 127–129**).
-- [x] **100-Day Wave & Greenhollow Storyline**: 500-wave scaling (`FiveDayMvp` preset, Days 40/70/100 bosses) + 10-arc/11-milestone *Greenhollow & Heartroot* storyline (`StoryDatabase`, `StorylineManager`, **Tests 36, 43, 66, 130–131**).
+- [x] **Food Carry & Buffs**: Unlimited night carry, `3.0s` cooldown (`FoodConsumptionCooldown`), non-stacking replacement.
+- [x] **HitReact Parity**: All non-zero monster combat hits trigger `HitReact` w/ Super Armor/attack/death/starvation guards.
+- [x] **74 Achievements**: 8 categories, persistence, telemetry hooks, Gold/Wardrobe payouts, `[K]` modal & FIFO toast.
+- [x] **100-Day Wave & Greenhollow Storyline**: 500-wave scaling (`FiveDayMvp` preset, Days 40/70/100 bosses) + 10-arc/11-milestone *Greenhollow & Heartroot* storyline (`StoryDatabase`, `StorylineManager`).

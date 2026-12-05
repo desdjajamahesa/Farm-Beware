@@ -67,7 +67,7 @@
         - Execute project test suite via Unity MCP:
           `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
         - Or run tests via `run_tests` MCP tool.
-        - All 131 comprehensive audit tests must pass (131/131 Passed) via `RunAllTests()` and Unity Test Runner (`EditMode` / `FarmBeware.Editor.Tests`).
+        - All 55 consolidated audit tests must pass (55/55 Passed) via `RunAllTests()` and Unity Test Runner (`EditMode` / `FarmBeware.Editor.Tests`).
      3. **Autonomous Auto-Healing:**
         - If any compilation error or test failure occurs, autonomously diagnose and resolve it immediately before concluding the turn.
 

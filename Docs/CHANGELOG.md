@@ -4,6 +4,13 @@ Welcome to the **Farm-Beware** patch notes! Here you'll find the latest updates,
 
 ---
 
+## 2026-12-05
+
+### Changed
+* **Editor Audit Test Suite Consolidation (`131 -> 55`)**: Pruned duplicate historical bugfix grab-bags, redundant Day 0/Storyline/Combat overlap tests, micro-asset checks, and 2 uncalled dead test aliases, consolidating `GameplayAndHUDTests` into **55** high-signal domain tests with a single `[TestCaseSource]` NUnit registry in `GameplayAndHUDTests.cs` (removing the redundant `GameplayAndHUDTests.NUnitAdapter.cs` boilerplate).
+
+---
+
 ## 2026-11-29
 
 ### Added

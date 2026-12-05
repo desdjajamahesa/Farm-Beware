@@ -12,6 +12,7 @@ Konsolidasi dokumentasi teknis dari seluruh kontributor tim pengembang (`Rafi`, 
 ---
 
 ## Daftar Isi Kronologis
+- [2026-12-05](#--2026-12-05)
 - [2026-12-03](#--2026-12-03)
 - [2026-11-29](#--2026-11-29)
 - [2026-11-28](#--2026-11-28)
@@ -36,6 +37,13 @@ Konsolidasi dokumentasi teknis dari seluruh kontributor tim pengembang (`Rafi`, 
 - [2026-09-30](#--2026-09-30)
 
 ---
+
+## - 2026-12-05
+
+### Konsolidasi Test Suite (`131 -> 55`) & Single-Source-of-Truth NUnit Runner
+- Merampingkan `FarmBeware.Editor.Tests` dari **131** (+ 2 dead test) menjadi **55** test domain terkurasi di `GameplayAndHUDTests*.cs` (~15.500 -> ~6.900 baris) tanpa menghilangkan cakupan logika inti (combat math, economy solvency, 100-day wave/storyline scaling, 74 achievements, save/load hydration).
+- Menghapus `GameplayAndHUDTests.NUnitAdapter.cs` (821 baris wrapper manual) dan menggantinya dengan `TestRegistry` + `[TestCaseSource]` di `GameplayAndHUDTests.cs` (`GameplayAndHUDNUnitSuite`).
+- Menyinkronkan seluruh dokumentasi `.md` (`AGENTS.md`, `PROJECT.md`, `README.md`, `.agents/rules/*.md`, `Docs/MVP_GUIDELINE_SYNC_STATUS.md`, `Docs/QA & Testing HUB/DEV_REMEDIATION_STATUS.md`, `Docs/GAME_STATS_REFERENCE.md`) ke baseline **55/55**.
 
 ## - 2026-12-03
 

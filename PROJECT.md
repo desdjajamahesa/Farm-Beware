@@ -20,6 +20,6 @@
 - **Stats & Guideline Sync**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md) for the complete numerical reference and [Docs/MVP_GUIDELINE_SYNC_STATUS.md](Docs/MVP_GUIDELINE_SYNC_STATUS.md) — **Tasks 1–7 Complete & Verified** against `MVP Version Guideline V0.1`.
 
 ## Automated Verification & CI Status
-- **Official Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **131/131 Passed**.
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.NUnitAdapter.cs`) — **131/131 Passed**.
+- **Official Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **55/55 Passed** (consolidated EditMode audit suite).
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.cs` / `GameplayAndHUDNUnitSuite` `[TestCaseSource]`) — **55/55 Passed**.
 - **Compiler & Assets**: 0 compilation errors/warnings; Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.

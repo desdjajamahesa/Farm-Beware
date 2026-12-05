@@ -6,27 +6,24 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 ## 1. Quality Assurance Standards
 
-1. **Official Verification Channels (131/131)**:
+1. **Official Verification Channels (55/55)**:
    - Menu / Roslyn runner: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
-   - Unity Test Runner (`EditMode` / CI): assembly `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.NUnitAdapter.cs`) via `run_tests`.
-   - **Target**: **131/131 Passed** (0 failures, 0 skipped).
+   - Unity Test Runner (`EditMode` / CI): assembly `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.cs` / `GameplayAndHUDNUnitSuite` `[TestCaseSource]`) via `run_tests`.
+   - **Target**: **55/55 Passed** (0 failures, 0 skipped).
 2. **Clean Console Mandate**: 0 compilation errors, 0 script warnings, 0 unhandled exceptions via `read_console`.
 3. **Zero-SendMessage & Contract Discipline**: Never invoke runtime `SendMessage`; enforce typed interfaces (`Core/Contracts/`) and explicit null/lifecycle guards (no empty `catch {}` blocks).
 4. **Anti-Regression 5 Interaction Edges**: Every feature must handle *UI Interrupt* (ESC/modal lock cleanup), *Phase Jump* (Day/Night/Sleep), *Save/Reload* hydration, *Combat Interrupt*, and *Cancel Rollback*.
-5. **Continuous Audit Expansion**: Append a new regression test to `GameplayAndHUDTests` for every milestone or bug fix.
+5. **Single-Source-of-Truth Registry**: Register new high-signal domain tests in `GameplayAndHUDTests.TestRegistry` (avoid redundant micro-tests or duplicate bugfix grab-bags).
 
 ---
 
-## 2. Automated Audit Coverage (131 Tests)
+## 2. Automated Audit Coverage (55 Consolidated Tests)
 
-- **Combat & Night Brawl (1–27)**: Poise, knockdowns, attack tokens, fence nav, sleep buff purge, input locks, health bars, wave/seed drops, combat FSM.
-- **Narrative & Vehicles (28–50)**: Storyline FSM, 100-day *Greenhollow* Monte Carlo reachability, cutscenes, `VehicleDynamicsCore`, `NarrativeFactBoard`.
-- **Agriculture, UI & Quests (51–70)**: Plot gating, night growth lock, fridge, pointer bypass, Journal (`J`), Quests, Zero-GC, player rig.
-- **Economy & World Map (71–79, 98–107)**: Day/night deconfliction, cooking escrow, `MerchantShopUI`, `PlayerWallet`, Trading Post, `WorldMapUI`.
-- **Upgrades & Rig (80–97, 108–110)**: Lv 1–10 Weapon/Armor, SP set bonuses, Contextual Stance, `Night1CutsceneController`, Wardrobe.
-- **Architecture & Overhaul (111–117)**: `ProceduralUIAssetCache` (111), `1.2x` `OrderBoard` (112), `QuestLogUI` (113), `BUG-009..024` (114), `PlayerModular` (115), `WoodenBoardStyle` (116), typed contracts / 0 `SendMessage` (117).
-- **Polish & Transitions (118–124)**: 60 FPS SSOT & trails (118–119), NavMesh spawns (120), UI layout & 5-stat armor DR (121–122), `90s–420s` recipes & transition locks (123–124).
-- **MVP Guideline V0.1 (125–131)**: Unlimited food/`3s` cooldown/non-stacking buffs (125), all-hit `HitReact` (126), 74 Achievements core/hooks/`[K]` UI (127–129), 100-day waves (`500` total, `FiveDayMvp` preset) (130), 100-day *Greenhollow & Heartroot* storyline (131).
+- **Core, UI, Vehicle, WorldMap & Achievements (19)**: Day/Night progression, bed gating, `PlayerWaterBottle` charges, 16-slot inventory & pickup protection, `8x` buff tick & sleep purge, multi-source input locks & `ModalStack`, `VehicleDynamicsCore`, `WorldMap` Zero-GC math, explicit state machines (`PauseLock`/`RefillFSM`), `WoodenBoardStyle` hierarchy, `90s–420s` recipes, transition pause lock, unlimited night food/`3s` cooldown/non-stacking buffs, and 74 Achievements (core, hooks, `[K]` modal & FIFO toast).
+- **Combat, Waves & Modular Player (13)**: Tactical evaluator, `AttackTokenDispatcher`, Night Brawl spawn/boss order, Contextual Stance, kinesthetics/parry/dodge, wall splat/heavy finishers, `CornCobRepeater`, melee LoS occlusion, `PlayerModular` combat overhaul, 60 FPS SSOT & tracking lock-off, attack trails, all-hit `HitReact` guards, and 100-day wave scaling (`500` cumulative waves, `FiveDayMvp` preset).
+- **Economy, Workbench & Armor (10)**: `PlayerWallet`, `DailyEconomyManager`, Lv 1–10 Weapon & Armor upgrades, 5-stat armor DR wiring, Specialization Tree exclusivity, Sweet Potato set bonus, Workbench save/load hydration, Monte Carlo solvency/Land Deed ROI, and `1.2x` `OrderBoard`.
+- **Farming (5)**: Full-inventory pickup spawn, multi-stack seed hotbar consumption, night growth lock, Bio-Catalyst night overdrive, and Day 1 capacity/Workbench expansion.
+- **Narrative, Storyline & Quests (8)**: Storyline engine & persistence, rule specificity determinism, Zero-GC invariant, Night Brawl modal safety gate, Day 0->1 sleep fade & starter kit, `FirstSteps` side quest, `QuestLogUI` filters/Zero-GC, and 100-day *Greenhollow & Heartroot* milestones & journals.
 
 ---
 

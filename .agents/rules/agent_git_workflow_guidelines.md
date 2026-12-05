@@ -36,7 +36,7 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
 
 1. **Synchronize**: Work strictly on `Rafi-branch` (`git pull origin development` when integrating approved updates).
 2. **Isolated Execution & Verification**:
-   Implement edits with minimal blast radius, then verify **131/131 Passed** via:
+   Implement edits with minimal blast radius, then verify **55/55 Passed** via:
    - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
    - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])`
 3. **Collateral Diff Audit & Selective Stage**:
@@ -57,6 +57,6 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
 
 1. **No Ad-Hoc Feature Branches**: Never run `git checkout -b ...`; stay on `Rafi-branch`.
 2. **Never Touch Protected Branches**: Never checkout, merge into, reset, or push to `main`, `staging`, or `development`.
-3. **Mandatory Verification Gate**: Never commit code with compilation errors, warnings, or failing tests (< 131/131).
+3. **Mandatory Verification Gate**: Never commit code with compilation errors, warnings, or failing tests (< 55/55).
 4. **No Bundled Fix/Feat Commits**: Commit `fix` separately from new `feat` or `refactor` changes.
 5. **No Unintended Scene Dirtying**: Never stage modified `.unity` scenes unless explicitly required and verified.

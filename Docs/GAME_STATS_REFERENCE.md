@@ -1,6 +1,6 @@
-# Referensi Lengkap Statistik Game — Farm-Beware (`Alpha 0.3.0`)
+# Referensi Lengkap Statistik Game — Farm-Beware (`V0.4 — 100-Day Balanced`)
 
-Dokumen ini adalah **Single Source of Truth** statistik runtime yang diekstrak langsung dari skrip C# (`PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **3 Desember 2026** (**131/131 Automated Audit Tests Passed**; termasuk Task 1–7 *MVP Version Guideline V0.1*: makanan malam tak terbatas + jeda `3.0s` + buff non-stacking, HitReact semua serangan monster, **74 Achievement**, dan kampanye 100 hari *Greenhollow & Heartroot* dengan preset `FiveDayMvp`). Lihat ringkasan sinkronisasi di [MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md).
+Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **5 Desember 2026** (**59/59 Consolidated Audit Tests Passed**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
 
 ---
 
@@ -12,7 +12,7 @@ Dokumen ini adalah **Single Source of Truth** statistik runtime yang diekstrak l
 5. [Pohon Spesialisasi Senjata (3 Seed Doctrines)](#5-pohon-spesialisasi-senjata-3-seed-doctrines)
 6. [Monster, Boss, Skill Khusus, Poise & Wave Progression](#6-monster-boss-skill-khusus-poise--wave-progression)
 7. [Pertanian, Ekonomi, Merchant & Order Board](#7-pertanian-ekonomi-merchant--order-board)
-8. [Resep Memasak, Food Buffs & Logistik Air (MVP Calibrated)](#8-resep-memasak--food-buffs--logistik-air-mvp-calibrated)
+8. [Resep Memasak, Food Buffs & Homestead Logistics (`V0.4`)](#8-resep-memasak-food-buffs--homestead-logistics-v04)
 9. [Siklus Waktu Siang & Malam](#9-siklus-waktu-siang--malam)
 
 ---
@@ -24,13 +24,13 @@ Sumber: [`PlayerStats.cs`](../Assets/Scripts/Player/PlayerStats.cs), [`PlayerCon
 ### 1.1 Vitals & Kelaparan/Kehausan
 | Parameter | Nilai Dasar | Catatan / Mekanik |
 |---|---:|---|
-| **Base Max HP** | `100` | Ditambah bonus HP Armor (hingga `+100` dari 5-piece set = `200 HP`) & Food Buff `%` (`round(100 * (1 + foodBuff%)) + armorBonusHP`) |
+| **Base Max HP** | `100` | Ditambah bonus HP Armor (hingga `+160` pada Full Taro Set = `260 HP`) & Food/Spec `%` lewat rumus ternormalisasi `round((100 + armorBonusHP) * (1 + foodBuff% + spec%))` (maks `299 HP` dengan *Iron Taro +15%*) |
 | **Max Stamina** | `120` | Dapat ditingkatkan lewat Food Buff `MaxStaminaPercent` |
-| **Stamina Regen Rate** | `20 / detik` | Aktif setelah delay berakhir |
+| **Stamina Regen Rate** | `20 / detik` | Aktif setelah delay berakhir (`+10%` di Wave 1 jika buff *Well-Rested* aktif) |
 | **Sprint Stamina Drain** | `20 / detik` | Berhenti sprint otomatis saat exhausted (`currentStamina <= 0.1`) |
 | **Stamina Regen Delay** | `1.2 s` | Jeda setelah pemakaian stamina terakhir |
-| **Max Hunger** | `100` | Drain `0.20 / detik` (~`8m 20s` penuh ke kosong); pause di Day 0 |
-| **Max Thirst** | `100` | Drain `0.25 / detik` (~`6m 40s` penuh ke kosong); pause di Day 0 |
+| **Max Hunger** | `100` | Drain `0.15 / detik` (~`11m 06s` penuh ke kosong; `108` total per siang `720s`); pause di Day 0 |
+| **Max Thirst** | `100` | Drain `0.18 / detik` (~`9m 15s` penuh ke kosong; `129.6` total per siang `720s`); pause di Day 0 |
 | **Starvation / Dehydration Penalty** | `5 DMG / 3.0 s` | Berlaku saat `Hunger <= 0.01` atau `Thirst <= 0.01` (kecuali Day 0 & God Mode) |
 | **Hurt Flash Duration** | `0.12 s` | Feedback visual merah saat terkena hit (`_HitFlashColor`) |
 
@@ -49,8 +49,8 @@ Sumber: [`PlayerStats.cs`](../Assets/Scripts/Player/PlayerStats.cs), [`PlayerCon
 ### 1.3 Dodge Roll & Precision Parry (`DefenseEvaluator`)
 | Mekanik | Parameter | Nilai | Efek Tambahan |
 |---|---|---:|---|
-| **Dodge Roll** (`C` / `Left Alt`) | Stamina Cost | `15` | Dash velocity **`6.5 m/s`**, durasi fisik **`0.62 s`** |
-| | Invulnerability (i-Frames) | `0.30 s` *(PureLogic)* / `0.32 s` *(PlayerControl)* | Menahan 100% damage; `+0.07s` dengan buff *Agility Surge* |
+| **Dodge Roll** (`C` / `Left Alt`) | Stamina Cost | `15` | Dash velocity **`6.5 m/s`**, durasi fisik **`0.62 s`** (`-10%` biaya via *Stalker Tread Boots*) |
+| | Invulnerability (i-Frames) | `0.30 s` *(Single Source of Truth)* | Menahan 100% damage (`DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION`); `+0.07s` dengan buff *Agility Surge* |
 | | Dodge-End Cancel Threshold | `78%` (`0.78`) | Bisa langsung cancel ke Parry, Light, Heavy, atau Dash Attack |
 | | **Phantom Dodge Empower** | `3.0 s` | Aktif saat berhasil menghindari hit di dalam i-Frame: **`+15% DMG`** & **`+10% Atk Spd`** (`+30% DMG` total dengan 4-piece Sweet Potato Set) |
 | **Precision Parry** (`V` / `Left Ctrl`) | Stamina Cost | `10` | Active window **`0.35 s`** (`+0.06s` dengan *Reflective Shell*) |
@@ -67,16 +67,19 @@ Sumber: [`EquipmentUpgradeEvaluator.cs`](../Assets/Scripts/Features/Workbench/Co
 ### 2.1 Urutan Pipeline Mitigasi Damage Masuk (`PlayerStats.TakeDamage`)
 Setiap serangan monster yang mengenai pemain diproses secara berurutan melalui 4 tahap berikut:
 1. **Tahap 1 — Parry / Dodge i-Frames (`DefenseEvaluator.EvaluateIncomingDamage`)**: Jika aktif dan serangan dapat diblokir, **100% damage dibatalkan (`0` DMG)**.
-2. **Tahap 2 — Combat Modifier Mitigation (`CombatStatModifiers.DamageMitigationRatio`)**: Diterapkan bila buff aktif (*Iron Root Stance*: `25%`, *Taro Weapon Path*: `10%`).
+2. **Tahap 2 — Taro Flat Armor (Pre-DR) & Combat Modifier (`PlayerStats.TakeDamage`)**:
+   - Jika *Taro Path* aktif: `flatArmor = 2 + (taroNodeLevel × 2)` (`4` di Lv 1 → `14` di Lv 6 Ult), dengan floor `35%` Raw DMG: $\text{PostFlat} = \max(\text{Raw} \times 0.35,\; \text{Raw} - \text{flatArmor})$.
+   - Dilanjutkan `CombatStatModifiers.DamageMitigationRatio` (*Iron Root Stance*: `25%`, *Taro Thick Skin*: `10%`, *Burrow Instinct* / *Ancient Guardian*).
 3. **Tahap 3 — Combined Armor Mitigation (`EquipmentUpgradeEvaluator`)**:
    - **Gear Defense Mitigation** *(diminishing returns)*:
      $$\text{Gear DR} = \frac{\text{DEF}}{\text{DEF} + 40}$$
-   - **Workbench Plating Mitigation** *(aktif hanya jika minimal 1 piece armor terpasang)*: naik dari `0%` (Lv 1–2) hingga `32%` (Lv 10).
+   - **Workbench Plating Mitigation** *(aktif jika minimal 1 piece armor terpasang)*: naik mulus dari `0%` (Lv 1), `2%` (Lv 2) hingga `32%` (Lv 10).
    - **Combined Mitigation Ratio** *(perkalian multiplikatif, hard cap `75%`)*:
      $$\text{Total DR} = \min\Bigl(0.75,\; 1 - (1 - \text{Gear DR}) \times (1 - \text{Plating DR})\Bigr)$$
+4. **Tahap 4 — Final Clamping & Super Armor Shockwave Arming**:
    - **Final Damage & Effective HP (EHP)**:
-     $$\text{Final DMG} = \max\Bigl(1,\; \text{round}\bigl(\text{Raw DMG} \times (1 - \text{Total DR})\bigr)\Bigr), \qquad \text{EHP} = \frac{\text{Total Max HP}}{1 - \text{Total DR}}$$
-4. **Tahap 4 — Taro Weapon Path Flat Armor**: Jika *Taro Path* aktif pada senjata, damage dikurangi flat **`15`** lagi (minimum tetap `1` damage per hit).
+     $$\text{Final DMG} = \max\Bigl(1,\; \text{round}\bigl(\text{AfterMod} \times (1 - \text{Total DR})\bigr)\Bigr), \qquad \text{EHP} = \frac{\text{Total Max HP}}{1 - \text{Total DR}}$$
+   - Jika *Super Armor* aktif (*Iron Root Stance* atau *Taro 4-pc Heavy Startup*), memicu arming **Root Counter Shockwave** (*Taro 5-pc*, ICD `6.0s`).
 
 ---
 
@@ -98,20 +101,56 @@ Setiap serangan monster yang mengenai pemain diproses secara berurutan melalui 4
 
 ---
 
+### 2.2B Tabel Lengkap 5 Piece Armor (`Taro Combat Set` — Buka Day 41+, Arc 5+)
+
+| Nama Item | Asset ID | Slot | Harga Beli / Jual | Bonus HP | Bonus DEF | Move Spd | Atk Spd | Crit% | Stat Spesial |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| **Taro Horn Helm** | `item_taro_horn_helm` | Helmet | `10,000 G` / `3,500 G` | `+25` | `+6` | `+0%` | `+0%` | `+0%` | `+5%` Poise DMG |
+| **Colossus Bark Plate** | `item_colossus_bark_plate` | Chest | `22,000 G` / `7,700 G` | **`+55`** | **`+12`** | `+0%` | `+0%` | `+0%` | `+8%` Knockback Res |
+| **Iron Root Gauntlets** | `item_iron_root_gauntlets` | Gloves | `12,000 G` / `4,200 G` | `+20` | `+4` | `+0%` | `+5%` | `+0%` | `+10%` Heavy DMG |
+| **Earthshaker Greaves** | `item_earthshaker_greaves` | Boots | `12,000 G` / `4,200 G` | `+25` | `+5` | `+5%` | `+0%` | `+0%` | `+10%` Poise DMG |
+| **Heartroot Talisman** | `item_heartroot_talisman` | Necklace | `16,000 G` / `5,600 G` | `+35` | `+5` | `+0%` | `+0%` | `+5%` | `+5%` Healing Received |
+| **TOTAL GEAR (5/5 Piece)** | `Taro Combat Set` | All 5 Slots | **`72,000 G`** | **`+160` (`260 HP`, `299` w/ Iron Taro)** | **`+32`** (`44.44%` DR) | `+5%` | `+5%` | `+5%` | **EHP Lv 10 (`62.22%` DR): `688.2` (`791.4` w/ Iron Taro)** |
+
+- **Set Bonus `Taro Combat Set`** (`EquipmentUpgradeEvaluator.EvaluateTaroSetBonus`):
+  - **2 Pieces**: **`+15% Poise Damage`** & **`+15% Knockback Resistance`**.
+  - **4 Pieces**: **`+12% Heavy Attack Damage`** & Passive Super Armor saat startup Heavy Attack (`PlayerEquipment.IsInHeavyStartup`).
+  - **5 Pieces**: **Root Counter Shockwave** — setelah memblokir atau menerima hit saat Super Armor, serangan Heavy berikutnya memberi **`+25%` Bonus DMG** + shockwave AoE `r=2.5m` (`Physics.OverlapSphereNonAlloc`, ICD **`6.0s`**).
+
+---
+
+### 2.2C Tabel Lengkap 5 Piece Armor (`Corn Combat Set` — Buka Day 41+, Arc 5+)
+
+| Nama Item | Asset ID | Slot | Harga Beli / Jual | Bonus HP | Bonus DEF | Move Spd | Atk Spd | Crit% | Stat Spesial |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| **Ranger Sight Visor** | `item_ranger_sight_visor` | Helmet | `12,000 G` / `4,200 G` | `+20` | `+4` | `+2%` | `+0%` | **`+6%`** | `+5%` Crit DMG |
+| **Golden Husk Coat** | `item_golden_husk_coat` | Chest | `25,000 G` / `8,750 G` | **`+35`** | **`+8`** | `+3%` | `+0%` | `+4%` | `+5%` Crit DMG |
+| **Kernel Trigger Bracers** | `item_kernel_trigger_bracers` | Gloves | `14,000 G` / `4,900 G` | `+15` | `+3` | `+0%` | **`+8%`** | `+5%` | `+5%` Crit DMG |
+| **Stalker Tread Boots** | `item_stalker_tread_boots` | Boots | `14,000 G` / `4,900 G` | `+20` | `+4` | **`+7%`** | `+0%` | `+0%` | `-10%` Dodge Stamina |
+| **Golden Cob Emblem** | `item_golden_cob_emblem` | Necklace | `19,000 G` / `6,650 G` | `+20` | `+3` | `+0%` | `+4%` | `+5%` | `+5%` Crit DMG |
+| **TOTAL GEAR (5/5 Piece)** | `Corn Combat Set` | All 5 Slots | **`84,000 G`** | **`+110` (`210 HP`)** | **`+22`** (`35.48%` DR) | **`+12%`** | **`+12%`** | **`+20%`** | **`+20%` Crit DMG \| EHP Lv 10 (`56.13%` DR): `478.7`** |
+
+- **Set Bonus `Corn Combat Set`** (`EquipmentUpgradeEvaluator.EvaluateCornSetBonus`):
+  - **2 Pieces**: **`+12% Projectile Speed`** & **`+10% Ranged Range`**.
+  - **4 Pieces**: **`+20% Critical Damage`** tambahan (total **`+40%` Crit DMG**) & `+1` Pierce pada Heavy Volley.
+  - **5+ Pieces (5 Armor / 6 incl. Homestead Slingshot)**: **Golden Ricochet** — setiap Critical Hit memulihkan **`8` Stamina** dan memicu *mini-kernel burst* **`35%` weapon DMG** ke 1 musuh terdekat (`r = 3.5m`, `Physics.OverlapSphereNonAlloc`, ICD **`1.5s`**).
+
+---
+
 ### 2.3 Tabel Progresi Workbench Armor Plating (`Lv 1` – `Lv 10`)
 
 | Plating Level | Biaya Upgrade Gold | Total Biaya Kumulatif | Plating DR *(≥1 piece)* | Combined DR w/ 1 Pc Chest (`6 DEF`) | Combined DR w/ Full Set (`16 DEF`) | EHP Full Set (`200 Max HP`) |
 | :---: |---:|---:|---:|---:|---:|---:|
 | **Lv 1 (Base)** | — | `0 G` | `0%` | `13.04%` | `28.57%` | `280.0` |
-| **Lv 2** | `300 G` | `300 G` | `0%` | `13.04%` | `28.57%` | `280.0` |
-| **Lv 3** | `500 G` | `800 G` | `2%` | `14.78%` | `30.00%` | `285.7` |
-| **Lv 4** | `800 G` | `1,600 G` | `4%` | `16.52%` | `31.43%` | `291.7` |
-| **Lv 5** | `1,200 G` | `2,800 G` | `6%` | `18.26%` | `32.86%` | `297.9` |
-| **Lv 6** | `1,800 G` | `4,600 G` | `8%` | `20.00%` | `34.29%` | `304.3` |
-| **Lv 7** | `12,500 G` | `17,100 G` | `12%` | `23.48%` | `37.14%` | `318.2` |
-| **Lv 8** | `23,500 G` | `40,600 G` | `17%` | `27.83%` | `40.71%` | `337.3` |
-| **Lv 9** | `35,000 G` | `75,600 G` | `22%` | `32.17%` | `44.29%` | `359.0` |
-| **Lv 10 (Max)** | `47,000 G` | **`122,600 G`** | **`32%`** | **`40.87%`** | **`51.43%`** | **`411.8`** |
+| **Lv 2** | `400 G` | `400 G` | **`2%`** | `14.78%` | `30.00%` | `285.7` |
+| **Lv 3** | `900 G` | `1,300 G` | **`4%`** | `16.52%` | `31.43%` | `291.7` |
+| **Lv 4** | `1,800 G` | `3,100 G` | **`6%`** | `18.26%` | `32.86%` | `297.9` |
+| **Lv 5** | `3,200 G` | `6,300 G` | **`9%`** | `20.87%` | `35.00%` | `307.7` |
+| **Lv 6** | `6,000 G` | `12,300 G` | **`12%`** | `23.48%` | `37.14%` | `318.2` |
+| **Lv 7** | `12,000 G` | `24,300 G` | **`16%`** | `26.96%` | `40.00%` | `333.3` |
+| **Lv 8** | `22,000 G` | `46,300 G` | **`21%`** | `31.30%` | `43.57%` | `354.4` |
+| **Lv 9** | `34,000 G` | `80,300 G` | **`26%`** | `35.65%` | `47.14%` | `378.4` |
+| **Lv 10 (Max)** | `48,000 G` | **`128,300 G`** | **`32%`** | **`40.87%`** | **`51.43%`** | **`411.8`** |
 
 ---
 
@@ -158,8 +197,8 @@ Format setiap sel: **`Damage/Hit` (`Jumlah Hit hingga Mati` pada HP penuh)**. Pe
 | **Sweet Potato Heart (Acc)** | `125 HP / 4.76%` | `14` *(9 hit)* | `24` *(6 hit)* | `29` *(5 hit)* | `43` *(3 hit)* | `57` *(3 hit)* |
 | **Swift Root Armor (Chest)** | `135 HP / 13.04%` | `13` *(11 hit)* | `22` *(7 hit)* | `26` *(6 hit)* | `39` *(4 hit)* | `52` *(3 hit)* |
 
-> **Contoh Sinergi Maksimal (*Full Set Lv 10 + Iron Root Buff 25% + Taro Path 10% + Taro Flat -15*):**
-> Serangan boss **The Ranger (`60 DMG`)** turun menjadi: `60 × (1 - 0.35)` = `39` → `39 × (1 - 0.5143)` = `19` → `max(1, 19 - 15)` = **`4 DMG` per hit** (tahan **`50` hit** dari `200 HP`!).
+> **Contoh Sinergi Maksimal Day 100 (*Taro Set Lv 10 + Taro Ult Lv 6 + Iron Root Buff 25%*):**
+> Serangan boss **The Ranger (`129 Raw DMG` di Day 100)** turun melalui Tahap 2 Pre-DR: `max(129 × 0.35, 129 - 14) = 115` → `round(115 × (1 - 0.10)) = 104` (tanpa food) / `round(115 × (1 - 0.35)) = 75` (dengan *Iron Root Stance*) → Tahap 3 Combined DR `62.22%` (`32 DEF` + Plating Lv 10): **`39 DMG` per hit** (tanpa food, tahan `8` hit dari `299 HP`) atau **`28 DMG` per hit** (dengan *Iron Root Stance*, tahan **`11` hit** dari `299 HP`!).
 
 ---
 
@@ -245,12 +284,12 @@ Semua durasi dalam detik pada baseline `attackAnimationSpeed = 1.0`. Kolom **Can
 ### 4.3 Pengali Stat Tempur (`CombatStatModifiers`)
 | Sumber Buff / Jalur | Efek ke Statistik Tempur |
 |---|---|
-| **Agility Surge** *(Gastronomy)* | `+20% Atk Spd`, `+0.07s` Dodge i-Frames |
-| **Iron Root Stance** *(Gastronomy)* | `Passive Super Armor`, `+25% Damage Mitigation` |
-| **Berserker Harvest** *(Gastronomy)* | `+40% Finisher Damage` |
-| **Reflective Shell** *(Gastronomy)* | `+0.06s` Parry Active Window |
+| **Agility Surge** *(`GastronomyBuffType.AgilitySurge`)* | `+20% Atk Spd`, `+0.07s` Dodge i-Frames |
+| **Iron Root Stance** *(`GastronomyBuffType.IronRootStance`)* | `Passive Super Armor`, `+25% Damage Mitigation` |
+| **Berserker Harvest** *(`GastronomyBuffType.BerserkerHarvest`)* | `+40% Finisher Damage` |
+| **Reflective Shell** *(`GastronomyBuffType.ReflectiveShell`)* | `+0.06s` Parry Active Window |
 | **Sweet Potato Path** *(Weapon)* | `+15% Atk Spd`, `+10% DMG` |
-| **Taro Path** *(Weapon)* | `+35% Poise DMG`, `+30% Knockback`, `+10% Damage Mitigation`, **`+15` Flat Armor** (`TakeDamage`) |
+| **Taro Path** *(Weapon)* | `+35% Poise DMG`, `+30% Knockback`, `+10% Damage Mitigation`, **`2 + (nodeLv × 2)` Pre-DR Flat Armor** (`4–14` dengan floor `35%` Raw DMG) |
 | **Phantom Dodge Empower** | `+15% DMG`, `+10% Atk Spd` (`3.0s`); ditambah `+15% DMG` bila 4-pc Sweet Potato terpasang |
 
 ---
@@ -300,12 +339,12 @@ Formula armor musuh (`EnemyBase.cs:943`): `effectiveDmg = max(1, incomingDamage 
 
 | Monster | Tipe | Max HP | Armor (`Reduksi Flat`) | Move Speed | Contact DMG | Atk Rate | Atk Range | Aggro Range | KB Res | Drop Gold | Drop Material & Seed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
-| **Tuber Maw** | Normal | `100` | `20` (`-5 DMG`) | `3.0 m/s` | `15` | `0.4/s` | `1.5 m` | `6 m` | `20%` | `200–500 G` (`50%` vs Mat) | `1–3` Mutated Root (`50%`) + `1–4` SP Seed (`60%`) |
-| **Taro Brute** | Normal | `150` | `15` (`-4 DMG`) | `1.5 m/s` | `25` | `0.5/s` | `1.8 m` | `6 m` | `80%` | `200–500 G` (`50%` vs Mat) | `1–3` Hardened Root (`50%`) + `1–3` Taro Seed (`70%`) |
-| **Corn Musketeer** | Ranged | `85` | `0` (`0 DMG`) | `3.0 m/s` | `15` | `0.8/s` | `10 m` | `10 m` | `15%` | `200–500 G` (`50%` vs Mat) | `1–3` Kernel Shrapnel (`50%`) + `1–3` Corn Seed (`70%`) |
-| **Cyclops Tuber Maw** | **Boss** | `600` | `40` (`-10 DMG`) | `3.0 m/s` | `30` | `0.4/s` | `2.4 m` | `12 m` | `35%` | `700–1,000 G` (`70%`) | `1` Cyclops Eye (**`100%`**) + `2–4` SP Seed (`100%`) |
-| **Taro Colossus** | **Boss** | `900` | `55` (`-14 DMG`) | `2.0 m/s` | `45` | `0.5/s` | `2.0 m` | `12 m` | `100%` *(immune)* | `700–1,000 G` (`80%`) | `1` Colossus Core (**`100%`**) |
-| **The Ranger** | **Boss** | `750` | `30` (`-8 DMG`) | `0 m/s` *(Stationary)* | `60` | `0.5/s` | `10 m` | `14 m` | `100%` *(immune)* | `700–1,000 G` (`85%`) | `1` Cob Core (**`100%`**) |
+| **Tuber Maw** | Normal | `100` | `20` (`-5 DMG`) | `3.0 m/s` | `15` | `0.4/s` | `1.5 m` | `6 m` | `20%` | `120–260 G` (`50%` vs Mat) | `1–3` Mutated Root (`50%`) + `1–4` SP Seed (`60%`) |
+| **Taro Brute** | Normal | `150` | `15` (`-4 DMG`) | `1.5 m/s` | `25` | `0.5/s` | `1.8 m` | `6 m` | `80%` | `120–260 G` (`50%` vs Mat) | `1–3` Hardened Root (`50%`) + `1–3` Taro Seed (`70%`) |
+| **Corn Musketeer** | Ranged | `85` | `0` (`0 DMG`) | `3.0 m/s` | `15` | `0.8/s` | `10 m` | `10 m` | `15%` | `120–260 G` (`50%` vs Mat) | `1–3` Kernel Shrapnel (`50%`) + `1–3` Corn Seed (`70%`) |
+| **Cyclops Tuber Maw** | **Boss** | `600` | `40` (`-10 DMG`) | `3.0 m/s` | `30` | `0.4/s` | `2.4 m` | `12 m` | `35%` | `700–1,000 G` (`100%`) | `1` Cyclops Eye (**`2×` di Day 40**) + `2–4` SP Seed (`100%`) |
+| **Taro Colossus** | **Boss** | `900` | `55` (`-14 DMG`) | `2.0 m/s` | `45` | `0.5/s` | `2.0 m` | `12 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Colossus Core (**`2×` di Day 70 & 90**) |
+| **The Ranger** | **Boss** | `750` | `30` (`-8 DMG`) | `0 m/s` *(Stationary)* | `60` | `0.5/s` | `10 m` | `14 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Cob Core (**`2×` di Day 96 & 100**) |
 
 > Catatan Loot: Monster normal menggunakan roll **mutually exclusive** antara Gold vs Material (`50%` / `50%`). Ketiga Boss menjamin drop Boss Core **`100%`**.
 
@@ -334,18 +373,17 @@ Batas token serentak default (`AttackTokenDispatcher.cs`): maks **`3` Melee** & 
 | **The Ranger** | Mortar / Heavens Fall | Cooldown `14s`; mortar laser `0.45s` (`60` contact DMG); Heavens Fall track `0.65s` + lock `0.55s` (blast `r=3.0m`) |
 | **The Ranger** | Kernel Enrage (`RangerEnrageAbility`) | Aktif saat HP `< 50%`: menembakkan **`20` proyektil**, masing-masing **`18` DMG**, kecepatan `13.5 m/s` |
 
-### 6.4 Progresi Wave Malam (`Day 1` – `Day 100` Default & `FiveDayMvp` Preset)
-- **Intermission Antar Wave**: **`30.0 s`** (`waveIntermissionDelay`)
+### 6.4 Progresi Wave Malam (`Day 1` – `Day 100` — Single Campaign Mode)
+- **Intermission Adaptif Antar Wave**: **`15.0 s`** (wave normal) / **`30.0 s`** (sebelum wave boss) + tombol Skip **`[F]` / `[Enter]` / `[N]`** (`+100 G`, grace delay `0.6 s`, single-award guard).
 - **Interval Spawn Dalam Wave**: `2.0 s – 3.5 s` (auto-clamped `1.0 s – 5.0 s`)
-- **Kurva Kampanye Aktif (`WaveCampaignMode.HundredDayGreenhollow`, Default)**: `1→6` wave/malam (**500** total wave hingga Day 100; arc roster gating: `Days 1–10` Tuber Maw, `Days 11–20` +Taro Brute, `Days 21+` +Corn Musketeer), Boss **Cyclops Tuber Maw** (`Day 40`), **Taro Colossus** (`Day 70`), **The Ranger** (`Day 100`), serta penskalaan non-kompounding HP (`1.0x→4.0x`), DMG (`1.0x→2.35x`), Armor (`1.0x→1.75x`), Gold (`1.0x→2.75x`). Preset **`FiveDayMvp`** tetap tersedia eksplisit di `WaveProgressionEngine` & `NightBrawlManager` dengan rincian Day 1–5 berikut ([MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md)):
-
-| Hari | Jumlah Wave | Komposisi Wave Detail (`WaveProgressionEngine`) | Total Musuh Terjadwal |
-| :---: | :---: |---|---:|
-| **Day 1** | `1` | W1: `4` Tuber Maw + `1` Taro Brute | **`5`** |
-| **Day 2** | `2` | W1: `2` Tuber Maw + `1` Taro Brute + `1` Corn Musketeer (`4`)<br>W2: `2` Taro Brute + `2` Tuber Maw + `1` Corn Musketeer (`5`) | **`9`** |
-| **Day 3** | `3` | W1: `2` Corn + `2` Tuber (`4`) • W2: `2` Brute + `1` Corn + `2` Tuber (`5`)<br>W3: `2` Brute + `2` Corn + `1` Tuber + **Cyclops Tuber Maw** (`6`) | **`15`** |
-| **Day 4** | `4` | W1: `2` Corn + `1` Brute + `1` Tuber (`4`) • W2: `2` Corn + `1` Brute + `1` Tuber (`4`) • W3: `2` Tuber + `2` Brute + `1` Corn (`5`)<br>W4: `2` Brute + `1` Corn + `1` Tuber + **Taro Colossus** (`5`) | **`18`** |
-| **Day 5** | `5` | W1: `4` normal • W2: `5` normal • W3: `6` normal<br>W4: **Taro Colossus** (`1`) • W5: `3` normal + **The Ranger** (`4`) | **`20`** |
+- **Kurva Kampanye Aktif (100-Day Only, Tepat 500 Waves)**: `1→4` wave (Day 1–4), `5` wave (Day 5–90), `6` wave (Day 91–100) = **`500` total wave** (`Days 1–10` Tuber Maw, `Days 11–20` +Taro Brute, `Days 21+` +Corn Musketeer). Penskalaan non-kompounding: **HP `1.00×→4.00×`**, **DMG `1.00×→2.15×`**, **Armor `1.00×→1.75×`**, **Gold `1.00×→2.00×`**.
+- **Night Events**:
+  - **Elite Surge** (`EnemyDayScalingEvaluator.IsEliteSurgeDay`): Setiap kelipatan hari **`5` non-boss** (`D5, D15, D25, D35, D65`), `2` musuh muncul sebagai Elite (`1.8×` HP, tint magenta `MaterialPropertyBlock`, drop `2×` Gold & Material).
+  - **Harvest Moon** (`EnemyDayScalingEvaluator.IsHarvestMoonDay`): Setiap malam kelipatan **`25`** (`D25, D50, D75, D100`), menyetel `+25%` kecepatan pertumbuhan crop siang hari untuk hari berikutnya (`isHarvestMoonNextDay → isHarvestMoonActiveToday`).
+- **Jadwal Boss (18 Encounters — Pre-Day 100: `17` Boss Kills, `7` Cyclops Eye, `8` Colossus Core, `6` Cob Core)**:
+  - **Cyclops Tuber Maw**: Day `40` (`2×`), `45`, `50`, `55`, `60`, `85` → **`7× Cyclops Eye` pre-D100**.
+  - **Taro Colossus**: Day `70` (`2×`), `75`, `80`, `85`, `90` (`2×`), `95` → **`8× Colossus Core` pre-D100**.
+  - **The Ranger**: Day `78`, `82`, `86`, `92`, `96` (`2×`), `100` (`2×`) → **`6× Cob Core` pre-D100** (`8×` total).
 
 ---
 
@@ -356,11 +394,11 @@ Sumber: [`Assets/Data/Items/`](../Assets/Data/Items/), [`DailyEconomyManager.cs`
 ### 7.1 Bibit & Hasil Panen
 | Tanaman | Waktu Tumbuh (Siang) | Panen / Plot | Beli Bibit / Jual | Harga Pasar Clean (`DailyEconomyManager`) | Harga Dirty (`50%`) | Order Board (`1.2× Clean`) |
 |---|---:|---|---:|---|---|---|
-| **Sweet Potato** | `360 s` (**6 menit**) | `1–3` *(rata-rata `2`)* | `150 G` / `75 G` | `375 – 500 G` *(base asset `375 G`)* | `~188 – 250 G` | `450 – 600 G / unit` |
-| **Taro** | `900 s` (**15 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `120 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
-| **Corn** | `900 s` (**15 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `50 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
+| **Sweet Potato** | `240 s` (**4 menit**) | `1–3` *(rata-rata `2`)* | `150 G` / `75 G` | `375 – 500 G` *(base asset `375 G`)* | `~188 – 250 G` | `450 – 600 G / unit` |
+| **Taro** | `600 s` (**10 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `120 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
+| **Corn** | `600 s` (**10 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `50 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
 
-- **Ekspansi Lahan**: Awal **`6` plot** terbuka (maks `16` plot di farm, tiap **Land Expansion Deed** seharga **`2,500 G`** membuka **`+2` plot**).
+- **Ekspansi Lahan (`HomesteadLogisticsEvaluator.GetLandExpansionCost`)**: Awal **`6` plot** terbuka (maks `16` plot, total **`298,000 G`**) dengan kurva bertingkat: Deed I `8,000 G` (`6→8`), Deed II `20,000 G` (`8→10`), Deed III `45,000 G` (`10→12`), Deed IV `85,000 G` (`12→14`), Deed V `140,000 G` (`14→16`). *(Harvest Moon memberi `+25%` kecepatan tumbuh siang keesokan harinya).*
 
 ### 7.2 Bahan Dapur Toko & Nilai Jual Monster Drop
 | Kategori | Item | Harga Beli | Harga Jual |
@@ -372,38 +410,45 @@ Sumber: [`Assets/Data/Items/`](../Assets/Data/Items/), [`DailyEconomyManager.cs`
 | **Monster Drop (Normal)** | Mutated Root (`mat_mutated_root`) | `200 G` | `150 G` |
 | | Hardened Root (`mat_hardened_root`) | `250 G` | `180 G` |
 | | Kernel Shrapnel (`mat_kernel_shrapnel`) | — | `300 G` |
-| **Boss Core** | Cyclops Eye (`mat_cyclops_eye`) | `1,000 G` | `600 G` |
-| | Cob Core (`mat_cob_core`) | — | `850 G` |
-| | Colossus Core (`mat_colossus_core`) | `1,500 G` | `900 G` |
+| **Boss Core** | Cyclops Eye (`mat_cyclops_eye`) | — *(Drop Boss Only; `buyPrice = 0`)* | — *(`canSell = false`, anti soft-lock)* |
+| | Colossus Core (`mat_colossus_core`) | — *(Drop Boss Only; `buyPrice = 0`)* | — *(`canSell = false`, anti soft-lock)* |
+| | Cob Core (`mat_cob_core`) | — *(Drop Boss Only; `buyPrice = 0`)* | — *(`canSell = false`, anti soft-lock)* |
 
 ---
 
-## 8. Resep Memasak, Food Buffs & Logistik Air (MVP Calibrated)
+## 8. Resep Memasak, Food Buffs & Homestead Logistics (`V0.4`)
 
-Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/), [`Assets/Data/Items/Food/*.asset`](../Assets/Data/Items/Food/), [`KitchenStove.cs`](../Assets/Scripts/Features/Kitchen/KitchenStove.cs), [`KitchenSinkInteractable.cs`](../Assets/Scripts/Features/Kitchen/KitchenSinkInteractable.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs), [`WaterWellInteractable.cs`](../Assets/Scripts/Features/Farming/WaterWellInteractable.cs)
+Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/), [`Assets/Data/Items/Food/*.asset`](../Assets/Data/Items/Food/), [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs), [`KitchenStove.cs`](../Assets/Scripts/Features/Kitchen/KitchenStove.cs), [`KitchenSinkInteractable.cs`](../Assets/Scripts/Features/Kitchen/KitchenSinkInteractable.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs), [`WaterWellInteractable.cs`](../Assets/Scripts/Features/Farming/WaterWellInteractable.cs)
 
-### 8.1 Tabel Lengkap 9 Resep Memasak (`KitchenStove` — 3 Burner Paralel)
-| Resep | Tier | Durasi Masak | Air | Bahan Resep | Output | Hunger / Hydration | Efek Food Buff & Durasi |
+### 8.1 Tabel Master 13 Resep Memasak (`KitchenStove` — `3` Burner / `4` Burner di Lv 3)
+*(Seluruh resep memisahkan `WaterLitersRequired` dari array `ingredients[]`; `KitchenStove` memvalidasi kepemilikan & liter `PlayerWaterBottle` secara eksplisit. Durasi dasar dikalibrasi untuk siang `720s`; Stove Lv 2 `-25%`, Stove Lv 3 `-45%`.)*
+
+| Resep | Tier / Kategori | Durasi *(Base / Stove Lv 3)* | `WaterLitersRequired` | Bahan Padat (`ingredients[]`) | Output | Hunger / Hydration | Efek Food Buff / Heal & `GastronomyBuffType` |
 |---|---|---:|---:|---|---:|---|---|
-| **Taro Chip** | Small | **`90 s`** (`1m 30s`) | `0 L` | `1× Taro`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-5` | `+5% Max Stamina` & `+2 HP/tick Regen` (`30s`) |
-| **Roasted Sweet Potato Slice** | Small | **`90 s`** (`1m 30s`) | `0 L` | `1× Sweet Potato`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-8` | `+10% Max Stamina` & `+10% Move Spd` (`30s`) |
-| **Corn Porridge** | Small | **`90 s`** (`1m 30s`) | `10 L` | `1× Corn`, `1× Flour`, `1× Water` | `1×` | `+10` / `+10` | `+15% Stamina Recovery` (`90s`) |
-| **Taro Dumpling** | Small | **`120 s`** (`2m`) | `15 L` | `1× Taro`, `1× Flour`, `1× Water` | `2×` | `+10` / `+5` | `+4 HP/tick Regen` (`10s`) |
-| **Purple Taro Cake** | Medium | **`180 s`** (`3m`) | `15 L` | `3× Taro`, `1× Corn`, `1× Oil` | `1×` | `+15` / `0` | `+10% Max HP` (`60s`) |
-| **Sweet Potato Porridge Bowl** | Medium | **`180 s`** (`3m`) | `10 L` | `3× Sweet Potato`, `1× Flour`, `1× Water` | `1×` | `+10` / `+15` | `+5% Max HP` & `+10% Max Stamina` (`90s`) |
-| **Taro Coconut Stew Bowl** | Large | **`300 s`** (`5m`) | `20 L` | `1× Taro`, `1× Coconut`, `1× Water` | `1×` | `+20` / `+10` | **`+12% ATK & +12% ATK Spd`** (`120s`) |
-| **Taro Corn Stew Bowl** | Large | **`300 s`** (`5m`) | `20 L` | `1× Taro`, `1× Corn`, `1× Water` | `1×` | `+15` / `+10` | **`+8% ATK & +8% ATK Spd`** (`120s`) |
-| **Whole Roasted Sweet Potato Feast** | Large | **`420 s`** (`7m`) | `0 L` | `1× Sweet Potato`, `1× Taro`, `1× Seasoning` | `1×` | `+45` / `+20` | `+20% Move Spd`, `+10% Stam Regen`, **`+10% ATK & +10% ATK Spd`** (`120s`) |
+| **Steamed Sweet Potato Cup** | Recovery Small | `45 s` / `25 s` | `10 L` | `1× Sweet Potato`, `1× Seasoning` | `2×` | `+10` / `+5` | **Instant Heal `+10% Max HP`** *(tidak menimpa buff)* |
+| **Hearty Taro Broth** | Recovery Medium | `75 s` / `41 s` | `15 L` | `1× Taro`, `1× Seasoning` | `2×` | `+15` / `+15` | **Instant Heal `+25% Max HP`** *(tidak menimpa buff)* |
+| **Golden Elixir Soup** | Recovery Large | `120 s` / `66 s` | `20 L` | `1× Taro`, `1× Corn`, `1× Coconut` | `1×` | `+25` / `+20` | **Instant Heal `+50% Max HP`** + `+10%` Stam Restore *(tidak menimpa buff)* |
+| **Taro Chip** | Small | `60 s` / `33 s` | `0 L` | `1× Taro`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-5` | `+5% Max Stamina` & `+2 HP/tick` Regen (`30s`) |
+| **Roasted Sweet Potato Slice** | Small | `60 s` / `33 s` | `0 L` | `1× Sweet Potato`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-8` | `+10% Max Stamina` & `+10% Move Spd` (`30s`) |
+| **Corn Porridge** | Small | `60 s` / `33 s` | `10 L` | `1× Corn`, `1× Flour` | `1×` | `+10` / `+10` | `+20% Stamina Recovery` (`90s`) |
+| **Taro Dumpling** | Small | `80 s` / `44 s` | `15 L` | `1× Taro`, `1× Flour` | `2×` | `+10` / `+5` | `+5 HP/tick` Regen (`15s`) |
+| **Purple Taro Cake** | Medium | `120 s` / `66 s` | `15 L` | `3× Taro`, `1× Corn`, `1× Oil` | `1×` | `+15` / `0` | `+15% Max HP` (`90s`) |
+| **Sweet Potato Porridge Bowl** | Medium | `120 s` / `66 s` | `10 L` | `3× Sweet Potato`, `1× Flour` | `1×` | `+10` / `+15` | `+10% Max HP` & `+15% Max Stamina` (`90s`) |
+| **Taro Coconut Stew Bowl** | Gastronomy Large | `200 s` / `110 s` | `20 L` | `1× Taro`, `1× Coconut` | `1×` | `+20` / `+10` | `+12% ATK & ATK Spd` + `GastronomyBuffType.IronRootStance` (`120s`) |
+| **Taro Corn Stew Bowl** | Gastronomy Large | `200 s` / `110 s` | `20 L` | `1× Taro`, `1× Corn` | `1×` | `+15` / `+10` | `+10% ATK & ATK Spd` + `GastronomyBuffType.ReflectiveShell` (`120s`) |
+| **Whole Roasted Sweet Potato Feast** | Gastronomy Large | `280 s` / `154 s` | `0 L` | `1× Sweet Potato`, `1× Taro`, `1× Seasoning` | `1×` | `+45` / `+20` | `+20% Move Spd`, `+15% Stam`, `+10% ATK` + `GastronomyBuffType.AgilitySurge` (`120s`) |
+| **Greenhollow Berserker Platter** | Gastronomy Master | `300 s` / `165 s` | `15 L` | `2× Corn`, `1× Taro`, `1× Coconut` | `1×` | `+40` / `+15` | `+15% ATK`, `+10% Crit` + `GastronomyBuffType.BerserkerHarvest` (`150s`) |
 
-### 8.2 Stasiun Dapur, Logistik Air & Aturan Buff Malam
-- **Bottle of Water** (`food_bottle_water`): Kapasitas **`100 L`**, memulihkan **`+50` Hydration** saat diminum (`25 L` per teguk = `4` charges, tooltip inventori/sink menampilkan `Water: X/100 L (Y/4 Sips)`); wajib dibawa di inventori untuk seluruh resep berbahan air; harga beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
-- **Kitchen Sink (`KitchenSinkInteractable`)**:
-  - Durasi mencuci crop kotor → bersih: **`10 s / item`**.
-  - Durasi isi ulang Botol Air di wastafel: **`30 s`** (maks **`2× / hari`** sesuai MVP; mendukung shortcut klik langsung `Bottle of Water` di grid sink).
-- **Water Well (`WaterWellInteractable`)**: Mengisi ulang *Plant Waterer* (`100 L`) dalam **`10 s`** (maks **`2× / hari`**).
-- **Aturan Slot & Stacking Makanan Malam**:
-  - **Runtime `V0.3.0` Saat Ini**: `NightBrawlManager.EnforceNightFoodLimit()` masih membatasi maksimal **`3` slot makanan** saat malam tiba (kelebihan dipindah ke kulkas/storage), `InventoryComponent` belum memiliki jeda konsumsi `3 s`, dan `PlayerBuffManager` menjumlahkan buff makanan berbeda bertipe sama.
-  - **Target Pembaruan `MVP Version Guideline V0.1`**: Membawa makanan sebanyak mungkin ke malam hari dengan **delay konsumsi `3 s`** antar makanan dan **food buff tidak stack** (lihat [MVP_GUIDELINE_SYNC_STATUS.md](MVP_GUIDELINE_SYNC_STATUS.md)).
+### 8.2 Stasiun Dapur, Homestead Logistics & Aturan Final Makanan Malam (`V0.4`)
+- **Bottle of Water** (`food_bottle_water`, [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs)): Kapasitas progresif **`100 L → 150 L → 225 L → 300 L`** (`Lv 1–4`, `2 / 3 / 3 / 4` refill/hari; upgrade `15k / 35k / 55k G` = **`105,000 G`**), memulihkan **`+50` Hydration** (`25 L` per teguk); beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
+- **Kitchen Sink (`KitchenSinkInteractable`)**: Batch wash **`Lv 1–4`** (`1` item/`10s` → `3` item/`6s` → `5` item/`4s` → **`8` item/`2.5s`**; upgrade `12k / 35k / 75k G` = **`122,000 G`**); isi ulang botol **`30 s`**.
+- **Kitchen Stove (`KitchenStove`)**: **`Lv 1–3`** (`3` burner `1.00×` → `3` burner `0.75×` → **`4` burner `0.55×`**; upgrade `25k / 65k G` = **`90,000 G`**).
+- **Water Well & Plant Waterer (`PlantWaterer`)**: **`Lv 1–3`** (`100 L` `2×/hari` → `200 L` `3×/hari` → **`350 L` `4×/hari`**; upgrade `18k / 37k G` = **`55,000 G`**); isi ulang di sumur **`10 s`**.
+- **Aturan Final Makanan Malam (`V0.4`)**:
+  1. **Unlimited Carry**: Pemain bebas membawa slot makanan tanpa batas ke malam hari (tidak ada batas 3 slot).
+  2. **Cooldown Konsumsi `3.0 s`**: Global jeda `3.0 s` antar makanan (`Bottle of Water` dikecualikan).
+  3. **Non-Stacking Battle/Gastronomy Buff via `GastronomyBuffType`**: Hidangan buff baru menggantikan `ActiveBuffs` & `ActiveGastronomyBuff` sebelumnya.
+  4. **Instant Recovery Exemption & Heartroot Scaling**: Hidangan `isInstantRecovery` (`+10% / +25% / +50% Max HP`, dikalikan `1 + BonusHealingReceived` dari *Heartroot Talisman* `+5%`) memicu cooldown `3.0 s` **tanpa menimpa/menghapus** Battle/Gastronomy Buff aktif.
 
 ---
 
@@ -413,8 +458,8 @@ Sumber: [`DayNightTimeManager.cs`](../Assets/Scripts/Features/Time/DayNightTimeM
 
 | Parameter | Nilai | Keterangan |
 |---|---:|---|
-| **Durasi Fase Siang** | `1080 s` (**18 menit real**) | `06:00 -> 18:00` in-game (`1 menit real = 40 menit in-game`) |
-| **Dusk Bell** | Menit ke-`15:00` (`900 s`) | `16:00` in-game; peringatan 3 menit menuju malam |
-| **Auto-Sleep / Curfew** | Menit ke-`18:00` (`1080 s`) | `18:00` in-game; transisi ke Night Brawl & curfew dapur |
+| **Durasi Fase Siang** | `720 s` (**12 menit real**) | `06:00 -> 18:00` in-game (`1 menit real = 60 menit in-game`) |
+| **Dusk Bell** | Menit ke-`10:00` (`600 s`) | `16:00` in-game; peringatan 2 menit menuju malam |
+| **Auto-Sleep / Curfew** | Menit ke-`12:00` (`720 s`) | `18:00` in-game; Early Sleep sebelum Dusk Bell memberi buff *Well-Rested* (`+10% Stamina Regen` di Wave 1) |
 | **Mode Jam HUD** (`T` / `9`) | `60s` / `30s` / `15s` | Mengubah langkah tampilan jam HUD tanpa mengubah laju hari |
 | **Fast-Forward Testing** (`0`) | `8×` speed multiplier | Mempercepat waktu siang, pertumbuhan tanaman, sink, dan kompor |
