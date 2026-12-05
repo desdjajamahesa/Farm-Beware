@@ -6,10 +6,10 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 ## 1. Quality Assurance Standards
 
-1. **Official Verification Channels (117/117)**:
+1. **Official Verification Channels (131/131)**:
    - Menu / Roslyn runner: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
    - Unity Test Runner (`EditMode` / CI): assembly `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.NUnitAdapter.cs`) via `run_tests`.
-   - **Target**: **117/117 Passed** (0 failures, 0 skipped).
+   - **Target**: **131/131 Passed** (0 failures, 0 skipped).
 2. **Clean Console Mandate**: 0 compilation errors, 0 script warnings, 0 unhandled exceptions via `read_console`.
 3. **Zero-SendMessage & Contract Discipline**: Never invoke runtime `SendMessage`; enforce typed interfaces (`Core/Contracts/`) and explicit null/lifecycle guards (no empty `catch {}` blocks).
 4. **Anti-Regression 5 Interaction Edges**: Every feature must handle *UI Interrupt* (ESC/modal lock cleanup), *Phase Jump* (Day/Night/Sleep), *Save/Reload* hydration, *Combat Interrupt*, and *Cancel Rollback*.
@@ -17,21 +17,16 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 ---
 
-## 2. Automated Audit Coverage (117 Tests)
+## 2. Automated Audit Coverage (131 Tests)
 
-- **Combat & Night Brawl (Tests 1–27)**: Poise damage, knockdown invariants, priority attack tokens, perimeter fence, food buff purge on sleep, multi-source input locks, health bars, wave spawning (6–10s), seed drops, combat FSM.
-- **Narrative & Vehicles (Tests 28–50)**: Storyline FSM, 5-day Monte Carlo reachability, `OpeningCutsceneController` truck arrival & dismount, `VehicleDynamicsCore`, dual-channel vehicle entry/exit, `NarrativeFactBoard`.
-- **Agriculture, UI & Quests (Tests 51–70)**: Farmland plot gating, crop growth night suppression, fridge storage, pointer click bypass, Journal UI (`J`), Quest *First Steps*, zero-GC audit, player rig.
-- **Economy, Trading Post & World Map (Tests 71–79, 98–107)**: Day/night cutscene deconfliction, cooking escrow, `MerchantShopUI`, `PlayerWallet`, `DailyEconomyManager`, Trading Post turnaround bay, `WorldMapUI` projection & markers.
-- **Upgrades, Cutscenes & Rig Stabilization (Tests 80–97, 108–110)**: Weapon/Armor Lv 1–10, Sweet Potato set bonuses, drag-and-drop equipment, Contextual Combat Stance, `Night1CutsceneController`, `VehicleDrivingHUD` suppression, Wardrobe & rig stability.
-- **Architecture, Order Board, Quests, QA Hub & Combat Overhaul (Tests 111–117)**:
-  - **Test 111**: Asset deduplication, `ProceduralUIAssetCache`, `IItemCatalog` unification, pure solar trajectory.
-  - **Test 112**: Calibrated economy pricing & Outdoor `OrderBoard` (`1.2x` clean-only multiplier).
-  - **Test 113**: Quest Log UI (`Q`), HUD incremental binding & Zero-GC updates.
-  - **Test 114**: QA & Testing HUB remediation regression (`BUG-009`..`BUG-024`, doorway corners, well refill cap, Day 1 dialogue timing).
-  - **Test 115**: `PlayerModular` heavy chains, action cancel windows, animator guards.
-  - **Test 116**: `WoodenBoardStyle` UI theme parity & panel isolation.
-  - **Test 117**: Architecture hardening (`0` runtime `SendMessage`, `0` empty `catch`, typed contracts, ASMDEF coverage).
+- **Combat & Night Brawl (1–27)**: Poise, knockdowns, attack tokens, fence nav, sleep buff purge, input locks, health bars, wave/seed drops, combat FSM.
+- **Narrative & Vehicles (28–50)**: Storyline FSM, 100-day *Greenhollow* Monte Carlo reachability, cutscenes, `VehicleDynamicsCore`, `NarrativeFactBoard`.
+- **Agriculture, UI & Quests (51–70)**: Plot gating, night growth lock, fridge, pointer bypass, Journal (`J`), Quests, Zero-GC, player rig.
+- **Economy & World Map (71–79, 98–107)**: Day/night deconfliction, cooking escrow, `MerchantShopUI`, `PlayerWallet`, Trading Post, `WorldMapUI`.
+- **Upgrades & Rig (80–97, 108–110)**: Lv 1–10 Weapon/Armor, SP set bonuses, Contextual Stance, `Night1CutsceneController`, Wardrobe.
+- **Architecture & Overhaul (111–117)**: `ProceduralUIAssetCache` (111), `1.2x` `OrderBoard` (112), `QuestLogUI` (113), `BUG-009..024` (114), `PlayerModular` (115), `WoodenBoardStyle` (116), typed contracts / 0 `SendMessage` (117).
+- **Polish & Transitions (118–124)**: 60 FPS SSOT & trails (118–119), NavMesh spawns (120), UI layout & 5-stat armor DR (121–122), `90s–420s` recipes & transition locks (123–124).
+- **MVP Guideline V0.1 (125–131)**: Unlimited food/`3s` cooldown/non-stacking buffs (125), all-hit `HitReact` (126), 74 Achievements core/hooks/`[K]` UI (127–129), 100-day waves (`500` total, `FiveDayMvp` preset) (130), 100-day *Greenhollow & Heartroot* storyline (131).
 
 ---
 

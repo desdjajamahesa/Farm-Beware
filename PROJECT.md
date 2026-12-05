@@ -1,7 +1,7 @@
 # Project: Farm-Beware — Architecture, Core Loop & V0.3.0 Status
 
 ## Overview & Stack
-- **Version**: Alpha `0.3.0` (`ProjectSettings.asset`: `bundleVersion: 0.3.0`)
+- **Version**: Alpha `0.3.0` dev branch (`ProjectSettings.asset`: `bundleVersion: 0.2.2`, `companyName: ReiyaStudios`, `com.farmbewarestudio.farmbeware`)
 - **Engine & Pipeline**: Unity `6000.3.20f1` (Unity 6), Universal Render Pipeline (URP Deferred+), GPU Resident Drawer, New Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
 - **Active Build Scenes**: `Assets/Scenes/MainMenuScene.unity`, `Assets/Scenes/MainScene.unity`.
 
@@ -14,12 +14,12 @@
   - Oversized UI managers (`MerchantShopUI`, `WorkbenchUI`, `StoveUIManager`, `StorylineUI`, `MainMenuController`) cleanly separated into behavior + `*.Layout.cs` partial files.
 
 ## Key Implemented Features (V0.3.0)
-- **5-Day Diurnal Loop & Economy**: 18-minute day cycle, 6 starting farmland plots expandable up to 16 via Land Expansion Deeds (`2,500 G` per +2 plots), indoor 3-burner stove & `WoodenBoard_TwoColumn` kitchen sink, Outdoor Order Board (`1.2×` clean-only bonus), Trading Post (`MerchantShopUI`), calibrated crop pricing (`375–500G` SP, `700–900G` Taro & Corn per unit, 50% dirty discount), and all 9 cooking recipes aligned to the MVP Food Buff table (`90s–420s`).
-- **Combat Polish SSOT, Armor Stats & Rig**: `PlayerModular` combat chains driven by a 60 FPS Single Source of Truth (`CombatFrameDataSheet`, 2D cancel priority matrix, `ImpactKinematicsProfile`, `EnemyCombatProfile` tracking lock-off & token eviction), aligned weapon/bare-hands attack trails, ground-safe NavMesh enemy spawning, full wiring of all 5 Sweet Potato armor gear stats (`HP`, `DEF`, `MoveSpd`, `AtkSpd`, `Crit`) combined with Lv 1–10 Workbench plating mitigation + UI telemetry, parries (`V`), dodge rolls (`C`), 10-level Weapon/Armor upgrades, and night horde waves + `CyclopsTuberMaw`, `TaroColossus`, `TheRanger` bosses.
-- **Narrative, HUD & Persistence**: 5-day NexaPhyto storyline (`StoryDatabase`), Opening & Night 1 cutscenes, Journal (`J`), Quest Log (`Q`), World Map (`M`), Wardrobe (`WardrobeUI`), 3-slot JSON Save System (`SaveSystemManager`).
-- **Stats Reference**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md) for the complete numerical reference (damage, defense, armor mitigation vs monster hits, 60 FPS frame data, enemies, cooking, and economy).
+- **Diurnal Loop & Kitchen/Farming Economy**: 18-minute day cycle, 6 starting farmland plots expandable up to 16 via Land Expansion Deeds (`2,500 G` per +2 plots), indoor 3-burner stove (enforced `Bottle of Water` checks + live capacity/sip tooltip) & `WoodenBoard_TwoColumn` kitchen sink (quick-refill shortcut), Outdoor Order Board (`1.2×` clean-only bonus), Trading Post (`MerchantShopUI`), calibrated crop pricing (`375–500G` SP, `700–900G` Taro & Corn per unit, 50% dirty discount), unlimited night food carry with `3.0s` food-use cooldown & non-stacking dish replacement (`PlayerBuffManager`), and all 9 cooking recipes aligned to the MVP Food Buff table (`90s–420s`).
+- **Combat Polish SSOT, 100-Day Wave Scaling & Armor Stats**: `PlayerModular` combat chains driven by a 60 FPS Single Source of Truth (`CombatFrameDataSheet`, 2D cancel priority matrix, `ImpactKinematicsProfile`, `EnemyCombatProfile` tracking lock-off & token eviction), all-hit monster combat `HitReact` gating (Super Armor/dead/starvation safe), aligned weapon/bare-hands attack trails, ground-safe NavMesh enemy spawning, full wiring of all 5 Sweet Potato armor gear stats (`HP`, `DEF`, `MoveSpd`, `AtkSpd`, `Crit`) combined with Lv 1–10 Workbench plating mitigation + UI telemetry, parries (`V`), dodge rolls (`C`), 10-level Weapon/Armor upgrades, and 100-day escalating wave progression (`WaveCampaignMode.HundredDayGreenhollow` default reaching **500** cumulative waves & **Day 40 Cyclops**, **Day 70 Taro Colossus**, **Day 100 The Ranger**, plus `FiveDayMvp` preset).
+- **Greenhollow Storyline, Achievements & Persistence**: 100-day *Greenhollow & Heartroot* storyline across 10 arcs & 11 milestones (`StoryDatabase`, `StorylineEngine`, `StorylineManager`), 10 collectible journals (`J`), Opening & Night 1 cutscenes, dialogue click-through attack guard, **74 Achievements** (`[K]` UI modal + FIFO toast + Gold/Wardrobe rewards via `AchievementManager`), Quest Log (`Q`), World Map (`M`), Wardrobe (`WardrobeUI`), 3-slot JSON Save System (`SaveSystemManager`) scoped to `Application.persistentDataPath`, and `Assets/link.xml` build stripping preservation.
+- **Stats & Guideline Sync**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md) for the complete numerical reference and [Docs/MVP_GUIDELINE_SYNC_STATUS.md](Docs/MVP_GUIDELINE_SYNC_STATUS.md) — **Tasks 1–7 Complete & Verified** against `MVP Version Guideline V0.1`.
 
 ## Automated Verification & CI Status
-- **Official Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **123/123 Passed**.
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.NUnitAdapter.cs`) — **123/123 Passed**.
+- **Official Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **131/131 Passed**.
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.NUnitAdapter.cs`) — **131/131 Passed**.
 - **Compiler & Assets**: 0 compilation errors/warnings; Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.

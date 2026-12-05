@@ -46,3 +46,10 @@ Core rules governing item containers, stacking constraints, and storage mechanic
    - Stations consuming items or liquids over time (`KitchenStove`) MUST snapshot inputs at transaction start.
 2. **Rollback on Cancel**:
    - Premature cancellation (`CancelCooking(refundIngredients: true)`) triggers an atomic rollback, restoring exact item counts to `InventoryComponent` and water to `PlayerWaterBottle`. Output is granted only on timer completion.
+
+---
+
+## 5. Night Rationing & Guideline Parity (`V0.3.0`)
+
+- **Unlimited Night Food Carry**: `NightBrawlManager` preserves all cooked dishes and food items carried into Night Brawl (no 3-slot dusk confiscation limit).
+- **3s Cooldown & Non-Stacking Replacement**: `InventoryComponent` enforces a `3.0s` food cooldown (`FoodConsumptionCooldown`; `Bottle of Water` hydration sips remain exempt), and `PlayerBuffManager` replaces any active buff cleanly rather than stacking multiple active dish buffs.

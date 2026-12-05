@@ -12,7 +12,7 @@
 
 *An isometric 3D farming survival, culinary alchemy, and tactical night-brawl combat game built on Unity 6 URP.*
 
-[Key Features](#-key-features) • [Gameplay Loop](#-core-gameplay-loop) • [Timeline & Schedule](#-18-minute-daytime-timeline) • [Controls](#-controls--input) • [Game Stats](Docs/GAME_STATS_REFERENCE.md) • [Architecture](#-system-architecture) • [Getting Started](#-quick-start)
+[Key Features](#-key-features) • [Gameplay Loop](#-core-gameplay-loop) • [Timeline & Schedule](#-18-minute-daytime-timeline) • [Controls](#-controls--input) • [Game Stats](Docs/GAME_STATS_REFERENCE.md) • [MVP Sync Status](Docs/MVP_GUIDELINE_SYNC_STATUS.md) • [Architecture](#-system-architecture) • [Getting Started](#-quick-start)
 
 </div>
 
@@ -64,20 +64,20 @@ graph TD
   - **Small Meals** *(1m 30s – 2m cook time, 0–15L water)*: Quick stamina, move speed, and HP regen rations (*Taro Chip*, *Roasted Sweet Potato Slice*, *Corn Porridge*, *Taro Dumpling*).
   - **Medium Meals** *(3m cook time, 10–15L water)*: Sustained max HP & stamina buffers (*Purple Taro Cake*, *Sweet Potato Porridge Bowl*).
   - **Large Battle Meals** *(5m – 7m cook time, 0–20L water)*: High-impact offense & mobility buffs up to `+12% ATK & +12% ATK SPD` (*Taro Coconut Stew*, *Taro Corn Stew*, *Whole Roasted Sweet Potato Feast*).
-- **Water Logistics**: Portable 100L water bottle (`50` Hydration per `25L` sip) for field hydration and cooking, refillable at the Kitchen Sink (`30s`, max 2×/day).
-- **Tactical Night Rationing**: Carry up to **3 active food slots** into the night brawl.
+- **Water Logistics**: Portable 100L water bottle (`50` Hydration per `25L` sip, live liter/sip HUD tooltip) for field hydration and water-based cooking, refillable at the Kitchen Sink (`30s`, max 2×/day, quick-refill via inventory click).
+- **Tactical Night Rationing**: Unlimited food carry slots into Night Brawl (`NightBrawlManager`) paired with a **`3.0s` food consumption cooldown** (`FoodConsumptionCooldown`, `Bottle of Water` exempt) and **non-stacking buff replacement** (`PlayerBuffManager`).
 
-### 🛡️ 3. Armor, Weapons & Progression
+### 🛡️ 3. Armor, Weapons, Achievements & Progression
 - **Sweet Potato 5-Piece Combat Set**: Equip *Burrow Hood*, *Swift Root Armor*, *Fang Grips*, *Underground Striders*, and *Sweet Potato Heart* (`+100 Max HP`, `+16 DEF`, `+17% Move Spd`, `+23% Atk Spd` w/ 2-pc bonus, `+12% Crit`) plus 4-piece dodge empowerment and 5-piece Shadow Dash cooldown reset.
 - **Workbench Upgrading & Mitigation**: Upgrade weapons (`Lv 1–10`, up to `+150%` base damage), specialize across **3 Seed Doctrines** (*Sweet Potato*, *Taro*, *Corn*), and reinforce armor plating (`Lv 1–10`, `0%–32%` DR combined multiplicatively with diminishing-returns Gear Defense `D/(D+40)`). Full numbers are cataloged in [GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md).
+- **74 Achievements & Cosmetics (`[K]`)**: Track 74 milestones across 8 categories with persistent save state, FIFO unlock toasts, Gold rewards (`+2,000 G`, `+10,000 G`, `+200,000 G`), and Master Farmer Vest cosmetic rewards.
 
-### ⚔️ 4. Night Brawl Siege & Monster Evolutions
-- **5-Day Escalating Wave Progression**:
-  - **Day 1**: 1 Wave (5 Scouts)
-  - **Day 2**: 2 Waves (4 + 5 Monsters)
-  - **Day 3**: 3 Waves (4 + 5 + 6 Heavy Monsters + **Cyclops Tuber Maw Boss**)
-  - **Day 4**: 4 Waves (3 Normal Waves + Wave 4 **Taro Colossus Boss** + 4 Minions)
-  - **Day 5**: 5 Waves (3 Normal Waves + Wave 4 **Taro Colossus** + Wave 5 **The Ranger Boss** + 3 Minions)
+### ⚔️ 4. 100-Day Greenhollow & Heartroot Siege & Monster Evolutions
+- **100-Day Story & Wave Escalation (`WaveCampaignMode.HundredDayGreenhollow`, 500 Total Waves)** *(retains explicit `FiveDayMvp` preset; see [MVP Guideline Sync Status](Docs/MVP_GUIDELINE_SYNC_STATUS.md))*:
+  - **Days 1–10 (*The Return*)**: 1→5 waves ramping into Tuber Maws.
+  - **Days 11–40 (*Corrupted Soil → The First Guardian*)**: Taro Brutes (`Day 11+`), Corn Musketeers (`Day 21+`), culminating in **Day 40 Boss I: Cyclops Tuber Maw**.
+  - **Days 41–70 (*The Underground → The Colossus*)**: Uncover the subterranean **Heartroot** (`Day 50`) & broken **Heartroot Regulator** (`Day 60`), culminating in **Day 70 Boss II: Taro Colossus**.
+  - **Days 71–100 (*Deepening Corruption → The Last Harvest*)**: Escalating corruption to Arc 10 Crimson Horizon (`Days 91–100`, 6 waves/night), culminating in **Day 100 Final Boss: The Ranger** & stabilizing the **Heartroot Regulator**.
 - **30-Second Tactical Intermission**: Prep windows between waves to reposition, drink water, and consume food buffs.
 - **Evolving Flora Species**:
   | Crop Archetype | Normal Form | Boss Evolution | Attribute Focus |
@@ -156,11 +156,11 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 [Tier 3: Presentation, Rendering & CI Verification]
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
-└── FarmBeware.Editor.Tests          (GameplayAndHUDTests: 123/123 Menu & NUnit EditMode CI)
+└── FarmBeware.Editor.Tests          (GameplayAndHUDTests: 131/131 Menu & NUnit EditMode CI)
 ```
 
 - **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **123/123** passing via both `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` and Unity Test Runner `EditMode`.
+- **Automated Verification**: **131/131** passing via both `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` and Unity Test Runner `EditMode`.
 
 ---
 

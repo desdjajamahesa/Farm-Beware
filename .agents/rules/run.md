@@ -49,7 +49,7 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **Domain Recompilation**: Call `refresh_unity`.
 - **In-Memory Roslyn Execution**: Execute scripts via `execute_code`.
 - **Log Monitoring**: Inspect console via `read_console` (target: 0 errors, 0 warnings).
-- **Audit Suite**: Run `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` or `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (117/117 passing).
+- **Audit Suite**: Run `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` or `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (131/131 passing).
 
 ---
 
