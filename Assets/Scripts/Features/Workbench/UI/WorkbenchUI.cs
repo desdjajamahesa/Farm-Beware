@@ -1250,7 +1250,7 @@ namespace FeaturesWorkbench.UI
                 AchievementTelemetryHooks.ReportUpgradeGoldSpent(goldCost);
             }
             playerInventory.RemoveItem(reqMat, matCount);
-            playerInventory.AddItem(targetItem, 1);
+            int forgeRemainder = playerInventory.AddItemReturningRemainder(targetItem, 1);
 
             // Auto-equip if the corresponding slot is currently empty or if it's a newly forged piece
             if (armorState != null)
@@ -1261,7 +1261,14 @@ namespace FeaturesWorkbench.UI
                     {
                         if (armorState.EquipItem(eqData.slotType, targetItem, out _))
                         {
-                            playerInventory.RemoveItem(targetItem, 1);
+                            if (forgeRemainder == 0)
+                            {
+                                playerInventory.RemoveItem(targetItem, 1);
+                            }
+                            else
+                            {
+                                forgeRemainder = 0;
+                            }
                         }
                     }
                 }
@@ -1273,10 +1280,26 @@ namespace FeaturesWorkbench.UI
                     {
                         if (armorState.EquipItem(EquipmentSlotType.MainWeapon, targetItem, out _))
                         {
-                            playerInventory.RemoveItem(targetItem, 1);
+                            if (forgeRemainder == 0)
+                            {
+                                playerInventory.RemoveItem(targetItem, 1);
+                            }
+                            else
+                            {
+                                forgeRemainder = 0;
+                            }
                         }
                     }
                 }
+            }
+
+            if (forgeRemainder > 0)
+            {
+                FeaturesCombat.WorldItemPickup.Spawn(
+                    playerInventory.transform.position,
+                    targetItem,
+                    forgeRemainder,
+                    Vector3.up * 0.5f + playerInventory.transform.forward * 0.6f);
             }
 
             var fctOk = ServiceLocator.Resolve<IFloatingTextService>();
@@ -1300,7 +1323,18 @@ namespace FeaturesWorkbench.UI
                 if (item != null && armorState.EquipItem(bp.SlotType, item, out var prevItem))
                 {
                     playerInventory.RemoveItem(item, 1);
-                    if (prevItem != null) playerInventory.AddItem(prevItem, 1);
+                    if (prevItem != null)
+                    {
+                        int prevRemainder = playerInventory.AddItemReturningRemainder(prevItem, 1);
+                        if (prevRemainder > 0)
+                        {
+                            FeaturesCombat.WorldItemPickup.Spawn(
+                                playerInventory.transform.position,
+                                prevItem,
+                                prevRemainder,
+                                Vector3.up * 0.5f + playerInventory.transform.forward * 0.6f);
+                        }
+                    }
                     RefreshView();
                     return;
                 }

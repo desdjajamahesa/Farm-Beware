@@ -382,10 +382,23 @@ namespace FeaturesWorkbench
             {
                 var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
                 var slingshot = db?.GetItem("tool_weapon_corn_repeater");
-                if (slingshot != null && inv != null)
+                if (slingshot != null)
                 {
-                    inv.AddItem(slingshot, 1);
-                    Debug.Log("[PlayerWeaponUpgradeState] 🏹 Awarded Homestead Slingshot for unlocking Corn Doctrine Node 1!");
+                    int remainder = inv != null ? inv.AddItemReturningRemainder(slingshot, 1) : 1;
+                    if (remainder > 0)
+                    {
+                        Vector3 dropOrigin = inv != null ? inv.transform.position : transform.position;
+                        FeaturesCombat.WorldItemPickup.Spawn(
+                            dropOrigin,
+                            slingshot,
+                            remainder,
+                            Vector3.up * 0.5f + transform.forward * 0.6f);
+                        Debug.LogWarning("[PlayerWeaponUpgradeState] Backpack full! Dropped Homestead Slingshot onto the ground near player.");
+                    }
+                    else
+                    {
+                        Debug.Log("[PlayerWeaponUpgradeState] 🏹 Awarded Homestead Slingshot for unlocking Corn Doctrine Node 1!");
+                    }
                 }
             }
 

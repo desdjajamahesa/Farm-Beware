@@ -38,19 +38,17 @@ namespace FeaturesKitchen
                 PlayerWaterBottle.Instance.RefillWater(_heldWater);
             }
 
-            // Refund ingredients to player inventory
-            if (targetInventory != null)
+            // Refund ingredients to player inventory (forwarding full quantity to overflow if targetInventory is null)
+            foreach (var snap in _heldIngredients)
             {
-                foreach (var snap in _heldIngredients)
+                if (snap.item != null && snap.quantity > 0)
                 {
-                    if (snap.item != null && snap.quantity > 0)
+                    int leftover = targetInventory != null
+                        ? targetInventory.AddItemReturningRemainder(snap.item, snap.quantity)
+                        : snap.quantity;
+                    if (leftover > 0)
                     {
-                        int added = targetInventory.AddItemAmount(snap.item, snap.quantity);
-                        int leftover = snap.quantity - added;
-                        if (leftover > 0)
-                        {
-                            onOverflow?.Invoke(snap.item, leftover);
-                        }
+                        onOverflow?.Invoke(snap.item, leftover);
                     }
                 }
             }

@@ -196,12 +196,25 @@ public class KitchenStove : MonoBehaviour, IInteractable
     public InventorySlot CookedOutputSlot => GetFirstOutputSlot() ?? cookedOutputSlot;
     public bool HasCookedOutput => HasAnyCookedOutput || (cookedOutputSlot != null && !cookedOutputSlot.IsEmpty && cookedOutputSlot.quantity > 0);
 
-    public ItemData PendingOutputItem => _pendingOutputItem;
-    public int PendingOutputCount => _pendingOutputCount;
-    public bool HasPendingOutput => _pendingOutputItem != null && _pendingOutputCount > 0;
+    [Serializable]
+    public struct PendingOverflowEntry
+    {
+        public ItemData item;
+        public int count;
 
-    private ItemData _pendingOutputItem;
-    private int _pendingOutputCount;
+        public PendingOverflowEntry(ItemData item, int count)
+        {
+            this.item = item;
+            this.count = count;
+        }
+    }
+
+    public ItemData PendingOutputItem => _pendingOverflowItems.Count > 0 ? _pendingOverflowItems[0].item : null;
+    public int PendingOutputCount => _pendingOverflowItems.Count > 0 ? _pendingOverflowItems[0].count : 0;
+    public bool HasPendingOutput => _pendingOverflowItems.Count > 0;
+    public IReadOnlyList<PendingOverflowEntry> PendingOverflowItems => _pendingOverflowItems;
+
+    private readonly List<PendingOverflowEntry> _pendingOverflowItems = new List<PendingOverflowEntry>();
 
     #endregion
 
@@ -292,15 +305,15 @@ public class KitchenStove : MonoBehaviour, IInteractable
 
     private void Start()
     {
-        // Migrate any legacy pending outputs into cooked output slot if empty
-        if (HasPendingOutput && (cookedOutputSlot == null || cookedOutputSlot.IsEmpty))
+        // Migrate single legacy pending output into cooked output slot if empty
+        if (_pendingOverflowItems.Count == 1 && (cookedOutputSlot == null || cookedOutputSlot.IsEmpty))
         {
             if (cookedOutputSlot == null) cookedOutputSlot = new InventorySlot();
-            cookedOutputSlot.item = _pendingOutputItem;
-            cookedOutputSlot.quantity = _pendingOutputCount;
-            _pendingOutputItem = null;
-            _pendingOutputCount = 0;
+            cookedOutputSlot.item = _pendingOverflowItems[0].item;
+            cookedOutputSlot.quantity = _pendingOverflowItems[0].count;
+            _pendingOverflowItems.Clear();
             OnCookedOutputChanged?.Invoke(cookedOutputSlot.item, cookedOutputSlot.quantity);
+            OnPendingOutputChanged?.Invoke(null, 0);
         }
     }
 
@@ -652,9 +665,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
         {
             slot.escrowContainer.ReleaseHold(targetInventory, (overflowItem, overflowCount) =>
             {
-                _pendingOutputItem = overflowItem;
-                _pendingOutputCount += overflowCount;
-                OnPendingOutputChanged?.Invoke(_pendingOutputItem, _pendingOutputCount);
+                EnqueuePendingOverflow(overflowItem, overflowCount);
                 Debug.LogWarning($"[KitchenStove] Inventory full during rollback! {overflowCount}x {overflowItem.itemName} held on stove.");
             });
         }
@@ -795,20 +806,59 @@ public class KitchenStove : MonoBehaviour, IInteractable
         return null;
     }
 
+    private void EnqueuePendingOverflow(ItemData item, int count)
+    {
+        if (item == null || count <= 0) return;
+
+        for (int i = 0; i < _pendingOverflowItems.Count; i++)
+        {
+            if (_pendingOverflowItems[i].item == item)
+            {
+                var updated = _pendingOverflowItems[i];
+                updated.count += count;
+                _pendingOverflowItems[i] = updated;
+                OnPendingOutputChanged?.Invoke(PendingOutputItem, PendingOutputCount);
+                return;
+            }
+        }
+
+        _pendingOverflowItems.Add(new PendingOverflowEntry(item, count));
+        OnPendingOutputChanged?.Invoke(PendingOutputItem, PendingOutputCount);
+    }
+
     public bool TryClaimPendingOutput(InventoryComponent inventory)
     {
         if (!HasPendingOutput || inventory == null) return false;
 
-        int added = inventory.AddItemAmount(_pendingOutputItem, _pendingOutputCount);
-        _pendingOutputCount -= added;
-        if (_pendingOutputCount <= 0)
+        int totalAdded = 0;
+        for (int i = 0; i < _pendingOverflowItems.Count; i++)
         {
-            _pendingOutputItem = null;
-            _pendingOutputCount = 0;
+            var entry = _pendingOverflowItems[i];
+            if (entry.item == null || entry.count <= 0)
+            {
+                _pendingOverflowItems.RemoveAt(i);
+                i--;
+                continue;
+            }
+
+            int remainder = inventory.AddItemReturningRemainder(entry.item, entry.count);
+            int added = entry.count - remainder;
+            totalAdded += added;
+
+            if (remainder <= 0)
+            {
+                _pendingOverflowItems.RemoveAt(i);
+                i--;
+            }
+            else if (added > 0)
+            {
+                entry.count = remainder;
+                _pendingOverflowItems[i] = entry;
+            }
         }
 
-        OnPendingOutputChanged?.Invoke(_pendingOutputItem, _pendingOutputCount);
-        return added > 0;
+        OnPendingOutputChanged?.Invoke(PendingOutputItem, PendingOutputCount);
+        return totalAdded > 0;
     }
 
     public void PlayCookingFeedback()
@@ -894,8 +944,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
         cookedOutputSlot.item = null;
         cookedOutputSlot.quantity = 0;
 
-        _pendingOutputItem = null;
-        _pendingOutputCount = 0;
+        _pendingOverflowItems.Clear();
 
         StopCookingFeedback();
         OnCookedOutputChanged?.Invoke(null, 0);
