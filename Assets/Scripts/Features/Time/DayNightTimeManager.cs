@@ -158,6 +158,7 @@ namespace FeaturesTime
         private int lastEmittedHour = -1;
         private int lastEmittedMinute = -1;
         private EnvironmentPhase lastEmittedPhase = (EnvironmentPhase)(-1);
+        private bool _suppressTimeManagerMirrorCallbacks = false;
 
         #endregion
 
@@ -333,6 +334,8 @@ namespace FeaturesTime
 
         private void HandleTimeManagerPhaseChanged(TimeManager.DayPhase phase)
         {
+            if (_suppressTimeManagerMirrorCallbacks) return;
+
             if (phase == TimeManager.DayPhase.Night)
             {
                 currentSpeedMultiplier = 1.0f;
@@ -349,6 +352,8 @@ namespace FeaturesTime
 
         private void HandleTimeManagerDayChanged(int newDay)
         {
+            if (_suppressTimeManagerMirrorCallbacks) return;
+
             currentDay = newDay;
             daytimeElapsedSeconds = 0f;
             duskWarningTriggered = false;
@@ -785,7 +790,6 @@ namespace FeaturesTime
             {
                 OnDayChanged?.Invoke(currentDay);
                 OnAnyDayTransitioned?.Invoke(currentDay);
-                _corePhaseChanged?.Invoke(currentDay, (FarmBeware.Core.Runtime.DayPhase)currentPhase);
             }
         }
 
@@ -809,9 +813,17 @@ namespace FeaturesTime
             currentHour = dayStartHour;
             if (TimeManager.Instance != null)
             {
-                currentDay = TimeManager.Instance.currentDay + 1;
-                TimeManager.Instance.AdvanceToNextDay();
-                currentDay = TimeManager.Instance.currentDay;
+                _suppressTimeManagerMirrorCallbacks = true;
+                try
+                {
+                    currentDay = TimeManager.Instance.currentDay + 1;
+                    TimeManager.Instance.AdvanceToNextDay();
+                    currentDay = TimeManager.Instance.currentDay;
+                }
+                finally
+                {
+                    _suppressTimeManagerMirrorCallbacks = false;
+                }
             }
             else
             {
