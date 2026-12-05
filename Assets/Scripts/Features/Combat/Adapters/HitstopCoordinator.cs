@@ -243,7 +243,7 @@ namespace FeaturesCombat.Adapters
             }
         }
 
-        private void RestoreSlot(int index, bool restoreComponents = true)
+        private void RestoreSlot(int index, bool restoreComponents = true, bool applyPendingKnockback = true)
         {
             ref HitstopEntry entry = ref _registry[index];
 
@@ -259,7 +259,7 @@ namespace FeaturesCombat.Adapters
                 if (entry.TargetRigidbody != null)
                 {
                     entry.TargetRigidbody.linearDamping = entry.OriginalLinearDamping;
-                    if (entry.HasPendingKnockback && !entry.TargetRigidbody.isKinematic)
+                    if (applyPendingKnockback && entry.HasPendingKnockback && !entry.TargetRigidbody.isKinematic)
                     {
                         entry.TargetRigidbody.AddForce(entry.PendingKnockbackImpulse, ForceMode.Impulse);
                     }
@@ -297,7 +297,7 @@ namespace FeaturesCombat.Adapters
         /// If restoreState is true, original component values are applied; otherwise references are silently wiped.
         /// Zero-GC allocation guaranteed.
         /// </summary>
-        public void Unregister(GameObject target, bool restoreState = false)
+        public void Unregister(GameObject target, bool restoreState = false, bool applyPendingKnockback = true)
         {
             if (target == null || _activeCount == 0) return;
             int targetId = target.GetInstanceID();
@@ -306,7 +306,7 @@ namespace FeaturesCombat.Adapters
             {
                 if (_registry[i].InUse && _registry[i].InstanceId == targetId)
                 {
-                    RestoreSlot(i, restoreState);
+                    RestoreSlot(i, restoreState, applyPendingKnockback);
                     break;
                 }
             }

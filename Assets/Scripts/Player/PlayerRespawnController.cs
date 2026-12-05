@@ -108,25 +108,104 @@ public class PlayerRespawnController : MonoBehaviour
         {
             SaveSystemManager.Instance.OnLoadCompleted -= HandleSaveLoaded;
         }
+
+        if (isRespawning || isDefeated)
+        {
+            UIModalHelper.RemovePauseLock("DeathScreenUI");
+            EnsurePlayerReferences();
+            if (playerControl != null)
+            {
+                playerControl.RemoveInputLock("Respawn");
+            }
+            isRespawning = false;
+            isDefeated = false;
+        }
+    }
+
+    private void EnsurePlayerReferences()
+    {
+        if (playerStats == null)
+        {
+            playerStats = GetComponent<PlayerStats>() ?? FindFirstObjectByType<PlayerStats>();
+        }
+        if (playerControl == null)
+        {
+            playerControl = GetComponent<PlayerControl>() ?? FindFirstObjectByType<PlayerControl>();
+        }
+        if (playerRb == null)
+        {
+            playerRb = GetComponent<Rigidbody>() ?? (playerStats != null ? playerStats.GetComponent<Rigidbody>() : null);
+        }
+    }
+
+    private void CleanupCombatAndHitstopState()
+    {
+        EnsurePlayerReferences();
+
+        var activeGrapples = FindObjectsByType<ColossusGrappleAbility>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+        for (int i = 0; i < activeGrapples.Length; i++)
+        {
+            if (activeGrapples[i] != null && activeGrapples[i].IsGrappling)
+            {
+                activeGrapples[i].ForceReleaseGrapple();
+            }
+        }
+
+        var hazard = GetComponent<FeaturesCombat.Core.Physics.AirborneHazardEntity>();
+        if (hazard != null)
+        {
+            hazard.DeactivateHazard();
+        }
+
+        if (playerControl != null)
+        {
+            playerControl.ClearCombatLocksAndActiveActions();
+        }
+        else
+        {
+            GetComponent<PlayerEquipment>()?.CancelActiveAttackSwing();
+        }
+
+        // Unregister hitstop after combat cancellation so EndActiveSwingTrailAndHitbox does not overwrite restored Animator.speed
+        if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance && FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
+        {
+            FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject, restoreState: true, applyPendingKnockback: false);
+            if (playerControl != null && playerControl.gameObject != gameObject)
+            {
+                FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(playerControl.gameObject, restoreState: true, applyPendingKnockback: false);
+            }
+        }
+
+        if (playerRb != null && !playerRb.isKinematic)
+        {
+            playerRb.linearVelocity = Vector3.zero;
+            playerRb.angularVelocity = Vector3.zero;
+        }
+    }
+
+    private static void CloseAllActiveModals()
+    {
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.CloseAll();
+        }
+        else if (ServiceLocator.TryResolve<IModalStackService>(out var modalService) && modalService != null)
+        {
+            modalService.CloseAll();
+        }
     }
 
     private void HandleSaveLoaded(GameSaveData data)
     {
         isDefeated = false;
         isRespawning = false;
-        if (DeathScreenUI.Instance != null)
+        if (DeathScreenUI.HasInstance && DeathScreenUI.Instance != null)
         {
             DeathScreenUI.Instance.CloseInstant();
         }
-        if (playerControl != null)
-        {
-            playerControl.RemoveInputLock("Respawn");
-        }
-        else
-        {
-            playerControl = GetComponent<PlayerControl>() ?? FindFirstObjectByType<PlayerControl>();
-            playerControl?.RemoveInputLock("Respawn");
-        }
+
+        CleanupCombatAndHitstopState();
+        playerControl?.RemoveInputLock("Respawn");
 
         var anim = GetComponentInChildren<Animator>();
         if (PlayerControl.HasAnimatorParameter(anim, "IsDead", AnimatorControllerParameterType.Bool))
@@ -141,13 +220,21 @@ public class PlayerRespawnController : MonoBehaviour
         if (isRespawning || isDefeated) return;
         isDefeated = true;
 
-        // 1. Lock player movement and action input
+        EnsurePlayerReferences();
+
+        // 1. Close all active modals before DeathScreenUI opens so none remain stacked or hold locks
+        CloseAllActiveModals();
+
+        // 2. Lock player movement and action input for death/respawn flow before hitstop restore
         if (playerControl != null)
         {
             playerControl.AddInputLock("Respawn");
         }
 
-        if (playerRb != null)
+        // 3. Clean active boss grapples, hazards, residual combat/stun locks, and hitstop state
+        CleanupCombatAndHitstopState();
+
+        if (playerRb != null && !playerRb.isKinematic)
         {
             playerRb.linearVelocity = Vector3.zero;
             playerRb.angularVelocity = Vector3.zero;
@@ -184,20 +271,25 @@ public class PlayerRespawnController : MonoBehaviour
         isRespawning = true;
         isDefeated = false;
 
+        EnsurePlayerReferences();
+
         // Restore game simulation speed via central pause lock stack
         UIModalHelper.RemovePauseLock("DeathScreenUI");
 
-        // Lock player control input during respawn transition
+        // Close Death Screen if still open, then ensure no active modals or residual locks survive
+        if (DeathScreenUI.HasInstance && DeathScreenUI.Instance != null && DeathScreenUI.Instance.IsOpen)
+        {
+            DeathScreenUI.Instance.Close();
+        }
+        CloseAllActiveModals();
+
+        // Lock player control input during respawn transition before restoring hitstop state
         if (playerControl != null)
         {
             playerControl.AddInputLock("Respawn");
         }
 
-        // Close Death Screen if still open
-        if (DeathScreenUI.Instance != null && DeathScreenUI.Instance.IsOpen)
-        {
-            DeathScreenUI.Instance.Close();
-        }
+        CleanupCombatAndHitstopState();
 
         // 2. Fade screen to black (Fade In)
         var fadeService = ServiceLocator.Resolve<IFadeService>();
@@ -230,6 +322,11 @@ public class PlayerRespawnController : MonoBehaviour
         if (DayNightTimeManager.Instance != null)
         {
             DayNightTimeManager.Instance.SetTime(DayNightTimeManager.Instance.DayStartHour);
+        }
+
+        if (PlayerStanceManager.Instance != null)
+        {
+            PlayerStanceManager.Instance.TransitionToPhase(FarmBeware.Core.Runtime.DayPhase.Day);
         }
 
         // 5. Restore player vitals to morning state (100% HP, stamina, hunger, thirst)
@@ -273,8 +370,11 @@ public class PlayerRespawnController : MonoBehaviour
         }
         else if (playerRb != null)
         {
-            playerRb.linearVelocity = Vector3.zero;
-            playerRb.angularVelocity = Vector3.zero;
+            if (!playerRb.isKinematic)
+            {
+                playerRb.linearVelocity = Vector3.zero;
+                playerRb.angularVelocity = Vector3.zero;
+            }
             playerRb.position = respawnPos;
             playerRb.rotation = respawnRot;
         }
@@ -303,10 +403,17 @@ public class PlayerRespawnController : MonoBehaviour
             yield return new WaitForSeconds(0.6f);
         }
 
-        // 8. Unlock player controls and display recovery message
+        // 8. Final safety cleanup & unlock player controls
+        if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance && FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
+        {
+            FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject, restoreState: true, applyPendingKnockback: false);
+        }
+
         if (playerControl != null)
         {
             playerControl.RemoveInputLock("Respawn");
+            playerControl.CancelStun();
+            playerControl.RemoveInputLock("ColossusGrapple");
         }
 
         var floatingText = ServiceLocator.Resolve<IFloatingTextService>();

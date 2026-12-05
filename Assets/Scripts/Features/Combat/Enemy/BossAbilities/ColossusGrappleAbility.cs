@@ -60,6 +60,9 @@ namespace FeaturesCombat
             if (Time.time - lastGrappleTime < cooldown) return;
             if (bossEnemy.PlayerTarget == null) return;
 
+            var playerDmg = bossEnemy.PlayerTarget.GetComponent<IDamageable>();
+            if (playerDmg != null && playerDmg.IsDead) return;
+
             // Check if player is within close grapple radius
             float dist = Vector3.Distance(transform.position, bossEnemy.PlayerTarget.position);
             if (dist <= grabRange && !NightBrawlManager.IsInsideHouse(bossEnemy.PlayerTarget.position))
@@ -68,9 +71,12 @@ namespace FeaturesCombat
             }
         }
 
-        private void HandleBossActionInterrupted()
+        /// <summary>
+        /// Forces any active grapple sequence to abort immediately and releases the player lock.
+        /// </summary>
+        public void ForceReleaseGrapple()
         {
-            if (!isGrappling) return;
+            if (!isGrappling && lockedPlayerContext == null) return;
 
             StopAllCoroutines();
             ReleaseGrappleLock();
@@ -80,6 +86,12 @@ namespace FeaturesCombat
             }
             isGrappling = false;
             lastGrappleTime = Time.time;
+        }
+
+        private void HandleBossActionInterrupted()
+        {
+            if (!isGrappling) return;
+            ForceReleaseGrapple();
         }
 
         private void ReleaseGrappleLock()
@@ -122,11 +134,15 @@ namespace FeaturesCombat
 
             yield return new WaitForSeconds(0.4f);
 
-            // 2. Verify boss is still alive and target remains within range
+            // 2. Verify boss is still alive and target remains alive within range
             if (bossEnemy != null && !bossEnemy.IsDead && bossEnemy.PlayerTarget != null && !NightBrawlManager.IsInsideHouse(bossEnemy.PlayerTarget.position))
             {
+                var preCheckDmg = playerCtrl != null ? playerCtrl.GetPlayerComponent<IDamageable>() : null;
+                preCheckDmg ??= bossEnemy.PlayerTarget.GetComponent<IDamageable>();
+                bool playerAliveBeforeGrab = (preCheckDmg == null || !preCheckDmg.IsDead) && (playerCtrl == null || playerCtrl.Health > 0);
+
                 float currentDist = Vector3.Distance(transform.position, bossEnemy.PlayerTarget.position);
-                if (currentDist <= grabRange + 0.6f && playerCtrl != null)
+                if (playerAliveBeforeGrab && currentDist <= grabRange + 0.6f && playerCtrl != null)
                 {
                     // Grapple succeeded: apply named lock to player controls
                     lockedPlayerContext = playerCtrl;
@@ -143,16 +159,24 @@ namespace FeaturesCombat
                     // Hold player (hold phase)
                     yield return new WaitForSeconds(holdDuration);
 
-                    if (bossEnemy != null && !bossEnemy.IsDead)
+                    if (bossEnemy != null && !bossEnemy.IsDead && bossEnemy.PlayerTarget != null)
                     {
-                        // Slam phase
                         var playerDmg = playerCtrl.GetPlayerComponent<IDamageable>() ?? bossEnemy.PlayerTarget.GetComponent<IDamageable>();
-                        int scaledGrappleDmg = Mathf.Max(1, Mathf.RoundToInt(grappleDamage * bossEnemy.DayDamageScale));
-                        playerDmg?.TakeDamage(scaledGrappleDmg, playerCtrl.Transform.position, Vector3.down);
+                        bool playerAliveAtSlam = (playerDmg == null || !playerDmg.IsDead) && playerCtrl.Health > 0;
+                        if (playerAliveAtSlam)
+                        {
+                            // Slam phase
+                            int scaledGrappleDmg = Mathf.Max(1, Mathf.RoundToInt(grappleDamage * bossEnemy.DayDamageScale));
+                            playerDmg?.TakeDamage(scaledGrappleDmg, playerCtrl.Transform.position, Vector3.down);
 
-                        // Apply stun and measured knockback within PlayerControl bounds
-                        playerCtrl.ApplyStun(stunDuration);
-                        playerCtrl.ApplyKnockback(-transform.forward + Vector3.up * 0.2f, 7.5f);
+                            // Only apply stun and knockback if the slam did NOT kill the player
+                            bool playerDiedFromSlam = (playerDmg != null && playerDmg.IsDead) || playerCtrl.Health <= 0;
+                            if (!playerDiedFromSlam)
+                            {
+                                playerCtrl.ApplyStun(stunDuration);
+                                playerCtrl.ApplyKnockback(-transform.forward + Vector3.up * 0.2f, 7.5f);
+                            }
+                        }
                     }
 
                     // Release control lock (safety unlock)

@@ -723,11 +723,43 @@ public partial class PlayerControl
     private Coroutine stunCoroutine;
 
     /// <summary>
+    /// Cancels any active stun coroutine and removes the "Stun" input lock.
+    /// </summary>
+    public void CancelStun()
+    {
+        if (stunCoroutine != null)
+        {
+            StopCoroutine(stunCoroutine);
+            stunCoroutine = null;
+        }
+        RemoveInputLock("Stun");
+    }
+
+    /// <summary>
+    /// Clears residual combat/boss input locks and aborts active combat, farming, and dodge actions.
+    /// </summary>
+    public void ClearCombatLocksAndActiveActions()
+    {
+        CancelStun();
+        RemoveInputLock("ColossusGrapple");
+        CancelActiveCombatAction();
+        CancelFarmAction();
+        CancelDodgeForCombatTransition();
+        StopMovement();
+    }
+
+    /// <summary>
     /// Applies a temporary stun to the player (e.g., from a boss grapple slam).
     /// Includes a safety timeout coroutine so input is never permanently locked.
     /// </summary>
     public void ApplyStun(float duration)
     {
+        if (duration <= 0f || (playerStats != null && playerStats.IsDead))
+        {
+            CancelStun();
+            return;
+        }
+
         if (stunCoroutine != null)
         {
             StopCoroutine(stunCoroutine);

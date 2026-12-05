@@ -200,7 +200,8 @@ namespace FeaturesCombat
                         playerDmg?.TakeDamage(scaledAoeDmg, bossEnemy.PlayerTarget.position, (bossEnemy.PlayerTarget.position - transform.position).normalized);
 
                         var playerCtrl = bossEnemy.PlayerTarget.GetComponent<IPlayerContext>();
-                        if (playerCtrl != null)
+                        bool playerAlive = (playerDmg == null || !playerDmg.IsDead) && (playerCtrl == null || playerCtrl.Health > 0);
+                        if (playerCtrl != null && playerAlive)
                         {
                             Vector3 kbDir = (bossEnemy.PlayerTarget.position - transform.position).normalized;
                             kbDir.y = 0.2f;
