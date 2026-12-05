@@ -1,4 +1,5 @@
 using UnityEngine;
+using FarmBeware.Core.Runtime;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -163,8 +164,12 @@ namespace FeaturesCamera
             Vector3 targetCenter = target.position + targetOffset;
             Vector3 targetPosition = targetCenter - (rotation * Vector3.forward * distance);
 
-            // Smooth follow + Shake offset
-            Vector3 smoothedPos = Vector3.Lerp(transform.position, targetPosition, Time.deltaTime * smoothSpeed);
+            // Smooth follow + Shake offset (uses unscaledDeltaTime during Boss Focus pause)
+            bool useUnscaled = ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+                               cutscene != null &&
+                               cutscene.IsBossFocusActive;
+            float dt = useUnscaled ? Time.unscaledDeltaTime : Time.deltaTime;
+            Vector3 smoothedPos = Vector3.Lerp(transform.position, targetPosition, dt * smoothSpeed);
 
             Vector3 managerShakePos = Vector3.zero;
             Quaternion managerShakeRot = Quaternion.identity;
@@ -175,7 +180,7 @@ namespace FeaturesCamera
             }
 
             transform.position = smoothedPos + shakeOffset + managerShakePos;
-            transform.rotation = Quaternion.Slerp(transform.rotation, rotation * managerShakeRot, Time.deltaTime * smoothSpeed);
+            transform.rotation = Quaternion.Slerp(transform.rotation, rotation * managerShakeRot, dt * smoothSpeed);
         }
 
         /// <summary>

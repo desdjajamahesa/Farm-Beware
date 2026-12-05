@@ -34,9 +34,13 @@ namespace FeaturesCombat
 
             if (enemy.isBoss)
             {
-                if (Random.value <= enemy.goldChance)
+                AwardCombatGold(enemy, enemy.minGold, enemy.maxGold, isOverdrive, 1);
+
+                ItemData bossCoreItem = ResolveFallbackMaterial(enemy.enemyType);
+                int guaranteedCores = Mathf.Max(1, enemy.BossCoreDropCount);
+                if (bossCoreItem != null)
                 {
-                    AwardCombatGold(enemy, enemy.minGold, enemy.maxGold, isOverdrive);
+                    SpawnSpreadDrops(enemy.transform.position, bossCoreItem, guaranteedCores, tossDir);
                 }
 
                 if (enemy.EnemyData != null && enemy.EnemyData.lootDrops != null && enemy.EnemyData.lootDrops.Count > 0)
@@ -44,7 +48,7 @@ namespace FeaturesCombat
                     for (int i = 0; i < enemy.EnemyData.lootDrops.Count; i++)
                     {
                         var entry = enemy.EnemyData.lootDrops[i];
-                        if (entry.item == null || IsSeedDrop(entry.item)) continue;
+                        if (entry.item == null || IsSeedDrop(entry.item) || entry.item == bossCoreItem) continue;
 
                         float effectiveChance = Core.PureLogic.NightOverdriveEvaluator.CalculateOverdriveDropChance(entry.dropChance, isOverdrive);
                         if (Random.value <= effectiveChance)
@@ -53,15 +57,11 @@ namespace FeaturesCombat
                         }
                     }
                 }
-                else if (enemy.dropMaterial != null && Random.value <= Core.PureLogic.NightOverdriveEvaluator.CalculateOverdriveDropChance(enemy.dropChance, isOverdrive))
-                {
-                    int dropCount = Mathf.Clamp(Random.Range(enemy.minDropCount, enemy.maxDropCount + 1), 1, 20);
-                    SpawnSpreadDrops(enemy.transform.position, enemy.dropMaterial, dropCount, tossDir);
-                }
             }
             else
             {
-                // Regular enemies: mutually exclusive 50% Monster Material OR 50% Gold (prevents BUG 021 double-drop & BUG 022 zero-drop)
+                // Regular enemies: mutually exclusive 50% Monster Material OR 50% Gold (Elite Surge grants 2x drops & gold)
+                int eliteMult = enemy.IsEliteSurge ? 2 : 1;
                 ItemData matItem = null;
                 int matMin = enemy.minDropCount > 0 ? enemy.minDropCount : 1;
                 int matMax = enemy.maxDropCount >= matMin ? enemy.maxDropCount : 3;
@@ -91,14 +91,14 @@ namespace FeaturesCombat
                 float effectiveMatChance = Core.PureLogic.NightOverdriveEvaluator.CalculateOverdriveDropChance(baseMatChance, isOverdrive);
                 if (matItem != null && RollMaterialInsteadOfGold(effectiveMatChance, Random.value))
                 {
-                    int dropCount = Mathf.Clamp(Random.Range(matMin, matMax + 1), 1, 20);
+                    int dropCount = Mathf.Clamp(Random.Range(matMin, matMax + 1) * eliteMult, 1, 20);
                     SpawnSpreadDrops(enemy.transform.position, matItem, dropCount, tossDir);
                 }
                 else
                 {
-                    int minG = enemy.minGold > 0 ? enemy.minGold : 200;
-                    int maxG = enemy.maxGold >= minG ? enemy.maxGold : 500;
-                    AwardCombatGold(enemy, minG, maxG, isOverdrive);
+                    int minG = enemy.minGold > 0 ? enemy.minGold : 120;
+                    int maxG = enemy.maxGold >= minG ? enemy.maxGold : 260;
+                    AwardCombatGold(enemy, minG, maxG, isOverdrive, eliteMult);
                 }
             }
 
@@ -123,9 +123,9 @@ namespace FeaturesCombat
             };
         }
 
-        private static void AwardCombatGold(EnemyBase enemy, int minGold, int maxGold, bool isOverdrive)
+        private static void AwardCombatGold(EnemyBase enemy, int minGold, int maxGold, bool isOverdrive, int multiplier = 1)
         {
-            int baseGold = Random.Range(minGold, maxGold + 1);
+            int baseGold = Random.Range(minGold, maxGold + 1) * Mathf.Max(1, multiplier);
             int goldAmount = Core.PureLogic.NightOverdriveEvaluator.CalculateOverdriveGold(baseGold, isOverdrive);
             var wallet = ServiceLocator.Resolve<IWalletService>();
             if (wallet != null && goldAmount > 0)

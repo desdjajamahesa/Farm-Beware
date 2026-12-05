@@ -67,6 +67,29 @@ namespace FeaturesCombat
         public int maxGold = 500;
         [Range(0f, 1f)] public float goldChance = 0.5f;
 
+        [Header("V0.4 Modifiers")]
+        public bool IsEliteSurge { get; private set; }
+        public int BossCoreDropCount { get; private set; } = 1;
+
+        public void SetBossCoreDropCount(int count)
+        {
+            BossCoreDropCount = Mathf.Max(1, count);
+        }
+
+        /// <summary>
+        /// Promotes a non-boss enemy into an Elite Surge variant (1.8x Max HP, 2x Loot/Gold, MPB magenta tint).
+        /// Never touches renderer.material (MaterialPropertyBlock only).
+        /// </summary>
+        public void ApplyEliteSurgeModifier()
+        {
+            if (isBoss || IsEliteSurge) return;
+            IsEliteSurge = true;
+            maxHealth = Mathf.Max(1, Mathf.RoundToInt(maxHealth * 1.8f));
+            currentHealth = maxHealth;
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+            SetRendererColor(new Color(0.95f, 0.35f, 1.0f));
+        }
+
         // Internal state
         public bool IsDead => currentHealth <= 0;
         public bool IsPerformingSkill { get => isPerformingSkill; set => isPerformingSkill = value; }
@@ -403,7 +426,7 @@ namespace FeaturesCombat
                     isBoss = false;
                     dropMaterial = db?.GetItem("mat_mutated_root");
                     minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 200; maxGold = 500; goldChance = 0.5f;
+                    minGold = 120; maxGold = 260; goldChance = 0.5f;
                     break;
 
                 case EnemyType.CyclopsTuberMaw:
@@ -418,8 +441,8 @@ namespace FeaturesCombat
                     knockbackResistance = 0.35f;
                     isBoss = true;
                     dropMaterial = db?.GetItem("mat_cyclops_eye");
-                    minDropCount = 1; maxDropCount = 2; dropChance = 0.30f;
-                    minGold = 700; maxGold = 1000; goldChance = 0.70f;
+                    minDropCount = 1; maxDropCount = 2; dropChance = 1.0f;
+                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
                     break;
 
                 case EnemyType.TaroBrute:
@@ -435,7 +458,7 @@ namespace FeaturesCombat
                     isBoss = false;
                     dropMaterial = db?.GetItem("mat_hardened_root");
                     minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 200; maxGold = 500; goldChance = 0.5f;
+                    minGold = 120; maxGold = 260; goldChance = 0.5f;
                     break;
 
                 case EnemyType.TaroColossus:
@@ -450,8 +473,8 @@ namespace FeaturesCombat
                     knockbackResistance = 1.0f; // Immune to knockback
                     isBoss = true;
                     dropMaterial = db?.GetItem("mat_colossus_core");
-                    minDropCount = 1; maxDropCount = 1; dropChance = 0.20f;
-                    minGold = 700; maxGold = 1000; goldChance = 0.80f;
+                    minDropCount = 1; maxDropCount = 1; dropChance = 1.0f;
+                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
                     break;
 
                 case EnemyType.CornMusketeer:
@@ -467,7 +490,7 @@ namespace FeaturesCombat
                     isBoss = false;
                     dropMaterial = db?.GetItem("mat_kernel_shrapnel");
                     minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 200; maxGold = 500; goldChance = 0.5f;
+                    minGold = 120; maxGold = 260; goldChance = 0.5f;
                     break;
 
                 case EnemyType.TheRanger:
@@ -482,8 +505,8 @@ namespace FeaturesCombat
                     knockbackResistance = 1.0f; // Immune
                     isBoss = true;
                     dropMaterial = db?.GetItem("mat_cob_core");
-                    minDropCount = 1; maxDropCount = 2; dropChance = 0.15f;
-                    minGold = 700; maxGold = 1000; goldChance = 0.85f;
+                    minDropCount = 1; maxDropCount = 2; dropChance = 1.0f;
+                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
                     break;
             }
 
@@ -500,6 +523,18 @@ namespace FeaturesCombat
         private void Update()
         {
             if (IsDead) return;
+
+            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+                cutscene != null &&
+                (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
+            {
+                if (rb != null && !rb.isKinematic)
+                {
+                    SetLinearVelocity(Vector3.zero);
+                    SetAngularVelocity(Vector3.zero);
+                }
+                return;
+            }
 
             if (poiseTracker != null)
             {
@@ -1170,6 +1205,8 @@ namespace FeaturesCombat
             isBurrowed = false;
             isRootGuarded = false;
             isSummonedMinion = false;
+            IsEliteSurge = false;
+            BossCoreDropCount = 1;
             armor = originalArmor;
             if (_hasCapturedBaseStats && _baseCapturedType == enemyType)
             {
@@ -1260,14 +1297,14 @@ namespace FeaturesCombat
         /// Applies non-compounding day-based combat stat scaling derived from unscaled base stats.
         /// Safe for pooled reuse across days.
         /// </summary>
-        public void ApplyDayScaling(int day, Wave.WaveCampaignMode mode)
+        public void ApplyDayScaling(int day)
         {
             if (!_hasCapturedBaseStats || _baseCapturedType != enemyType)
             {
                 InitializeStatsByType();
             }
 
-            var profile = Wave.EnemyDayScalingEvaluator.Evaluate(day, mode);
+            var profile = Wave.EnemyDayScalingEvaluator.Evaluate(day);
             maxHealth = Mathf.Max(1, Mathf.RoundToInt(_baseMaxHealth * profile.HealthMultiplier));
             armor = Mathf.Max(0, Mathf.RoundToInt(_baseArmor * profile.ArmorMultiplier));
             originalArmor = armor;

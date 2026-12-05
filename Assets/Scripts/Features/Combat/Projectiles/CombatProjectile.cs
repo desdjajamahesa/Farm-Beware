@@ -64,6 +64,8 @@ namespace FeaturesCombat.Projectiles
         private bool _explodeOnHit = false;
         private float _explosionRadius = 0f;
         private bool _isCritShot = false;
+        private float _baseLifetime = 4.0f;
+        private float _activeLifetime = 4.0f;
         private readonly HashSet<IDamageable> _hitTargetsThisFlight = new HashSet<IDamageable>();
 
         public int RemainingPierces => _remainingPierces;
@@ -90,6 +92,8 @@ namespace FeaturesCombat.Projectiles
                 projectileTrail = GetComponent<TrailRenderer>();
             }
 
+            _baseLifetime = lifetime;
+            _activeLifetime = lifetime;
             EnsurePointLightConfiguration();
             InitializeGradientCache();
         }
@@ -135,7 +139,7 @@ namespace FeaturesCombat.Projectiles
             transform.position += step;
 
             // Timeout lifetime
-            if (Time.time - spawnTime >= lifetime)
+            if (Time.time - spawnTime >= _activeLifetime)
             {
                 Despawn();
             }
@@ -163,6 +167,7 @@ namespace FeaturesCombat.Projectiles
             _explodeOnHit = false;
             _explosionRadius = 0f;
             _isCritShot = false;
+            _activeLifetime = _baseLifetime > 0.01f ? _baseLifetime : lifetime;
             _hitTargetsThisFlight.Clear();
 
             EnsurePointLightConfiguration();
@@ -193,7 +198,7 @@ namespace FeaturesCombat.Projectiles
         /// <summary>
         /// Configures advanced player ranged weapon modifiers (Piercing Shot, Knockback, Kernel Explosion).
         /// </summary>
-        public void ConfigureRangedModifiers(int pierceCount, float knockbackForce, bool explodeOnHit, float explosionRadius, bool isCritShot = false)
+        public void ConfigureRangedModifiers(int pierceCount, float knockbackForce, bool explodeOnHit, float explosionRadius, bool isCritShot = false, float rangeMultiplier = 1.0f)
         {
             _initialPierces = Mathf.Max(0, pierceCount);
             _remainingPierces = _initialPierces;
@@ -201,6 +206,8 @@ namespace FeaturesCombat.Projectiles
             _explodeOnHit = explodeOnHit;
             _explosionRadius = Mathf.Max(0f, explosionRadius);
             _isCritShot = isCritShot;
+            float baseLife = _baseLifetime > 0.01f ? _baseLifetime : lifetime;
+            _activeLifetime = baseLife * Mathf.Max(0.5f, rangeMultiplier);
         }
 
         /// <summary>
@@ -340,6 +347,13 @@ namespace FeaturesCombat.Projectiles
                     if (_explodeOnHit && _explosionRadius > 0.1f && _isCritShot)
                     {
                         TriggerKernelSplashExplosion(hitPoint, Mathf.Max(1, Mathf.RoundToInt(effectiveDamage * 0.50f)), damageable);
+                    }
+
+                    // Corn 5-pc Set Bonus: Golden Ricochet (+8 Stamina + 35% weapon DMG to nearest enemy r=3.5m, ICD 1.5s)
+                    if (_isCritShot && shooterOwner != null)
+                    {
+                        var ricochetHandler = shooterOwner.GetComponent<FarmBeware.Core.Runtime.IGoldenRicochetHandler>();
+                        ricochetHandler?.TryTriggerGoldenRicochet(hitPoint, damageable);
                     }
                 }
 

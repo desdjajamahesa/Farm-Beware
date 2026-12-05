@@ -47,15 +47,15 @@ namespace FeaturesCombat.Wave
     }
 
     /// <summary>
-    /// Pure C# POCO class governing wave progression rules, enemy scheduling across 100-Day Greenhollow
-    /// and legacy 5-Day MVP modes, and win condition tracking for the Night Brawl combat phase.
+    /// Pure C# POCO class governing wave progression rules, enemy scheduling across the 100-Day Greenhollow
+    /// & Heartroot campaign (500 cumulative waves, 18 boss encounters), and win condition tracking.
     /// Operates without MonoBehaviour lifecycle or per-frame polling.
     /// </summary>
     public class WaveProgressionEngine
     {
-        public static WaveCampaignMode DefaultCampaignMode { get; set; } = WaveCampaignMode.HundredDayGreenhollow;
-
-        public WaveCampaignMode CampaignMode { get; set; } = DefaultCampaignMode;
+        public const float NormalIntermissionSeconds = 15f;
+        public const float BossIntermissionSeconds = 30f;
+        public const int SkipIntermissionGoldBonus = 100;
 
         private int _currentDay = 1;
         private int _currentWaveIndex = 0;
@@ -91,40 +91,75 @@ namespace FeaturesCombat.Wave
             return type == EnemyType.CyclopsTuberMaw || type == EnemyType.TaroColossus || type == EnemyType.TheRanger;
         }
 
-        public static int GetTotalWavesForDay(int day, WaveCampaignMode mode = WaveCampaignMode.HundredDayGreenhollow)
+        public static float GetIntermissionDelay(bool nextWaveIsBoss)
         {
-            int safeDay = Math.Max(1, day);
-            if (mode == WaveCampaignMode.FiveDayMvp)
+            return nextWaveIsBoss ? BossIntermissionSeconds : NormalIntermissionSeconds;
+        }
+
+        public static bool IsBossNight(int day)
+        {
+            switch (day)
             {
-                return Math.Min(5, safeDay);
+                case 40:
+                case 45:
+                case 50:
+                case 55:
+                case 60:
+                case 70:
+                case 75:
+                case 78:
+                case 80:
+                case 82:
+                case 85:
+                case 86:
+                case 90:
+                case 92:
+                case 95:
+                case 96:
+                case 100:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static int GetBossCoreDropCount(int day, EnemyType bossType)
+        {
+            if (!IsBossType(bossType)) return 0;
+
+            if ((day == 40 && bossType == EnemyType.CyclopsTuberMaw) ||
+                ((day == 70 || day == 90) && bossType == EnemyType.TaroColossus) ||
+                ((day == 96 || day == 100) && bossType == EnemyType.TheRanger))
+            {
+                return 2;
             }
 
+            return 1;
+        }
+
+        public static int GetTotalWavesForDay(int day)
+        {
+            int safeDay = Math.Max(1, day);
             if (safeDay <= 4) return safeDay;
             if (safeDay <= 90) return 5;
             if (safeDay <= 100) return 6;
             return (safeDay % 10 == 0) ? 6 : 5;
         }
 
-        public static int SumWavesUpToDay(int maxDay, WaveCampaignMode mode = WaveCampaignMode.HundredDayGreenhollow)
+        public static int SumWavesUpToDay(int maxDay)
         {
             int total = 0;
             for (int d = 1; d <= maxDay; d++)
             {
-                total += GetTotalWavesForDay(d, mode);
+                total += GetTotalWavesForDay(d);
             }
             return total;
         }
 
         public void StartNight(int day)
         {
-            StartNight(day, CampaignMode);
-        }
-
-        public void StartNight(int day, WaveCampaignMode mode)
-        {
-            CampaignMode = mode;
             _currentDay = Math.Max(1, day);
-            _totalWavesForDay = GetTotalWavesForDay(_currentDay, CampaignMode);
+            _totalWavesForDay = GetTotalWavesForDay(_currentDay);
             _currentWaveIndex = 0;
             _activeEnemiesRemaining = 0;
             _isNightActive = true;
@@ -143,7 +178,7 @@ namespace FeaturesCombat.Wave
         public void RestoreNightState(int day, int waveIndex, int activeEnemies)
         {
             _currentDay = Math.Max(1, day);
-            _totalWavesForDay = GetTotalWavesForDay(_currentDay, CampaignMode);
+            _totalWavesForDay = GetTotalWavesForDay(_currentDay);
             _currentWaveIndex = waveIndex;
             _activeEnemiesRemaining = activeEnemies;
             _isNightActive = true;
@@ -154,7 +189,7 @@ namespace FeaturesCombat.Wave
             int cumulative = 0;
             for (int w = 1; w < _currentWaveIndex; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
                 cumulative += schedule.Count;
             }
             _totalDefeatedEnemies = cumulative;
@@ -176,7 +211,7 @@ namespace FeaturesCombat.Wave
             // Pass 1: Compute total scheduled enemies
             for (int w = 1; w <= _totalWavesForDay; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
                 cumulative += schedule.Count;
             }
 
@@ -187,7 +222,7 @@ namespace FeaturesCombat.Wave
             cumulative = 0;
             for (int w = 1; w <= _totalWavesForDay; w++)
             {
-                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w, CampaignMode);
+                var schedule = GetEnemiesScheduleForDayAndWave(_currentDay, w);
                 cumulative += schedule.Count;
 
                 bool isBoss = false;
@@ -205,13 +240,13 @@ namespace FeaturesCombat.Wave
                 string title;
                 if (isBoss)
                 {
-                    if (CampaignMode == WaveCampaignMode.FiveDayMvp && w == 5 && _currentDay == 5)
-                    {
-                        title = "Final Climax: Dual Bosses";
-                    }
-                    else if (CampaignMode == WaveCampaignMode.HundredDayGreenhollow && _currentDay == 100 && w == _totalWavesForDay)
+                    if (_currentDay == 100 && w == _totalWavesForDay)
                     {
                         title = "Final Climax: The Ranger";
+                    }
+                    else if (_currentDay == 85 && w == _totalWavesForDay)
+                    {
+                        title = "Dual Guardian: Cyclops & Colossus";
                     }
                     else
                     {
@@ -246,7 +281,7 @@ namespace FeaturesCombat.Wave
             if (!_isNightActive) return new List<EnemyType>();
 
             _currentWaveIndex++;
-            List<EnemyType> enemies = GetEnemiesScheduleForDayAndWave(_currentDay, _currentWaveIndex, CampaignMode);
+            List<EnemyType> enemies = GetEnemiesScheduleForDayAndWave(_currentDay, _currentWaveIndex);
 
             // Enforce design rule: in boss waves, all non-boss monsters spawn first, and the boss(es) spawn strictly last as the climax
             enemies.Sort((a, b) =>
@@ -315,37 +350,24 @@ namespace FeaturesCombat.Wave
         }
 
         /// <summary>
-        /// Returns the predetermined enemy composition using the active DefaultCampaignMode.
+        /// Returns the predetermined enemy composition for a given day and wave (100-Day Greenhollow & Heartroot V0.4).
         /// </summary>
         public static List<EnemyType> GetEnemiesScheduleForDayAndWave(int day, int wave)
         {
-            return GetEnemiesScheduleForDayAndWave(day, wave, DefaultCampaignMode);
-        }
-
-        /// <summary>
-        /// Returns the predetermined enemy composition for a given day, wave, and campaign mode.
-        /// </summary>
-        public static List<EnemyType> GetEnemiesScheduleForDayAndWave(int day, int wave, WaveCampaignMode mode)
-        {
-            if (mode == WaveCampaignMode.FiveDayMvp)
-            {
-                return GetFiveDayMvpSchedule(day, wave);
-            }
-
             return GetHundredDayGreenhollowSchedule(day, wave);
         }
 
         private static List<EnemyType> GetHundredDayGreenhollowSchedule(int day, int wave)
         {
             int safeDay = Math.Max(1, day);
-            int totalWaves = GetTotalWavesForDay(safeDay, WaveCampaignMode.HundredDayGreenhollow);
+            int totalWaves = GetTotalWavesForDay(safeDay);
             int safeWave = Math.Clamp(wave, 1, totalWaves);
             var list = new List<EnemyType>(10);
 
-            // Milestone Boss Climax Waves: Day 40 Cyclops, Day 70 Colossus, Day 100 The Ranger
-            if (safeWave == totalWaves)
+            // 18 Boss Encounters across 17 Boss Nights (Day 85 spawns Dual Guardian: Cyclops + Colossus)
+            if (safeWave == totalWaves && IsBossNight(safeDay))
             {
-                if (safeDay == 40)
+                if (safeDay == 40 || safeDay == 45 || safeDay == 50 || safeDay == 55 || safeDay == 60)
                 {
                     list.Add(EnemyType.TuberMaw);
                     list.Add(EnemyType.TuberMaw);
@@ -355,7 +377,7 @@ namespace FeaturesCombat.Wave
                     return list;
                 }
 
-                if (safeDay == 70)
+                if (safeDay == 70 || safeDay == 75 || safeDay == 80 || safeDay == 90 || safeDay == 95)
                 {
                     list.Add(EnemyType.TuberMaw);
                     list.Add(EnemyType.TuberMaw);
@@ -367,7 +389,17 @@ namespace FeaturesCombat.Wave
                     return list;
                 }
 
-                if (safeDay == 100)
+                if (safeDay == 85)
+                {
+                    list.Add(EnemyType.TuberMaw);
+                    list.Add(EnemyType.TaroBrute);
+                    list.Add(EnemyType.CornMusketeer);
+                    list.Add(EnemyType.CyclopsTuberMaw);
+                    list.Add(EnemyType.TaroColossus);
+                    return list;
+                }
+
+                if (safeDay == 78 || safeDay == 82 || safeDay == 86 || safeDay == 92 || safeDay == 96 || safeDay == 100)
                 {
                     list.Add(EnemyType.TuberMaw);
                     list.Add(EnemyType.TaroBrute);
@@ -406,147 +438,6 @@ namespace FeaturesCombat.Wave
                     else if (mod == 1) list.Add(EnemyType.TaroBrute);
                     else if (mod == 2) list.Add(EnemyType.CornMusketeer);
                     else list.Add(safeDay >= 61 ? EnemyType.TaroBrute : EnemyType.TuberMaw);
-                }
-            }
-
-            return list;
-        }
-
-        private static List<EnemyType> GetFiveDayMvpSchedule(int day, int wave)
-        {
-            var list = new List<EnemyType>();
-
-            if (day == 1)
-            {
-                // Day 1: 1 wave (5 enemies)
-                list.Add(EnemyType.TuberMaw);
-                list.Add(EnemyType.TuberMaw);
-                list.Add(EnemyType.TuberMaw);
-                list.Add(EnemyType.TuberMaw);
-                list.Add(EnemyType.TaroBrute);
-            }
-            else if (day == 2)
-            {
-                // Day 2: 2 waves (4 + 5 enemies)
-                if (wave == 1)
-                {
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-                else
-                {
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-            }
-            else if (day == 3)
-            {
-                // Day 3: 3 waves (4 + 5 + 6 enemies)
-                if (wave == 1)
-                {
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                }
-                else if (wave == 2)
-                {
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                }
-                else
-                {
-                    // Wave 3: 6 enemies (5 regular enemies + Mini-boss Cyclops Tuber Maw climax)
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.CyclopsTuberMaw);
-                }
-            }
-            else if (day == 4)
-            {
-                // Day 4: 3 normal waves + W4 (4 regular enemies + 1 boss climax)
-                if (wave == 1)
-                {
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TuberMaw);
-                }
-                else if (wave == 2)
-                {
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TuberMaw);
-                }
-                else if (wave == 3)
-                {
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-                else
-                {
-                    // Wave 4: 4 regular enemies + 1 Boss (Taro Colossus) climax
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroColossus);
-                }
-            }
-            else
-            {
-                // Day 5: 3 normal (4 + 5 + 6) + W4 (1 boss) + W5 (3 regular enemies + 1 boss climax)
-                if (wave == 1)
-                {
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-                else if (wave == 2)
-                {
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-                else if (wave == 3)
-                {
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.CornMusketeer);
-                }
-                else if (wave == 4)
-                {
-                    // Wave 4 Boss: Taro Colossus
-                    list.Add(EnemyType.TaroColossus);
-                }
-                else
-                {
-                    // Wave 5 Boss + 3 enemies: 3 regular enemies + The Ranger climax
-                    list.Add(EnemyType.TaroBrute);
-                    list.Add(EnemyType.CornMusketeer);
-                    list.Add(EnemyType.TuberMaw);
-                    list.Add(EnemyType.TheRanger);
                 }
             }
 

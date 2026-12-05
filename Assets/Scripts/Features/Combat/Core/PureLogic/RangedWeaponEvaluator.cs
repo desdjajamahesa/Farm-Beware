@@ -97,7 +97,9 @@ namespace FeaturesCombat.Core.PureLogic
             int comboIndex = 0,
             bool isHeavyVolley = false,
             bool isSkillBarrage = false,
-            float playerDamageMultiplier = 1.0f)
+            float playerDamageMultiplier = 1.0f,
+            float armorProjectileSpeedBonus = 0f,
+            int armorHeavyVolleyExtraPierce = 0)
         {
             int clampedLv = Math.Clamp(weaponLevel, 1, 10);
             int scaledBase = (int)MathF.Round(Math.Max(1, weaponBaseDamage) * (1.0f + WeaponDamageBonusTable[clampedLv]));
@@ -178,6 +180,15 @@ namespace FeaturesCombat.Core.PureLogic
                     explosionRadius = 3.2f;
                     critChance += 0.15f;
                 }
+            }
+
+            if (armorProjectileSpeedBonus > 0f)
+            {
+                speed *= (1f + armorProjectileSpeedBonus);
+            }
+            if (isHeavyVolley && armorHeavyVolleyExtraPierce > 0)
+            {
+                pierceCount += armorHeavyVolleyExtraPierce;
             }
 
             int finalDamage = Math.Max(1, (int)MathF.Round(scaledBase * dmgMult));

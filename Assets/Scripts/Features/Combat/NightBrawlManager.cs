@@ -8,9 +8,7 @@ using FeaturesTime.UI;
 namespace FeaturesCombat
 {
     /// <summary>
-    /// Manager pengontrol gelombang pertempuran malam hari (Night Brawl).
-    /// Mengatur siklus gelombang 5 hari sesuai spesifikasi dokumen MVP:
-    /// Day 1 (1 Wave) s.d. Day 5 (5 Waves dengan klimaks 2 Boss sekaligus).
+    /// Manager pengontrol gelombang pertempuran malam hari (Night Brawl) untuk kampanye 100-Day Greenhollow & Heartroot (V0.4).
     /// </summary>
     public class NightBrawlManager : MonoBehaviour
     {
@@ -147,8 +145,7 @@ namespace FeaturesCombat
         [SerializeField] private int currentDay = 1;
         [SerializeField] private int currentWave = 0;
         [SerializeField] private int totalWaves = 1;
-        [SerializeField] private float waveIntermissionDelay = 30f;
-        [SerializeField] private Wave.WaveCampaignMode campaignMode = Wave.WaveCampaignMode.HundredDayGreenhollow;
+        [SerializeField] private float waveIntermissionDelay = 15f;
 
         [Header("Staggered Spawning Settings")]
         [Tooltip("Minimum interval in seconds between consecutive monster arrivals in a wave (6 to 10s range).")]
@@ -180,7 +177,7 @@ namespace FeaturesCombat
             {
                 if (_night1CutsceneWaitingRoutine != null) return NightEncounterPhase.WaitingForCutscene;
                 if (isSpawningWave) return NightEncounterPhase.SpawningWave;
-                if (intermissionCoroutine != null) return NightEncounterPhase.InterWaveRest;
+                if (intermissionCoroutine != null || _isIntermissionActive) return NightEncounterPhase.InterWaveRest;
                 if (isWaveInProgress || activeEnemies.Count > 0) return NightEncounterPhase.WaveCombatActive;
                 if (currentWave >= totalWaves && totalWaves > 0 && currentWave > 0) return NightEncounterPhase.EncounterCleared;
                 return NightEncounterPhase.DaytimeDormant;
@@ -276,11 +273,39 @@ namespace FeaturesCombat
             spawnIntervalMax = Mathf.Clamp(max, spawnIntervalMin, 5.0f);
         }
 
+        private float _intermissionElapsedTime = 0f;
+        private bool _isIntermissionActive = false;
+        private bool _intermissionSkipAwarded = false;
+        private int _elitesSpawnedTonight = 0;
+        public const float IntermissionSkipGraceDelay = 0.6f;
+
+        public bool CanAcceptIntermissionSkipInput()
+        {
+            return CurrentEncounterPhase == NightEncounterPhase.InterWaveRest &&
+                   _intermissionElapsedTime >= IntermissionSkipGraceDelay;
+        }
+
+        public bool TryConsumeIntermissionSkipBonus(FarmBeware.Core.Runtime.IWalletService wallet = null)
+        {
+            if (_intermissionSkipAwarded || !CanAcceptIntermissionSkipInput()) return false;
+            _intermissionSkipAwarded = true;
+            wallet ??= FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IWalletService>();
+            wallet?.AddGold(Wave.WaveProgressionEngine.SkipIntermissionGoldBonus);
+            return true;
+        }
+
+        public void SetIntermissionStateForTest(bool active, float elapsedSeconds, bool resetAwardFlag = true)
+        {
+            _isIntermissionActive = active;
+            _intermissionElapsedTime = Mathf.Max(0f, elapsedSeconds);
+            if (resetAwardFlag) _intermissionSkipAwarded = false;
+        }
+
         private void ValidateSpawnIntervals()
         {
-            if (waveIntermissionDelay < 30f)
+            if (waveIntermissionDelay < Wave.WaveProgressionEngine.NormalIntermissionSeconds)
             {
-                waveIntermissionDelay = 30f;
+                waveIntermissionDelay = Wave.WaveProgressionEngine.NormalIntermissionSeconds;
             }
             // Auto-migrate legacy 15s-20s serialized scene values to the 6-10s specification
             if (spawnIntervalMin > 4.0f || spawnIntervalMin < 1.0f)
@@ -305,15 +330,6 @@ namespace FeaturesCombat
         public bool IsNightBrawlActive => isWaveInProgress;
         public bool IsSpawningWave => isSpawningWave;
         public Wave.WaveProgressionEngine WaveEngine => waveEngine;
-        public Wave.WaveCampaignMode CampaignMode
-        {
-            get => waveEngine.CampaignMode;
-            set
-            {
-                campaignMode = value;
-                waveEngine.CampaignMode = value;
-            }
-        }
         public int CurrentWave => currentWave;
         public int TotalWaves => totalWaves;
 
@@ -387,6 +403,8 @@ namespace FeaturesCombat
                 StopCoroutine(intermissionCoroutine);
                 intermissionCoroutine = null;
             }
+            _isIntermissionActive = false;
+            _intermissionSkipAwarded = false;
         }
 
         private void Start()
@@ -515,7 +533,7 @@ namespace FeaturesCombat
             }
 
             isWaveInProgress = true;
-            waveEngine.CampaignMode = campaignMode;
+            _elitesSpawnedTonight = 0;
             waveEngine.StartNight(currentDay);
             totalWaves = waveEngine.TotalWavesForDay;
             currentWave = 0;
@@ -601,7 +619,16 @@ namespace FeaturesCombat
                 if (enemy != null)
                 {
                     enemy.isSummonedMinion = false;
-                    enemy.ApplyDayScaling(currentDay, waveEngine.CampaignMode);
+                    enemy.ApplyDayScaling(currentDay);
+                    if (enemy.isBoss)
+                    {
+                        enemy.SetBossCoreDropCount(Wave.WaveProgressionEngine.GetBossCoreDropCount(currentDay, type));
+                    }
+                    else if (Wave.EnemyDayScalingEvaluator.IsEliteSurgeDay(currentDay) && _elitesSpawnedTonight < 2)
+                    {
+                        enemy.ApplyEliteSurgeModifier();
+                        _elitesSpawnedTonight++;
+                    }
                     if (IsOverdriveNightActive)
                     {
                         float speedMult = Core.PureLogic.NightOverdriveEvaluator.GetEnemySpeedMultiplier(true);
@@ -663,28 +690,53 @@ namespace FeaturesCombat
             StopSpawnCoroutine();
             FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportWaveCompleted(wave, totalWaves, -1f);
 
+            if (wave == 1)
+            {
+                var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                var vitals = playerObj != null ? playerObj.GetComponent<FarmBeware.Core.Runtime.IPlayerVitalsAction>() : null;
+                vitals?.SetWellRestedActive(false);
+            }
+
             if (waveEngine.HasMoreWaves)
             {
+                bool nextIsBoss = false;
+                var nextSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(day, wave + 1);
+                if (nextSchedule != null)
+                {
+                    for (int i = 0; i < nextSchedule.Count; i++)
+                    {
+                        if (Wave.WaveProgressionEngine.IsBossType(nextSchedule[i]))
+                        {
+                            nextIsBoss = true;
+                            break;
+                        }
+                    }
+                }
+                float activeDelay = Wave.WaveProgressionEngine.GetIntermissionDelay(nextIsBoss);
+
                 if (FloatingCombatTextManager.Instance != null)
                 {
                     var player = GameObject.FindWithTag("Player");
                     Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
                     FloatingCombatTextManager.Instance.SpawnText(
                         notifPos,
-                        $"✨ Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(waveIntermissionDelay)}s ([Enter] to Skip)",
+                        $"✨ Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(activeDelay)}s ([F] / [Enter] Skip +100G)",
                         new Color(0.4f, 0.9f, 0.4f));
                 }
 
                 if (intermissionCoroutine != null)
                     StopCoroutine(intermissionCoroutine);
 
-                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown());
+                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown(activeDelay));
             }
         }
 
-        private IEnumerator RoutineIntermissionCountdown()
+        private IEnumerator RoutineIntermissionCountdown(float initialDelay = -1f)
         {
-            float countdown = waveIntermissionDelay;
+            float countdown = initialDelay > 0f ? initialDelay : Wave.WaveProgressionEngine.NormalIntermissionSeconds;
+            _isIntermissionActive = true;
+            _intermissionSkipAwarded = false;
+            _intermissionElapsedTime = 0f;
             int lastUpdatedSecond = -1;
             while (countdown > 0f)
             {
@@ -698,26 +750,38 @@ namespace FeaturesCombat
                     }
                 }
 
-                // Check for instant skip input ([Enter] or [N]) every frame - non-conflicting with movement, attack, or jump
+                // Check for instant skip input ([F], [Enter], or [N]) after 0.6s grace delay.
+                // Guard strictly by modal state / UI consumption — NEVER IsPointerOverGameObject() for keyboard [F].
                 float elapsed = 0f;
                 bool skipped = false;
                 while (elapsed < 1f)
                 {
+                    bool storyDialogueBlocking = FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IStorylineService>(out var storySvc) &&
+                                                 storySvc != null &&
+                                                 storySvc.IsBlockingDialogueActive;
+                    bool cutsceneBlocking = FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ICutsceneService>(out var cutsceneSvc) &&
+                                            cutsceneSvc != null &&
+                                            (cutsceneSvc.IsCutscenePlaying || cutsceneSvc.IsBossFocusActive);
                     bool isModalOpen = FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen ||
+                                       FarmBeware.Core.Runtime.UIModalHelper.WasUIInputConsumedThisFrame ||
+                                       storyDialogueBlocking ||
+                                       cutsceneBlocking ||
+                                       (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance.HasActiveModal) ||
                                        (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.IsAnyInventoryUIRelatedOpen());
 
-                    if (!isModalOpen)
+                    if (!isModalOpen && _intermissionElapsedTime >= IntermissionSkipGraceDelay)
                     {
-                        bool enterPressed = false;
+                        bool skipPressed = false;
                         if (UnityEngine.InputSystem.Keyboard.current != null)
                         {
                             var kb = UnityEngine.InputSystem.Keyboard.current;
-                            enterPressed = kb.enterKey.wasPressedThisFrame ||
-                                           kb.numpadEnterKey.wasPressedThisFrame ||
-                                           kb.nKey.wasPressedThisFrame;
+                            skipPressed = kb.fKey.wasPressedThisFrame ||
+                                          kb.enterKey.wasPressedThisFrame ||
+                                          kb.numpadEnterKey.wasPressedThisFrame ||
+                                          kb.nKey.wasPressedThisFrame;
                         }
 
-                        if (enterPressed)
+                        if (skipPressed)
                         {
                             skipped = true;
                             break;
@@ -725,17 +789,26 @@ namespace FeaturesCombat
                     }
 
                     elapsed += Time.deltaTime;
+                    _intermissionElapsedTime += Time.deltaTime;
                     yield return null;
                 }
 
                 if (skipped)
                 {
+                    if (TryConsumeIntermissionSkipBonus() && FloatingCombatTextManager.Instance != null)
+                    {
+                        var player = GameObject.FindWithTag("Player");
+                        Vector3 pos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
+                        FloatingCombatTextManager.Instance.SpawnText(pos, $"+{Wave.WaveProgressionEngine.SkipIntermissionGoldBonus} G (Wave Skip!)", new Color(1f, 0.85f, 0.2f));
+                    }
                     break;
                 }
 
                 countdown -= 1f;
             }
 
+            _isIntermissionActive = false;
+            _intermissionElapsedTime = 0f;
             if (CombatPhaseTrackerUI.Instance != null)
             {
                 CombatPhaseTrackerUI.Instance.ClearIntermissionCountdown();
@@ -979,6 +1052,11 @@ namespace FeaturesCombat
             isWaveInProgress = false;
             FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportNightSurvived(day, totalWaves);
 
+            if (Wave.EnemyDayScalingEvaluator.IsHarvestMoonDay(day))
+            {
+                FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFarmingService>()?.SetHarvestMoonNextDay(true);
+            }
+
             if (TimeManager.Instance != null)
             {
                 TimeManager.Instance.isNightEncounterCleared = true;
@@ -1062,8 +1140,7 @@ namespace FeaturesCombat
             UI.BossHealthBarManager.Instance?.ClearAllBosses();
 
             currentDay = day;
-            waveEngine.CampaignMode = campaignMode;
-            totalWaves = total > 0 ? total : Wave.WaveProgressionEngine.GetTotalWavesForDay(currentDay, waveEngine.CampaignMode);
+            totalWaves = total > 0 ? total : Wave.WaveProgressionEngine.GetTotalWavesForDay(currentDay);
             currentWave = wave;
 
             bool isDay = TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Day;
@@ -1128,7 +1205,7 @@ namespace FeaturesCombat
                 }
                 else if (pendingEnemyTypes == null && savedEnemies.Count == 1 && !Wave.WaveProgressionEngine.IsBossType((EnemyType)savedEnemies[0].enemyType))
                 {
-                    var fullSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave, waveEngine.CampaignMode);
+                    var fullSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave);
                     if (fullSchedule != null && fullSchedule.Count > 1)
                     {
                         fullSchedule.Remove((EnemyType)savedEnemies[0].enemyType);
@@ -1148,7 +1225,7 @@ namespace FeaturesCombat
                     EnemyBase enemy = go.GetComponent<EnemyBase>();
                     if (enemy != null)
                     {
-                        enemy.ApplyDayScaling(currentDay, waveEngine.CampaignMode);
+                        enemy.ApplyDayScaling(currentDay);
                         enemy.currentHealth = Mathf.Clamp(se.currentHealth, 1, Mathf.Max(enemy.maxHealth, se.maxHealth));
                         activeEnemies.Add(enemy);
                         OnEnemySpawned?.Invoke(enemy);
@@ -1180,7 +1257,21 @@ namespace FeaturesCombat
                     CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(0);
                 }
 
-                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown());
+                bool nextIsBoss = false;
+                var nextSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave + 1);
+                if (nextSchedule != null)
+                {
+                    for (int i = 0; i < nextSchedule.Count; i++)
+                    {
+                        if (Wave.WaveProgressionEngine.IsBossType(nextSchedule[i]))
+                        {
+                            nextIsBoss = true;
+                            break;
+                        }
+                    }
+                }
+                float activeDelay = Wave.WaveProgressionEngine.GetIntermissionDelay(nextIsBoss);
+                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown(activeDelay));
             }
             else
             {
