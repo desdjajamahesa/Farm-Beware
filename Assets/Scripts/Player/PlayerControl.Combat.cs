@@ -44,7 +44,9 @@ public partial class PlayerControl
 
         // 1. Light Attack (Left Click / F) & Heavy Attack (Right Click)
         bool leftPressed = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !isPointerOverUI;
-        bool fPressed = Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
+        bool fSkipActive = FeaturesCombat.NightBrawlManager.Instance != null &&
+                           FeaturesCombat.NightBrawlManager.Instance.CanAcceptIntermissionSkipInput();
+        bool fPressed = !fSkipActive && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
         bool lightPressed = leftPressed || fPressed;
 
         bool heavyPressed = Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame && !isPointerOverUI;

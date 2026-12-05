@@ -97,8 +97,8 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     public float dodgeSpeed = 6.5f;
     [Tooltip("Total physical duration of dodge roll (seconds).")]
     public float dodgeDuration = 0.62f;
-    [Tooltip("Invulnerability frames (i-frames) duration during dodge roll (seconds).")]
-    public float dodgeIFrameDuration = 0.32f;
+    /// <summary>Single Source of Truth i-frame duration pulled directly from DefenseEvaluator.</summary>
+    public float DodgeIFrameDuration => FeaturesCombat.Core.PureLogic.DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION;
     [Tooltip("Precision parry active window (seconds).")]
     public float parryWindow = 0.35f;
     [Tooltip("Stamina cost per dodge roll.")]
@@ -594,9 +594,15 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             float speedMultiplier = buffManager != null ? buffManager.GetSpeedMultiplier() : 1f;
             speedMultiplier *= GetArmorMoveSpeedMultiplier();
             var weaponUpgrade = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
-            if (weaponUpgrade != null && weaponUpgrade.sweetPotatoPathUnlocked)
+            if (weaponUpgrade != null)
             {
-                speedMultiplier *= 1.10f; // Sweet Potato Path: +10% Movement Speed
+                var specMods = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                    weaponUpgrade.activeSpecialization,
+                    weaponUpgrade.specializationNodeLevel);
+                if (specMods.MoveSpeedBonus > 0f)
+                {
+                    speedMultiplier *= (1f + specMods.MoveSpeedBonus); // Sweet Potato Lv.2+: +10% Movement Speed
+                }
             }
 
             float baseSpeed = isRunning ? runSpeed : walkSpeed;

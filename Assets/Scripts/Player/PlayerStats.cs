@@ -27,14 +27,14 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     [Header("Hunger")]
     public float maxHunger = 100f;
     public float currentHunger;
-    [Tooltip("Pengurangan lapar per detik (0.20f = ~8.3 menit per 100 hunger, terkalibrasi dengan linimasa 18 menit).")]
-    public float hungerDrainRate = 0.20f;
+    [Tooltip("Pengurangan lapar per detik (0.15f = ~11.1 menit per 100 hunger, terkalibrasi dengan linimasa siang 720s V0.4).")]
+    public float hungerDrainRate = 0.15f;
 
     [Header("Thirst")]
     public float maxThirst = 100f;
     public float currentThirst;
-    [Tooltip("Pengurangan haus per detik (0.25f = ~6.6 menit per 100 thirst, terkalibrasi dengan kapasitas botol 4 sips).")]
-    public float thirstDrainRate = 0.25f;
+    [Tooltip("Pengurangan haus per detik (0.18f = ~9.25 menit per 100 thirst, terkalibrasi dengan linimasa siang 720s V0.4).")]
+    public float thirstDrainRate = 0.18f;
 
     [Header("Starvation & Dehydration Damage")]
     public bool takeDamageWhenEmpty = true;
@@ -103,6 +103,69 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     private bool isStatsRestored = false;
     private bool isDeadHandled = false;
 
+    private float _lastDodgeTime = -999f;
+    private float _lastDamageTakenTime = -999f;
+    private float _lastHeavyAttackTime = -999f;
+    private float _lastRootCounterTriggerTime = -999f;
+    private bool _isWellRestedActive = false;
+    private bool _isRootCounterArmed = false;
+
+    public const float RootCounterShockwaveICD = 6.0f;
+    public const float WellRestedStaminaRegenBonus = 0.10f;
+
+    public bool IsWellRestedActive => _isWellRestedActive;
+    public bool IsRootCounterArmed => _isRootCounterArmed;
+
+    public int MaxHealth => maxHealth;
+    public float MaxStamina => maxStamina;
+    public float BonusHealingReceived
+    {
+        get
+        {
+            var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+            return armorState != null ? armorState.GetAggregatedArmorStats().BonusHealingReceived : 0f;
+        }
+    }
+    public void RestoreStamina(float amount) => RegenStamina(amount);
+
+    public void SetWellRestedActive(bool active)
+    {
+        if (_isWellRestedActive == active) return;
+        _isWellRestedActive = active;
+        var buffMgr = GetComponent<PlayerBuffManager>();
+        if (buffMgr != null)
+        {
+            ApplyBuffModifiers(
+                buffMgr.GetTotalModifier(BuffType.MaxHealthPercent),
+                buffMgr.GetTotalModifier(BuffType.MaxStaminaPercent),
+                buffMgr.GetTotalModifier(BuffType.StaminaRegenPercent));
+        }
+        else
+        {
+            ApplyBuffModifiers(_lastBuffHealthModPercent, 0f, 0f);
+        }
+    }
+
+    public void ArmRootCounterIfEligible()
+    {
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        if (armorState == null || !armorState.GetAggregatedArmorStats().TaroSetBonus.HasRootCounterShockwave) return;
+        if (Time.time - _lastRootCounterTriggerTime < RootCounterShockwaveICD) return;
+        _isRootCounterArmed = true;
+    }
+
+    public bool TryConsumeRootCounter()
+    {
+        if (!_isRootCounterArmed) return false;
+        _isRootCounterArmed = false;
+        _lastRootCounterTriggerTime = Time.time;
+        return true;
+    }
+
+    public void NotifyDodgeExecuted() => _lastDodgeTime = Time.time;
+    public void NotifyHeavyAttackExecuted() => _lastHeavyAttackTime = Time.time;
+    public bool IsRecentDodge => (Time.time - _lastDodgeTime) <= 3.0f;
+
     private void OnEnable()
     {
         var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
@@ -112,6 +175,12 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             armorState.OnEquipmentChanged += HandleArmorStateChanged;
             armorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
             armorState.OnArmorUpgraded += HandleArmorUpgradedChanged;
+        }
+        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        if (weaponState != null)
+        {
+            weaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
+            weaponState.OnUpgradesChanged += HandleWeaponUpgradedChanged;
         }
     }
 
@@ -123,10 +192,16 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             armorState.OnEquipmentChanged -= HandleArmorStateChanged;
             armorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
         }
+        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        if (weaponState != null)
+        {
+            weaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
+        }
     }
 
     private void HandleArmorStateChanged(EquipmentSlotType slot, ItemData item) => RefreshArmorDerivedStats();
     private void HandleArmorUpgradedChanged() => RefreshArmorDerivedStats();
+    private void HandleWeaponUpgradedChanged() => RefreshArmorDerivedStats();
 
     void Start()
     {
@@ -164,7 +239,17 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         int prevBonusHp = _appliedArmorBonusHealth;
         _appliedArmorBonusHealth = armorBonusHp;
 
-        int newMaxHealth = Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * (1f + _lastBuffHealthModPercent)) + armorBonusHp);
+        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        float specHpRatio = weaponState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                weaponState.activeSpecialization,
+                weaponState.specializationNodeLevel).MaxHealthBonusRatio
+            : 0f;
+
+        int newMaxHealth = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.CalculateNormalizedMaxHealth(
+            baseMaxHealth,
+            armorBonusHp,
+            _lastBuffHealthModPercent + specHpRatio);
         if (newMaxHealth != maxHealth || armorBonusHp != prevBonusHp)
         {
             int hpDelta = armorBonusHp - prevBonusHp;
@@ -192,9 +277,20 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         int armorBonusHp = armorState != null ? armorState.GetAggregatedArmorStats().BonusHealth : 0;
         _appliedArmorBonusHealth = armorBonusHp;
 
-        int newMaxHealth = Mathf.Max(1, Mathf.RoundToInt(baseMaxHealth * (1f + healthModPercent)) + armorBonusHp);
+        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        float specHpRatio = weaponState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                weaponState.activeSpecialization,
+                weaponState.specializationNodeLevel).MaxHealthBonusRatio
+            : 0f;
+
+        int newMaxHealth = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.CalculateNormalizedMaxHealth(
+            baseMaxHealth,
+            armorBonusHp,
+            healthModPercent + specHpRatio);
         float newMaxStamina = Mathf.Max(1f, baseMaxStamina * (1f + staminaModPercent));
-        staminaRegenRate = baseStaminaRegenRate * (1f + staminaRegenModPercent);
+        float wellRestedBonus = _isWellRestedActive ? WellRestedStaminaRegenBonus : 0f;
+        staminaRegenRate = baseStaminaRegenRate * (1f + staminaModPercent * 0f + staminaRegenModPercent + wellRestedBonus);
 
         if (newMaxHealth != maxHealth)
         {
@@ -270,6 +366,13 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     private void DrainHungerAndThirst(float deltaTime)
     {
+        if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+            cutscene != null &&
+            (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
+        {
+            return;
+        }
+
         var timeService = ServiceLocator.Resolve<ITimeService>();
         if (timeService != null && timeService.CurrentDay == 0) return;
         if (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.CurrentDay == 0) return;
@@ -303,6 +406,13 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     private void HandleEmptyPenalty()
     {
+        if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+            cutscene != null &&
+            (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
+        {
+            return;
+        }
+
         var timeService = ServiceLocator.Resolve<ITimeService>();
         if (timeService != null && timeService.CurrentDay == 0) return;
         if (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.CurrentDay == 0) return;
@@ -342,10 +452,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     public FeaturesCombat.Core.PureLogic.CombatStatModifiers GetCombatStatModifiers()
     {
         var buffMgr = GetComponent<PlayerBuffManager>();
-        bool hasAgility = buffMgr != null && (buffMgr.HasBuffKeyword("Agility") || buffMgr.HasBuffKeyword("Surge"));
-        bool hasIronRoot = buffMgr != null && (buffMgr.HasBuffKeyword("Iron Root") || buffMgr.HasBuffKeyword("Stance"));
-        bool hasBerserker = buffMgr != null && (buffMgr.HasBuffKeyword("Berserker") || buffMgr.HasBuffKeyword("Smite"));
-        bool hasReflective = buffMgr != null && (buffMgr.HasBuffKeyword("Reflective") || buffMgr.HasBuffKeyword("Shell") || buffMgr.HasBuffKeyword("Deflect"));
+        GastronomyBuffType gastroBuff = buffMgr != null ? buffMgr.ActiveGastronomyBuff : GastronomyBuffType.None;
+        bool hasAgility = gastroBuff == GastronomyBuffType.AgilitySurge;
+        bool hasIronRoot = gastroBuff == GastronomyBuffType.IronRootStance;
+        bool hasBerserker = gastroBuff == GastronomyBuffType.BerserkerHarvest;
+        bool hasReflective = gastroBuff == GastronomyBuffType.ReflectiveShell;
 
         var weaponUpgrade = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
         bool sweetPotato = weaponUpgrade != null && weaponUpgrade.sweetPotatoPathUnlocked;
@@ -393,12 +504,21 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         if (isGodMode || amount <= 0 || currentHealth <= 0 || isDeadHandled) return;
 
         var mods = GetCombatStatModifiers();
+        var armorUpgrade = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var weaponUpgrade = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var equip = GetComponent<PlayerEquipment>();
+        bool taroHeavySuperArmor = armorUpgrade != null &&
+                                   armorUpgrade.GetAggregatedArmorStats().TaroSetBonus.HasHeavyStartupSuperArmor &&
+                                   equip != null &&
+                                   equip.IsInHeavyStartup;
+        bool effectiveSuperArmor = mods.HasPassiveSuperArmor || taroHeavySuperArmor;
 
-        // 0. Defense Evaluator: Check precision parry and dodge roll i-frames
+        // Stage 1: Defense Evaluator (Parry & Dodge Roll i-Frames -> 0 DMG)
         if (DefenseEvaluator != null && DefenseEvaluator.EvaluateIncomingDamage(amount, false, out bool parried, out bool dodged))
         {
             if (parried)
             {
+                ArmRootCounterIfEligible();
                 EmitParryShockwave(amount);
                 if (PlayerUI.FloatingCombatTextManager.Instance != null)
                 {
@@ -414,6 +534,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
             if (dodged)
             {
+                _lastDodgeTime = Time.time;
                 AchievementTelemetryHooks.ReportPlayerDodgedAttack();
                 if (PlayerUI.FloatingCombatTextManager.Instance != null)
                 {
@@ -426,14 +547,40 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             }
         }
 
-        // Apply Stat Modifier damage mitigation ratio (e.g. Iron Root Stance 25%, Taro Path 10%)
-        if (mods.DamageMitigationRatio > 0f)
+        // Stage 2 (Pre-DR): Taro Path Flat Armor (floor 35% Raw DMG), then Additive Combat Modifiers
+        if (weaponUpgrade != null && weaponUpgrade.taroPathUnlocked)
         {
-            amount = Mathf.Max(1, Mathf.RoundToInt(amount * (1f - mods.DamageMitigationRatio)));
+            int taroFlatArmor = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateTaroPreDrFlatArmor(weaponUpgrade.specializationNodeLevel);
+            amount = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.CalculatePreDrDamage(amount, taroFlatArmor);
         }
 
-        // Apply combined Gear Defense + Workbench Armor Plating mitigation ratio (requires equipped armor)
-        var armorUpgrade = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        float specDamageReduction = 0f;
+        float modMitigation = mods.DamageMitigationRatio;
+        if (weaponUpgrade != null)
+        {
+            var specMods = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                weaponUpgrade.activeSpecialization,
+                weaponUpgrade.specializationNodeLevel,
+                isRecentDodge: (Time.time - _lastDodgeTime) <= 3.0f,
+                isRecentDamageTaken: (Time.time - _lastDamageTakenTime) <= 3.0f,
+                isRecentHeavyAttack: (Time.time - _lastHeavyAttackTime) <= 3.0f);
+            specDamageReduction = specMods.DamageReductionBonus;
+
+            // CombatStatModifiers.Evaluate adds a legacy +0.10f when taroPathUnlocked is true;
+            // strip it so EvaluateSpecializationCombatModifiers is the single source of truth for Taro DR (avoiding 0.10 + 0.10 double-counting).
+            if (weaponUpgrade.taroPathUnlocked)
+            {
+                modMitigation = Mathf.Max(0f, modMitigation - 0.10f);
+            }
+        }
+
+        float totalModMitigation = Mathf.Clamp(modMitigation + specDamageReduction, 0f, 0.75f);
+        if (totalModMitigation > 0f)
+        {
+            amount = Mathf.Max(1, Mathf.RoundToInt(amount * (1f - totalModMitigation)));
+        }
+
+        // Stage 3: Combined Gear Defense + Workbench Armor Plating mitigation ratio (hard cap 75%)
         if (armorUpgrade != null)
         {
             var armorSnap = armorUpgrade.GetAggregatedArmorStats();
@@ -443,12 +590,14 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             }
         }
 
-        var weaponUpgrade = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
-        if (weaponUpgrade != null && weaponUpgrade.taroPathUnlocked)
+        // Stage 4: Final Clamp & Taro 5-pc Root Counter Shockwave trigger when absorbing hit with Super Armor
+        amount = Mathf.Max(1, amount);
+        if (effectiveSuperArmor)
         {
-            // Taro Path: +15 Armor (flat damage reduction, minimum 1 damage on hit)
-            amount = Mathf.Max(1, amount - 15);
+            ArmRootCounterIfEligible();
         }
+
+        _lastDamageTakenTime = Time.time;
 
         currentHealth = Mathf.Clamp(currentHealth - amount, 0, maxHealth);
         EmitHealthChanged();
@@ -497,7 +646,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         var pc = GetComponent<PlayerControl>();
         bool isAttacking = pc != null && pc.IsAttacking;
         if (FeaturesCombat.Core.PureLogic.DefenseEvaluator.ShouldTriggerHitReaction(
-                amount, currentHealth, mods.HasPassiveSuperArmor, isAttacking, isCombatHit) &&
+                amount, currentHealth, effectiveSuperArmor, isAttacking, isCombatHit) &&
             PlayerControl.HasAnimatorParameter(playerAnimator, "HitReact", AnimatorControllerParameterType.Trigger))
         {
             playerAnimator.ResetTrigger("HitReact");

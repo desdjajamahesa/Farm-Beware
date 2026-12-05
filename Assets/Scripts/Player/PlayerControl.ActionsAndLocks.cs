@@ -245,6 +245,7 @@ public partial class PlayerControl
 
     private void ExecuteJump()
     {
+        if (FarmBeware.Core.Runtime.UIModalHelper.WasUIInputConsumedThisFrame) return;
         if (isInputLocked || isPlanting || isDodging) return;
 
         if (isAttacking)
@@ -410,7 +411,14 @@ public partial class PlayerControl
             }
         }
 
-        if (playerStats != null && !playerStats.UseStamina(dodgeStaminaCost))
+        float dodgeCost = dodgeStaminaCost;
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        if (armorState != null)
+        {
+            dodgeCost *= (1f - armorState.GetAggregatedArmorStats().BonusDodgeStaminaReduction);
+        }
+
+        if (playerStats != null && !playerStats.UseStamina(dodgeCost))
         {
             return false;
         }
@@ -464,12 +472,13 @@ public partial class PlayerControl
             rb.linearVelocity = new Vector3(rollDir.x * dodgeSpeed, rb.linearVelocity.y, rollDir.z * dodgeSpeed);
         }
 
-        // Trigger i-Frames on DefenseEvaluator
+        // Trigger i-Frames on DefenseEvaluator (Single Source of Truth from DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION)
         var mods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
         if (playerStats != null)
         {
-            playerStats.DefenseEvaluator.DodgeIFrameDuration = dodgeIFrameDuration;
+            playerStats.DefenseEvaluator.DodgeIFrameDuration = FeaturesCombat.Core.PureLogic.DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION;
             playerStats.DefenseEvaluator.TriggerDodge(mods.ExtraDodgeDuration);
+            playerStats.NotifyDodgeExecuted();
         }
 
         if (animator != null)

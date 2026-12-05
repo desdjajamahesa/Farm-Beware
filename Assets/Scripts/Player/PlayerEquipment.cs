@@ -3,7 +3,7 @@ using UnityEngine;
 // Pure data-driven visual listener for the 3D weapon equip system.
 // Does not mutate inventory data; reacts to InventoryComponent events
 // to update the held weapon model in the player's hand.
-public partial class PlayerEquipment : MonoBehaviour
+public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IGoldenRicochetHandler
 {
     [SerializeField] private Transform handSocket;
     
@@ -190,7 +190,12 @@ public partial class PlayerEquipment : MonoBehaviour
     public bool IsHoldingWeapon => currentWeaponModel != null;
     public FeaturesCombat.Core.PureLogic.CombatPhase CurrentSwingPhase { get; private set; } = FeaturesCombat.Core.PureLogic.CombatPhase.Idle;
     public bool IsInActiveSwingWindow => CurrentSwingPhase == FeaturesCombat.Core.PureLogic.CombatPhase.Active;
+    public bool IsInHeavyStartup => _isCurrentSwingHeavy && CurrentSwingPhase == FeaturesCombat.Core.PureLogic.CombatPhase.Startup;
     public float CurrentSwingElapsedSec { get; private set; }
+    private bool _isCurrentSwingHeavy = false;
+    private bool _lastAttackWasCrit = false;
+    private float _lastGoldenRicochetTime = -999f;
+    public const float GoldenRicochetICD = 1.5f;
 
     public FeaturesCombat.Core.PureLogic.CombatActionID CurrentCombatActionID
     {
@@ -221,6 +226,22 @@ public partial class PlayerEquipment : MonoBehaviour
     [Header("Combat Occlusion / Line-of-Sight")]
     [Tooltip("LayerMask for solid obstacles (walls, fences, structures) that block melee attacks.")]
     [SerializeField] private LayerMask obstacleLayerMask;
+    [Tooltip("LayerMask for enemy targeting queries (Zero-GC OverlapSphereNonAlloc).")]
+    [SerializeField] private LayerMask enemyLayerMask;
+
+    public LayerMask EnemyLayerMask
+    {
+        get
+        {
+            if (enemyLayerMask.value == 0)
+            {
+                int enemyLayer = LayerMask.NameToLayer("Enemy");
+                enemyLayerMask = enemyLayer >= 0 ? (1 << enemyLayer) : ~LayerMask.GetMask("Ignore Raycast");
+            }
+            return enemyLayerMask;
+        }
+        set => enemyLayerMask = value;
+    }
 
     public LayerMask ObstacleLayerMask
     {
@@ -304,9 +325,19 @@ public partial class PlayerEquipment : MonoBehaviour
     private float ResolveAttackSpeedMultiplier(FeaturesWorkbench.PlayerWeaponUpgradeState upgradeState)
     {
         float atkSpdMultiplier = buffManager != null ? buffManager.GetAttackSpeedMultiplier() : 1f;
-        if (upgradeState != null && upgradeState.sweetPotatoPathUnlocked)
+        if (upgradeState != null)
         {
-            atkSpdMultiplier *= 1.20f;
+            bool isConsecutive = currentComboIndex >= 2;
+            bool isRecentDodge = playerStats != null && playerStats.IsRecentDodge;
+            var specMods = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                upgradeState.activeSpecialization,
+                upgradeState.specializationNodeLevel,
+                isConsecutiveHit: isConsecutive,
+                isRecentDodge: isRecentDodge);
+            if (specMods.AttackSpeedBonus > 0f)
+            {
+                atkSpdMultiplier *= (1f + specMods.AttackSpeedBonus);
+            }
         }
         atkSpdMultiplier *= GetArmorAttackSpeedMultiplier();
         atkSpdMultiplier *= attackAnimationSpeed;
@@ -315,14 +346,85 @@ public partial class PlayerEquipment : MonoBehaviour
 
     private bool ApplyArmorCritIfTriggered(ref float dmgMultiplier, bool alreadyGuaranteedCrit = false)
     {
-        if (alreadyGuaranteedCrit) return true;
-        float critChance = GetArmorCriticalChance();
+        _lastAttackWasCrit = false;
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        float critBonusDmg = armorState != null ? armorState.GetAggregatedArmorStats().BonusCritDamage : 0f;
+        if (alreadyGuaranteedCrit)
+        {
+            if (critBonusDmg > 0f)
+            {
+                dmgMultiplier *= (1f + critBonusDmg / 1.5f);
+            }
+            _lastAttackWasCrit = true;
+            return true;
+        }
+        float critChance = armorState != null ? armorState.GetAggregatedArmorStats().BonusCriticalChance : 0f;
         if (critChance > 0f && UnityEngine.Random.value < critChance)
         {
-            dmgMultiplier *= 1.5f;
+            dmgMultiplier *= (1.5f + critBonusDmg);
+            _lastAttackWasCrit = true;
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Corn 5-pc Set Bonus: Golden Ricochet (+8 Stamina + 35% weapon DMG to 1 nearest living enemy within 3.5m, ICD 1.5s).
+    /// Zero-GC via Physics.OverlapSphereNonAlloc.
+    /// </summary>
+    void FarmBeware.Core.Runtime.IGoldenRicochetHandler.TryTriggerGoldenRicochet(Vector3 center, object excludeTarget)
+    {
+        TryTriggerGoldenRicochet(center, excludeTarget as FeaturesCombat.IDamageable);
+    }
+
+    public void TryTriggerGoldenRicochet(Vector3 center, FeaturesCombat.IDamageable excludeTarget = null)
+    {
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        if (armorState == null || !armorState.GetAggregatedArmorStats().CornSetBonus.HasGoldenRicochet) return;
+        if (Time.time - _lastGoldenRicochetTime < GoldenRicochetICD) return;
+
+        _lastGoldenRicochetTime = Time.time;
+
+        if (playerStats == null) playerStats = GetComponent<PlayerStats>();
+        playerStats?.RegenStamina(8f);
+
+        int count = Physics.OverlapSphereNonAlloc(center, 3.5f, _shockwaveBuffer, EnemyLayerMask, QueryTriggerInteraction.Collide);
+        FeaturesCombat.EnemyBase nearestEnemy = null;
+        float bestDistSqr = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            var col = _shockwaveBuffer[i];
+            if (col == null || col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            var enemy = col.GetComponent<FeaturesCombat.EnemyBase>() ?? col.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            if (enemy == null || enemy.IsDead || ReferenceEquals(enemy, excludeTarget)) continue;
+
+            float dSqr = (enemy.transform.position - center).sqrMagnitude;
+            if (dSqr < bestDistSqr)
+            {
+                bestDistSqr = dSqr;
+                nearestEnemy = enemy;
+            }
+        }
+
+        if (nearestEnemy != null)
+        {
+            var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+            int baseWeaponDmg = upgradeState != null ? upgradeState.baseDamage : (CurrentEquippedItem is ToolItemData td ? td.baseDamage : 22);
+            int ricochetDmg = Mathf.Max(1, Mathf.RoundToInt(baseWeaponDmg * 0.35f));
+            Vector3 dir = (nearestEnemy.transform.position - center).normalized;
+            if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+            nearestEnemy.MarkNextHitAsSpecEffect();
+            nearestEnemy.TakeDamage(ricochetDmg, nearestEnemy.transform.position + Vector3.up * 0.6f, dir * 1.5f);
+
+            if (PlayerUI.FloatingCombatTextManager.Instance != null)
+            {
+                PlayerUI.FloatingCombatTextManager.Instance.SpawnEnemyDamage(
+                    nearestEnemy.transform.position + Vector3.up * 1.1f,
+                    ricochetDmg,
+                    isCrit: true,
+                    isSkill: true);
+            }
+        }
     }
 
     public bool IsRangedWeaponEquipped => CurrentEquippedItem is ToolItemData t && t.isWeapon && t.isRangedWeapon;
@@ -853,11 +955,31 @@ public partial class PlayerEquipment : MonoBehaviour
             knockback = (upgradeState != null) ? upgradeState.baseKnockback : toolData.knockbackForce;
         }
 
+        var specMods = upgradeState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                upgradeState.activeSpecialization,
+                upgradeState.specializationNodeLevel)
+            : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
+
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
-        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier * statMods.FinisherDamageMultiplier;
+        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier * statMods.FinisherDamageMultiplier * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
+        bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
+        if (rootCounterTriggered) dmgMult *= 1.25f;
         ApplyArmorCritIfTriggered(ref dmgMult);
         int finalDamage = Mathf.RoundToInt(baseDmg * dmgMult);
-        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * statMods.KnockbackMultiplier;
+        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * statMods.KnockbackMultiplier * specMods.HeavyKnockbackMultiplier;
+
+        if (playerStats != null) playerStats.NotifyHeavyAttackExecuted();
+        if (specMods.HasHeavyShockwave)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * specMods.ShockwaveDamageRatio)), specMods.ShockwaveRadius);
+        }
+        if (rootCounterTriggered)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * 0.35f)), 2.5f);
+        }
 
         if (currentSwingCoroutine != null)
         {
@@ -922,21 +1044,28 @@ public partial class PlayerEquipment : MonoBehaviour
         bool activePath = upgradeState != null && upgradeState.activeSpecialization == FeaturesWorkbench.Core.SpecializationPath.Corn;
         int specNodeLevel = upgradeState != null ? upgradeState.specializationNodeLevel : 0;
 
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
+
         var profile = FeaturesCombat.Core.PureLogic.RangedWeaponEvaluator.EvaluateShot(
             rangedTool.baseDamage,
-            weaponLevel,
-            playerDmgMult,
             rangedTool.projectileSpeed,
             rangedTool.knockbackForce,
+            weaponLevel,
             activePath,
             specNodeLevel,
             currentComboIndex,
             isHeavyVolley,
-            isSkillBarrage);
+            isSkillBarrage,
+            playerDmgMult,
+            armorSnap.CornSetBonus.ProjectileSpeedBonus,
+            armorSnap.CornSetBonus.HeavyVolleyExtraPierce);
 
         // Aim toward cursor and rotate player to face target
         Vector3 baseForward = ResolveCursorAimDirection(out _);
         Vector3 muzzlePos = transform.position + Vector3.up * 1.0f + baseForward * 0.72f;
+        float rangeMult = 1f + armorSnap.CornSetBonus.RangedRangeBonus;
+        float critDmgMult = 1.5f + armorSnap.BonusCritDamage;
 
         int count = Mathf.Max(1, profile.ProjectileCount);
         for (int i = 0; i < count; i++)
@@ -949,9 +1078,9 @@ public partial class PlayerEquipment : MonoBehaviour
             }
 
             Vector3 shotDir = Quaternion.Euler(0f, angleOffset, 0f) * baseForward;
-            float effectiveCritChance = Mathf.Clamp01(profile.CritChance + GetArmorCriticalChance());
+            float effectiveCritChance = Mathf.Clamp01(profile.CritChance + armorSnap.BonusCriticalChance);
             bool isCrit = isRiposte || (Random.value <= effectiveCritChance);
-            int projDmg = isCrit ? Mathf.RoundToInt(profile.DamagePerProjectile * 1.5f) : profile.DamagePerProjectile;
+            int projDmg = isCrit ? Mathf.RoundToInt(profile.DamagePerProjectile * critDmgMult) : profile.DamagePerProjectile;
 
             var proj = FeaturesCombat.Projectiles.CombatProjectile.Spawn(
                 gameObject,
@@ -968,7 +1097,8 @@ public partial class PlayerEquipment : MonoBehaviour
                     profile.KnockbackForce,
                     profile.HasCritExplosion,
                     profile.ExplosionRadius,
-                    isCrit);
+                    isCrit,
+                    rangeMult);
             }
         }
 
@@ -1063,10 +1193,30 @@ public partial class PlayerEquipment : MonoBehaviour
             knockback = (upgradeState != null) ? upgradeState.baseKnockback : toolData.knockbackForce;
         }
 
-        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier();
+        var specMods = upgradeState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                upgradeState.activeSpecialization,
+                upgradeState.specializationNodeLevel)
+            : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
+
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
+        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
+        bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
+        if (rootCounterTriggered) dmgMult *= 1.25f;
         ApplyArmorCritIfTriggered(ref dmgMult);
         int finalDamage = Mathf.RoundToInt(baseDmg * dmgMult);
-        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier();
+        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * specMods.HeavyKnockbackMultiplier;
+
+        if (playerStats != null) playerStats.NotifyHeavyAttackExecuted();
+        if (specMods.HasHeavyShockwave)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * specMods.ShockwaveDamageRatio)), specMods.ShockwaveRadius);
+        }
+        if (rootCounterTriggered)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * 0.35f)), 2.5f);
+        }
 
         if (currentSwingCoroutine != null)
         {
@@ -1151,11 +1301,31 @@ public partial class PlayerEquipment : MonoBehaviour
             knockback = (upgradeState != null) ? upgradeState.baseKnockback : toolData.knockbackForce;
         }
 
+        var specMods = upgradeState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                upgradeState.activeSpecialization,
+                upgradeState.specializationNodeLevel)
+            : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
+
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
-        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier;
+        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
+        bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
+        if (rootCounterTriggered) dmgMult *= 1.25f;
         ApplyArmorCritIfTriggered(ref dmgMult);
         int finalDamage = Mathf.RoundToInt(baseDmg * dmgMult);
-        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * statMods.KnockbackMultiplier;
+        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * statMods.KnockbackMultiplier * specMods.HeavyKnockbackMultiplier;
+
+        if (playerStats != null) playerStats.NotifyHeavyAttackExecuted();
+        if (specMods.HasHeavyShockwave)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * specMods.ShockwaveDamageRatio)), specMods.ShockwaveRadius);
+        }
+        if (rootCounterTriggered)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * 0.35f)), 2.5f);
+        }
 
         if (currentSwingCoroutine != null)
         {
@@ -1225,10 +1395,30 @@ public partial class PlayerEquipment : MonoBehaviour
             knockback = (upgradeState != null) ? upgradeState.baseKnockback : toolData.knockbackForce;
         }
 
-        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier();
+        var specMods = upgradeState != null
+            ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
+                upgradeState.activeSpecialization,
+                upgradeState.specializationNodeLevel)
+            : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
+
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
+        float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
+        bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
+        if (rootCounterTriggered) dmgMult *= 1.25f;
         ApplyArmorCritIfTriggered(ref dmgMult);
         int finalDamage = Mathf.RoundToInt(baseDmg * dmgMult);
-        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier();
+        float finalKnockback = knockback * combatStateMachine.GetCurrentKnockbackMultiplier() * specMods.HeavyKnockbackMultiplier;
+
+        if (playerStats != null) playerStats.NotifyHeavyAttackExecuted();
+        if (specMods.HasHeavyShockwave)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * specMods.ShockwaveDamageRatio)), specMods.ShockwaveRadius);
+        }
+        if (rootCounterTriggered)
+        {
+            EmitTaroHeavyShockwave(Mathf.Max(1, Mathf.RoundToInt(baseDmg * 0.35f)), 2.5f);
+        }
 
         if (currentSwingCoroutine != null)
         {
@@ -1375,6 +1565,7 @@ public partial class PlayerEquipment : MonoBehaviour
             duration = combo1SwingDuration / speedRatio;
         }
 
+        _isCurrentSwingHeavy = isHeavy;
         CurrentSwingPhase = FeaturesCombat.Core.PureLogic.CombatPhase.Startup;
         CurrentSwingElapsedSec = 0f;
 
@@ -1594,7 +1785,9 @@ public partial class PlayerEquipment : MonoBehaviour
         bool landedHit = false;
         var moveData = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(CurrentCombatActionID);
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
-        float poiseDmg = (isExecutingSkill ? 65f : (moveData.PoiseDamage > 0f ? moveData.PoiseDamage : 20f)) * (isRiposte ? 2.0f : 1.0f);
+        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
+        float poiseDmg = (isExecutingSkill ? 65f : (moveData.PoiseDamage > 0f ? moveData.PoiseDamage : 20f)) * (isRiposte ? 2.0f : 1.0f) * (1f + armorSnap.BonusPoiseDamage);
         float calibratedKb = isExecutingSkill
             ? knockback
             : (moveData.KnockbackForce > 0f ? moveData.KnockbackForce * statMods.KnockbackMultiplier * (isRiposte ? 1.8f : 1.0f) : knockback);
@@ -1680,6 +1873,10 @@ public partial class PlayerEquipment : MonoBehaviour
 
                     // TriggerHit registers hitstop first so EnemyBase queues knockback cleanly for post-hitstop release
                     enemyTarget.TakeDamage(effectiveDamage, hitPoint, hitDir, poiseDmg, calibratedKb, staggerImpulse);
+                    if (_lastAttackWasCrit)
+                    {
+                        TryTriggerGoldenRicochet(hitPoint, enemyTarget);
+                    }
                 }
                 else
                 {
@@ -1710,6 +1907,28 @@ public partial class PlayerEquipment : MonoBehaviour
                 float impulseIntensity = isHeavy ? 0.95f : (isFinisher ? 0.85f : 0.65f);
                 float impulseDuration = isHeavy ? 0.30f : 0.22f;
                 FeaturesTime.Atmosphere.DayNightVolumeController.Instance.TriggerCombatImpulse(impulseIntensity, impulseDuration);
+            }
+        }
+    }
+
+    private static readonly Collider[] _shockwaveBuffer = new Collider[16];
+
+    private void EmitTaroHeavyShockwave(int shockwaveDamage, float radius)
+    {
+        if (shockwaveDamage <= 0 || radius <= 0f) return;
+        Vector3 origin = transform.position + Vector3.up * 0.6f;
+        int hitCount = Physics.OverlapSphereNonAlloc(origin, radius, _shockwaveBuffer, EnemyLayerMask, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider c = _shockwaveBuffer[i];
+            if (c == null || c.gameObject == gameObject || c.transform.IsChildOf(transform)) continue;
+            var enemy = c.GetComponent<FeaturesCombat.EnemyBase>() ?? c.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            if (enemy != null && !enemy.IsDead)
+            {
+                Vector3 dir = (enemy.transform.position - transform.position).normalized;
+                if (dir.sqrMagnitude < 0.01f) dir = transform.forward;
+                enemy.MarkNextHitAsSpecEffect();
+                enemy.TakeDamage(shockwaveDamage, c.ClosestPoint(origin), dir * 2.5f);
             }
         }
     }

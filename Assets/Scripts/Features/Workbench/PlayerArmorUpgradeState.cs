@@ -76,7 +76,15 @@ namespace FeaturesWorkbench
             float bonusMoveSpd = 0f;
             float gearAtkSpd = 0f;
             float bonusCrit = 0f;
+            float bonusCritDmg = 0f;
+            float bonusPoise = 0f;
+            float bonusHeavyDmg = 0f;
+            float bonusKbRes = 0f;
+            float bonusHealRec = 0f;
+            float bonusDodgeStamRed = 0f;
             int sweetPotatoPieces = 0;
+            int taroPieces = 0;
+            int cornPieces = 0;
 
             foreach (var kvp in _equippedMap)
             {
@@ -93,11 +101,25 @@ namespace FeaturesWorkbench
                         bonusMoveSpd += eq.bonusMoveSpeed;
                         gearAtkSpd += eq.bonusAttackSpeed;
                         bonusCrit += eq.bonusCriticalChance;
+                        bonusCritDmg += eq.bonusCritDamage;
+                        bonusPoise += eq.bonusPoiseDamage;
+                        bonusHeavyDmg += eq.bonusHeavyDamage;
+                        bonusKbRes += eq.bonusKnockbackResistance;
+                        bonusHealRec += eq.bonusHealingReceived;
+                        bonusDodgeStamRed += eq.bonusDodgeStaminaReduction;
                     }
 
                     if (string.Equals(eq.setName, "Sweet Potato", StringComparison.OrdinalIgnoreCase))
                     {
                         sweetPotatoPieces++;
+                    }
+                    else if (string.Equals(eq.setName, "Taro", StringComparison.OrdinalIgnoreCase))
+                    {
+                        taroPieces++;
+                    }
+                    else if (string.Equals(eq.setName, "Corn", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cornPieces++;
                     }
                 }
                 else if (kvp.Key == EquipmentSlotType.MainWeapon)
@@ -107,10 +129,17 @@ namespace FeaturesWorkbench
                     {
                         sweetPotatoPieces++;
                     }
+                    else if (string.Equals(item.itemId, "tool_weapon_corn_repeater", StringComparison.OrdinalIgnoreCase))
+                    {
+                        cornPieces++;
+                    }
                 }
             }
 
             SetBonusState setBonus = EquipmentUpgradeEvaluator.EvaluateSweetPotatoSetBonus(sweetPotatoPieces);
+            TaroSetBonusState taroBonus = EquipmentUpgradeEvaluator.EvaluateTaroSetBonus(taroPieces);
+            CornSetBonusState cornBonus = EquipmentUpgradeEvaluator.EvaluateCornSetBonus(cornPieces);
+
             bool hasEquippedArmor = armorPieceCount > 0;
             float gearDr = EquipmentUpgradeEvaluator.EvaluateDefenseMitigationRatio(bonusDef);
             float platingDr = hasEquippedArmor ? EquipmentUpgradeEvaluator.GetArmorMitigationRatio(armorLevel) : 0f;
@@ -129,7 +158,15 @@ namespace FeaturesWorkbench
                 setAttackSpeed: setAtkSpd,
                 totalAttackSpeed: gearAtkSpd + setAtkSpd,
                 bonusCriticalChance: bonusCrit,
-                setBonus: setBonus);
+                bonusCritDamage: bonusCritDmg + cornBonus.CritDamageBonus,
+                bonusPoiseDamage: bonusPoise + taroBonus.PoiseDamageBonus,
+                bonusHeavyDamage: bonusHeavyDmg + taroBonus.HeavyDamageBonus,
+                bonusKnockbackResistance: Mathf.Clamp01(bonusKbRes + taroBonus.KnockbackResistanceBonus),
+                bonusHealingReceived: bonusHealRec,
+                bonusDodgeStaminaReduction: Mathf.Clamp(bonusDodgeStamRed, 0f, 0.50f),
+                setBonus: setBonus,
+                taroSetBonus: taroBonus,
+                cornSetBonus: cornBonus);
 
             _lastComputedArmorLevel = armorLevel;
             _snapshotInitialized = true;
@@ -174,7 +211,23 @@ namespace FeaturesWorkbench
             RecalculateSnapshot();
 
             OnEquipmentChanged?.Invoke(slot, item);
+            ReportEquipmentSnapshotToAchievements(0);
             return true;
+        }
+
+        private void ReportEquipmentSnapshotToAchievements(int goldSpent)
+        {
+            var wpn = PlayerWeaponUpgradeState.Instance;
+            AchievementTelemetryHooks.ReportEquipmentSnapshot(
+                wpn != null ? wpn.weaponLevel : 1,
+                armorLevel,
+                _cachedSnapshot.EquippedArmorPieceCount,
+                wpn != null ? (int)wpn.activeSpecialization : 0,
+                wpn != null ? wpn.specializationNodeLevel : 0,
+                wpn != null && (wpn.hasEverUnlockedSweetPotato || wpn.sweetPotatoPathUnlocked),
+                wpn != null && (wpn.hasEverUnlockedTaro || wpn.taroPathUnlocked),
+                wpn != null && (wpn.hasEverUnlockedCorn || wpn.cornPathUnlocked),
+                goldSpent);
         }
 
         public bool UnequipItem(EquipmentSlotType slot, out ItemData unequippedItem)
@@ -274,15 +327,7 @@ namespace FeaturesWorkbench
             armorLevel++;
             RecalculateSnapshot();
             OnArmorUpgraded?.Invoke();
-            var wpn = PlayerWeaponUpgradeState.Instance;
-            AchievementTelemetryHooks.ReportEquipmentUpgraded(
-                wpn != null ? wpn.weaponLevel : 1,
-                armorLevel,
-                wpn != null && wpn.sweetPotatoPathUnlocked,
-                wpn != null && wpn.taroPathUnlocked,
-                wpn != null && wpn.cornPathUnlocked,
-                wpn != null ? wpn.specializationNodeLevel : 0,
-                cost);
+            ReportEquipmentSnapshotToAchievements(cost);
             return true;
         }
 

@@ -32,6 +32,27 @@ namespace FeaturesWorkbench
         [Header("Boss Encounter Record")]
         [Min(0)] public int totalBossesDefeated = 0;
 
+        [Header("Historical Specialization Unlocks")]
+        public bool hasEverUnlockedSweetPotato = false;
+        public bool hasEverUnlockedTaro = false;
+        public bool hasEverUnlockedCorn = false;
+
+        public void RecordHistoricalUnlock(SpecializationPath path)
+        {
+            switch (path)
+            {
+                case SpecializationPath.SweetPotato:
+                    hasEverUnlockedSweetPotato = true;
+                    break;
+                case SpecializationPath.Taro:
+                    hasEverUnlockedTaro = true;
+                    break;
+                case SpecializationPath.Corn:
+                    hasEverUnlockedCorn = true;
+                    break;
+            }
+        }
+
         // Legacy compatibility properties
         public bool sweetPotatoPathUnlocked
         {
@@ -219,14 +240,18 @@ namespace FeaturesWorkbench
 
                 OnUpgradesChanged?.Invoke();
                 FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponUpgraded(weaponLevel, sweetPotatoPathUnlocked, taroPathUnlocked, cornPathUnlocked);
+                FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponProgressChanged(weaponLevel, (int)activeSpecialization, specializationNodeLevel);
                 var armor = PlayerArmorUpgradeState.Instance;
-                FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentUpgraded(
+                int equippedArmorPieces = armor != null ? armor.GetAggregatedArmorStats().EquippedArmorPieceCount : 0;
+                FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentSnapshot(
                     weaponLevel,
                     armor != null ? armor.armorLevel : 1,
-                    sweetPotatoPathUnlocked,
-                    taroPathUnlocked,
-                    cornPathUnlocked,
+                    equippedArmorPieces,
+                    (int)activeSpecialization,
                     specializationNodeLevel,
+                    hasEverUnlockedSweetPotato || sweetPotatoPathUnlocked,
+                    hasEverUnlockedTaro || taroPathUnlocked,
+                    hasEverUnlockedCorn || cornPathUnlocked,
                     cost);
                 return true;
             }
@@ -349,6 +374,7 @@ namespace FeaturesWorkbench
             }
 
             specializationNodeLevel = nextNodeLevel;
+            RecordHistoricalUnlock(activeSpecialization);
             RecalculateStats();
 
             // Corn Doctrine Node 1 rewards the Homestead Slingshot
@@ -374,16 +400,72 @@ namespace FeaturesWorkbench
 
             OnUpgradesChanged?.Invoke();
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponUpgraded(weaponLevel, sweetPotatoPathUnlocked, taroPathUnlocked, cornPathUnlocked);
+            FarmBeware.Core.Runtime.NarrativeTelemetry.ReportWeaponProgressChanged(weaponLevel, (int)activeSpecialization, specializationNodeLevel);
             var armor = PlayerArmorUpgradeState.Instance;
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentUpgraded(
+            int equippedArmorPieces = armor != null ? armor.GetAggregatedArmorStats().EquippedArmorPieceCount : 0;
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEquipmentSnapshot(
                 weaponLevel,
                 armor != null ? armor.armorLevel : 1,
-                sweetPotatoPathUnlocked,
-                taroPathUnlocked,
-                cornPathUnlocked,
+                equippedArmorPieces,
+                (int)activeSpecialization,
                 specializationNodeLevel,
+                hasEverUnlockedSweetPotato || sweetPotatoPathUnlocked,
+                hasEverUnlockedTaro || taroPathUnlocked,
+                hasEverUnlockedCorn || cornPathUnlocked,
                 nodeInfo.GoldCost);
             return true;
+        }
+
+        /// <summary>
+        /// Resets the currently active specialization path so the player can commit to a different doctrine
+        /// while preserving historical unlocks for achievement progression (e.g. Triple Threat).
+        /// </summary>
+        public bool ResetSpecialization()
+        {
+            if (activeSpecialization == SpecializationPath.None && specializationNodeLevel == 0)
+            {
+                return false;
+            }
+
+            if (specializationNodeLevel > 0)
+            {
+                RecordHistoricalUnlock(activeSpecialization);
+            }
+
+            activeSpecialization = SpecializationPath.None;
+            specializationNodeLevel = 0;
+            RecalculateStats();
+            OnUpgradesChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// Switches to a different specialization path by resetting the active path first,
+        /// restoring the previous path if the new Node 1 unlock fails.
+        /// </summary>
+        public bool SwitchSpecialization(SpecializationPath newPath, InventoryComponent inv = null)
+        {
+            if (newPath == SpecializationPath.None) return false;
+            if (activeSpecialization == newPath) return true;
+
+            var prevPath = activeSpecialization;
+            int prevLevel = specializationNodeLevel;
+
+            if (prevPath != SpecializationPath.None)
+            {
+                ResetSpecialization();
+            }
+
+            if (SelectSpecialization(newPath, inv))
+            {
+                return true;
+            }
+
+            activeSpecialization = prevPath;
+            specializationNodeLevel = prevLevel;
+            RecalculateStats();
+            OnUpgradesChanged?.Invoke();
+            return false;
         }
 
         public void IncrementBossKill()

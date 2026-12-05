@@ -188,11 +188,23 @@ namespace FeaturesWorkbench.UI
             commitPathButton = commitObj.GetComponent<Button>();
             commitPathButtonText = commitObj.GetComponentInChildren<TextMeshProUGUI>();
 
-            var advObj = CreateButton(wpRight.transform, new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.13f),
-                "UNLOCK NEXT DOCTRINE NODE", OnClickAdvanceSpecialization, ColBtnPrimary, 13.5f);
+            var advObj = CreateButton(wpRight.transform, new Vector2(0.03f, 0.03f), new Vector2(0.72f, 0.13f),
+                "UNLOCK NEXT DOCTRINE NODE", OnClickAdvanceSpecialization, ColBtnPrimary, 13f);
             advanceSpecButton = advObj.GetComponent<Button>();
             advanceSpecButtonText = advObj.GetComponentInChildren<TextMeshProUGUI>();
             advanceSpecButton.gameObject.SetActive(false);
+
+            var switchObj = CreateButton(wpRight.transform, new Vector2(0.03f, 0.03f), new Vector2(0.72f, 0.13f),
+                "SWITCH DOCTRINE", OnClickRequestSwitchSpecialization, ColAccentAmber, 12.5f);
+            switchSpecButton = switchObj.GetComponent<Button>();
+            switchSpecButtonText = switchObj.GetComponentInChildren<TextMeshProUGUI>();
+            switchSpecButton.gameObject.SetActive(false);
+
+            var resetObj = CreateButton(wpRight.transform, new Vector2(0.74f, 0.03f), new Vector2(0.97f, 0.13f),
+                "RESET PATH", OnClickRequestResetSpecialization, ColAccentCrimson, 12.5f);
+            resetSpecButton = resetObj.GetComponent<Button>();
+            resetSpecButtonText = resetObj.GetComponentInChildren<TextMeshProUGUI>();
+            resetSpecButton.gameObject.SetActive(false);
 
             // =================================================================
             // TAB 02 CONTENT: ARMOR & COMBAT SETS (Left Pane / Right Pane)
@@ -261,28 +273,89 @@ namespace FeaturesWorkbench.UI
             armorTabContent.SetActive(false);
 
             // =================================================================
-            // TAB 03 CONTENT: FARMLAND EXPANSION & LAND DEEDS
+            // TAB 03 CONTENT: FARMLAND EXPANSION & HOMESTEAD LOGISTICS
             // =================================================================
             farmlandTabContent = CreateContainer("FarmlandTabContent", dialog.transform, Vector2.zero, Vector2.one);
 
             var flBanner = CreateCard("FarmlandBanner", farmlandTabContent.transform,
-                new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, WoodenBoardStyle.LeftPaneMin.y + 0.004f),
+                new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, 0.34f),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x - 0.004f, 0.752f));
             farmlandStatusBannerText = CreateLabel("FlBannerText", flBanner.transform, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.92f),
                 "", 13f, TextAlignmentOptions.TopLeft);
 
-            var flBodyCard = CreateCard("FarmlandTelemetryCard", farmlandTabContent.transform,
-                new Vector2(WoodenBoardStyle.RightPaneMin.x + 0.004f, 0.225f),
-                new Vector2(WoodenBoardStyle.RightPaneMax.x - 0.004f, 0.772f));
-            farmlandTelemetryText = CreateLabel("FlTelemetryText", flBodyCard.transform, new Vector2(0.04f, 0.08f), new Vector2(0.96f, 0.92f),
-                "", 14f, TextAlignmentOptions.MidlineLeft);
+            var flSurveyCard = CreateCard("FarmlandTelemetryCard", farmlandTabContent.transform,
+                new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, 0.18f),
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x - 0.004f, 0.325f));
+            farmlandTelemetryText = CreateLabel("FlTelemetryText", flSurveyCard.transform, new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.92f),
+                "", 13f, TextAlignmentOptions.MidlineLeft);
 
             var expandBtnObj = CreateButton(farmlandTabContent.transform,
-                new Vector2(WoodenBoardStyle.RightPaneMin.x + 0.004f, WoodenBoardStyle.RightPaneMin.y + 0.004f),
-                new Vector2(WoodenBoardStyle.RightPaneMax.x - 0.004f, 0.205f),
-                "PURCHASE LAND DEED (+2 PLOTS)", OnClickExpandFarmland, ColBtnPrimary, 15f);
+                new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, WoodenBoardStyle.LeftPaneMin.y + 0.004f),
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x - 0.004f, 0.165f),
+                "PURCHASE LAND DEED (+2 PLOTS)", OnClickExpandFarmland, ColBtnPrimary, 14f);
             expandFarmlandButton = expandBtnObj.GetComponent<Button>();
             expandFarmlandButtonText = expandBtnObj.GetComponentInChildren<TextMeshProUGUI>();
+
+            // Right Pane: ScrollRect containing 4 Homestead & Kitchen/Water Upgrades (zero overflow in 16:9)
+            var logisticsCard = CreateCard("HomesteadLogisticsScrollCard", farmlandTabContent.transform,
+                new Vector2(WoodenBoardStyle.RightPaneMin.x + 0.004f, WoodenBoardStyle.RightPaneMin.y + 0.004f),
+                new Vector2(WoodenBoardStyle.RightPaneMax.x - 0.004f, 0.772f));
+
+            var scrollGO = new GameObject("LogisticsScrollView", typeof(RectTransform), typeof(Image), typeof(Mask), typeof(ScrollRect));
+            scrollGO.transform.SetParent(logisticsCard.transform, false);
+            var scrollRT = scrollGO.GetComponent<RectTransform>();
+            scrollRT.anchorMin = new Vector2(0.02f, 0.03f);
+            scrollRT.anchorMax = new Vector2(0.98f, 0.97f);
+            scrollRT.offsetMin = Vector2.zero;
+            scrollRT.offsetMax = Vector2.zero;
+            scrollGO.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f);
+            scrollGO.GetComponent<Mask>().showMaskGraphic = false;
+
+            var contentGO = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGO.transform.SetParent(scrollGO.transform, false);
+            var contentRT = contentGO.GetComponent<RectTransform>();
+            contentRT.anchorMin = new Vector2(0f, 1f);
+            contentRT.anchorMax = new Vector2(1f, 1f);
+            contentRT.pivot = new Vector2(0.5f, 1f);
+            contentRT.offsetMin = Vector2.zero;
+            contentRT.offsetMax = Vector2.zero;
+
+            var vlg = contentGO.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 10f;
+            vlg.padding = new RectOffset(6, 6, 6, 6);
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            contentGO.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var scrollRect = scrollGO.GetComponent<ScrollRect>();
+            scrollRect.viewport = scrollRT;
+            scrollRect.content = contentRT;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.scrollSensitivity = 24f;
+
+            for (int i = 0; i < 4; i++)
+            {
+                int capturedIdx = i;
+                var rowGO = new GameObject($"LogisticsUpgradeRow_{i}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                rowGO.transform.SetParent(contentGO.transform, false);
+                var rowBg = rowGO.GetComponent<Image>();
+                rowBg.color = ColCardSubtle;
+                var rowLE = rowGO.GetComponent<LayoutElement>();
+                rowLE.minHeight = 96f;
+                rowLE.preferredHeight = 96f;
+
+                logisticsCardTexts[i] = CreateLabel("RowLabel", rowGO.transform, new Vector2(0.03f, 0.08f), new Vector2(0.64f, 0.92f),
+                    "", 13f, TextAlignmentOptions.MidlineLeft);
+
+                var rowBtnObj = CreateButton(rowGO.transform, new Vector2(0.66f, 0.20f), new Vector2(0.97f, 0.80f),
+                    "UPGRADE", () => OnClickUpgradeLogistics(capturedIdx), ColBtnPrimary, 13f);
+                logisticsUpgradeButtons[i] = rowBtnObj.GetComponent<Button>();
+                logisticsUpgradeButtonTexts[i] = rowBtnObj.GetComponentInChildren<TextMeshProUGUI>();
+            }
 
             farmlandTabContent.SetActive(false);
 
@@ -312,6 +385,38 @@ namespace FeaturesWorkbench.UI
             armOverdriveButtonText = odArmBtnObj.GetComponentInChildren<TextMeshProUGUI>();
 
             overdriveTabContent.SetActive(false);
+
+            // =================================================================
+            // REUSABLE SPECIALIZATION SWITCH / RESET CONFIRMATION OVERLAY
+            // =================================================================
+            specConfirmOverlay = CreateContainer("SpecConfirmOverlay", dialog.transform, Vector2.zero, Vector2.one);
+            var overlayDim = specConfirmOverlay.AddComponent<Image>();
+            overlayDim.color = new Color(0.02f, 0.01f, 0.01f, 0.78f);
+            overlayDim.raycastTarget = true;
+
+            var confirmCard = CreateCard("SpecConfirmCard", specConfirmOverlay.transform,
+                new Vector2(0.28f, 0.28f), new Vector2(0.72f, 0.72f));
+
+            specConfirmTitleText = CreateLabel("SpecConfirmTitle", confirmCard.transform,
+                new Vector2(0.06f, 0.72f), new Vector2(0.94f, 0.92f),
+                "CONFIRM DOCTRINE CHANGE", 16f, TextAlignmentOptions.Center);
+            specConfirmTitleText.fontStyle = FontStyles.Bold;
+            specConfirmTitleText.color = WoodenBoardStyle.TextGoldAccent;
+
+            specConfirmBodyText = CreateLabel("SpecConfirmBody", confirmCard.transform,
+                new Vector2(0.06f, 0.28f), new Vector2(0.94f, 0.70f),
+                "", 13f, TextAlignmentOptions.Center);
+
+            var acceptObj = CreateButton(confirmCard.transform, new Vector2(0.06f, 0.07f), new Vector2(0.48f, 0.23f),
+                "CONFIRM", OnClickConfirmSpecAction, ColAccentAmber, 13f);
+            specConfirmAcceptButton = acceptObj.GetComponent<Button>();
+            specConfirmAcceptText = acceptObj.GetComponentInChildren<TextMeshProUGUI>();
+
+            var cancelObj = CreateButton(confirmCard.transform, new Vector2(0.52f, 0.07f), new Vector2(0.94f, 0.23f),
+                "CANCEL", HideSpecConfirmOverlay, ColBtnSecondary, 13f);
+            specConfirmCancelButton = cancelObj.GetComponent<Button>();
+
+            specConfirmOverlay.SetActive(false);
         }
 
 

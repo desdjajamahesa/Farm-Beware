@@ -25,6 +25,39 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
 
     [Header("Runtime Buffs")]
     [SerializeField] private List<ActiveBuff> activeBuffs = new List<ActiveBuff>();
+    [SerializeField] private GastronomyBuffType activeGastronomyBuff = GastronomyBuffType.None;
+    [SerializeField] private float activeGastronomyRemaining = 0f;
+
+    public GastronomyBuffType ActiveGastronomyBuff => activeGastronomyRemaining > 0f ? activeGastronomyBuff : GastronomyBuffType.None;
+    public int ActiveGastronomyBuffId => (int)ActiveGastronomyBuff;
+
+    public void SetActiveGastronomyBuff(GastronomyBuffType buffType, float durationSeconds)
+    {
+        activeGastronomyBuff = buffType;
+        activeGastronomyRemaining = buffType != GastronomyBuffType.None ? Mathf.Max(0f, durationSeconds) : 0f;
+        OnBuffsChanged?.Invoke();
+    }
+
+    public void RestoreGastronomyBuff(int buffTypeId, float fallbackDuration = -1f)
+    {
+        float resolvedDuration = fallbackDuration;
+        if (resolvedDuration <= 0f)
+        {
+            float maxRem = 0f;
+            for (int i = 0; i < activeBuffs.Count; i++)
+            {
+                if (activeBuffs[i] != null && activeBuffs[i].remainingDuration > maxRem)
+                {
+                    maxRem = activeBuffs[i].remainingDuration;
+                }
+            }
+            resolvedDuration = maxRem > 0f ? maxRem : 120f;
+        }
+        GastronomyBuffType parsed = Enum.IsDefined(typeof(GastronomyBuffType), buffTypeId)
+            ? (GastronomyBuffType)buffTypeId
+            : GastronomyBuffType.None;
+        SetActiveGastronomyBuff(parsed, resolvedDuration);
+    }
 
     private PlayerStats playerStats;
     private int _foodHealCumulativeThisMeal;
@@ -102,9 +135,12 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
     /// </summary>
     public void ClearAllBuffs()
     {
-        if (activeBuffs == null || activeBuffs.Count == 0) return;
+        bool hadAny = (activeBuffs != null && activeBuffs.Count > 0) || activeGastronomyBuff != GastronomyBuffType.None;
+        if (!hadAny) return;
 
-        activeBuffs.Clear();
+        activeBuffs?.Clear();
+        activeGastronomyBuff = GastronomyBuffType.None;
+        activeGastronomyRemaining = 0f;
         _foodHealCumulativeThisMeal = 0;
         ApplyBuffModifiersToPlayer();
         OnBuffsChanged?.Invoke();
@@ -146,6 +182,8 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
             activeBuffs = new List<ActiveBuff>();
         else
             activeBuffs.Clear();
+        activeGastronomyBuff = GastronomyBuffType.None;
+        activeGastronomyRemaining = 0f;
         _foodHealCumulativeThisMeal = 0;
 
         if (snapshots != null)
@@ -247,10 +285,25 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
     /// </summary>
     public void TickBuffs(float deltaSeconds)
     {
-        if (activeBuffs.Count == 0) return;
-
         bool changed = false;
         float dt = deltaSeconds * GetActiveTimeMultiplier();
+
+        if (activeGastronomyBuff != GastronomyBuffType.None)
+        {
+            activeGastronomyRemaining -= dt;
+            if (activeGastronomyRemaining <= 0f)
+            {
+                activeGastronomyBuff = GastronomyBuffType.None;
+                activeGastronomyRemaining = 0f;
+                changed = true;
+            }
+        }
+
+        if (activeBuffs.Count == 0)
+        {
+            if (changed) OnBuffsChanged?.Invoke();
+            return;
+        }
 
         for (int i = activeBuffs.Count - 1; i >= 0; i--)
         {
@@ -305,6 +358,48 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
     }
 
     /// <summary>
+    /// Applies a consumed FoodItemData dish using V0.4 rules:
+    /// - Instant Recovery dishes never clear or overwrite active Battle/Gastronomy buffs.
+    /// - Non-instant dishes replace prior active food buffs and set explicit GastronomyBuffType.
+    /// </summary>
+    public void ApplyFoodBuffs(FoodItemData food)
+    {
+        if (food == null || food.isInstantRecovery) return;
+
+        bool hasGastronomy = food.gastronomyBuff != GastronomyBuffType.None;
+        bool hasBuffEffects = food.buffEffects != null && food.buffEffects.Count > 0;
+        if (!hasGastronomy && !hasBuffEffects) return;
+
+        activeBuffs.Clear();
+        activeGastronomyBuff = food.gastronomyBuff;
+        activeGastronomyRemaining = 0f;
+        _foodHealCumulativeThisMeal = 0;
+
+        if (hasBuffEffects)
+        {
+            foreach (var buff in food.buffEffects)
+            {
+                if (buff != null)
+                {
+                    ApplyBuffInternal(buff);
+                    if (buff.duration > activeGastronomyRemaining)
+                    {
+                        activeGastronomyRemaining = buff.duration;
+                    }
+                }
+            }
+        }
+
+        if (hasGastronomy && activeGastronomyRemaining <= 0f)
+        {
+            activeGastronomyRemaining = 120f;
+        }
+
+        ApplyBuffModifiersToPlayer();
+        OnBuffsChanged?.Invoke();
+    }
+
+    /// <summary>
     /// Applies a consumed dish's buff bundle using the non-stacking food rule:
     /// all currently active food buffs are replaced by the newly consumed dish's effects.
     /// </summary>
@@ -324,6 +419,8 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
         if (!hasValidBuff) return;
 
         activeBuffs.Clear();
+        activeGastronomyBuff = GastronomyBuffType.None;
+        activeGastronomyRemaining = 0f;
         _foodHealCumulativeThisMeal = 0;
 
         foreach (var buff in buffs)

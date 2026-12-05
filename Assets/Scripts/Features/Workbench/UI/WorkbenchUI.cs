@@ -91,6 +91,11 @@ namespace FeaturesWorkbench.UI
         private Button expandFarmlandButton;
         private TextMeshProUGUI expandFarmlandButtonText;
 
+        // V0.4 Homestead & Logistics Upgrades (Kitchen Sink, Stove, Water Bottle, Plant Waterer)
+        private readonly TextMeshProUGUI[] logisticsCardTexts = new TextMeshProUGUI[4];
+        private readonly Button[] logisticsUpgradeButtons = new Button[4];
+        private readonly TextMeshProUGUI[] logisticsUpgradeButtonTexts = new TextMeshProUGUI[4];
+
         // Tab 01: Weapon & Arsenal Elements
         private Image weaponIconImage;
         private TextMeshProUGUI weaponStatsText;
@@ -123,6 +128,28 @@ namespace FeaturesWorkbench.UI
         private TextMeshProUGUI commitPathButtonText;
         private Button advanceSpecButton;
         private TextMeshProUGUI advanceSpecButtonText;
+        private Button switchSpecButton;
+        private TextMeshProUGUI switchSpecButtonText;
+        private Button resetSpecButton;
+        private TextMeshProUGUI resetSpecButtonText;
+
+        private enum PendingSpecConfirmAction : byte
+        {
+            None = 0,
+            Switch = 1,
+            Reset = 2
+        }
+
+        private GameObject specConfirmOverlay;
+        private TextMeshProUGUI specConfirmTitleText;
+        private TextMeshProUGUI specConfirmBodyText;
+        private Button specConfirmAcceptButton;
+        private TextMeshProUGUI specConfirmAcceptText;
+        private Button specConfirmCancelButton;
+        private PendingSpecConfirmAction pendingSpecConfirmAction = PendingSpecConfirmAction.None;
+        private SpecializationPath pendingSwitchTargetPath = SpecializationPath.None;
+
+        public bool IsSpecConfirmOpen => specConfirmOverlay != null && specConfirmOverlay.activeSelf;
 
         // Tab 02: Armor & Set Crafting Elements
         private TextMeshProUGUI armorStatsText;
@@ -206,6 +233,7 @@ namespace FeaturesWorkbench.UI
 
         private void OnDisable()
         {
+            HideSpecConfirmOverlay();
             var wallet = ServiceLocator.Resolve<IWalletService>();
             if (wallet != null)
             {
@@ -258,6 +286,7 @@ namespace FeaturesWorkbench.UI
 
         public void Close()
         {
+            HideSpecConfirmOverlay();
             isOpen = false;
             ModalStackManager.Instance.PopSpecific(this);
 
@@ -282,6 +311,7 @@ namespace FeaturesWorkbench.UI
 
         public void SetTab(WorkbenchTab tab)
         {
+            HideSpecConfirmOverlay();
             currentTab = tab;
             if (weaponTabContent != null) weaponTabContent.SetActive(currentTab == WorkbenchTab.Weapon);
             if (armorTabContent != null) armorTabContent.SetActive(currentTab == WorkbenchTab.Armor);
@@ -623,9 +653,9 @@ namespace FeaturesWorkbench.UI
 
             if (specializationSubHeader != null)
             {
-                specializationSubHeader.text = hasLockedPath && inspectedPath != weaponState.activeSpecialization
-                    ? $"<color=#FF8A80>LOCKED OUT: You have permanently committed to the {weaponState.activeSpecialization} Doctrine (1 Specialization Rule).</color>"
-                    : "Inspect all 6 nodes below. Committing to a Doctrine is permanent and unlocks its 6-tier mastery ladder.";
+                specializationSubHeader.text = hasLockedPath
+                    ? $"Active Doctrine: <color=#38C773><b>{weaponState.activeSpecialization}</b></color>. Inspect another path to switch doctrines, or Reset Path (historical mastery achievements remain preserved)."
+                    : "Inspect all 6 nodes below. Committing to a Doctrine activates its 6-tier mastery ladder (you can switch or reset anytime).";
             }
 
             // Populate all 6 Node Cards for the currently inspected path
@@ -733,20 +763,15 @@ namespace FeaturesWorkbench.UI
 
             if (advanceSpecButton != null)
             {
-                advanceSpecButton.gameObject.SetActive(hasLockedPath);
-                if (hasLockedPath && advanceSpecButtonText != null)
+                bool showAdvance = hasLockedPath && inspectedPath == weaponState.activeSpecialization;
+                advanceSpecButton.gameObject.SetActive(showAdvance);
+                if (showAdvance && advanceSpecButtonText != null)
                 {
                     if (!hasWeapon)
                     {
                         advanceSpecButtonText.text = "WEAPON REQUIRED IN BAG OR SLOT TO ADVANCE DOCTRINE";
                         advanceSpecButton.interactable = false;
                         advanceSpecButton.GetComponent<Image>().color = ColBtnDisabled;
-                    }
-                    else if (inspectedPath != weaponState.activeSpecialization)
-                    {
-                        advanceSpecButtonText.text = $"SWITCH VIEW BACK TO ACTIVE {weaponState.activeSpecialization.ToString().ToUpper()} DOCTRINE";
-                        advanceSpecButton.interactable = true;
-                        advanceSpecButton.GetComponent<Image>().color = ColBtnSecondary;
                     }
                     else if (weaponState.specializationNodeLevel >= EquipmentUpgradeEvaluator.MaxSpecializationNodeLevel)
                     {
@@ -770,7 +795,7 @@ namespace FeaturesWorkbench.UI
                         if (node.RequiredMaterialCount > 0)
                         {
                             string mName = mat != null ? mat.itemName : node.RequiredMaterialId;
-                            costDesc += $" + { mName } [{matCount}/{node.RequiredMaterialCount}]";
+                            costDesc += $" + {mName} [{matCount}/{node.RequiredMaterialCount}]";
                         }
                         if (node.IsUltimate)
                         {
@@ -783,6 +808,49 @@ namespace FeaturesWorkbench.UI
                         advanceSpecButton.interactable = canUnlock;
                         advanceSpecButton.GetComponent<Image>().color = canUnlock ? ColBtnPrimary : ColBtnDisabled;
                     }
+                }
+            }
+
+            if (switchSpecButton != null)
+            {
+                bool showSwitch = hasLockedPath && inspectedPath != weaponState.activeSpecialization;
+                switchSpecButton.gameObject.SetActive(showSwitch);
+                if (showSwitch && switchSpecButtonText != null)
+                {
+                    if (!hasWeapon)
+                    {
+                        switchSpecButton.interactable = false;
+                        switchSpecButton.GetComponent<Image>().color = ColBtnDisabled;
+                        switchSpecButtonText.color = ColTextPrimary;
+                        switchSpecButtonText.text = "WEAPON REQUIRED TO SWITCH DOCTRINE";
+                    }
+                    else
+                    {
+                        var node1 = EquipmentUpgradeEvaluator.GetNodeInfo(inspectedPath, 1);
+                        var node1Mat = !string.IsNullOrEmpty(node1.RequiredMaterialId) ? db?.GetItem(node1.RequiredMaterialId) : null;
+                        int matCount = CountMaterial(node1.RequiredMaterialId);
+                        bool hasMat = node1.RequiredMaterialCount == 0 || matCount >= node1.RequiredMaterialCount;
+                        bool hasGold = currentGold >= node1.GoldCost;
+                        bool canSwitch = hasMat && hasGold;
+                        string matName = node1Mat != null ? node1Mat.itemName : (!string.IsNullOrEmpty(node1.RequiredMaterialId) ? node1.RequiredMaterialId : "Materials");
+
+                        switchSpecButton.interactable = canSwitch;
+                        switchSpecButton.GetComponent<Image>().color = canSwitch ? ColAccentAmber : ColBtnDisabled;
+                        switchSpecButtonText.color = canSwitch ? Color.black : ColTextPrimary;
+                        switchSpecButtonText.text = canSwitch
+                            ? $"⇄ SWITCH TO {inspectedPath.ToString().ToUpper()} ({node1.GoldCost:N0}G + {node1.RequiredMaterialCount}x {matName})"
+                            : $"SWITCH LOCKED: NEED {node1.GoldCost:N0}G + {matCount}/{node1.RequiredMaterialCount} {matName.ToUpper()}";
+                    }
+                }
+            }
+
+            if (resetSpecButton != null)
+            {
+                resetSpecButton.gameObject.SetActive(hasLockedPath);
+                resetSpecButton.interactable = hasLockedPath;
+                if (resetSpecButtonText != null)
+                {
+                    resetSpecButtonText.text = "RESET PATH";
                 }
             }
         }
@@ -961,47 +1029,124 @@ namespace FeaturesWorkbench.UI
             int unlocked = mgr != null ? mgr.UnlockedPlotCount : 6;
             bool isMax = unlocked >= FeaturesFarming.FarmlandExpansionManager.MaxPlotCount;
             int nextCount = Mathf.Min(FeaturesFarming.FarmlandExpansionManager.MaxPlotCount, unlocked + FeaturesFarming.FarmlandExpansionManager.PlotsPerExpansion);
-            int cost = FeaturesFarming.FarmlandExpansionManager.ExpansionCostGold;
-            bool canAfford = currentGold >= cost;
+            int cost = mgr != null ? mgr.NextExpansionCost : EquipmentUpgradeEvaluator.GetLandExpansionCost(unlocked);
+            bool canAfford = !isMax && cost > 0 && currentGold >= cost;
+            bool harvestMoon = mgr != null && mgr.IsHarvestMoonActiveToday;
 
             if (farmlandStatusBannerText != null)
             {
+                string hmBadge = harvestMoon ? "  <color=#FFD54F>[🌙 HARVEST MOON +25% GROWTH]</color>" : "";
                 farmlandStatusBannerText.text =
-                    $"<size=18><color=#38C773><b>FARMLAND EXPANSION & LAND DEEDS // CAPACITY PROGRESSION</b></color></size>\n" +
-                    $"<color=#B0B8C4>Currently Arable: <b>{unlocked} / 16 Farmland Plots</b> active and ready for crop sowing.</color>";
+                    $"<size=17><color=#38C773><b>HOMESTEAD & LAND DEEDS</b></color></size>{hmBadge}\n" +
+                    $"<color=#B0B8C4>Active Plots: <b>{unlocked} / 16</b></color>\n\n" +
+                    $"<color=#8A94A6>NEXT DEED:</color> {(isMax ? "Max Capacity" : $"+2 Plots ({unlocked} ➔ {nextCount})")}\n" +
+                    $"<color=#8A94A6>DEED COST:</color> {(isMax ? "—" : $"<color=#FFD54F><b>{cost:N0} G</b></color>")}";
             }
 
             if (farmlandTelemetryText != null)
             {
                 string pips = BuildPipBar(unlocked, FeaturesFarming.FarmlandExpansionManager.MaxPlotCount, "#38C773");
-                string nextPair = isMax ? "None (Full Capacity)" : $"FarmlandPlot_{unlocked + 1} & FarmlandPlot_{unlocked + 2}";
-
                 farmlandTelemetryText.text =
-                    $"<b>HOMESTEAD LAND SURVEY TELEMETRY</b>\n\n" +
-                    $"• <color=#8A94A6>ACTIVE ARABLE PLOTS:</color>      {pips}  <b>{unlocked} / 16</b>\n\n" +
-                    $"• <color=#8A94A6>INITIAL DAY 1 CAPACITY:</color>   6 Plots (FarmlandPlot_1 .. 6)\n\n" +
-                    $"• <color=#8A94A6>NEXT EXPANSION DEED:</color>      <b>+2 Arable Plots</b> ({nextPair})\n\n" +
-                    $"• <color=#8A94A6>EXPANSION DEED PRICE:</color>     <color=#FFD54F><b>{cost:N0} Gold</b></color> per 2 plots\n\n" +
-                    $"• <color=#8A94A6>MAXIMUM POTENTIAL YIELD:</color>  Up to 16 plots producing continuous crop harvests.";
+                    $"<b>ARABLE CAPACITY</b>  {pips}  <b>{unlocked}/16</b>\n" +
+                    $"<size=12><color=#8A94A6>Progressive Deed Curve: 8k / 20k / 45k / 85k / 140k G</color></size>";
             }
 
             if (expandFarmlandButton != null && expandFarmlandButtonText != null)
             {
                 if (isMax)
                 {
-                    expandFarmlandButtonText.text = "✓ MAXIMUM FARMLAND EXPANDED (16 / 16 PLOTS)";
+                    expandFarmlandButtonText.text = "✓ MAX FARMLAND (16 / 16)";
                     expandFarmlandButton.interactable = false;
                     expandFarmlandButton.GetComponent<Image>().color = ColBtnDisabled;
                 }
                 else
                 {
                     expandFarmlandButtonText.text = canAfford
-                        ? $"▲ PURCHASE LAND DEED (+2 PLOTS: {unlocked} ➔ {nextCount})   [{cost:N0} GOLD]"
-                        : $"LOCKED: LAND DEED (+2 PLOTS) [{cost:N0} G] — <color=#FF8A80>NEED {cost - currentGold:N0} MORE GOLD</color>";
+                        ? $"▲ BUY LAND DEED (+2 PLOTS) [{cost:N0} G]"
+                        : $"LAND DEED [{cost:N0} G] (NEED {cost - currentGold:N0} G)";
                     expandFarmlandButton.interactable = canAfford;
                     expandFarmlandButton.GetComponent<Image>().color = canAfford ? ColBtnPrimary : ColBtnDisabled;
                 }
             }
+
+            RefreshLogisticsCards(currentGold);
+        }
+
+        private void RefreshLogisticsCards(int currentGold)
+        {
+            var sink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            var stove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            var bottle = FeaturesKitchen.PlayerWaterBottle.Instance;
+            var waterer = FeaturesFarming.PlantWaterer.Instance;
+
+            int sinkLv = sink != null ? sink.SinkLevel : 1;
+            int stoveLv = stove != null ? stove.StoveLevel : 1;
+            int bottleLv = bottle != null ? bottle.BottleLevel : 1;
+            int watererLv = waterer != null ? waterer.WatererLevel : 1;
+
+            BindLogisticsRow(0, "KITCHEN SINK (Batch Wash)", sinkLv, EquipmentUpgradeEvaluator.MaxKitchenSinkLevel,
+                $"{EquipmentUpgradeEvaluator.GetKitchenSinkBatchSize(sinkLv)} item / {EquipmentUpgradeEvaluator.GetKitchenSinkWashDuration(sinkLv):0.#}s",
+                EquipmentUpgradeEvaluator.GetKitchenSinkUpgradeCost(sinkLv), currentGold);
+
+            BindLogisticsRow(1, "KITCHEN STOVE (Speed & Burners)", stoveLv, EquipmentUpgradeEvaluator.MaxKitchenStoveLevel,
+                $"{EquipmentUpgradeEvaluator.GetKitchenStoveBurnerCount(stoveLv)} Burners | {Mathf.RoundToInt(EquipmentUpgradeEvaluator.GetKitchenStoveDurationMultiplier(stoveLv) * 100f)}% Time",
+                EquipmentUpgradeEvaluator.GetKitchenStoveUpgradeCost(stoveLv), currentGold);
+
+            BindLogisticsRow(2, "BOTTLE OF WATER (Hydration)", bottleLv, EquipmentUpgradeEvaluator.MaxWaterBottleLevel,
+                $"{EquipmentUpgradeEvaluator.GetWaterBottleMaxLiters(bottleLv):0}L | {EquipmentUpgradeEvaluator.GetWaterBottleDailyRefills(bottleLv)}x Refill/Day",
+                EquipmentUpgradeEvaluator.GetWaterBottleUpgradeCost(bottleLv), currentGold);
+
+            BindLogisticsRow(3, "PLANT WATERER (Irrigation)", watererLv, EquipmentUpgradeEvaluator.MaxPlantWatererLevel,
+                $"{EquipmentUpgradeEvaluator.GetPlantWatererMaxLiters(watererLv):0}L | {EquipmentUpgradeEvaluator.GetPlantWatererDailyRefills(watererLv)}x Well/Day",
+                EquipmentUpgradeEvaluator.GetPlantWatererUpgradeCost(watererLv), currentGold);
+        }
+
+        private void BindLogisticsRow(int idx, string title, int lv, int maxLv, string specLine, int cost, int currentGold)
+        {
+            if (idx < 0 || idx >= 4) return;
+            bool isMax = lv >= maxLv;
+            if (logisticsCardTexts[idx] != null)
+            {
+                logisticsCardTexts[idx].text =
+                    $"<b>{title}</b>  <color=#FFD54F>Lv.{lv}/{maxLv}</color>\n" +
+                    $"<size=12><color=#B0B8C4>{specLine}</color></size>";
+            }
+            if (logisticsUpgradeButtons[idx] != null && logisticsUpgradeButtonTexts[idx] != null)
+            {
+                bool canAfford = !isMax && cost > 0 && currentGold >= cost;
+                logisticsUpgradeButtons[idx].interactable = canAfford;
+                logisticsUpgradeButtons[idx].GetComponent<Image>().color = isMax
+                    ? ColBtnDisabled
+                    : (canAfford ? ColBtnPrimary : ColBtnDisabled);
+                logisticsUpgradeButtonTexts[idx].text = isMax
+                    ? "MAX"
+                    : (canAfford ? $"UPGRADE ({cost:N0} G)" : $"NEED {cost:N0} G");
+            }
+        }
+
+        private void OnClickUpgradeLogistics(int idx)
+        {
+            bool upgraded = false;
+            switch (idx)
+            {
+                case 0:
+                    var sink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+                    upgraded = sink != null && sink.TryUpgradeSink();
+                    break;
+                case 1:
+                    var stove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+                    upgraded = stove != null && stove.TryUpgradeStove();
+                    break;
+                case 2:
+                    var bottle = FeaturesKitchen.PlayerWaterBottle.Instance;
+                    upgraded = bottle != null && bottle.TryUpgradeBottle();
+                    break;
+                case 3:
+                    var waterer = FeaturesFarming.PlantWaterer.Instance;
+                    upgraded = waterer != null && waterer.TryUpgradeWaterer();
+                    break;
+            }
+            if (upgraded) RefreshView();
         }
 
         private void OnClickExpandFarmland()
@@ -1254,6 +1399,120 @@ namespace FeaturesWorkbench.UI
             if (weaponState.UpgradeActiveSpecialization(playerInventory))
             {
                 RefreshView();
+            }
+        }
+
+        public void OnClickRequestSwitchSpecialization()
+        {
+            if (weaponState == null || weaponState.activeSpecialization == SpecializationPath.None ||
+                inspectedPath == SpecializationPath.None || inspectedPath == weaponState.activeSpecialization)
+            {
+                return;
+            }
+
+            pendingSpecConfirmAction = PendingSpecConfirmAction.Switch;
+            pendingSwitchTargetPath = inspectedPath;
+
+            var node1 = EquipmentUpgradeEvaluator.GetNodeInfo(inspectedPath, 1);
+            if (specConfirmTitleText != null)
+            {
+                specConfirmTitleText.text = $"SWITCH TO {inspectedPath.ToString().ToUpper()} DOCTRINE?";
+            }
+            if (specConfirmBodyText != null)
+            {
+                specConfirmBodyText.text =
+                    $"Switching from <b>{weaponState.activeSpecialization}</b> resets active node progress to <b>Node 1</b> of <b>{inspectedPath}</b> " +
+                    $"and consumes <b>{node1.GoldCost:N0} G</b> + <b>{node1.RequiredMaterialCount}x</b> required materials.\n\n" +
+                    "<color=#81C784>Historical mastery & Triple Threat achievement progress remain preserved.</color>";
+            }
+            if (specConfirmAcceptButton != null && specConfirmAcceptButton.TryGetComponent<Image>(out var acceptBg))
+            {
+                acceptBg.color = ColAccentAmber;
+            }
+            if (specConfirmAcceptText != null)
+            {
+                specConfirmAcceptText.color = Color.black;
+                specConfirmAcceptText.text = "CONFIRM SWITCH";
+            }
+
+            if (specConfirmOverlay != null)
+            {
+                specConfirmOverlay.SetActive(true);
+                specConfirmOverlay.transform.SetAsLastSibling();
+            }
+        }
+
+        public void OnClickRequestResetSpecialization()
+        {
+            if (weaponState == null || weaponState.activeSpecialization == SpecializationPath.None)
+            {
+                return;
+            }
+
+            pendingSpecConfirmAction = PendingSpecConfirmAction.Reset;
+            pendingSwitchTargetPath = SpecializationPath.None;
+
+            if (specConfirmTitleText != null)
+            {
+                specConfirmTitleText.text = "RESET ACTIVE DOCTRINE?";
+            }
+            if (specConfirmBodyText != null)
+            {
+                specConfirmBodyText.text =
+                    $"Resetting <b>{weaponState.activeSpecialization}</b> clears your active specialization node level back to 0 so you can commit to another path.\n\n" +
+                    "<color=#81C784>Historical mastery & Triple Threat achievement progress remain preserved.</color>";
+            }
+            if (specConfirmAcceptButton != null && specConfirmAcceptButton.TryGetComponent<Image>(out var acceptBg))
+            {
+                acceptBg.color = ColAccentCrimson;
+            }
+            if (specConfirmAcceptText != null)
+            {
+                specConfirmAcceptText.color = Color.white;
+                specConfirmAcceptText.text = "CONFIRM RESET";
+            }
+
+            if (specConfirmOverlay != null)
+            {
+                specConfirmOverlay.SetActive(true);
+                specConfirmOverlay.transform.SetAsLastSibling();
+            }
+        }
+
+        public void OnClickConfirmSpecAction()
+        {
+            if (weaponState == null)
+            {
+                HideSpecConfirmOverlay();
+                return;
+            }
+
+            var action = pendingSpecConfirmAction;
+            var targetPath = pendingSwitchTargetPath;
+            HideSpecConfirmOverlay();
+
+            if (action == PendingSpecConfirmAction.Switch && targetPath != SpecializationPath.None)
+            {
+                if (weaponState.SwitchSpecialization(targetPath, playerInventory))
+                {
+                    inspectedPath = weaponState.activeSpecialization;
+                }
+            }
+            else if (action == PendingSpecConfirmAction.Reset)
+            {
+                weaponState.ResetSpecialization();
+            }
+
+            RefreshView();
+        }
+
+        public void HideSpecConfirmOverlay()
+        {
+            pendingSpecConfirmAction = PendingSpecConfirmAction.None;
+            pendingSwitchTargetPath = SpecializationPath.None;
+            if (specConfirmOverlay != null)
+            {
+                specConfirmOverlay.SetActive(false);
             }
         }
 

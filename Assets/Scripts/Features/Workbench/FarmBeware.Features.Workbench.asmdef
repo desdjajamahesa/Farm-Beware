@@ -8,6 +8,7 @@
         "FarmBeware.Features.Interaction",
         "FarmBeware.Features.Combat",
         "FarmBeware.Features.Farming",
+        "FarmBeware.Features.Kitchen",
         "Unity.InputSystem",
         "Unity.TextMeshPro"
     ],
