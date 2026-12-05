@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using FarmBeware.Core.Runtime;
 
 namespace FeaturesEconomy
@@ -13,14 +14,28 @@ namespace FeaturesEconomy
     /// </summary>
     public class DailyEconomyManager : MonoBehaviour, IDailyEconomyService
     {
+        public static bool HasInstance => _instance != null;
+        private static bool _isQuitting = false;
+        private static DailyEconomyManager _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _isQuitting = false;
+        }
+
         public static DailyEconomyManager Instance
         {
             get
             {
+                if (!Application.isPlaying) _isQuitting = false;
+                if (_isQuitting) return null;
+
                 if (_instance == null)
                 {
                     _instance = FindFirstObjectByType<DailyEconomyManager>(FindObjectsInactive.Include);
-                    if (_instance == null)
+                    if (_instance == null && !_isQuitting)
                     {
                         var go = new GameObject("DailyEconomyManager");
                         _instance = go.AddComponent<DailyEconomyManager>();
@@ -34,7 +49,6 @@ namespace FeaturesEconomy
             }
             private set => _instance = value;
         }
-        private static DailyEconomyManager _instance;
 
         [Header("Current Daily Market Prices (Gold per Clean Unit)")]
         [SerializeField] private int sweetPotatoPrice = 425;
@@ -111,51 +125,69 @@ namespace FeaturesEconomy
             RollDailyMarketPrices();
         }
 
-        private bool isSubscribed = false;
+        private ITimeService _subscribedTimeService;
+
+        private static bool IsServiceAlive(ITimeService service)
+        {
+            return service != null && !(service is UnityEngine.Object uObj && uObj == null);
+        }
 
         private void OnEnable()
         {
-            TrySubscribeTimeService();
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+            EnsureTimeServiceSubscription();
         }
 
         private void Start()
         {
-            if (!isSubscribed)
-            {
-                TrySubscribeTimeService();
-            }
+            EnsureTimeServiceSubscription();
         }
 
         private void Update()
         {
-            if (!isSubscribed)
+            if (!IsServiceAlive(_subscribedTimeService))
             {
-                TrySubscribeTimeService();
+                EnsureTimeServiceSubscription();
             }
         }
 
-        private void TrySubscribeTimeService()
+        private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (isSubscribed) return;
-            var timeService = ServiceLocator.Resolve<ITimeService>();
-            if (timeService != null)
+            EnsureTimeServiceSubscription();
+        }
+
+        private void EnsureTimeServiceSubscription()
+        {
+            ITimeService current = ServiceLocator.Resolve<ITimeService>();
+            if (IsServiceAlive(_subscribedTimeService) && ReferenceEquals(_subscribedTimeService, current))
             {
-                timeService.OnDayChanged += HandleDayChanged;
-                isSubscribed = true;
+                return;
+            }
+
+            UnsubscribeTimeService();
+
+            if (IsServiceAlive(current))
+            {
+                current.OnDayChanged -= HandleDayChanged;
+                current.OnDayChanged += HandleDayChanged;
+                _subscribedTimeService = current;
+            }
+        }
+
+        private void UnsubscribeTimeService()
+        {
+            if (_subscribedTimeService != null)
+            {
+                _subscribedTimeService.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeService = null;
             }
         }
 
         private void OnDisable()
         {
-            if (isSubscribed)
-            {
-                var timeService = ServiceLocator.Resolve<ITimeService>();
-                if (timeService != null)
-                {
-                    timeService.OnDayChanged -= HandleDayChanged;
-                }
-                isSubscribed = false;
-            }
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            UnsubscribeTimeService();
         }
 
         private void HandleDayChanged(int newDay)
@@ -281,9 +313,24 @@ namespace FeaturesEconomy
             RecordCropHarvested(item as ItemData, count);
         }
 
+        private void OnApplicationQuit()
+        {
+            _isQuitting = true;
+        }
+
         private void OnDestroy()
         {
-            ServiceLocator.Unregister<IDailyEconomyService>();
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            UnsubscribeTimeService();
+
+            if (_instance == this)
+            {
+                if (ReferenceEquals(ServiceLocator.Resolve<IDailyEconomyService>(), this))
+                {
+                    ServiceLocator.Unregister<IDailyEconomyService>();
+                }
+                _instance = null;
+            }
         }
     }
 }

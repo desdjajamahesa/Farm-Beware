@@ -22,11 +22,20 @@ namespace FeaturesTime
 
         private static DayNightTimeManager _instance;
         private static bool _isApplicationQuitting = false;
+        public static bool HasInstance => _instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _isApplicationQuitting = false;
+        }
 
         public static DayNightTimeManager Instance
         {
             get
             {
+                if (!Application.isPlaying) _isApplicationQuitting = false;
                 if (_isApplicationQuitting) return _instance;
 
                 if (_instance == null)
@@ -595,10 +604,13 @@ namespace FeaturesTime
 
         private void OnDestroy()
         {
-            FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITimeService>();
-            if (Instance == this)
+            if (_instance == this)
             {
-                Instance = null;
+                if (ReferenceEquals(FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>(), this))
+                {
+                    FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITimeService>();
+                }
+                _instance = null;
             }
         }
 

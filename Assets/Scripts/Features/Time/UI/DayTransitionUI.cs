@@ -140,7 +140,7 @@ public partial class DayTransitionUI : MonoBehaviour
     /// <summary>
     /// Global inquiry helper returning true if any DayTransitionUI instance is currently running a transition.
     /// </summary>
-    public static bool IsAnyTransitionActive => Instance != null && Instance.IsPlayingTransition;
+    public static bool IsAnyTransitionActive => HasInstance && _instance != null && _instance.IsPlayingTransition;
 
     #endregion
 
@@ -158,6 +158,9 @@ public partial class DayTransitionUI : MonoBehaviour
         EnsureUIHierarchy();
     }
 
+    private DayNightTimeManager _subscribedTimeManager;
+    private TimeManager _subscribedLegacyTimeManager;
+
     private void Start()
     {
         EnsureUIHierarchy();
@@ -166,41 +169,110 @@ public partial class DayTransitionUI : MonoBehaviour
 
     private void OnEnable()
     {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+        SubscribeTimeEvents();
+    }
+
+    private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        SubscribeTimeEvents();
+    }
+
+    /// <summary>
+    /// Re-binds DayTransitionUI time listeners to the active scene's DayNightTimeManager and TimeManager.
+    /// </summary>
+    public void RebindTimeEvents()
+    {
         SubscribeTimeEvents();
     }
 
     private void SubscribeTimeEvents()
     {
-        if (TimeManager.Instance != null)
+        TimeManager currentLegacy = TimeManager.Instance;
+        if (!ReferenceEquals(_subscribedLegacyTimeManager, currentLegacy))
         {
-            TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-            TimeManager.Instance.OnDayChanged += HandleDayChanged;
-            TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-            TimeManager.Instance.OnPhaseChanged += HandlePhaseChanged;
+            if (_subscribedLegacyTimeManager != null)
+            {
+                _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+            }
+            _subscribedLegacyTimeManager = currentLegacy;
+            if (_subscribedLegacyTimeManager != null)
+            {
+                _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedLegacyTimeManager.OnDayChanged += HandleDayChanged;
+                _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+                _subscribedLegacyTimeManager.OnPhaseChanged += HandlePhaseChanged;
+                if (_subscribedTimeManager == null)
+                {
+                    lastPlayedDay = -1;
+                    lastPlayedPhase = (TimeManager.DayPhase)(-1);
+                    lastTransitionFrame = -1;
+                    lastPlayedRealTime = -999f;
+                }
+            }
+        }
+        else if (_subscribedLegacyTimeManager != null)
+        {
+            _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
+            _subscribedLegacyTimeManager.OnDayChanged += HandleDayChanged;
+            _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+            _subscribedLegacyTimeManager.OnPhaseChanged += HandlePhaseChanged;
         }
 
-        if (DayNightTimeManager.Instance != null)
+        DayNightTimeManager currentDnt = DayNightTimeManager.HasInstance ? DayNightTimeManager.Instance : FindFirstObjectByType<DayNightTimeManager>(FindObjectsInactive.Include);
+        if (!ReferenceEquals(_subscribedTimeManager, currentDnt))
         {
-            DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
-            DayNightTimeManager.Instance.OnTimePhaseChanged += HandleTimePhaseChanged;
-            DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
-            DayNightTimeManager.Instance.OnDayChanged += HandleDayChanged;
+            if (_subscribedTimeManager != null)
+            {
+                _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+            }
+            _subscribedTimeManager = currentDnt;
+            if (_subscribedTimeManager != null)
+            {
+                _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
+                _subscribedTimeManager.OnTimePhaseChanged += HandleTimePhaseChanged;
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeManager.OnDayChanged += HandleDayChanged;
+
+                lastPlayedDay = -1;
+                lastPlayedPhase = (TimeManager.DayPhase)(-1);
+                lastTransitionFrame = -1;
+                lastPlayedRealTime = -999f;
+            }
         }
+        else if (_subscribedTimeManager != null)
+        {
+            _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
+            _subscribedTimeManager.OnTimePhaseChanged += HandleTimePhaseChanged;
+            _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+            _subscribedTimeManager.OnDayChanged += HandleDayChanged;
+        }
+    }
+
+    private void UnsubscribeTimeEvents()
+    {
+        if (_subscribedLegacyTimeManager != null)
+        {
+            _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
+            _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+        }
+        _subscribedLegacyTimeManager = null;
+
+        if (_subscribedTimeManager != null)
+        {
+            _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
+            _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+        }
+        _subscribedTimeManager = null;
     }
 
     private void OnDisable()
     {
-        if (TimeManager.Instance != null)
-        {
-            TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-            TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-        }
-
-        if (DayNightTimeManager.Instance != null)
-        {
-            DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
-            DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
-        }
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        UnsubscribeTimeEvents();
 
         if (transitionCoroutine != null)
         {
@@ -225,6 +297,9 @@ public partial class DayTransitionUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+        UnsubscribeTimeEvents();
+
         if (transitionCoroutine != null)
         {
             StopCoroutine(transitionCoroutine);
