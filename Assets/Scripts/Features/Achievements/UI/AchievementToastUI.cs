@@ -13,7 +13,7 @@ namespace FeaturesAchievements.UI
     /// wooden/gold trim styling, click-to-open modal integration, and Zero-GC Update ticks.
     /// </summary>
     [DisallowMultipleComponent]
-    public class AchievementToastUI : MonoBehaviour
+    public class AchievementToastUI : MonoBehaviour, ICutsceneSuppressibleHud
     {
         private enum ToastPhase : byte
         {
@@ -105,11 +105,13 @@ namespace FeaturesAchievements.UI
         private ToastPhase _phase = ToastPhase.Idle;
         private float _phaseTimer;
         private bool _ownsProceduralRoot;
+        private bool _isSuppressedByCutscene;
 
         public bool IsShowing => _phase != ToastPhase.Idle && toastRoot != null && toastRoot.activeSelf;
         public int QueuedCount => _queue.Count;
         public string ActiveTitle => _activeDefinition != null ? _activeDefinition.Title : string.Empty;
         public string ActiveDetail => detailText != null ? detailText.text : string.Empty;
+        public int SortingOrder => toastRoot != null && toastRoot.TryGetComponent<Canvas>(out var c) ? c.sortingOrder : 0;
 
         private void Awake()
         {
@@ -184,6 +186,43 @@ namespace FeaturesAchievements.UI
             }
         }
 
+        public void SnapHidden()
+        {
+            if (toastCanvasGroup != null) toastCanvasGroup.alpha = 0f;
+            if (toastRoot != null) toastRoot.SetActive(false);
+            if (_activeDefinition != null || _phase != ToastPhase.Idle)
+            {
+                _isSuppressedByCutscene = true;
+                _phase = ToastPhase.FadingIn;
+                _phaseTimer = 0f;
+            }
+        }
+
+        private static bool IsCutsceneOrBossFocusActive()
+        {
+            return ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+                   cutscene != null &&
+                   (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive);
+        }
+
+        public static bool CanOpenFromToast()
+        {
+            Scene active = SceneManager.GetActiveScene();
+            if (string.Equals(active.name, SceneNames.MainMenuScene, StringComparison.Ordinal)) return false;
+            if (IsCutsceneOrBossFocusActive()) return false;
+
+            if (ServiceLocator.TryResolve<ITrophyService>(out var trophy) && trophy != null && trophy.IsInTrophyMode)
+                return false;
+
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null && ModalStackManager.Instance.HasActiveModal)
+                return false;
+
+            if (UIModalHelper.IsSaveUIOpen || UIModalHelper.HasActivePauseLock || UIModalHelper.IsPauseMenuBlocked)
+                return false;
+
+            return true;
+        }
+
         public void EnqueueToast(AchievementDefinition definition)
         {
             if (definition == null) return;
@@ -196,7 +235,7 @@ namespace FeaturesAchievements.UI
             }
             _queue.Enqueue(definition);
 
-            if (_phase == ToastPhase.Idle)
+            if (_phase == ToastPhase.Idle && !IsCutsceneOrBossFocusActive())
             {
                 BeginNextToast();
             }
@@ -204,6 +243,32 @@ namespace FeaturesAchievements.UI
 
         public void SimulateToast(float deltaTime)
         {
+            if (IsCutsceneOrBossFocusActive())
+            {
+                if (toastRoot != null && toastRoot.activeSelf)
+                {
+                    SnapHidden();
+                }
+                else if (_activeDefinition != null || _phase != ToastPhase.Idle)
+                {
+                    _isSuppressedByCutscene = true;
+                }
+                return;
+            }
+
+            if (_isSuppressedByCutscene)
+            {
+                _isSuppressedByCutscene = false;
+                if (_activeDefinition != null && toastRoot != null)
+                {
+                    if (toastCanvasGroup != null) toastCanvasGroup.alpha = 0f;
+                    toastRoot.SetActive(true);
+                    toastRoot.transform.SetAsLastSibling();
+                    _phase = ToastPhase.FadingIn;
+                    _phaseTimer = 0f;
+                }
+            }
+
             if (_phase == ToastPhase.Idle)
             {
                 if (_queue.Count > 0)
@@ -294,7 +359,7 @@ namespace FeaturesAchievements.UI
 
             var overrideCanvas = toastRoot.GetComponent<Canvas>();
             overrideCanvas.overrideSorting = true;
-            overrideCanvas.sortingOrder = 750;
+            overrideCanvas.sortingOrder = 720;
 
             var rt = toastRoot.GetComponent<RectTransform>();
             rt.anchorMin = new Vector2(1f, 1f);
@@ -380,7 +445,7 @@ namespace FeaturesAchievements.UI
             if (detailText != null)
             {
                 detailText.text = !string.IsNullOrEmpty(_activeDefinition.RewardSummary)
-                    ? $"{_activeDefinition.Requirement} (<color=#FFD54F>{_activeDefinition.RewardSummary}</color>)"
+                    ? $"{_activeDefinition.Requirement} (<color=#FFD54F>{_activeDefinition.RewardSummary}</color>) • Click or [K] to claim"
                     : _activeDefinition.Requirement;
             }
 
@@ -398,6 +463,7 @@ namespace FeaturesAchievements.UI
 
         private static void HandleToastClicked()
         {
+            if (!CanOpenFromToast()) return;
             AchievementsUI.EnsureInstance()?.OpenAchievements();
         }
 

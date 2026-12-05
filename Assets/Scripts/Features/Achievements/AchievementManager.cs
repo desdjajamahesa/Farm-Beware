@@ -77,10 +77,13 @@ namespace FeaturesAchievements
         public AchievementEngine Engine => _engine;
         public int TotalCount => _engine.TotalCount;
         public int UnlockedCount => _engine.UnlockedCount;
+        public int UnclaimedRewardCount => _engine.UnclaimedRewardCount;
+        public int UnreadCount => _engine.UnreadCount;
 
         public event Action<string> OnAchievementUnlocked;
         public event Action<AchievementDefinition> OnAchievementDefinitionUnlocked;
         public event Action OnAchievementsChanged;
+        public event Action OnNotificationCountChanged;
 
         public void EnsureInitialized()
         {
@@ -139,7 +142,6 @@ namespace FeaturesAchievements
 
         private void Start()
         {
-            ClaimPendingRewards();
         }
 
         private void OnDestroy()
@@ -158,67 +160,106 @@ namespace FeaturesAchievements
 
         public bool IsUnlocked(string achievementId) => _engine.IsUnlocked(achievementId);
 
+        public bool IsRewardClaimed(string achievementId) => _engine.IsRewardClaimed(achievementId);
+
         public int GetProgress(string achievementId) => _engine.GetProgress(achievementId);
 
         public bool IsCosmeticUnlocked(string cosmeticId) => _engine.IsCosmeticUnlocked(cosmeticId);
 
+        public bool CanClaimReward(string achievementId) => _engine.CanClaimReward(achievementId);
+
         public AchievementSavePayload ExportSavePayload() => _engine.ExportSavePayload();
 
-        public void ImportSavePayload(AchievementSavePayload payload) => _engine.ImportSavePayload(payload);
-
-        public void ResetAchievements() => _engine.Reset();
-
-        public void ClaimPendingRewards()
+        public void ImportSavePayload(AchievementSavePayload payload)
         {
-            var wallet = ServiceLocator.Resolve<IWalletService>();
-            if (wallet == null) return;
+            _engine.ImportSavePayload(payload);
+            OnNotificationCountChanged?.Invoke();
+        }
 
+        public void ResetAchievements()
+        {
+            _engine.Reset();
+            OnNotificationCountChanged?.Invoke();
+        }
+
+        public void MarkAllRead()
+        {
+            if (_engine.MarkAllRead())
+            {
+                OnNotificationCountChanged?.Invoke();
+            }
+        }
+
+        public void ShowAchievements()
+        {
+            UI.AchievementsUI.EnsureInstance()?.OpenAchievements();
+        }
+
+        public bool TryClaimReward(string achievementId)
+        {
+            AchievementDefinition def = AchievementDatabase.GetById(achievementId);
+            if (def == null || !_engine.CanClaimReward(achievementId))
+                return false;
+
+            IWalletService wallet = null;
+            if (def.RewardGold > 0)
+            {
+                wallet = ServiceLocator.Resolve<IWalletService>();
+                if (wallet == null)
+                {
+                    Debug.LogWarning($"[AchievementManager] Cannot claim '{def.Title}' reward: IWalletService unavailable.");
+                    return false;
+                }
+            }
+
+            if (!_engine.TryMarkRewardClaimed(achievementId, out int rewardGold, out string cosmeticId))
+                return false;
+
+            if (rewardGold > 0)
+            {
+                wallet.AddGold(rewardGold, countTowardEarnedAchievements: false);
+                Debug.Log($"[AchievementManager] Claimed +{rewardGold:N0} Gold for '{def.Title}'.");
+            }
+
+            if (!string.IsNullOrEmpty(cosmeticId) && _engine.UnlockCosmetic(cosmeticId))
+            {
+                AchievementTelemetryHooks.ReportCosmeticUnlocked(cosmeticId);
+                Debug.Log($"[AchievementManager] Claimed cosmetic '{cosmeticId}' for '{def.Title}'.");
+            }
+
+            OnAchievementsChanged?.Invoke();
+            OnNotificationCountChanged?.Invoke();
+            return true;
+        }
+
+        public int TryClaimAllRewards()
+        {
+            int claimed = 0;
             var all = AchievementDatabase.All;
             for (int i = 0; i < all.Count; i++)
             {
                 var def = all[i];
-                if (_engine.IsUnlocked(def.Id) && !_engine.IsRewardClaimed(def.Id))
+                if (_engine.CanClaimReward(def.Id) && TryClaimReward(def.Id))
                 {
-                    if (_engine.TryMarkRewardClaimed(def.Id, out int gold, out _))
-                    {
-                        if (gold > 0)
-                        {
-                            wallet.AddGold(gold);
-                        }
-                    }
+                    claimed++;
                 }
             }
+            return claimed;
+        }
+
+        public void ClaimPendingRewards()
+        {
+            TryClaimAllRewards();
         }
 
         private void HandleEngineUnlocked(AchievementDefinition definition)
         {
             if (definition == null) return;
 
-            if (!string.IsNullOrEmpty(definition.RewardCosmeticId))
-            {
-                if (_engine.UnlockCosmetic(definition.RewardCosmeticId))
-                {
-                    AchievementTelemetryHooks.ReportCosmeticUnlocked(definition.RewardCosmeticId);
-                }
-            }
-
-            if (definition.RewardGold > 0)
-            {
-                var wallet = ServiceLocator.Resolve<IWalletService>();
-                if (wallet != null && _engine.TryMarkRewardClaimed(definition.Id, out int rewardGold, out _))
-                {
-                    wallet.AddGold(rewardGold);
-                    Debug.Log($"[AchievementManager] Paid reward +{rewardGold:N0} Gold for '{definition.Title}'.");
-                }
-            }
-            else
-            {
-                _engine.TryMarkRewardClaimed(definition.Id, out _, out _);
-            }
-
             Debug.Log($"[AchievementManager] Unlocked: {definition.Title} ({definition.Id})");
             OnAchievementDefinitionUnlocked?.Invoke(definition);
             OnAchievementUnlocked?.Invoke(definition.Id);
+            OnNotificationCountChanged?.Invoke();
         }
 
         private void HandleEngineStateChanged()
@@ -273,6 +314,8 @@ namespace FeaturesAchievements
             AchievementTelemetryHooks.OnDayChanged += _engine.RecordDayChanged;
             AchievementTelemetryHooks.OnDaySkippedToNight += _engine.RecordDaySkippedToNight;
             AchievementTelemetryHooks.OnEquipmentUpgraded += _engine.RecordEquipmentUpgraded;
+            AchievementTelemetryHooks.OnEquipmentSnapshotChanged += _engine.RecordEquipmentSnapshot;
+            AchievementTelemetryHooks.OnFarmlandPlotsExpanded += _engine.RecordFarmlandPlotsExpanded;
         }
 
         private void UnsubscribeTelemetryHooks()
@@ -306,6 +349,8 @@ namespace FeaturesAchievements
             AchievementTelemetryHooks.OnDayChanged -= _engine.RecordDayChanged;
             AchievementTelemetryHooks.OnDaySkippedToNight -= _engine.RecordDaySkippedToNight;
             AchievementTelemetryHooks.OnEquipmentUpgraded -= _engine.RecordEquipmentUpgraded;
+            AchievementTelemetryHooks.OnEquipmentSnapshotChanged -= _engine.RecordEquipmentSnapshot;
+            AchievementTelemetryHooks.OnFarmlandPlotsExpanded -= _engine.RecordFarmlandPlotsExpanded;
         }
 
         private void HandleDishCookedHook(bool isBattleFood, int count)

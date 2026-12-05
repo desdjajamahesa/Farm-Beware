@@ -21,6 +21,7 @@ namespace FeaturesAchievements.UI
     {
         private sealed class CardRowWidgets
         {
+            public string BoundAchievementId;
             public GameObject Root;
             public UnityEngine.UI.Image Background;
             public UnityEngine.UI.Image AccentStripe;
@@ -30,6 +31,9 @@ namespace FeaturesAchievements.UI
             public TextMeshProUGUI RequirementText;
             public GameObject RewardContainer;
             public TextMeshProUGUI RewardText;
+            public UnityEngine.UI.Button ClaimButton;
+            public UnityEngine.UI.Image ClaimButtonBg;
+            public TextMeshProUGUI ClaimButtonText;
             public UnityEngine.UI.Image ProgressFill;
             public TextMeshProUGUI ProgressText;
         }
@@ -132,10 +136,19 @@ namespace FeaturesAchievements.UI
         private readonly List<AchievementEntrySnapshot> _filteredEntries = new List<AchievementEntrySnapshot>(74);
         private readonly List<CardRowWidgets> _cardPool = new List<CardRowWidgets>(74);
 
-        private readonly UnityEngine.UI.Button[] _stateButtons = new UnityEngine.UI.Button[3];
-        private readonly TextMeshProUGUI[] _stateLabels = new TextMeshProUGUI[3];
+        private readonly UnityEngine.UI.Button[] _stateButtons = new UnityEngine.UI.Button[4];
+        private readonly TextMeshProUGUI[] _stateLabels = new TextMeshProUGUI[4];
         private readonly UnityEngine.UI.Button[] _categoryButtons = new UnityEngine.UI.Button[9];
         private readonly TextMeshProUGUI[] _categoryLabels = new TextMeshProUGUI[9];
+        private readonly int[] _catUnlockedCounts = new int[8];
+        private readonly int[] _catTotalCounts = new int[8];
+
+        private UnityEngine.UI.Button claimAllButton;
+        private UnityEngine.UI.Image claimAllButtonBg;
+        private TextMeshProUGUI claimAllButtonText;
+        private GameObject bossTrophyStrip;
+        private TextMeshProUGUI bossTrophyStripText;
+        private RectTransform scrollViewRect;
 
         private AchievementStateFilter _stateFilter = AchievementStateFilter.All;
         private AchievementCategory? _categoryFilter = null;
@@ -152,6 +165,9 @@ namespace FeaturesAchievements.UI
         public IReadOnlyList<AchievementEntrySnapshot> AllEntries => _allEntries;
         public IReadOnlyList<AchievementEntrySnapshot> DisplayedEntries => _filteredEntries;
         public int PooledRowCount => _cardPool.Count;
+        public bool IsBossTrophyStripVisible => bossTrophyStrip != null && bossTrophyStrip.activeSelf;
+        public string BossTrophyStripText => bossTrophyStripText != null ? bossTrophyStripText.text : string.Empty;
+        public bool CanOpenNow => CanOpenWithHotkey();
 
         void IModalWindow.OpenModal() => OpenAchievements();
         void IModalWindow.CloseModal() => CloseAchievements();
@@ -205,7 +221,7 @@ namespace FeaturesAchievements.UI
         }
 
         /// <summary>
-        /// Zero-GC frame tick checking the [K] hotkey and Escape dismissal.
+        /// Zero-GC frame tick checking the [K] hotkey. Escape dismissal is delegated exclusively to ModalStackManager (LIFO).
         /// </summary>
         public void SimulateFrame(float deltaTime)
         {
@@ -222,10 +238,6 @@ namespace FeaturesAchievements.UI
                 {
                     OpenAchievements();
                 }
-            }
-            else if (_isOpen && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                CloseAchievements();
             }
 #endif
         }
@@ -258,6 +270,7 @@ namespace FeaturesAchievements.UI
                 ModalStackManager.Instance.Push(this);
             }
 
+            ResolveAchievementService()?.MarkAllRead();
             RefreshAchievements();
             if (scrollRect != null)
             {
@@ -313,6 +326,7 @@ namespace FeaturesAchievements.UI
             _summary = AchievementViewAggregator.BuildEntries(service, _allEntries);
             AchievementViewAggregator.FilterEntries(_allEntries, _categoryFilter, _stateFilter, _filteredEntries);
 
+            UpdateBossTrophyStrip();
             UpdateSummaryAndTabs();
             SyncCardPool();
         }
@@ -429,20 +443,38 @@ namespace FeaturesAchievements.UI
                 filterBar.transform,
                 "SummaryText",
                 "Unlocked: 0 / 74 (0%)",
-                13.5f,
+                13f,
                 FontStyles.Bold,
                 WoodenBoardStyle.TextCream,
                 TextAlignmentOptions.Center,
-                new Vector2(0.05f, 0.84f),
-                new Vector2(0.95f, 0.98f),
+                new Vector2(0.05f, 0.855f),
+                new Vector2(0.95f, 0.985f),
                 Vector2.zero);
 
-            // State Filter Row (All | Unlocked | Locked)
+            // Claim All Button
+            claimAllButton = CreateButton(
+                filterBar.transform,
+                "Btn_ClaimAll",
+                "ALL REWARDS CLAIMED",
+                200f,
+                28f,
+                WoodenBoardStyle.BtnDisabled,
+                Color.white,
+                11.5f);
+            claimAllButtonBg = claimAllButton.GetComponent<UnityEngine.UI.Image>();
+            claimAllButtonText = claimAllButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            var claimAllRt = claimAllButton.GetComponent<RectTransform>();
+            claimAllRt.anchorMin = new Vector2(0.05f, 0.775f);
+            claimAllRt.anchorMax = new Vector2(0.95f, 0.845f);
+            claimAllRt.offsetMin = Vector2.zero;
+            claimAllRt.offsetMax = Vector2.zero;
+
+            // State Filter Row (All | Unlocked | Claim | Locked)
             GameObject stateRow = CreateAnchoredBar(
                 filterBar.transform,
                 "StateFilterRow",
-                new Vector2(0.05f, 0.74f),
-                new Vector2(0.95f, 0.83f),
+                new Vector2(0.05f, 0.685f),
+                new Vector2(0.95f, 0.765f),
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
                 Vector2.zero,
@@ -457,14 +489,15 @@ namespace FeaturesAchievements.UI
 
             _stateButtons[0] = CreateStateButton(stateRow.transform, "Btn_State_All", "All", out _stateLabels[0]);
             _stateButtons[1] = CreateStateButton(stateRow.transform, "Btn_State_Unlocked", "Unlocked", out _stateLabels[1]);
-            _stateButtons[2] = CreateStateButton(stateRow.transform, "Btn_State_Locked", "Locked", out _stateLabels[2]);
+            _stateButtons[2] = CreateStateButton(stateRow.transform, "Btn_State_Claimable", "Claim", out _stateLabels[2]);
+            _stateButtons[3] = CreateStateButton(stateRow.transform, "Btn_State_Locked", "Locked", out _stateLabels[3]);
 
             // Category Tabs Stack (All Categories + 8 Categories)
             GameObject catTabs = CreateAnchoredBar(
                 filterBar.transform,
                 "CategoryTabs",
                 new Vector2(0.05f, 0.02f),
-                new Vector2(0.95f, 0.72f),
+                new Vector2(0.95f, 0.675f),
                 new Vector2(0.5f, 0.5f),
                 Vector2.zero,
                 Vector2.zero,
@@ -515,11 +548,42 @@ namespace FeaturesAchievements.UI
             fCloseRt.offsetMin = Vector2.zero;
             fCloseRt.offsetMax = Vector2.zero;
 
+            // Right Column Top Strip: Read-Only Boss Trophy Summary (visible only on Bosses tab)
+            bossTrophyStrip = new GameObject("BossTrophyStrip", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Outline));
+            bossTrophyStrip.transform.SetParent(cardGO.transform, false);
+            var stripRt = bossTrophyStrip.GetComponent<RectTransform>();
+            WoodenBoardStyle.SetAnchorRegion(
+                stripRt,
+                new Vector2(WoodenBoardStyle.RightPaneMin.x, 0.785f),
+                WoodenBoardStyle.RightPaneMax,
+                10f, 2f, 10f, 8f);
+            var stripBg = bossTrophyStrip.GetComponent<UnityEngine.UI.Image>();
+            stripBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            stripBg.type = UnityEngine.UI.Image.Type.Sliced;
+            stripBg.color = WoodenBoardStyle.DarkOakHeader;
+            stripBg.raycastTarget = false;
+            var stripOutline = bossTrophyStrip.GetComponent<UnityEngine.UI.Outline>();
+            stripOutline.effectColor = WoodenBoardStyle.GoldTrim;
+            stripOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            bossTrophyStripText = CreateLabel(
+                bossTrophyStrip.transform,
+                "BossTrophyText",
+                "BOSS TROPHIES: 0 / 3",
+                12.5f,
+                FontStyles.Bold,
+                WoodenBoardStyle.TextCream,
+                TextAlignmentOptions.Center,
+                new Vector2(0.02f, 0.05f),
+                new Vector2(0.98f, 0.95f),
+                Vector2.zero);
+            bossTrophyStrip.SetActive(false);
+
             // Right Column: ScrollView (AchievementsScrollView/Viewport/AchievementsContent)
             var scrollGO = new GameObject("AchievementsScrollView", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.ScrollRect));
             scrollGO.transform.SetParent(cardGO.transform, false);
-            var sRt = scrollGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(sRt, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
+            scrollViewRect = scrollGO.GetComponent<RectTransform>();
+            WoodenBoardStyle.SetAnchorRegion(scrollViewRect, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
             var sBg = scrollGO.GetComponent<UnityEngine.UI.Image>();
             sBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
             sBg.type = UnityEngine.UI.Image.Type.Sliced;
@@ -583,10 +647,17 @@ namespace FeaturesAchievements.UI
         {
             Scene active = SceneManager.GetActiveScene();
             if (string.Equals(active.name, SceneNames.MainMenuScene, StringComparison.Ordinal)) return false;
-            if (UIModalHelper.IsSaveUIOpen) return false;
+            if (UIModalHelper.IsSaveUIOpen || UIModalHelper.HasActivePauseLock || UIModalHelper.IsPauseMenuBlocked) return false;
             if (Time.frameCount == UIModalHelper.LastFrameUIPanelClosed) return false;
 
-            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) && cutscene != null && cutscene.IsCutscenePlaying)
+            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+                cutscene != null &&
+                (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
+            {
+                return false;
+            }
+
+            if (ServiceLocator.TryResolve<ITrophyService>(out var trophy) && trophy != null && trophy.IsInTrophyMode)
                 return false;
 
             if (ModalStackManager.HasInstance && ModalStackManager.Instance != null && ModalStackManager.Instance.HasActiveModal)
@@ -624,6 +695,45 @@ namespace FeaturesAchievements.UI
             if (_isOpen) RefreshAchievements();
         }
 
+        private void UpdateBossTrophyStrip()
+        {
+            if (bossTrophyStrip == null || scrollViewRect == null) return;
+
+            bool showBossStrip = _categoryFilter.HasValue && _categoryFilter.Value == AchievementCategory.Boss;
+            bossTrophyStrip.SetActive(showBossStrip);
+
+            if (showBossStrip)
+            {
+                WoodenBoardStyle.SetAnchorRegion(
+                    scrollViewRect,
+                    WoodenBoardStyle.RightPaneMin,
+                    new Vector2(WoodenBoardStyle.RightPaneMax.x, 0.780f),
+                    10f, 8f, 10f, 4f);
+
+                if (bossTrophyStripText != null)
+                {
+                    bool hasCyclops = (_summary.BossTrophyBitmask & 1) != 0;
+                    bool hasColossus = (_summary.BossTrophyBitmask & 2) != 0;
+                    bool hasRanger = (_summary.BossTrophyBitmask & 4) != 0;
+
+                    string c1 = hasCyclops ? "<color=#81C784>[✓ Cyclops]</color>" : "<color=#B0A590>[○ Cyclops]</color>";
+                    string c2 = hasColossus ? "<color=#81C784>[✓ Colossus]</color>" : "<color=#B0A590>[○ Colossus]</color>";
+                    string c3 = hasRanger ? "<color=#81C784>[✓ The Ranger]</color>" : "<color=#B0A590>[○ The Ranger]</color>";
+
+                    bossTrophyStripText.text =
+                        $"<color=#FFD54F><b>BOSS TROPHIES: {_summary.BossTrophiesUnlockedCount} / 3</b></color>    {c1}   {c2}   {c3}";
+                }
+            }
+            else
+            {
+                WoodenBoardStyle.SetAnchorRegion(
+                    scrollViewRect,
+                    WoodenBoardStyle.RightPaneMin,
+                    WoodenBoardStyle.RightPaneMax,
+                    10f, 8f, 10f, 8f);
+            }
+        }
+
         private void UpdateSummaryAndTabs()
         {
             if (summaryText != null)
@@ -633,14 +743,47 @@ namespace FeaturesAchievements.UI
                     $"Remaining: <b>{_summary.LockedCount}</b>";
             }
 
+            if (claimAllButton != null)
+            {
+                bool hasClaimable = _summary.UnclaimedRewardCount > 0;
+                claimAllButton.interactable = hasClaimable;
+                if (claimAllButtonBg != null)
+                {
+                    claimAllButtonBg.color = hasClaimable ? WoodenBoardStyle.BtnPrimary : WoodenBoardStyle.BtnDisabled;
+                }
+                if (claimAllButtonText != null)
+                {
+                    claimAllButtonText.text = hasClaimable
+                        ? $"CLAIM ALL ({_summary.UnclaimedRewardCount})"
+                        : "ALL REWARDS CLAIMED";
+                }
+            }
+
             UpdateTabVisual(_stateButtons[0], _stateLabels[0], _stateFilter == AchievementStateFilter.All);
             UpdateTabVisual(_stateButtons[1], _stateLabels[1], _stateFilter == AchievementStateFilter.Unlocked);
-            UpdateTabVisual(_stateButtons[2], _stateLabels[2], _stateFilter == AchievementStateFilter.Locked);
+            UpdateTabVisual(_stateButtons[2], _stateLabels[2], _stateFilter == AchievementStateFilter.Claimable);
+            UpdateTabVisual(_stateButtons[3], _stateLabels[3], _stateFilter == AchievementStateFilter.Locked);
 
+            AchievementViewAggregator.ComputeCategoryCounts(_allEntries, _catUnlockedCounts, _catTotalCounts);
+
+            if (_categoryLabels[0] != null)
+            {
+                _categoryLabels[0].text = $"All Categories ({_summary.UnlockedCount}/{_summary.TotalCount})";
+            }
             UpdateTabVisual(_categoryButtons[0], _categoryLabels[0], !_categoryFilter.HasValue);
+
             for (int i = 0; i < CategoryOrder.Length; i++)
             {
-                bool active = _categoryFilter.HasValue && _categoryFilter.Value == CategoryOrder[i];
+                AchievementCategory cat = CategoryOrder[i];
+                bool active = _categoryFilter.HasValue && _categoryFilter.Value == cat;
+                if (_categoryLabels[i + 1] != null)
+                {
+                    string catHex = active
+                        ? "241408"
+                        : ColorUtility.ToHtmlStringRGB(AchievementViewAggregator.GetCategoryAccentColor(cat));
+                    _categoryLabels[i + 1].text =
+                        $"<color=#{catHex}>●</color> {AchievementViewAggregator.GetCategoryLabel(cat)} ({_catUnlockedCounts[(int)cat]}/{_catTotalCounts[(int)cat]})";
+                }
                 UpdateTabVisual(_categoryButtons[i + 1], _categoryLabels[i + 1], active);
             }
         }
@@ -787,6 +930,32 @@ namespace FeaturesAchievements.UI
                 Vector2.one,
                 Vector2.zero);
 
+            var claimBtn = CreateButton(
+                innerGO.transform,
+                "Btn_Claim",
+                "CLAIM",
+                160f,
+                26f,
+                WoodenBoardStyle.BtnPrimary,
+                Color.white,
+                10.5f);
+            var claimRt = claimBtn.GetComponent<RectTransform>();
+            claimRt.anchorMin = new Vector2(0.69f, 0.34f);
+            claimRt.anchorMax = new Vector2(1.0f, 0.64f);
+            claimRt.offsetMin = Vector2.zero;
+            claimRt.offsetMax = Vector2.zero;
+            var claimBg = claimBtn.GetComponent<UnityEngine.UI.Image>();
+            var claimTmp = claimBtn.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (claimTmp != null)
+            {
+                claimTmp.enableAutoSizing = true;
+                claimTmp.fontSizeMin = 8.5f;
+                claimTmp.fontSizeMax = 11f;
+                claimTmp.textWrappingMode = TextWrappingModes.NoWrap;
+                claimTmp.overflowMode = TextOverflowModes.Ellipsis;
+            }
+            claimBtn.gameObject.SetActive(false);
+
             // Progress Track & Fill
             var trackGO = new GameObject("ProgressTrack", typeof(RectTransform), typeof(UnityEngine.UI.Image));
             trackGO.transform.SetParent(innerGO.transform, false);
@@ -825,8 +994,9 @@ namespace FeaturesAchievements.UI
                 new Vector2(1.0f, 0.30f),
                 Vector2.zero);
 
-            return new CardRowWidgets
+            var widgets = new CardRowWidgets
             {
+                BoundAchievementId = string.Empty,
                 Root = cardGO,
                 Background = bgImg,
                 AccentStripe = stripeImg,
@@ -836,13 +1006,40 @@ namespace FeaturesAchievements.UI
                 RequirementText = reqTmp,
                 RewardContainer = rewardGO,
                 RewardText = rwTmp,
+                ClaimButton = claimBtn,
+                ClaimButtonBg = claimBg,
+                ClaimButtonText = claimTmp,
                 ProgressFill = fillImg,
                 ProgressText = progTmp
             };
+
+            claimBtn.onClick.AddListener(() => HandleClaimRowClicked(widgets));
+            return widgets;
+        }
+
+        private void HandleClaimRowClicked(CardRowWidgets row)
+        {
+            if (row == null || string.IsNullOrEmpty(row.BoundAchievementId)) return;
+            IAchievementService svc = ResolveAchievementService();
+            if (svc != null && svc.TryClaimReward(row.BoundAchievementId))
+            {
+                RefreshAchievements();
+            }
+        }
+
+        private void HandleClaimAllClicked()
+        {
+            IAchievementService svc = ResolveAchievementService();
+            if (svc != null && svc.TryClaimAllRewards() > 0)
+            {
+                RefreshAchievements();
+            }
         }
 
         private static void PopulateCardRow(CardRowWidgets row, AchievementEntrySnapshot entry)
         {
+            row.BoundAchievementId = entry.Id;
+
             Color catColor = AchievementViewAggregator.GetCategoryAccentColor(entry.Category);
             string catHex = ColorUtility.ToHtmlStringRGB(catColor);
             Color stateAccent = entry.IsUnlocked
@@ -854,7 +1051,9 @@ namespace FeaturesAchievements.UI
                 : WoodenBoardStyle.DarkOakSubtle;
             row.AccentStripe.color = stateAccent;
 
-            string statusTag = entry.IsUnlocked ? "<color=#81C784>[UNLOCKED]</color> " : string.Empty;
+            string statusTag = entry.IsClaimable
+                ? "<color=#FFD54F>[CLAIMABLE]</color> "
+                : (entry.IsUnlocked ? "<color=#81C784>[UNLOCKED]</color> " : string.Empty);
             row.HeaderText.text = $"{statusTag}<color=#{catHex}>[{AchievementViewAggregator.GetCategoryLabel(entry.Category)}]</color>  <b>{entry.Title}</b>";
 
             row.DifficultyBadgeBg.color = entry.IsUnlocked
@@ -865,11 +1064,31 @@ namespace FeaturesAchievements.UI
 
             row.RequirementText.text = entry.Requirement;
 
-            bool hasReward = !string.IsNullOrEmpty(entry.RewardSummary);
-            row.RewardContainer.SetActive(hasReward);
-            if (hasReward)
+            if (entry.IsClaimable && row.ClaimButton != null)
             {
-                row.RewardText.text = entry.RewardSummary;
+                row.RewardContainer.SetActive(false);
+                row.ClaimButton.gameObject.SetActive(true);
+                row.ClaimButton.interactable = true;
+                if (row.ClaimButtonBg != null) row.ClaimButtonBg.color = WoodenBoardStyle.BtnPrimary;
+                if (row.ClaimButtonText != null) row.ClaimButtonText.text = $"CLAIM ({entry.RewardSummary})";
+            }
+            else if (entry.HasReward && entry.RewardClaimed && row.ClaimButton != null)
+            {
+                row.RewardContainer.SetActive(false);
+                row.ClaimButton.gameObject.SetActive(true);
+                row.ClaimButton.interactable = false;
+                if (row.ClaimButtonBg != null) row.ClaimButtonBg.color = new Color(0.16f, 0.38f, 0.22f, 0.85f);
+                if (row.ClaimButtonText != null) row.ClaimButtonText.text = "✓ CLAIMED";
+            }
+            else
+            {
+                if (row.ClaimButton != null) row.ClaimButton.gameObject.SetActive(false);
+                bool hasReward = !string.IsNullOrEmpty(entry.RewardSummary);
+                row.RewardContainer.SetActive(hasReward);
+                if (hasReward)
+                {
+                    row.RewardText.text = entry.RewardSummary;
+                }
             }
 
             float ratio = entry.TargetProgress > 0 ? Mathf.Clamp01((float)entry.CurrentProgress / entry.TargetProgress) : 0f;
@@ -889,16 +1108,23 @@ namespace FeaturesAchievements.UI
             if (card == null) return;
 
             summaryText ??= card.Find("FilterSummaryBar/SummaryText")?.GetComponent<TextMeshProUGUI>();
+            claimAllButton ??= card.Find("FilterSummaryBar/Btn_ClaimAll")?.GetComponent<UnityEngine.UI.Button>();
+            claimAllButtonBg ??= claimAllButton != null ? claimAllButton.GetComponent<UnityEngine.UI.Image>() : null;
+            claimAllButtonText ??= claimAllButton != null ? claimAllButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
+            bossTrophyStrip ??= card.Find("BossTrophyStrip")?.gameObject;
+            bossTrophyStripText ??= bossTrophyStrip != null ? bossTrophyStrip.transform.Find("BossTrophyText")?.GetComponent<TextMeshProUGUI>() : null;
             closeXButton ??= card.Find("HeaderBar/Btn_XClose")?.GetComponent<UnityEngine.UI.Button>();
             closeFooterButton ??= card.Find("FooterBar/Btn_CloseFooter")?.GetComponent<UnityEngine.UI.Button>();
             backdropButton ??= panelRoot.transform.Find("BackdropDimmer")?.GetComponent<UnityEngine.UI.Button>();
             scrollRect ??= card.Find("AchievementsScrollView")?.GetComponent<UnityEngine.UI.ScrollRect>();
+            scrollViewRect ??= scrollRect != null ? scrollRect.GetComponent<RectTransform>() : null;
             achievementsContent ??= card.Find("AchievementsScrollView/Viewport/AchievementsContent");
 
             _stateButtons[0] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_All")?.GetComponent<UnityEngine.UI.Button>();
             _stateButtons[1] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Unlocked")?.GetComponent<UnityEngine.UI.Button>();
-            _stateButtons[2] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Locked")?.GetComponent<UnityEngine.UI.Button>();
-            for (int i = 0; i < 3; i++)
+            _stateButtons[2] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Claimable")?.GetComponent<UnityEngine.UI.Button>();
+            _stateButtons[3] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Locked")?.GetComponent<UnityEngine.UI.Button>();
+            for (int i = 0; i < _stateButtons.Length; i++)
             {
                 _stateLabels[i] ??= _stateButtons[i]?.GetComponentInChildren<TextMeshProUGUI>(true);
             }
@@ -917,10 +1143,12 @@ namespace FeaturesAchievements.UI
             Rebind(closeXButton, CloseAchievements);
             Rebind(closeFooterButton, CloseAchievements);
             Rebind(backdropButton, CloseAchievements);
+            Rebind(claimAllButton, HandleClaimAllClicked);
 
             Rebind(_stateButtons[0], () => SetStateFilter(AchievementStateFilter.All));
             Rebind(_stateButtons[1], () => SetStateFilter(AchievementStateFilter.Unlocked));
-            Rebind(_stateButtons[2], () => SetStateFilter(AchievementStateFilter.Locked));
+            Rebind(_stateButtons[2], () => SetStateFilter(AchievementStateFilter.Claimable));
+            Rebind(_stateButtons[3], () => SetStateFilter(AchievementStateFilter.Locked));
 
             Rebind(_categoryButtons[0], () => SetCategoryFilter(null));
             for (int i = 0; i < CategoryOrder.Length; i++)

@@ -116,7 +116,7 @@ namespace FeaturesAchievements.Core
             new AchievementDefinition(AchievementIds.FarmCornSpecialist, "Corn Specialist", "Harvest 100 Corn", AchievementCategory.Farming, AchievementDifficulty.Medium, 100),
             new AchievementDefinition(AchievementIds.FarmThreeOfAKind, "Three of a Kind", "Harvest all 3 crop types in one day", AchievementCategory.Farming, AchievementDifficulty.Medium, 3),
             new AchievementDefinition(AchievementIds.FarmPerfectTiming, "Perfect Timing", "Harvest a crop within 10 seconds of reaching maturity", AchievementCategory.Farming, AchievementDifficulty.Medium, 1),
-            new AchievementDefinition(AchievementIds.FarmOfDreams, "Farm of Dreams", "Harvest 1,000 total crops", AchievementCategory.Farming, AchievementDifficulty.Hard, 1000),
+            new AchievementDefinition(AchievementIds.FarmOfDreams, "Farm of Dreams", "Unlock all 16 Farmland Plots (5 Land Expansion Deeds)", AchievementCategory.Farming, AchievementDifficulty.Hard, 5),
 
             // 2. Economy Achievements (8)
             new AchievementDefinition(AchievementIds.EconFirstSale, "First Sale", "Sell your first crop", AchievementCategory.Economy, AchievementDifficulty.Easy, 1),
@@ -147,8 +147,8 @@ namespace FeaturesAchievements.Core
             new AchievementDefinition(AchievementIds.CombatSlayer, "Slayer", "Defeat 500 monsters total", AchievementCategory.Combat, AchievementDifficulty.Medium, 500),
             new AchievementDefinition(AchievementIds.CombatExterminator, "Exterminator", "Defeat 1,000 monsters total", AchievementCategory.Combat, AchievementDifficulty.Hard, 1000),
             new AchievementDefinition(AchievementIds.CombatUntouchable, "Untouchable", "Complete one wave without taking damage", AchievementCategory.Combat, AchievementDifficulty.Hard, 1),
-            new AchievementDefinition(AchievementIds.CombatSurvivor, "Survivor", "Complete all 5 waves in one night", AchievementCategory.Combat, AchievementDifficulty.Easy, 1),
-            new AchievementDefinition(AchievementIds.CombatPerfectDefense, "Perfect Defense", "Complete all 5 waves without dying", AchievementCategory.Combat, AchievementDifficulty.Hard, 1),
+            new AchievementDefinition(AchievementIds.CombatSurvivor, "Survivor", "Complete all waves in a full night (5+ waves)", AchievementCategory.Combat, AchievementDifficulty.Easy, 1),
+            new AchievementDefinition(AchievementIds.CombatPerfectDefense, "Perfect Defense", "Complete all waves in a full night (5+ waves) without dying", AchievementCategory.Combat, AchievementDifficulty.Hard, 1),
             new AchievementDefinition(AchievementIds.CombatDodgeMaster, "Dodge Master", "Dodge 100 enemy attacks", AchievementCategory.Combat, AchievementDifficulty.Medium, 100),
             new AchievementDefinition(AchievementIds.CombatLastStand, "Last Stand", "Complete a wave with less than 10% HP remaining", AchievementCategory.Combat, AchievementDifficulty.Hard, 1),
 
@@ -170,7 +170,7 @@ namespace FeaturesAchievements.Core
             new AchievementDefinition(AchievementIds.UpgradeTaroMastery, "Taro Mastery", "Complete Taro Specialization", AchievementCategory.WeaponUpgrade, AchievementDifficulty.Hard, 6),
             new AchievementDefinition(AchievementIds.UpgradeCornMastery, "Corn Mastery", "Complete Corn Specialization", AchievementCategory.WeaponUpgrade, AchievementDifficulty.Hard, 6),
             new AchievementDefinition(AchievementIds.UpgradeTripleThreat, "Triple Threat", "Unlock all 3 specializations", AchievementCategory.WeaponUpgrade, AchievementDifficulty.VeryHard, 3),
-            new AchievementDefinition(AchievementIds.UpgradeFullyEquipped, "Fully Equipped", "Upgrade all available equipment to maximum level", AchievementCategory.WeaponUpgrade, AchievementDifficulty.VeryHard, 1),
+            new AchievementDefinition(AchievementIds.UpgradeFullyEquipped, "Fully Equipped", "Reach Weapon Lv.10, Armor Lv.10, and equip all 5 combat armor slots", AchievementCategory.WeaponUpgrade, AchievementDifficulty.VeryHard, 1),
 
             // 7. Survival & Day Progression Achievements (12)
             new AchievementDefinition(AchievementIds.SurvivalNewBeginning, "A New Beginning", "Complete Day 1", AchievementCategory.Survival, AchievementDifficulty.Easy, 1),
@@ -190,7 +190,7 @@ namespace FeaturesAchievements.Core
             new AchievementDefinition(AchievementIds.SpecialEarlyBird, "Early Bird", "Harvest crops before 07:00 in-game", AchievementCategory.Special, AchievementDifficulty.Easy, 1),
             new AchievementDefinition(AchievementIds.SpecialNightOwl, "Night Owl", "Start a night battle with less than 10% HP", AchievementCategory.Special, AchievementDifficulty.Medium, 1),
             new AchievementDefinition(AchievementIds.SpecialWorkaholic, "Workaholic", "Complete farming, cooking, selling, and upgrading in one day", AchievementCategory.Special, AchievementDifficulty.Medium, 4),
-            new AchievementDefinition(AchievementIds.SpecialFullyPrepared, "Fully Prepared", "Enter a night with a fully upgraded weapon and 3 foods", AchievementCategory.Special, AchievementDifficulty.Hard, 1),
+            new AchievementDefinition(AchievementIds.SpecialFullyPrepared, "Battle Ready", "Enter a night with a fully upgraded weapon and 3 foods", AchievementCategory.Special, AchievementDifficulty.Hard, 1),
             new AchievementDefinition(AchievementIds.SpecialResourceful, "Resourceful", "Defeat an enemy using a weapon specialization effect", AchievementCategory.Special, AchievementDifficulty.Medium, 1),
             new AchievementDefinition(AchievementIds.SpecialFarmersChoice, "The Farmer's Choice", "Sell 100 crops and cook 100 foods", AchievementCategory.Special, AchievementDifficulty.Hard, 200),
             new AchievementDefinition(AchievementIds.SpecialAgainstAllOdds, "Against All Odds", "Win a night after losing 50% of your HP during a wave", AchievementCategory.Special, AchievementDifficulty.Hard, 1),

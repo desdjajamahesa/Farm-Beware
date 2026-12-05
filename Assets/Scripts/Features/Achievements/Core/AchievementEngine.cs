@@ -19,6 +19,7 @@ namespace FeaturesAchievements.Core
     {
         private readonly AchievementRuntimeState[] _states;
         private readonly HashSet<string> _unlockedCosmetics = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _unreadIds = new HashSet<string>(StringComparer.Ordinal);
         private AchievementCountersSaveData _counters;
         private int _unlockedCount;
 
@@ -36,6 +37,29 @@ namespace FeaturesAchievements.Core
         public AchievementCountersSaveData Counters => _counters;
         public int TotalCount => AchievementDatabase.Count;
         public int UnlockedCount => _unlockedCount;
+        public int UnreadCount => _unreadIds.Count;
+
+        public int UnclaimedRewardCount
+        {
+            get
+            {
+                int count = 0;
+                IReadOnlyList<AchievementDefinition> all = AchievementDatabase.All;
+                for (int i = 0; i < _states.Length; i++)
+                {
+                    if (_states[i].IsUnlocked && !_states[i].RewardClaimed && HasClaimableReward(all[i]))
+                    {
+                        count++;
+                    }
+                }
+                return count;
+            }
+        }
+
+        public static bool HasClaimableReward(AchievementDefinition def)
+        {
+            return def != null && (def.RewardGold > 0 || !string.IsNullOrEmpty(def.RewardCosmeticId));
+        }
 
         public event Action<AchievementDefinition> OnAchievementUnlocked;
         public event Action OnStateChanged;
@@ -54,6 +78,22 @@ namespace FeaturesAchievements.Core
         public bool IsRewardClaimed(string achievementId)
         {
             return AchievementDatabase.TryGetIndex(achievementId, out int idx) && _states[idx].RewardClaimed;
+        }
+
+        public bool CanClaimReward(string achievementId)
+        {
+            return AchievementDatabase.TryGetIndex(achievementId, out int idx) &&
+                   _states[idx].IsUnlocked &&
+                   !_states[idx].RewardClaimed &&
+                   HasClaimableReward(AchievementDatabase.All[idx]);
+        }
+
+        public bool MarkAllRead()
+        {
+            if (_unreadIds.Count == 0) return false;
+            _unreadIds.Clear();
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         public bool IsCosmeticUnlocked(string cosmeticId)
@@ -109,6 +149,11 @@ namespace FeaturesAchievements.Core
             if (clamped >= def.TargetProgress)
             {
                 state.IsUnlocked = true;
+                if (!HasClaimableReward(def))
+                {
+                    state.RewardClaimed = true;
+                }
+                _unreadIds.Add(def.Id);
                 _unlockedCount++;
                 OnAchievementUnlocked?.Invoke(def);
                 OnStateChanged?.Invoke();
@@ -152,11 +197,12 @@ namespace FeaturesAchievements.Core
                 return false;
 
             ref AchievementRuntimeState state = ref _states[idx];
-            if (!state.IsUnlocked || state.RewardClaimed)
+            AchievementDefinition def = AchievementDatabase.All[idx];
+            if (!state.IsUnlocked || state.RewardClaimed || !HasClaimableReward(def))
                 return false;
 
-            AchievementDefinition def = AchievementDatabase.All[idx];
             state.RewardClaimed = true;
+            _unreadIds.Remove(def.Id);
             rewardGold = def.RewardGold;
             rewardCosmeticId = def.RewardCosmeticId;
             return true;
@@ -166,6 +212,7 @@ namespace FeaturesAchievements.Core
         {
             Array.Clear(_states, 0, _states.Length);
             _unlockedCosmetics.Clear();
+            _unreadIds.Clear();
             _counters = new AchievementCountersSaveData();
             _unlockedCount = 0;
             _lastPlayerHealth = 100;
@@ -192,7 +239,8 @@ namespace FeaturesAchievements.Core
                 schemaVersion = 1,
                 entries = new List<AchievementSaveEntry>(_states.Length),
                 counters = CloneCounters(_counters),
-                unlockedCosmetics = new List<string>(_unlockedCosmetics)
+                unlockedCosmetics = new List<string>(_unlockedCosmetics),
+                unreadAchievementIds = new List<string>(_unreadIds)
             };
 
             IReadOnlyList<AchievementDefinition> all = AchievementDatabase.All;
@@ -218,6 +266,7 @@ namespace FeaturesAchievements.Core
         {
             Array.Clear(_states, 0, _states.Length);
             _unlockedCosmetics.Clear();
+            _unreadIds.Clear();
             _unlockedCount = 0;
             ResetTransientRuntimeState();
 
@@ -229,6 +278,10 @@ namespace FeaturesAchievements.Core
             }
 
             _counters = payload.counters != null ? CloneCounters(payload.counters) : new AchievementCountersSaveData();
+            if (_counters.highestFarmlandPlotsUnlocked < 6)
+            {
+                _counters.highestFarmlandPlotsUnlocked = 6;
+            }
 
             if (payload.unlockedCosmetics != null)
             {
@@ -260,7 +313,8 @@ namespace FeaturesAchievements.Core
                         _unlockedCount++;
                     }
 
-                    bool claimed = unlocked && entry.rewardClaimed;
+                    bool hasReward = HasClaimableReward(def);
+                    bool claimed = unlocked && (entry.rewardClaimed || !hasReward);
                     _states[idx] = new AchievementRuntimeState
                     {
                         CurrentProgress = progress,
@@ -268,9 +322,21 @@ namespace FeaturesAchievements.Core
                         RewardClaimed = claimed
                     };
 
-                    if (unlocked && !string.IsNullOrEmpty(def.RewardCosmeticId))
+                    if (unlocked && claimed && !string.IsNullOrEmpty(def.RewardCosmeticId))
                     {
                         _unlockedCosmetics.Add(def.RewardCosmeticId);
+                    }
+                }
+            }
+
+            if (payload.unreadAchievementIds != null)
+            {
+                for (int i = 0; i < payload.unreadAchievementIds.Count; i++)
+                {
+                    string unreadId = payload.unreadAchievementIds[i];
+                    if (AchievementDatabase.TryGetIndex(unreadId, out int idx) && _states[idx].IsUnlocked)
+                    {
+                        _unreadIds.Add(unreadId);
                     }
                 }
             }
@@ -321,7 +387,12 @@ namespace FeaturesAchievements.Core
                 highestArmorLevel = src.highestArmorLevel,
                 runDefeatedCyclops = src.runDefeatedCyclops,
                 runDefeatedColossus = src.runDefeatedColossus,
-                runDefeatedRanger = src.runDefeatedRanger
+                runDefeatedRanger = src.runDefeatedRanger,
+                sweetPotatoMaxNodeLevel = src.sweetPotatoMaxNodeLevel,
+                taroMaxNodeLevel = src.taroMaxNodeLevel,
+                cornMaxNodeLevel = src.cornMaxNodeLevel,
+                highestFarmlandPlotsUnlocked = src.highestFarmlandPlotsUnlocked < 6 ? 6 : src.highestFarmlandPlotsUnlocked,
+                highestEquippedArmorPieceCount = src.highestEquippedArmorPieceCount
             };
         }
     }

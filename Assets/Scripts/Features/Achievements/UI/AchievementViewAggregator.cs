@@ -10,7 +10,8 @@ namespace FeaturesAchievements.UI
     {
         All = 0,
         Unlocked = 1,
-        Locked = 2
+        Claimable = 2,
+        Locked = 3
     }
 
     public readonly struct AchievementEntrySnapshot
@@ -24,12 +25,16 @@ namespace FeaturesAchievements.UI
         public readonly int CurrentProgress;
         public readonly int TargetProgress;
         public readonly bool IsUnlocked;
+        public readonly bool HasReward;
+        public readonly bool RewardClaimed;
+        public readonly bool IsClaimable;
         public readonly int ProgressPercent;
 
         public AchievementEntrySnapshot(
             AchievementDefinition definition,
             int currentProgress,
-            bool isUnlocked)
+            bool isUnlocked,
+            bool rewardClaimed = false)
         {
             Id = definition.Id;
             Title = definition.Title;
@@ -39,6 +44,9 @@ namespace FeaturesAchievements.UI
             Difficulty = definition.Difficulty;
             TargetProgress = definition.TargetProgress > 0 ? definition.TargetProgress : 1;
             IsUnlocked = isUnlocked;
+            HasReward = AchievementEngine.HasClaimableReward(definition);
+            RewardClaimed = isUnlocked && (rewardClaimed || !HasReward);
+            IsClaimable = isUnlocked && HasReward && !RewardClaimed;
             CurrentProgress = isUnlocked
                 ? TargetProgress
                 : Math.Clamp(currentProgress, 0, TargetProgress);
@@ -54,13 +62,28 @@ namespace FeaturesAchievements.UI
         public readonly int UnlockedCount;
         public readonly int LockedCount;
         public readonly int CompletionPercent;
+        public readonly int UnclaimedRewardCount;
+        public readonly int BossTrophyBitmask;
+        public readonly int BossTrophiesUnlockedCount;
 
-        public AchievementSummarySnapshot(int totalCount, int unlockedCount)
+        public AchievementSummarySnapshot(
+            int totalCount,
+            int unlockedCount,
+            int unclaimedRewardCount = 0,
+            int bossTrophyBitmask = 0)
         {
             TotalCount = totalCount < 0 ? 0 : totalCount;
             UnlockedCount = Math.Clamp(unlockedCount, 0, TotalCount);
             LockedCount = Math.Max(0, TotalCount - UnlockedCount);
             CompletionPercent = TotalCount > 0 ? (UnlockedCount * 100) / TotalCount : 0;
+            UnclaimedRewardCount = unclaimedRewardCount < 0 ? 0 : unclaimedRewardCount;
+            BossTrophyBitmask = bossTrophyBitmask & 0x7;
+
+            int trophyCount = 0;
+            if ((BossTrophyBitmask & 1) != 0) trophyCount++;
+            if ((BossTrophyBitmask & 2) != 0) trophyCount++;
+            if ((BossTrophyBitmask & 4) != 0) trophyCount++;
+            BossTrophiesUnlockedCount = trophyCount;
         }
     }
 
@@ -80,17 +103,36 @@ namespace FeaturesAchievements.UI
             destination.Clear();
             IReadOnlyList<AchievementDefinition> all = AchievementDatabase.All;
             int unlockedCount = 0;
+            int unclaimedCount = 0;
 
             for (int i = 0; i < all.Count; i++)
             {
                 AchievementDefinition def = all[i];
                 bool isUnlocked = service != null && service.IsUnlocked(def.Id);
                 int currentProgress = service != null ? service.GetProgress(def.Id) : 0;
+                bool rewardClaimed = service != null && service.IsRewardClaimed(def.Id);
                 if (isUnlocked) unlockedCount++;
-                destination.Add(new AchievementEntrySnapshot(def, currentProgress, isUnlocked));
+
+                var entry = new AchievementEntrySnapshot(def, currentProgress, isUnlocked, rewardClaimed);
+                if (entry.IsClaimable) unclaimedCount++;
+                destination.Add(entry);
             }
 
-            return new AchievementSummarySnapshot(all.Count, unlockedCount);
+            int bossTrophyBitmask = 0;
+            if (service != null)
+            {
+                if (service.IsUnlocked(AchievementIds.BossCyclopsSlayer)) bossTrophyBitmask |= 1;
+                if (service.IsUnlocked(AchievementIds.BossColossusSlayer)) bossTrophyBitmask |= 2;
+                if (service.IsUnlocked(AchievementIds.BossRangerSlayer)) bossTrophyBitmask |= 4;
+            }
+
+            var facts = ServiceLocator.Resolve<INarrativeFactBoard>();
+            if (facts != null)
+            {
+                bossTrophyBitmask |= facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 0x7;
+            }
+
+            return new AchievementSummarySnapshot(all.Count, unlockedCount, unclaimedCount, bossTrophyBitmask);
         }
 
         public static void FilterEntries(
@@ -112,10 +154,43 @@ namespace FeaturesAchievements.UI
                 if (stateFilter == AchievementStateFilter.Unlocked && !entry.IsUnlocked)
                     continue;
 
+                if (stateFilter == AchievementStateFilter.Claimable && !entry.IsClaimable)
+                    continue;
+
                 if (stateFilter == AchievementStateFilter.Locked && entry.IsUnlocked)
                     continue;
 
                 destination.Add(entry);
+            }
+        }
+
+        /// <summary>
+        /// Populates per-category unlocked and total counts into preallocated buffers of length >= 8 (Zero-GC).
+        /// </summary>
+        public static void ComputeCategoryCounts(
+            IReadOnlyList<AchievementEntrySnapshot> source,
+            int[] unlockedOut,
+            int[] totalOut)
+        {
+            if (unlockedOut == null || totalOut == null) return;
+            int len = Math.Min(unlockedOut.Length, totalOut.Length);
+            for (int i = 0; i < len; i++)
+            {
+                unlockedOut[i] = 0;
+                totalOut[i] = 0;
+            }
+
+            if (source == null) return;
+            for (int i = 0; i < source.Count; i++)
+            {
+                AchievementEntrySnapshot entry = source[i];
+                int catIdx = (int)entry.Category;
+                if (catIdx < 0 || catIdx >= len) continue;
+                totalOut[catIdx]++;
+                if (entry.IsUnlocked)
+                {
+                    unlockedOut[catIdx]++;
+                }
             }
         }
 

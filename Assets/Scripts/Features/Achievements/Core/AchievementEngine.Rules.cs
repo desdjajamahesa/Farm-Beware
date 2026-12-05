@@ -7,6 +7,10 @@ namespace FeaturesAchievements.Core
     {
         private const int MaxWeaponUpgradeLevel = 10;
         private const int MaxArmorUpgradeLevel = 10;
+        private const int InitialFarmlandPlotCount = 6;
+        private const int PlotsPerExpansionDeed = 2;
+        private const int TotalExpansionDeeds = 5;
+        private const int RequiredArmorSlotsForFullyEquipped = 5;
         private const float EarlyBirdCutoffHour = 7.0f;
         private const float PerfectTimingWindowSeconds = 10.0f;
         private const float LowHpRatioThreshold = 0.10f;
@@ -73,7 +77,6 @@ namespace FeaturesAchievements.Core
             SetProgress(AchievementIds.FarmGreenThumb, _counters.totalCropsHarvested);
             SetProgress(AchievementIds.FarmDedicatedFarmer, _counters.totalCropsHarvested);
             SetProgress(AchievementIds.FarmMasterFarmer, _counters.totalCropsHarvested);
-            SetProgress(AchievementIds.FarmOfDreams, _counters.totalCropsHarvested);
 
             if (!string.IsNullOrEmpty(cropFamilyId))
             {
@@ -114,6 +117,21 @@ namespace FeaturesAchievements.Core
             }
 
             UpdateWorkaholicProgress();
+        }
+
+        public void RecordFarmlandPlotsExpanded(int unlockedPlotCount)
+        {
+            int clamped = unlockedPlotCount < InitialFarmlandPlotCount ? InitialFarmlandPlotCount : unlockedPlotCount;
+            if (clamped > _counters.highestFarmlandPlotsUnlocked)
+            {
+                _counters.highestFarmlandPlotsUnlocked = clamped;
+            }
+
+            int deeds = (_counters.highestFarmlandPlotsUnlocked - InitialFarmlandPlotCount) / PlotsPerExpansionDeed;
+            if (deeds < 0) deeds = 0;
+            else if (deeds > TotalExpansionDeeds) deeds = TotalExpansionDeeds;
+
+            SetProgress(AchievementIds.FarmOfDreams, deeds);
         }
 
         public void RecordCropSold(int count, int goldEarned)
@@ -319,6 +337,11 @@ namespace FeaturesAchievements.Core
                 _diedThisNight = true;
             }
             _diedInCurrentBossFight = true;
+
+            _counters.runDefeatedCyclops = false;
+            _counters.runDefeatedColossus = false;
+            _counters.runDefeatedRanger = false;
+            SetProgress(AchievementIds.BossApexHunter, 0, allowDecrease: true);
         }
 
         public void RecordWaveCompleted(int waveIndex, int totalWaves, float remainingHpRatio)
@@ -425,6 +448,34 @@ namespace FeaturesAchievements.Core
             int activeSpecNodeLevel,
             int goldSpent)
         {
+            int enabledCount = CountTrue(spUnlocked, taroUnlocked, cornUnlocked);
+            int inferredPath = enabledCount == 1
+                ? (spUnlocked ? 1 : (taroUnlocked ? 2 : 3))
+                : 0;
+
+            RecordEquipmentSnapshot(
+                weaponLevel,
+                armorLevel,
+                _counters.highestEquippedArmorPieceCount,
+                inferredPath,
+                activeSpecNodeLevel,
+                spUnlocked,
+                taroUnlocked,
+                cornUnlocked,
+                goldSpent);
+        }
+
+        public void RecordEquipmentSnapshot(
+            int weaponLevel,
+            int armorLevel,
+            int equippedArmorPieceCount,
+            int activeSpecPath,
+            int activeSpecNodeLevel,
+            bool spUnlocked,
+            bool taroUnlocked,
+            bool cornUnlocked,
+            int goldSpent)
+        {
             if (weaponLevel > _counters.highestWeaponLevel)
             {
                 _counters.highestWeaponLevel = weaponLevel;
@@ -433,46 +484,86 @@ namespace FeaturesAchievements.Core
             {
                 _counters.highestArmorLevel = armorLevel;
             }
+            if (equippedArmorPieceCount > _counters.highestEquippedArmorPieceCount)
+            {
+                _counters.highestEquippedArmorPieceCount = equippedArmorPieceCount;
+            }
 
             if (goldSpent > 0)
             {
                 _counters.totalGoldSpentOnUpgrades += goldSpent;
+                _counters.upgradedToday = true;
                 SetProgress(AchievementIds.EconBigSpender, _counters.totalGoldSpentOnUpgrades);
             }
 
-            if (weaponLevel > 1 || armorLevel > 1 || goldSpent > 0 || spUnlocked || taroUnlocked || cornUnlocked)
+            if (weaponLevel >= 2)
             {
                 _counters.upgradedToday = true;
                 Unlock(AchievementIds.UpgradeFirstUpgrade);
+            }
+            else if (armorLevel >= 2 || spUnlocked || taroUnlocked || cornUnlocked || activeSpecPath != 0)
+            {
+                _counters.upgradedToday = true;
             }
 
             SetProgress(AchievementIds.UpgradeGettingStronger, _counters.highestWeaponLevel);
             SetProgress(AchievementIds.UpgradeWeaponMaster, _counters.highestWeaponLevel);
 
-            if (_counters.highestWeaponLevel >= MaxWeaponUpgradeLevel && _counters.highestArmorLevel >= MaxArmorUpgradeLevel)
+            if (_counters.highestWeaponLevel >= MaxWeaponUpgradeLevel &&
+                _counters.highestArmorLevel >= MaxArmorUpgradeLevel &&
+                _counters.highestEquippedArmorPieceCount >= RequiredArmorSlotsForFullyEquipped)
             {
                 Unlock(AchievementIds.UpgradeFullyEquipped);
             }
 
-            if (spUnlocked || taroUnlocked || cornUnlocked)
+            bool spHistorical = spUnlocked || (activeSpecPath == 1 && activeSpecNodeLevel > 0);
+            bool taroHistorical = taroUnlocked || (activeSpecPath == 2 && activeSpecNodeLevel > 0);
+            bool cornHistorical = cornUnlocked || (activeSpecPath == 3 && activeSpecNodeLevel > 0);
+
+            if (spHistorical || taroHistorical || cornHistorical)
             {
                 Unlock(AchievementIds.UpgradeSpecialization);
             }
 
-            if (spUnlocked)
+            if (spHistorical)
             {
                 _counters.unlockedSweetPotatoSpec = true;
-                SetProgress(AchievementIds.UpgradeSweetPotatoMastery, activeSpecNodeLevel);
             }
-            if (taroUnlocked)
+            if (taroHistorical)
             {
                 _counters.unlockedTaroSpec = true;
-                SetProgress(AchievementIds.UpgradeTaroMastery, activeSpecNodeLevel);
             }
-            if (cornUnlocked)
+            if (cornHistorical)
             {
                 _counters.unlockedCornSpec = true;
-                SetProgress(AchievementIds.UpgradeCornMastery, activeSpecNodeLevel);
+            }
+
+            // Per-doctrine node progress: only advance the single currently active doctrine to avoid cross-pollution.
+            switch (activeSpecPath)
+            {
+                case 1:
+                    if (activeSpecNodeLevel > _counters.sweetPotatoMaxNodeLevel)
+                    {
+                        _counters.sweetPotatoMaxNodeLevel = activeSpecNodeLevel;
+                    }
+                    SetProgress(AchievementIds.UpgradeSweetPotatoMastery, _counters.sweetPotatoMaxNodeLevel);
+                    break;
+
+                case 2:
+                    if (activeSpecNodeLevel > _counters.taroMaxNodeLevel)
+                    {
+                        _counters.taroMaxNodeLevel = activeSpecNodeLevel;
+                    }
+                    SetProgress(AchievementIds.UpgradeTaroMastery, _counters.taroMaxNodeLevel);
+                    break;
+
+                case 3:
+                    if (activeSpecNodeLevel > _counters.cornMaxNodeLevel)
+                    {
+                        _counters.cornMaxNodeLevel = activeSpecNodeLevel;
+                    }
+                    SetProgress(AchievementIds.UpgradeCornMastery, _counters.cornMaxNodeLevel);
+                    break;
             }
 
             int specCount = CountTrue(
