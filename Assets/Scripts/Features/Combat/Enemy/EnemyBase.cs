@@ -315,7 +315,10 @@ namespace FeaturesCombat
             moraleSurgeSpeedMult = 1.0f;
 
             // Audit Hardening: Release from HitstopCoordinator to prevent dangling slot references in object pools
-            FeaturesCombat.Adapters.HitstopCoordinator.Instance?.Unregister(gameObject, false);
+            if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance)
+            {
+                FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject, false);
+            }
 
             // Audit Hardening: Release all tokens held by this entity across melee and ranged pools
             NightBrawlManager.Instance?.TokenDispatcher?.ReleaseAllForEntity(gameObject.GetInstanceID());

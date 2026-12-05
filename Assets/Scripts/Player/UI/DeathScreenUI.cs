@@ -196,7 +196,7 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
 
     private void OnDisable()
     {
-        if (SaveSystemManager.Instance != null)
+        if (SaveSystemManager.HasInstance && SaveSystemManager.Instance != null)
         {
             SaveSystemManager.Instance.OnLoadCompleted -= HandleLoadCompleted;
         }

@@ -15,14 +15,28 @@ namespace FeaturesCombat.Adapters
     public class CombatHitVfxEngine : MonoBehaviour
     {
         private static CombatHitVfxEngine _instance;
+        private static bool _isQuitting = false;
+        public static bool HasInstance => _instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _isQuitting = false;
+            _sharedSparkMaterial = null;
+        }
+
         public static CombatHitVfxEngine Instance
         {
             get
             {
+                if (!Application.isPlaying) _isQuitting = false;
+                if (_isQuitting) return null;
+
                 if (_instance == null)
                 {
                     _instance = FindFirstObjectByType<CombatHitVfxEngine>();
-                    if (_instance == null)
+                    if (_instance == null && !_isQuitting)
                     {
                         var go = new GameObject("CombatHitVfxEngine");
                         _instance = go.AddComponent<CombatHitVfxEngine>();
@@ -59,6 +73,19 @@ namespace FeaturesCombat.Adapters
 
             EnsureAudioSource();
             EnsureParticleSystems();
+        }
+
+        private void OnApplicationQuit()
+        {
+            _isQuitting = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+            {
+                _instance = null;
+            }
         }
 
         private void EnsureAudioSource()

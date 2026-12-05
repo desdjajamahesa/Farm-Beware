@@ -21,17 +21,27 @@ namespace FeaturesSaveSystem
     {
         private static SaveSystemManager instance;
         private static bool isQuitting = false;
+        public static bool HasInstance => instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            instance = null;
+            isQuitting = false;
+            PendingSaveIdToLoad = null;
+        }
 
         public static SaveSystemManager Instance
         {
             get
             {
+                if (!Application.isPlaying) isQuitting = false;
                 if (isQuitting) return null;
 
                 if (instance == null)
                 {
                     instance = FindFirstObjectByType<SaveSystemManager>(FindObjectsInactive.Include);
-                    if (instance == null && Application.isPlaying)
+                    if (instance == null && Application.isPlaying && !isQuitting)
                     {
                         var go = new GameObject("SaveSystemManager");
                         instance = go.AddComponent<SaveSystemManager>();

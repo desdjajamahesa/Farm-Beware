@@ -12,14 +12,27 @@ namespace FeaturesCombat.Adapters
     public class HitstopCoordinator : MonoBehaviour
     {
         private static HitstopCoordinator _instance;
+        private static bool _isQuitting = false;
+        public static bool HasInstance => _instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _isQuitting = false;
+        }
+
         public static HitstopCoordinator Instance
         {
             get
             {
+                if (!Application.isPlaying) _isQuitting = false;
+                if (_isQuitting) return null;
+
                 if (_instance == null)
                 {
                     _instance = FindFirstObjectByType<HitstopCoordinator>();
-                    if (_instance == null)
+                    if (_instance == null && !_isQuitting)
                     {
                         var go = new GameObject("HitstopCoordinator");
                         _instance = go.AddComponent<HitstopCoordinator>();
@@ -61,6 +74,19 @@ namespace FeaturesCombat.Adapters
                 return;
             }
             _instance = this;
+        }
+
+        private void OnApplicationQuit()
+        {
+            _isQuitting = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_instance == this)
+            {
+                _instance = null;
+            }
         }
 
         /// <summary>

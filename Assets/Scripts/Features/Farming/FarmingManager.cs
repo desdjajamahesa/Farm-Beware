@@ -10,10 +10,19 @@ namespace FeaturesFarming
     public class FarmingManager : MonoBehaviour, FarmBeware.Core.Runtime.IFarmingService
     {
         public static FarmingManager Instance { get; private set; }
+        public static bool HasInstance => Instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+        }
 
         [Header("Farmland Plot Registry")]
         [SerializeField] private List<FarmlandTile> farmTiles = new List<FarmlandTile>();
         public IReadOnlyList<FarmlandTile> FarmTiles => farmTiles;
+
+        private TimeManager _subscribedTimeManager;
 
         private void Awake()
         {
@@ -30,19 +39,42 @@ namespace FeaturesFarming
 
         private void OnEnable()
         {
-            if (TimeManager.Instance != null)
+            _subscribedTimeManager = TimeManager.Instance;
+            if (_subscribedTimeManager != null)
             {
-                TimeManager.Instance.OnDayChanged += HandleDayChanged;
-                TimeManager.Instance.OnPhaseChanged += HandlePhaseChanged;
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeManager.OnDayChanged += HandleDayChanged;
+                _subscribedTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+                _subscribedTimeManager.OnPhaseChanged += HandlePhaseChanged;
             }
         }
 
         private void OnDisable()
         {
-            if (TimeManager.Instance != null)
+            if (_subscribedTimeManager != null)
             {
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+                _subscribedTimeManager = null;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_subscribedTimeManager != null)
+            {
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+                _subscribedTimeManager = null;
+            }
+
+            if (Instance == this)
+            {
+                if (ReferenceEquals(FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFarmingService>(), this))
+                {
+                    FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.IFarmingService>();
+                }
+                Instance = null;
             }
         }
 

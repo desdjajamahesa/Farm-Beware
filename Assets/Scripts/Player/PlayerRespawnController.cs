@@ -104,7 +104,7 @@ public class PlayerRespawnController : MonoBehaviour
             playerStats.OnPlayerDied -= HandlePlayerDied;
         }
 
-        if (SaveSystemManager.Instance != null)
+        if (SaveSystemManager.HasInstance && SaveSystemManager.Instance != null)
         {
             SaveSystemManager.Instance.OnLoadCompleted -= HandleSaveLoaded;
         }

@@ -14,6 +14,15 @@ namespace FeaturesInteraction
     public class BedSleepConfirmationUI : MonoBehaviour, IModalWindow
     {
         private static BedSleepConfirmationUI _instance;
+        private static bool _isQuitting = false;
+        public static bool HasInstance => _instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _isQuitting = false;
+        }
 
         private GameObject modalRoot;
         private TextMeshProUGUI titleTextTmp;
@@ -26,13 +35,26 @@ namespace FeaturesInteraction
         void IModalWindow.OpenModal() => modalRoot?.SetActive(true);
         void IModalWindow.CloseModal() => HandleCancel();
 
+        private void Awake()
+        {
+            if (_instance != null && _instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            _instance = this;
+        }
+
         public static void Show(string cropSummary, Action onConfirm, Action onCancel = null)
         {
+            if (!Application.isPlaying) _isQuitting = false;
+            if (_isQuitting) return;
+
             if (_instance == null)
             {
                 _instance = FindFirstObjectByType<BedSleepConfirmationUI>(FindObjectsInactive.Include);
             }
-            if (_instance == null)
+            if (_instance == null && !_isQuitting)
             {
                 var go = new GameObject("BedSleepConfirmationUI");
                 _instance = go.AddComponent<BedSleepConfirmationUI>();
@@ -42,7 +64,10 @@ namespace FeaturesInteraction
                 }
             }
 
-            _instance.DisplayModal(cropSummary, onConfirm, onCancel);
+            if (_instance != null)
+            {
+                _instance.DisplayModal(cropSummary, onConfirm, onCancel);
+            }
         }
 
         private void DisplayModal(string cropSummary, Action onConfirm, Action onCancel)
@@ -98,9 +123,17 @@ namespace FeaturesInteraction
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
-            ModalStackManager.Instance?.PopSpecific(this);
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
             UIModalHelper.IsSaveUIOpen = false;
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+        }
+
+        private void OnApplicationQuit()
+        {
+            _isQuitting = true;
         }
 
         private void OnDestroy()

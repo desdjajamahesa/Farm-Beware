@@ -89,8 +89,15 @@ namespace FeaturesEconomy
             {
                 ModalStackManager.Instance.PopSpecific(this);
             }
-            ServiceLocator.Unregister<IDailyReportService>();
-            if (_instance == this) _instance = null;
+
+            if (_instance == this)
+            {
+                if (ReferenceEquals(ServiceLocator.Resolve<IDailyReportService>(), this))
+                {
+                    ServiceLocator.Unregister<IDailyReportService>();
+                }
+                _instance = null;
+            }
         }
 
         private void Update()
