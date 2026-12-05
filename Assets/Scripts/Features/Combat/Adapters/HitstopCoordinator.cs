@@ -225,6 +225,7 @@ namespace FeaturesCombat.Adapters
 
         private void Update()
         {
+            if (Time.timeScale <= 0f || FarmBeware.Core.Runtime.UIModalHelper.HasActivePauseLock) return;
             if (_activeCount == 0) return;
 
             float dt = Time.unscaledDeltaTime;
