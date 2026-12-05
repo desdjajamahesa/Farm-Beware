@@ -12,6 +12,7 @@ namespace FarmBeware.Core.Runtime
         public static int LastFrameUIPanelClosed = -1;
         public static int LastFramePointerConsumedByUI = -1;
         public static bool IsSaveUIOpen = false;
+        public static bool IsSleepTransitionInProgress = false;
 
         public static bool WasUIInputConsumedThisFrame =>
             Time.frameCount == LastFrameUIPanelClosed || Time.frameCount == LastFramePointerConsumedByUI;
@@ -25,6 +26,7 @@ namespace FarmBeware.Core.Runtime
             LastFrameUIPanelClosed = -1;
             LastFramePointerConsumedByUI = -1;
             IsSaveUIOpen = false;
+            IsSleepTransitionInProgress = false;
             _pauseLockSources.Clear();
             _pauseMenuBlockSources.Clear();
         }
@@ -83,6 +85,14 @@ namespace FarmBeware.Core.Runtime
         {
             if (string.IsNullOrEmpty(source)) return _pauseLockSources.Count > 0;
             return _pauseLockSources.Contains(source);
+        }
+
+        /// <summary>
+        /// Synchronizes Time.timeScale with the current pause lock stack state.
+        /// </summary>
+        public static void SyncTimeScale()
+        {
+            Time.timeScale = _pauseLockSources.Count > 0 ? 0f : 1f;
         }
 
         /// <summary>

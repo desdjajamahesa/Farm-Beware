@@ -14,6 +14,10 @@ namespace FeaturesInteraction
         [SerializeField] private int sleepHealAmount = 100;
 
         private WorldLabel worldLabel;
+        private bool _isSleeping = false;
+        public bool IsSleeping => _isSleeping;
+        private IPlayerContext _lockedPlayerContext;
+        private Coroutine _activeSleepCoroutine;
 
         private void Awake()
         {
@@ -37,7 +41,66 @@ namespace FeaturesInteraction
             {
                 timeService.OnPhaseChanged -= HandlePhaseChanged;
             }
+            CleanupSleepStateOnTeardown();
+        }
+
+        private void OnDestroy()
+        {
+            CleanupSleepStateOnTeardown();
+        }
+
+        private void CleanupSleepStateOnTeardown()
+        {
+            if (_activeSleepCoroutine != null)
+            {
+                StopCoroutine(_activeSleepCoroutine);
+                _activeSleepCoroutine = null;
+            }
+
+            if (_isSleeping)
+            {
+                EndSleepTransitionLock();
+            }
+            else
+            {
+                UIModalHelper.RemovePauseMenuBlock("BedSleep");
+            }
+        }
+
+        private static IPlayerContext ResolvePlayerContext(GameObject interactor)
+        {
+            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : null;
+            return pc ?? ServiceLocator.Resolve<IPlayerContext>();
+        }
+
+        private void BeginSleepTransitionLock(IPlayerContext pc)
+        {
+            _isSleeping = true;
+            UIModalHelper.IsSleepTransitionInProgress = true;
+            UIModalHelper.AddPauseMenuBlock("BedSleep");
+
+            if (pc != null)
+            {
+                _lockedPlayerContext = pc;
+                pc.AddInputLock("BedSleep");
+                pc.StopMovement();
+            }
+        }
+
+        private void EndSleepTransitionLock()
+        {
+            _isSleeping = false;
+            UIModalHelper.IsSleepTransitionInProgress = false;
             UIModalHelper.RemovePauseMenuBlock("BedSleep");
+
+            if (_lockedPlayerContext != null)
+            {
+                _lockedPlayerContext.RemoveInputLock("BedSleep");
+                _lockedPlayerContext = null;
+            }
+
+            ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("BedSleep");
+            _activeSleepCoroutine = null;
         }
 
         private void HandlePhaseChanged(int day, DayPhase newPhase)
@@ -74,6 +137,11 @@ namespace FeaturesInteraction
 
         public void Interact(GameObject interactor)
         {
+            if (_isSleeping || UIModalHelper.IsSleepTransitionInProgress)
+            {
+                return;
+            }
+
             var timeService = ServiceLocator.Resolve<ITimeService>();
             if (timeService == null)
             {
@@ -81,7 +149,7 @@ namespace FeaturesInteraction
                 return;
             }
 
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
+            var pc = ResolvePlayerContext(interactor);
             var floatingText = ServiceLocator.Resolve<IFloatingTextService>();
 
             // 0. Interaction on Day 0 (Arrival Day): Sleep immediately to advance to Day 1 without Night Brawl
@@ -103,7 +171,9 @@ namespace FeaturesInteraction
 
                 BedSleepConfirmationUI.Show(cropWarning, () =>
                 {
-                    StartCoroutine(RoutineDaytimeSleep(timeService, interactor));
+                    if (_isSleeping || UIModalHelper.IsSleepTransitionInProgress) return;
+                    BeginSleepTransitionLock(ResolvePlayerContext(interactor));
+                    _activeSleepCoroutine = StartCoroutine(RoutineDaytimeSleep(timeService, interactor));
                 });
                 return;
             }
@@ -124,12 +194,6 @@ namespace FeaturesInteraction
                 return;
             }
 
-            // Lock player movement during the sleep transition
-            if (pc != null)
-            {
-                pc.AddInputLock("BedSleep");
-            }
-
             // Clear all active food buffs when the player sleeps (so morning starts buff-free)
             if (interactor != null)
             {
@@ -144,42 +208,45 @@ namespace FeaturesInteraction
 
         private void ExecuteNightSleep(ITimeService timeService, GameObject interactor)
         {
+            if (_isSleeping || UIModalHelper.IsSleepTransitionInProgress) return;
+            BeginSleepTransitionLock(ResolvePlayerContext(interactor));
+
             if (!Application.isPlaying)
             {
                 ExecuteNightSleepInstant(timeService, interactor);
                 return;
             }
 
-            StartCoroutine(RoutineNightSleep(timeService, interactor));
+            _activeSleepCoroutine = StartCoroutine(RoutineNightSleep(timeService, interactor));
         }
 
         private void ExecuteNightSleepInstant(ITimeService timeService, GameObject interactor)
         {
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
-            if (pc != null) pc.AddInputLock("BedSleep");
+            var pc = ResolvePlayerContext(interactor);
+            BeginSleepTransitionLock(pc);
 
-            if (interactor != null)
+            try
             {
-                SafeClearBuffs(interactor);
-                SafeHeal(interactor, sleepHealAmount);
+                if (interactor != null)
+                {
+                    SafeClearBuffs(interactor);
+                    SafeHeal(interactor, sleepHealAmount);
+                }
+
+                OnBedSleepExecuted?.Invoke();
+                timeService.AdvanceToNextDay();
             }
-
-            OnBedSleepExecuted?.Invoke();
-            timeService.AdvanceToNextDay();
-
-            if (pc != null) pc.RemoveInputLock("BedSleep");
-            UpdateLabel();
+            finally
+            {
+                EndSleepTransitionLock();
+                UpdateLabel();
+            }
         }
 
         private System.Collections.IEnumerator RoutineNightSleep(ITimeService timeService, GameObject interactor)
         {
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
-            UIModalHelper.AddPauseMenuBlock("BedSleep");
-            if (pc != null)
-            {
-                pc.AddInputLock("BedSleep");
-                pc.StopMovement();
-            }
+            var pc = ResolvePlayerContext(interactor);
+            BeginSleepTransitionLock(pc);
 
             try
             {
@@ -230,67 +297,66 @@ namespace FeaturesInteraction
             }
             finally
             {
-                UIModalHelper.RemovePauseMenuBlock("BedSleep");
-                if (pc != null)
-                {
-                    pc.RemoveInputLock("BedSleep");
-                }
+                EndSleepTransitionLock();
                 UpdateLabel();
             }
         }
 
         private void ExecuteDay0Sleep(ITimeService timeService, GameObject interactor)
         {
+            if (_isSleeping || UIModalHelper.IsSleepTransitionInProgress) return;
+            BeginSleepTransitionLock(ResolvePlayerContext(interactor));
+
             if (!Application.isPlaying)
             {
                 ExecuteDay0SleepInstant(timeService, interactor);
                 return;
             }
 
-            StartCoroutine(RoutineDay0Sleep(timeService, interactor));
+            _activeSleepCoroutine = StartCoroutine(RoutineDay0Sleep(timeService, interactor));
         }
 
         private void ExecuteDay0SleepInstant(ITimeService timeService, GameObject interactor)
         {
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
-            if (pc != null) pc.AddInputLock("BedSleep");
+            var pc = ResolvePlayerContext(interactor);
+            BeginSleepTransitionLock(pc);
 
-            if (interactor != null)
+            try
             {
-                SafeClearBuffs(interactor);
-                SafeHeal(interactor, sleepHealAmount);
-            }
+                if (interactor != null)
+                {
+                    SafeClearBuffs(interactor);
+                    SafeHeal(interactor, sleepHealAmount);
+                }
 
-            if (ServiceLocator.TryResolve<INarrativeFactBoard>(out var factsInstant) && factsInstant != null)
+                if (ServiceLocator.TryResolve<INarrativeFactBoard>(out var factsInstant) && factsInstant != null)
+                {
+                    factsInstant.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
+                }
+                if (ServiceLocator.TryResolve<IStorylineService>(out var storyInstant) && storyInstant != null)
+                {
+                    storyInstant.RecordBeatTriggered("PROLOGUE");
+                }
+
+                timeService.AdvanceToNextDay();
+
+                var playerObj = interactor != null ? interactor : GameObject.FindWithTag("Player");
+                if (playerObj != null)
+                {
+                    SafeEnsureStarterKit(playerObj, 1);
+                }
+            }
+            finally
             {
-                factsInstant.SetFact(NarrativeFactKey.IntroCutsceneCompleted, 1);
+                EndSleepTransitionLock();
+                UpdateLabel();
             }
-            if (ServiceLocator.TryResolve<IStorylineService>(out var storyInstant) && storyInstant != null)
-            {
-                storyInstant.RecordBeatTriggered("PROLOGUE");
-            }
-
-            timeService.AdvanceToNextDay();
-
-            var playerObj = interactor != null ? interactor : GameObject.FindWithTag("Player");
-            if (playerObj != null)
-            {
-                SafeEnsureStarterKit(playerObj, 1);
-            }
-
-            if (pc != null) pc.RemoveInputLock("BedSleep");
-            UpdateLabel();
         }
 
         private System.Collections.IEnumerator RoutineDay0Sleep(ITimeService timeService, GameObject interactor)
         {
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
-            UIModalHelper.AddPauseMenuBlock("BedSleep");
-            if (pc != null)
-            {
-                pc.AddInputLock("BedSleep");
-                pc.StopMovement();
-            }
+            var pc = ResolvePlayerContext(interactor);
+            BeginSleepTransitionLock(pc);
 
             try
             {
@@ -345,25 +411,15 @@ namespace FeaturesInteraction
             finally
             {
                 // 6. Release input lock & pause block and update bed interaction label
-                UIModalHelper.RemovePauseMenuBlock("BedSleep");
-                if (pc != null)
-                {
-                    pc.RemoveInputLock("BedSleep");
-                }
-
+                EndSleepTransitionLock();
                 UpdateLabel();
             }
         }
 
         private System.Collections.IEnumerator RoutineDaytimeSleep(ITimeService timeService, GameObject interactor)
         {
-            var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
-            UIModalHelper.AddPauseMenuBlock("BedSleep");
-            if (pc != null)
-            {
-                pc.AddInputLock("BedSleep");
-                pc.StopMovement();
-            }
+            var pc = ResolvePlayerContext(interactor);
+            BeginSleepTransitionLock(pc);
 
             try
             {
@@ -431,12 +487,7 @@ namespace FeaturesInteraction
             finally
             {
                 // 4. Release input lock & pause block and update bed interaction label
-                UIModalHelper.RemovePauseMenuBlock("BedSleep");
-                if (pc != null)
-                {
-                    pc.RemoveInputLock("BedSleep");
-                }
-
+                EndSleepTransitionLock();
                 UpdateLabel();
             }
         }

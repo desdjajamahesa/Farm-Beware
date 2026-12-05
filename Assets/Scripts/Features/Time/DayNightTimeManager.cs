@@ -373,7 +373,7 @@ namespace FeaturesTime
 
         private void Update()
         {
-            if (Time.timeScale <= 0f || FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen)
+            if (Time.timeScale <= 0f || FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen || FarmBeware.Core.Runtime.UIModalHelper.IsSleepTransitionInProgress)
                 return;
 
             if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ICutsceneService>(out var cutscene) &&
@@ -509,6 +509,11 @@ namespace FeaturesTime
 
         private void TriggerAutoSleep()
         {
+            if (autoSleepTriggered || FarmBeware.Core.Runtime.UIModalHelper.IsSleepTransitionInProgress)
+            {
+                return;
+            }
+
             currentSpeedMultiplier = 1.0f;
             autoSleepTriggered = true;
             OnAutoSleepTriggered?.Invoke();
