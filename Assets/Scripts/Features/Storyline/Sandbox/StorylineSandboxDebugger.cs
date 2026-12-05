@@ -104,7 +104,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
         private void PollKeyboardHotkeys()
         {
-#if ENABLE_INPUT_SYSTEM
+#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && ENABLE_INPUT_SYSTEM
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
 
@@ -498,6 +498,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
         private void OnGUI()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!showDashboard)
             {
                 if (GUI.Button(new Rect(20f, 20f, 140f, 28f), "Open QA Debug (F1)"))
@@ -509,6 +510,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
             InitializeStyles();
             windowRect = GUI.Window(99201, windowRect, DrawDashboardWindow, "Storyline Sandbox QA Debugger (F1)");
+#endif
         }
 
         private void DrawDashboardWindow(int windowId)

@@ -30,14 +30,17 @@ namespace Player
 
         private void Update()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame)
             {
                 telemetryEnabled = !telemetryEnabled;
             }
+#endif
         }
 
         private void OnGUI()
         {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!telemetryEnabled || !Application.isPlaying) return;
 
             if (_playerControl == null) _playerControl = GetComponent<PlayerControl>();
@@ -77,6 +80,7 @@ namespace Player
                 GUILayout.Label($"  [{e.enemyType}] HP:{e.currentHealth}/{e.maxHealth} Poise:{p.CurrentPoise:F0}/{p.MaxPoise:F0} SA:{p.IsSuperArmorActive} ({lockTag})");
             }
             GUILayout.EndArea();
+#endif
         }
 
         private void PopulateNearestEnemies()

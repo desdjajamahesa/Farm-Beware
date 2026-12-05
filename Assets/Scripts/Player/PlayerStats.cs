@@ -323,6 +323,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         // Apply penalty damage when hunger or thirst is depleted
         HandleEmptyPenalty();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         // Shortcut: Toggle God Mode (G)
         if (Time.timeScale > 0f && UnityEngine.InputSystem.Keyboard.current != null)
         {
@@ -331,6 +332,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
                 ToggleGodMode();
             }
         }
+#endif
     }
 
     public void ToggleGodMode()
