@@ -513,8 +513,9 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
         // 1. Check for a low obstacle ahead near feet (< stepUpHeight)
         Vector3 lowOrigin = transform.position + Vector3.up * 0.05f;
+        int stepMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask();
         if (!Physics.Raycast(lowOrigin, moveDir, out RaycastHit lowHit, checkDist,
-            ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore))
+            stepMask, QueryTriggerInteraction.Ignore))
             return;
 
         // Ensure obstacle is low enough (not a tall wall)
@@ -525,7 +526,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // 2. Check for sufficient headroom above the step
         Vector3 aboveStepOrigin = transform.position + Vector3.up * (stepDelta + 0.05f) + moveDir * checkDist;
         if (Physics.CheckSphere(aboveStepOrigin, radius * 0.9f,
-            ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore))
+            stepMask, QueryTriggerInteraction.Ignore))
             return;
 
         // 3. Smoothly lift player onto the step

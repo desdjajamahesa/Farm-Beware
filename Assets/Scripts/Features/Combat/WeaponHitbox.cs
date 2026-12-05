@@ -42,6 +42,8 @@ namespace FeaturesCombat
 
         public void SetObstacleLayerMask(LayerMask mask) => ObstacleLayerMask = mask;
 
+        public int EnemyLayerMask => FarmBeware.Core.Runtime.NonAllocPhysics.GetEnemyLayerMask();
+
         private static readonly Collider[] _sharedSweepBuffer = new Collider[32];
         private GameObject attacker;
         private int currentDamage;
@@ -147,7 +149,7 @@ namespace FeaturesCombat
             Vector3 sweepCenter = origin + forwardDir * sweepForwardOffset;
 
             // Explicit LayerMask: non-alloc sweep query using preallocated buffer
-            int hitCount = Physics.OverlapSphereNonAlloc(sweepCenter, sweepRadius, _sharedSweepBuffer, ~0, QueryTriggerInteraction.Collide);
+            int hitCount = Physics.OverlapSphereNonAlloc(sweepCenter, sweepRadius, _sharedSweepBuffer, EnemyLayerMask, QueryTriggerInteraction.Collide);
 
             for (int i = 0; i < hitCount; i++)
             {

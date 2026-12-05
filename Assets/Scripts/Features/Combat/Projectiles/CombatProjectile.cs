@@ -127,7 +127,7 @@ namespace FeaturesCombat.Projectiles
             Vector3 step = moveDirection * stepDist;
 
             // Continuous sphere cast sweep so projectiles never tunnel through targets
-            if (Physics.SphereCast(transform.position, 0.25f, moveDirection, out RaycastHit hit, stepDist, ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(transform.position, 0.25f, moveDirection, out RaycastHit hit, stepDist, FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask(), QueryTriggerInteraction.Ignore))
             {
                 if (IsValidTarget(hit.collider))
                 {

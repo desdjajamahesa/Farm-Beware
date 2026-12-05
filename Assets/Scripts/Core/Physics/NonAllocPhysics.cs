@@ -47,30 +47,70 @@ namespace FarmBeware.Core.Runtime
         }
 
         private static int _defaultObstacleMask = -1;
+        private static int _enemyLayerMask = -1;
+        private static int _boundaryLayerMask = -1;
+        private static int _gameplayRaycastMask = -1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetCachedMasks()
+        {
+            _defaultObstacleMask = -1;
+            _enemyLayerMask = -1;
+            _boundaryLayerMask = -1;
+            _gameplayRaycastMask = -1;
+        }
 
         /// <summary>
-        /// Retrieves the LayerMask containing solid physical obstacles (Wall, Obstacle, Structures, Environment).
+        /// Retrieves the LayerMask containing solid physical obstacles (Wall).
         /// Cached dynamically to prevent per-call LayerMask lookups.
         /// </summary>
         public static int GetDefaultObstacleLayerMask()
         {
             if (_defaultObstacleMask == -1)
             {
-                int mask = 0;
                 int wallLayer = LayerMask.NameToLayer("Wall");
-                if (wallLayer >= 0) mask |= (1 << wallLayer);
-                int obsLayer = LayerMask.NameToLayer("Obstacle");
-                if (obsLayer >= 0) mask |= (1 << obsLayer);
-                int structLayer = LayerMask.NameToLayer("Structures");
-                if (structLayer >= 0) mask |= (1 << structLayer);
-                int envLayer = LayerMask.NameToLayer("Environment");
-                if (envLayer >= 0) mask |= (1 << envLayer);
-
-                // Fallback to layer 12 (Wall) if named layers could not be resolved
-                if (mask == 0) mask = 1 << 12;
-                _defaultObstacleMask = mask;
+                _defaultObstacleMask = wallLayer >= 0 ? (1 << wallLayer) : (1 << 12);
             }
             return _defaultObstacleMask;
+        }
+
+        /// <summary>
+        /// Retrieves the official Enemy LayerMask without falling back to wildcard ~0.
+        /// </summary>
+        public static int GetEnemyLayerMask()
+        {
+            if (_enemyLayerMask == -1)
+            {
+                int enemyLayer = LayerMask.NameToLayer("Enemy");
+                _enemyLayerMask = enemyLayer >= 0 ? (1 << enemyLayer) : 0;
+            }
+            return _enemyLayerMask;
+        }
+
+        /// <summary>
+        /// Retrieves the LayerMask for static boundaries (Wall and Default).
+        /// </summary>
+        public static int GetBoundaryLayerMask()
+        {
+            if (_boundaryLayerMask == -1)
+            {
+                int mask = LayerMask.GetMask("Wall", "Default");
+                _boundaryLayerMask = mask != 0 ? mask : ((1 << 12) | 1);
+            }
+            return _boundaryLayerMask;
+        }
+
+        /// <summary>
+        /// Retrieves the standard gameplay raycast mask excluding non-physical helper layers
+        /// (Ignore Raycast, PreviewLayer, SnapPoint).
+        /// </summary>
+        public static int GetGameplayRaycastMask()
+        {
+            if (_gameplayRaycastMask == -1)
+            {
+                _gameplayRaycastMask = ~LayerMask.GetMask("Ignore Raycast", "PreviewLayer", "SnapPoint");
+            }
+            return _gameplayRaycastMask;
         }
 
         public static bool IsInsideHouseBounds(Vector3 pos)

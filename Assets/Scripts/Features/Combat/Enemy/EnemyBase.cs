@@ -377,6 +377,12 @@ namespace FeaturesCombat
 
         public void InitializeStatsByType()
         {
+            int enemyLayer = LayerMask.NameToLayer("Enemy");
+            if (enemyLayer >= 0 && gameObject.layer == 0)
+            {
+                gameObject.layer = enemyLayer;
+            }
+
             if (enemyData != null)
             {
                 enemyType = enemyData.enemyType;
@@ -903,7 +909,8 @@ namespace FeaturesCombat
 
             // Check if a solid obstacle is directly ahead (ignore the target player character)
             bool blockedForward = false;
-            if (Physics.SphereCast(origin, 0.35f, forwardMoveDir, out RaycastHit forwardHit, checkDist, ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore))
+            int avoidanceMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask();
+            if (Physics.SphereCast(origin, 0.35f, forwardMoveDir, out RaycastHit forwardHit, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore))
             {
                 if (playerTarget == null || (forwardHit.collider.gameObject != playerTarget.gameObject && !forwardHit.collider.transform.IsChildOf(playerTarget)))
                 {
@@ -921,8 +928,8 @@ namespace FeaturesCombat
             Vector3 leftWhisker = Quaternion.Euler(0f, -whiskerAngle, 0f) * forwardMoveDir;
             Vector3 rightWhisker = Quaternion.Euler(0f, whiskerAngle, 0f) * forwardMoveDir;
 
-            bool leftBlocked = Physics.Raycast(origin, leftWhisker, checkDist, ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore);
-            bool rightBlocked = Physics.Raycast(origin, rightWhisker, checkDist, ~LayerMask.GetMask("Ignore Raycast"), QueryTriggerInteraction.Ignore);
+            bool leftBlocked = Physics.Raycast(origin, leftWhisker, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore);
+            bool rightBlocked = Physics.Raycast(origin, rightWhisker, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore);
 
             Vector3 steerDir = forwardMoveDir;
             if (!leftBlocked && rightBlocked)

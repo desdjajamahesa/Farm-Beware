@@ -74,6 +74,11 @@ namespace FeaturesCombat
             GameObject go = GameObject.CreatePrimitive(primitive);
             go.name = GetPrefabResourceName(type);
             go.transform.position = spawnPosition;
+            int enemyLayer = LayerMask.NameToLayer("Enemy");
+            if (enemyLayer >= 0)
+            {
+                go.layer = enemyLayer;
+            }
 
             var rb = go.GetComponent<Rigidbody>();
             if (rb == null) rb = go.AddComponent<Rigidbody>();

@@ -478,7 +478,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     private void EmitParryShockwave(int blockedDamage)
     {
-        int hitCount = Physics.OverlapSphereNonAlloc(transform.position + Vector3.up * 0.8f, 2.8f, _parryShockwaveBuffer, ~0, QueryTriggerInteraction.Collide);
+        int hitCount = Physics.OverlapSphereNonAlloc(transform.position + Vector3.up * 0.8f, 2.8f, _parryShockwaveBuffer, FarmBeware.Core.Runtime.NonAllocPhysics.GetEnemyLayerMask(), QueryTriggerInteraction.Collide);
         int reflectDmg = Mathf.Max(8, Mathf.RoundToInt(blockedDamage * 0.35f));
 
         for (int i = 0; i < hitCount; i++)

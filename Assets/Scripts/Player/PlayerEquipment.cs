@@ -235,8 +235,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         {
             if (enemyLayerMask.value == 0)
             {
-                int enemyLayer = LayerMask.NameToLayer("Enemy");
-                enemyLayerMask = enemyLayer >= 0 ? (1 << enemyLayer) : ~LayerMask.GetMask("Ignore Raycast");
+                enemyLayerMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetEnemyLayerMask();
             }
             return enemyLayerMask;
         }
@@ -1780,7 +1779,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         {
             _damagedTargetsCount = 0;
         }
-        int hitCount = Physics.OverlapSphereNonAlloc(sweepCenter, sweepRadius, _hitBuffer, ~0, QueryTriggerInteraction.Collide);
+        int hitCount = Physics.OverlapSphereNonAlloc(sweepCenter, sweepRadius, _hitBuffer, EnemyLayerMask, QueryTriggerInteraction.Collide);
 
         bool landedHit = false;
         var moveData = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(CurrentCombatActionID);

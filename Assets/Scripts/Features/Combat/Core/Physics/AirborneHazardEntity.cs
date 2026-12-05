@@ -14,8 +14,8 @@ namespace FeaturesCombat.Core.Physics
     public class AirborneHazardEntity : MonoBehaviour
     {
         private static readonly Collider[] SharedBuffer = new Collider[16];
-        private static int EnemyLayerMask = -1;
-        private static int BoundaryLayerMask = -1;
+        private static int EnemyLayerMask => FarmBeware.Core.Runtime.NonAllocPhysics.GetEnemyLayerMask();
+        private static int BoundaryLayerMask => FarmBeware.Core.Runtime.NonAllocPhysics.GetBoundaryLayerMask();
 
         [Tooltip("Minimum velocity magnitude required to maintain airborne hazard status.")]
         [SerializeField] private float minHazardSpeed = 4.5f;
@@ -54,21 +54,6 @@ namespace FeaturesCombat.Core.Physics
         {
             _rb = GetComponent<Rigidbody>();
             _agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
-
-            if (EnemyLayerMask == -1)
-            {
-                EnemyLayerMask = LayerMask.GetMask("Enemy");
-                if (EnemyLayerMask == 0) EnemyLayerMask = ~0; // Fallback
-            }
-
-            if (BoundaryLayerMask == -1)
-            {
-                BoundaryLayerMask = LayerMask.GetMask("Wall", "Default", "Obstacle", "Environment");
-                if (BoundaryLayerMask == 0)
-                {
-                    BoundaryLayerMask = ~LayerMask.GetMask("Enemy", "Player", "Ignore Raycast");
-                }
-            }
         }
 
         /// <summary>

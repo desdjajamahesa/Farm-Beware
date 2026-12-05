@@ -658,7 +658,7 @@ public partial class PlayerControl
         Vector3 origin = transform.position + Vector3.up * (sphereRadius + 0.05f);
         float castDistance = 0.12f;
 
-        int groundMask = ~LayerMask.GetMask("Ignore Raycast");
+        int groundMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask();
         int hitCount = Physics.SphereCastNonAlloc(
             origin,
             sphereRadius,
