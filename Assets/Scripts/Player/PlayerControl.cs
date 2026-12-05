@@ -321,12 +321,10 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 }
             }
 
-            // Ensure velocity is zeroed and animator stays idle while UI is open
+            // Ensure velocity halt is enforced cleanly inside FixedUpdate while locked
             CheckGrounded();
             inputVector = Vector3.zero;
             isRunning = false;
-            if (rb != null && !rb.isKinematic)
-                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             if (animator != null && !animator.GetBool("Driving"))
             {
                 animator.SetBool("Grounded", isGrounded);
@@ -483,7 +481,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 // Idle fidget: ONLY when holding a weapon and idle for > 9 seconds
                 if (isIdleNow && hasWeapon && HasAnimatorParameter(animator, "LookAround", AnimatorControllerParameterType.Trigger))
                 {
-                    idleFidgetTimer += Time.fixedDeltaTime;
+                    idleFidgetTimer += Time.deltaTime;
                     if (idleFidgetTimer > 9.0f)
                     {
                         idleFidgetTimer = 0f;
@@ -540,11 +538,12 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
         void FixedUpdate()
     {
+        if (rb == null || rb.isKinematic) return;
+
         // Input lock: halt movement physics when locked or planting seeds
         if (isInputLocked || isPlanting)
         {
-            if (rb != null && !rb.isKinematic)
-                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             return;
         }
 

@@ -746,7 +746,7 @@ public partial class PlayerControl
         }
 
         // Apply initial leap impulse into the air
-        if (rb != null)
+        if (rb != null && !rb.isKinematic)
         {
             rb.linearVelocity = forwardDir * leapForwardImpulse + Vector3.up * leapUpwardImpulse;
         }
@@ -755,8 +755,8 @@ public partial class PlayerControl
         float impactTime = 1.14f / atkSpeed;
         while (elapsed < impactTime)
         {
-            elapsed += Time.deltaTime;
-            if (rb != null)
+            elapsed += Time.fixedDeltaTime;
+            if (rb != null && !rb.isKinematic)
             {
                 rb.linearVelocity = new Vector3(forwardDir.x * leapForwardImpulse, rb.linearVelocity.y, forwardDir.z * leapForwardImpulse);
             }
@@ -765,7 +765,7 @@ public partial class PlayerControl
 
         // Phase 3: Landing & ground slam (halt horizontal velocity to plant firmly at impact point)
         isSkillLeaping = false;
-        if (rb != null)
+        if (rb != null && !rb.isKinematic)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
         }
