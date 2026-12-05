@@ -86,6 +86,7 @@ namespace FeaturesFarming
 
         private bool isPlantingAction = false;
         private bool isHarvestingAction = false;
+        private float maturedTimestamp = -1f;
 
         private void Awake()
         {
@@ -332,6 +333,7 @@ namespace FeaturesFarming
         {
             SetState(TileState.Tilled);
             OnAnySoilTilled?.Invoke(this);
+            AchievementTelemetryHooks.ReportFarmingActivity();
             Debug.Log("[FarmlandTile] Soil tilled. Ready for seeds.");
         }
 
@@ -377,6 +379,7 @@ namespace FeaturesFarming
                     SetState(TileState.PlantedDry);
                     OnAnyCropPlanted?.Invoke(this, seed);
                     OnCropPlanted?.Invoke(seed);
+                    AchievementTelemetryHooks.ReportFarmingActivity();
                     Debug.Log($"[FarmlandTile] Successfully planted {seed.itemName}. Requires watering!");
                 }
                 else
@@ -429,6 +432,7 @@ namespace FeaturesFarming
         {
             SetState(TileState.PlantedWatered);
             OnCropWatered?.Invoke(this);
+            AchievementTelemetryHooks.ReportFarmingActivity();
             Debug.Log("[FarmlandTile] Crop watered! Growth countdown started.");
         }
 
@@ -500,6 +504,18 @@ namespace FeaturesFarming
 
                     // Record harvest yield to DailyEconomyManager via service
                     ServiceLocator.Resolve<IDailyEconomyService>()?.RecordCropHarvested(dropItem, yieldCount);
+
+                    float secondsSinceMature = maturedTimestamp >= 0f ? Mathf.Max(0f, Time.time - maturedTimestamp) : float.MaxValue;
+                    var timeSvc = ServiceLocator.Resolve<ITimeService>();
+                    float currentHour = FeaturesTime.DayNightTimeManager.Instance != null
+                        ? FeaturesTime.DayNightTimeManager.Instance.CurrentHour
+                        : (timeSvc != null ? timeSvc.CurrentHour : 12f);
+                    AchievementTelemetryHooks.ReportFarmingActivity();
+                    AchievementTelemetryHooks.ReportCropHarvested(
+                        ResolveCropFamilyKey(plantedSeed, dropItem),
+                        yieldCount,
+                        secondsSinceMature,
+                        currentHour);
 
                     string harvestMsg;
                     if (fruitAdded && seedAdded && seedBonusCount > 0)
@@ -596,11 +612,31 @@ namespace FeaturesFarming
 
         public void SetState(TileState newState)
         {
+            if (newState == TileState.ReadyToHarvest && currentState != TileState.ReadyToHarvest)
+            {
+                maturedTimestamp = Time.time;
+            }
+            else if (newState != TileState.ReadyToHarvest)
+            {
+                maturedTimestamp = -1f;
+            }
+
             currentState = newState;
             lastVisualStage = -1;
             UpdateVisuals();
             UpdateLabelText(null);
             UpdateCountdownUI();
+        }
+
+        private static string ResolveCropFamilyKey(SeedItemData seed, ItemData harvested)
+        {
+            string id = (seed != null ? seed.itemId : null) ?? (harvested != null ? harvested.itemId : null) ?? string.Empty;
+            string name = (seed != null ? seed.itemName : null) ?? (harvested != null ? harvested.itemName : null) ?? string.Empty;
+            string combined = (id + " " + name).ToLowerInvariant();
+            if (combined.Contains("sweet") || combined.Contains("ubi")) return "sweet_potato";
+            if (combined.Contains("taro") || combined.Contains("talas")) return "taro";
+            if (combined.Contains("corn") || combined.Contains("jagung")) return "corn";
+            return id;
         }
 
         private void UpdateCountdownUI()

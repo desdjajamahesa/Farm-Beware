@@ -15,7 +15,62 @@ public class InventoryComponent : MonoBehaviour
     [Tooltip("Jika true, 4 slot pertama adalah hotbar. Penambahan item akan memprioritaskan slot inventori utama (indeks >= 4) sebelum hotbar (indeks 0..3).")]
     [SerializeField] private bool hasHotbar = false;
 
+    [Header("Food Consumption Cooldown")]
+    [Tooltip("Delay in seconds required before consuming another food dish (Bottle of Water is exempt).")]
+    [SerializeField] private float foodConsumeCooldownSeconds = FeaturesInventory.FoodConsumptionCooldown.DefaultCooldownSeconds;
+
+    private FeaturesInventory.FoodConsumptionCooldown _foodCooldown;
+    private double? _foodCooldownClockOverride;
+
     public bool HasHotbar { get => hasHotbar; set => hasHotbar = value; }
+    public float FoodConsumeCooldownSeconds => foodConsumeCooldownSeconds;
+
+    private FeaturesInventory.FoodConsumptionCooldown EnsureFoodCooldown()
+    {
+        if (_foodCooldown == null || !Mathf.Approximately(_foodCooldown.CooldownSeconds, foodConsumeCooldownSeconds))
+        {
+            _foodCooldown = new FeaturesInventory.FoodConsumptionCooldown(foodConsumeCooldownSeconds);
+        }
+        return _foodCooldown;
+    }
+
+    private double GetFoodCooldownClockSeconds()
+    {
+        return _foodCooldownClockOverride ?? Time.timeAsDouble;
+    }
+
+    /// <summary>
+    /// Returns remaining seconds before another food dish can be consumed (0 if ready).
+    /// </summary>
+    public float GetRemainingFoodCooldown()
+    {
+        return EnsureFoodCooldown().GetRemainingSeconds(GetFoodCooldownClockSeconds());
+    }
+
+    /// <summary>
+    /// Returns true while the food consumption delay is still active.
+    /// </summary>
+    public bool IsFoodOnCooldown()
+    {
+        return GetRemainingFoodCooldown() > 0f;
+    }
+
+    /// <summary>
+    /// Clears the active food consumption cooldown window.
+    /// </summary>
+    public void ResetFoodCooldown()
+    {
+        EnsureFoodCooldown().Reset();
+    }
+
+    /// <summary>
+    /// Overrides the clock source used for food cooldown checks (used by deterministic tests).
+    /// Pass null to restore Time.timeAsDouble.
+    /// </summary>
+    public void SetFoodCooldownTimeOverride(double? overrideTimeSeconds)
+    {
+        _foodCooldownClockOverride = overrideTimeSeconds;
+    }
 
     private void Awake()
     {
@@ -512,12 +567,21 @@ public class InventoryComponent : MonoBehaviour
 
     public void UseItem(int slotIndex)
     {
+        TryUseItem(slotIndex);
+    }
+
+    /// <summary>
+    /// Attempts to use or equip the item in the specified slot.
+    /// Enforces the 3-second food dish delay while keeping Bottle of Water exempt.
+    /// </summary>
+    public bool TryUseItem(int slotIndex)
+    {
         if (slotIndex < 0 || slotIndex >= slots.Count)
-            return;
+            return false;
 
         InventorySlot slot = slots[slotIndex];
         if (slot == null || slot.IsEmpty || slot.item == null)
-            return;
+            return false;
 
         ItemData item = slot.item;
 
@@ -529,13 +593,13 @@ public class InventoryComponent : MonoBehaviour
             if (OnEquipmentUseRequested != null)
             {
                 OnEquipmentUseRequested.Invoke(this, slotIndex);
-                return;
+                return true;
             }
         }
 
         if (item.type == ItemData.ItemType.Consumable && item is FoodItemData food)
         {
-            // Special handling for refillable water bottle (100L): drink per sip (25L) without destroying the bottle
+            // Special handling for refillable water bottle (100L): drink per sip (25L), exempt from food dish cooldown
             if (item.itemId == "food_bottle_water")
             {
                 var bottle = ServiceLocator.Resolve<IWaterService>();
@@ -551,7 +615,7 @@ public class InventoryComponent : MonoBehaviour
                                 "Water bottle is empty! Refill at Kitchen Sink.",
                                 new Color(1f, 0.5f, 0.2f));
                         }
-                        return;
+                        return false;
                     }
 
                     bottle.DrinkSip(25f);
@@ -563,8 +627,20 @@ public class InventoryComponent : MonoBehaviour
                             $"💧 Gulp! (+25 Hydration | {chargesLeft}/4 Charges)",
                             new Color(0.2f, 0.85f, 1f));
                     }
-                    return;
+                    return true;
                 }
+            }
+
+            var cooldown = EnsureFoodCooldown();
+            double now = GetFoodCooldownClockSeconds();
+            float remainingCooldown = cooldown.GetRemainingSeconds(now);
+            if (remainingCooldown > 0f)
+            {
+                ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
+                    transform.position + Vector3.up * 1.5f,
+                    $"⏳ Wait {remainingCooldown:0.0}s before eating another food!",
+                    new Color(1f, 0.7f, 0.25f));
+                return false;
             }
 
             // Apply healing, hunger/thirst restoration, and status buffs via typed contracts
@@ -581,7 +657,8 @@ public class InventoryComponent : MonoBehaviour
             if (food.buffEffects != null && food.buffEffects.Count > 0)
                 GetComponent<IFoodBuffApplier>()?.ApplyBuffs(food.buffEffects);
 
-            Debug.Log($"[Inventory] Mengonsumsi {item.itemName}: Heal={food.healAmount}, Hunger={food.hungerRestore}, Thirst={food.hydrationRestore}, Buffs={food.buffEffects?.Count ?? 0}");
+            cooldown.RecordConsumption(now);
+            Debug.Log($"[Inventory] Consumed {item.itemName}: Heal={food.healAmount}, Hunger={food.hungerRestore}, Thirst={food.hydrationRestore}, Buffs={food.buffEffects?.Count ?? 0}");
 
             // Deduct quantity ON THE SPECIFICALLY clicked slot.
             slot.quantity -= 1;
@@ -593,7 +670,14 @@ public class InventoryComponent : MonoBehaviour
 
             OnInventoryChanged?.Invoke();
             OnItemConsumed?.Invoke(item);
+
+            bool isNightCombat = ServiceLocator.Resolve<ITimeService>()?.IsNight ?? false;
+            AchievementFoodType foodType = FoodAchievementClassifier.Classify(food);
+            AchievementTelemetryHooks.ReportFoodConsumed(foodType, food.healAmount, 0, isNightCombat);
+            return true;
         }
+
+        return false;
     }
 
     public void DropItem(int slotIndex)

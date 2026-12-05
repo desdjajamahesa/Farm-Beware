@@ -779,6 +779,7 @@ namespace FeaturesTime
             else
             {
                 currentDay++;
+                FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportDayChanged(currentDay);
             }
             currentPhase = EvaluatePhase(currentHour);
 

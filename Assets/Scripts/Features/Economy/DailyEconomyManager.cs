@@ -273,6 +273,7 @@ namespace FeaturesEconomy
         {
             dailyCropsSold += count;
             dailyGoldEarnedTrading += goldEarned;
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportCropSold(count, goldEarned);
         }
 
         void IDailyEconomyService.RecordCropHarvested(object item, int count)

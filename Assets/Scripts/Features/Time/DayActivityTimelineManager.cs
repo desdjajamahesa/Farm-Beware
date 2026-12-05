@@ -45,7 +45,7 @@ namespace FeaturesTime
             new DayActivityEntry(10.3333f, 11.0f, "10:20 - 11:00", "Sweet Potato cycle 1 ripens: harvest, sell, replant"),
             new DayActivityEntry(11.0f, 14.3333f, "11:00 - 14:20", "Cook food, upgrade, expand"),
             new DayActivityEntry(14.3333f, 15.0f, "14:20 - 15:00", "Sweet Potato cycle 2 ripens: harvest, replant"),
-            new DayActivityEntry(15.0f, 16.0f, "15:00 - 16:00", "Finalize 3 food slots, check water"),
+            new DayActivityEntry(15.0f, 16.0f, "15:00 - 16:00", "Prepare battle foods, check water"),
             new DayActivityEntry(16.0f, 16.3333f, "16:00 - 16:20", "Dusk bell DING DONG (3 minutes until nightfall!)"),
             new DayActivityEntry(16.3333f, 17.0f, "16:20 - 17:00", "Taro/Corn ripen: harvest, sell, replant"),
             new DayActivityEntry(17.0f, 18.0f, "17:00 - 18:00", "Go home, eat buff food, go to bed")

@@ -387,6 +387,7 @@ namespace FeaturesInteraction
                     SafeClearBuffs(interactor);
                 }
 
+                AchievementTelemetryHooks.ReportDaySkippedToNight();
                 timeService.StartNightPhase();
 
                 // Small pause behind black screen allowing lighting and atmosphere to settle

@@ -134,6 +134,7 @@ namespace FeaturesFarming
             {
                 return false;
             }
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportUpgradeGoldSpent(ExpansionCostGold);
 
             unlockedPlotCount = Mathf.Min(MaxPlotCount, unlockedPlotCount + PlotsPerExpansion);
             RefreshAllPlots();

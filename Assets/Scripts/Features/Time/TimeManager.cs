@@ -78,6 +78,7 @@ public class TimeManager : MonoBehaviour
 
         OnDayChanged?.Invoke(currentDay);
         OnAnyDayChanged?.Invoke(currentDay);
+        FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportDayChanged(currentDay);
         OnPhaseChanged?.Invoke(currentPhase);
         OnAnyPhaseChanged?.Invoke(currentPhase);
 

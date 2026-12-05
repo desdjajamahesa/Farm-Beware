@@ -87,6 +87,7 @@ namespace FeaturesEconomy
 
             currentGold -= amount;
             OnGoldChanged?.Invoke(currentGold);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldBalanceChanged(currentGold);
             return true;
         }
 
@@ -96,6 +97,8 @@ namespace FeaturesEconomy
 
             currentGold += amount;
             OnGoldChanged?.Invoke(currentGold);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldEarned(amount);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldBalanceChanged(currentGold);
         }
 
         /// <summary>
@@ -105,6 +108,7 @@ namespace FeaturesEconomy
         {
             currentGold = Mathf.Max(0, amount);
             OnGoldChanged?.Invoke(currentGold);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldBalanceChanged(currentGold);
         }
     }
 }
