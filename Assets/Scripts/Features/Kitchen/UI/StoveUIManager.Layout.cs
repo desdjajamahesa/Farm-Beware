@@ -71,7 +71,7 @@ public partial class StoveUIManager
         cardGO.transform.SetParent(parent, false);
 
         var cardRect = cardGO.GetComponent<RectTransform>();
-        cardRect.sizeDelta = new Vector2(118f, 90f);
+        cardRect.sizeDelta = new Vector2(88f, 90f);
 
         var bg = cardGO.GetComponent<Image>();
         bg.color = WoodenBoardStyle.DarkOakSubtle;
@@ -262,6 +262,10 @@ public partial class StoveUIManager
                     actionButtonText = btnLabelTmp,
                     actionButtonImage = btnImg
                 };
+            }
+            else if (burnerSlotUIs[i] == null)
+            {
+                burnerSlotUIs[i] = CreateBurnerCard(hubGO.transform, i);
             }
         }
     }

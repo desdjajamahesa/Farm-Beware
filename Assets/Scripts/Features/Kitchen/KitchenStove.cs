@@ -65,14 +65,38 @@ public class KitchenStove : MonoBehaviour, IInteractable
     [SerializeField] private AudioClip cookingCompleteSound;
     [SerializeField] private ParticleSystem cookingParticleSystem;
 
-    [Header("Multi-Slot Burners (Max 3)")]
+    [Header("Multi-Slot Burners (3 base, 4 at Stove Lv 3)")]
+    [Range(1, 3)]
+    [SerializeField] private int stoveLevel = 1;
     [SerializeField] private CookingSlot[] cookingSlots;
 
     #endregion
 
     #region State & Transactions
 
-    public const int MaxCookingSlots = 3;
+    public const int MaxCookingSlots = 4;
+    public int StoveLevel => stoveLevel;
+    public int ActiveBurnerCount => HomesteadLogisticsEvaluator.GetKitchenStoveBurnerCount(stoveLevel);
+    public float CookingDurationMultiplier => HomesteadLogisticsEvaluator.GetKitchenStoveDurationMultiplier(stoveLevel);
+
+    public void SetStoveLevel(int level)
+    {
+        stoveLevel = Mathf.Clamp(level, 1, HomesteadLogisticsEvaluator.MaxKitchenStoveLevel);
+        InitCookingSlots();
+        if (stoveUI != null) stoveUI.UpdateAllBurnerCards();
+    }
+
+    public bool TryUpgradeStove(IWalletService wallet = null)
+    {
+        if (stoveLevel >= HomesteadLogisticsEvaluator.MaxKitchenStoveLevel) return false;
+        int cost = HomesteadLogisticsEvaluator.GetKitchenStoveUpgradeCost(stoveLevel);
+        if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
+        if (wallet == null || cost <= 0 || !wallet.SpendGold(cost)) return false;
+
+        AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
+        SetStoveLevel(stoveLevel + 1);
+        return true;
+    }
 
     public CookingSlot[] CookingSlots => cookingSlots;
     public CookingSlot GetSlot(int index) => (cookingSlots != null && index >= 0 && index < cookingSlots.Length) ? cookingSlots[index] : null;
@@ -84,7 +108,8 @@ public class KitchenStove : MonoBehaviour, IInteractable
         {
             if (cookingSlots == null) return 0;
             int count = 0;
-            for (int i = 0; i < cookingSlots.Length; i++)
+            int limit = Mathf.Min(cookingSlots.Length, MaxCookingSlots);
+            for (int i = 0; i < limit; i++)
             {
                 if (cookingSlots[i] != null && cookingSlots[i].IsCooking)
                     count++;
@@ -99,7 +124,8 @@ public class KitchenStove : MonoBehaviour, IInteractable
         {
             if (cookingSlots == null) return 0;
             int count = 0;
-            for (int i = 0; i < cookingSlots.Length; i++)
+            int limit = Mathf.Min(cookingSlots.Length, ActiveBurnerCount);
+            for (int i = 0; i < limit; i++)
             {
                 if (cookingSlots[i] != null && cookingSlots[i].IsIdle)
                     count++;
@@ -111,7 +137,8 @@ public class KitchenStove : MonoBehaviour, IInteractable
     public int GetNextAvailableSlotIndex()
     {
         if (cookingSlots == null) return -1;
-        for (int i = 0; i < cookingSlots.Length; i++)
+        int limit = Mathf.Min(cookingSlots.Length, ActiveBurnerCount);
+        for (int i = 0; i < limit; i++)
         {
             if (cookingSlots[i] != null && cookingSlots[i].IsIdle)
                 return i;
@@ -365,10 +392,11 @@ public class KitchenStove : MonoBehaviour, IInteractable
 
         InitCookingSlots();
 
+        int activeLimit = ActiveBurnerCount;
         int slotIdx = targetSlotIndex >= 0 ? targetSlotIndex : GetNextAvailableSlotIndex();
-        if (slotIdx < 0 || slotIdx >= MaxCookingSlots)
+        if (slotIdx < 0 || slotIdx >= activeLimit)
         {
-            failReason = "All 3 stove burners are busy or holding food!";
+            failReason = $"All {activeLimit} stove burners are busy or holding food!";
             return false;
         }
 
@@ -391,8 +419,9 @@ public class KitchenStove : MonoBehaviour, IInteractable
             return false;
         }
 
-        // 1. Validate clean water
-        if (recipe.waterRequired > 0f)
+        // 1. Validate clean water explicitly via WaterLitersRequired (independent of ingredients[])
+        float requiredWater = recipe.WaterLitersRequired;
+        if (requiredWater > 0f)
         {
             if (!HasWaterBottleInInventory(inventory))
             {
@@ -401,10 +430,10 @@ public class KitchenStove : MonoBehaviour, IInteractable
             }
 
             var bottle = PlayerWaterBottle.Instance;
-            if (bottle == null || !bottle.HasWater(recipe.waterRequired))
+            if (bottle == null || !bottle.HasWater(requiredWater))
             {
                 float currentWater = bottle != null ? bottle.CurrentWater : 0f;
-                failReason = $"Not enough clean water (requires {recipe.waterRequired:F0}L, has {Mathf.FloorToInt(currentWater)}L).";
+                failReason = $"Not enough clean water (requires {requiredWater:F0}L, has {Mathf.FloorToInt(currentWater)}L).";
                 return false;
             }
         }
@@ -471,11 +500,12 @@ public class KitchenStove : MonoBehaviour, IInteractable
         slot.escrowContainer.Clear();
         slot.transactionScope = InventoryTransactionScope.Begin(inventory);
 
-        // 1. Consume clean water
-        if (recipe.waterRequired > 0f)
+        // 1. Consume clean water explicitly via WaterLitersRequired
+        float requiredWater = recipe.WaterLitersRequired;
+        if (requiredWater > 0f)
         {
             var bottle = PlayerWaterBottle.Instance;
-            if (bottle == null || !bottle.ConsumeWater(recipe.waterRequired))
+            if (bottle == null || !bottle.ConsumeWater(requiredWater))
             {
                 Debug.LogWarning("[KitchenStove] Failed to consume water from PlayerWaterBottle! Aborting.");
                 slot.activeRecipe = null;
@@ -484,7 +514,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
                 slot.transactionScope = null;
                 return false;
             }
-            slot.escrowContainer.HoldWater(recipe.waterRequired);
+            slot.escrowContainer.HoldWater(requiredWater);
         }
 
         // 2. Consume ingredients
@@ -511,9 +541,10 @@ public class KitchenStove : MonoBehaviour, IInteractable
         // 3. Audio & visual feedback
         PlayCookingFeedback();
 
-        // 4. Enter Cooking state and start slot timer
+        // 4. Enter Cooking state and start slot timer (scaled by StoveLevel speed multiplier)
         slot.state = CookingState.Cooking;
-        float duration = recipe.processTime > 0f ? recipe.processTime : 1f;
+        float baseDur = recipe.processTime > 0f ? recipe.processTime : 1f;
+        float duration = Mathf.Max(1f, baseDur * CookingDurationMultiplier);
         slot.remainingTime = duration;
         slot.totalDuration = duration;
 

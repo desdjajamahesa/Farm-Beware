@@ -34,12 +34,40 @@ namespace FeaturesFarming
         }
         private static PlantWaterer _instance;
 
-        [Header("Plant Waterer Capacity (100L)")]
+        [Header("Plant Waterer Capacity (100L -> 350L)")]
+        [SerializeField] private int watererLevel = 1;
         [SerializeField] private float maxWater = 100f;
         [SerializeField] private float currentWater = 100f;
 
+        public int WatererLevel => watererLevel;
         public float MaxWater => maxWater;
         public float CurrentWater => currentWater;
+
+        public void SetWatererLevel(int level)
+        {
+            watererLevel = Mathf.Clamp(level, 1, HomesteadLogisticsEvaluator.MaxPlantWatererLevel);
+            maxWater = HomesteadLogisticsEvaluator.GetPlantWatererMaxLiters(watererLevel);
+            currentWater = Mathf.Clamp(currentWater, 0f, maxWater);
+            if (WaterWellInteractable.Instance != null)
+            {
+                WaterWellInteractable.Instance.SetMaxRefillsPerDay(
+                    HomesteadLogisticsEvaluator.GetPlantWatererDailyRefills(watererLevel));
+            }
+            OnWaterChanged?.Invoke(currentWater, maxWater);
+        }
+
+        public bool TryUpgradeWaterer(IWalletService wallet = null)
+        {
+            if (watererLevel >= HomesteadLogisticsEvaluator.MaxPlantWatererLevel) return false;
+            int cost = HomesteadLogisticsEvaluator.GetPlantWatererUpgradeCost(watererLevel);
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
+            if (wallet == null || cost <= 0 || !wallet.SpendGold(cost)) return false;
+
+            AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
+            SetWatererLevel(watererLevel + 1);
+            RefillWater(maxWater);
+            return true;
+        }
 
         public event Action<float, float> OnWaterChanged;
 

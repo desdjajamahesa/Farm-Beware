@@ -53,6 +53,9 @@ public class KitchenRecipe : ScriptableObject
     [Tooltip("Jumlah air yang dibutuhkan untuk memasak resep ini (Liter). Contoh: Dumpling = 15, Porridge = 10, Stew = 20.")]
     public float waterRequired = 0f;
 
+    /// <summary>Explicit V0.4 alias property for waterRequired (Liters).</summary>
+    public float WaterLitersRequired => waterRequired;
+
     // === ACCESSORS ===
 
     /// <summary>True if recipe uses multiple ingredients (Stove mode).</summary>

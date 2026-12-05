@@ -17,14 +17,35 @@ namespace FeaturesFarming
         public const int InitialPlotCount = 6;
         public const int MaxPlotCount = 16;
         public const int PlotsPerExpansion = 2;
-        public const int ExpansionCostGold = 2500;
+        public const int ExpansionCostGold = 8000;
 
         [Header("Farmland Plot Progression")]
         [Range(InitialPlotCount, MaxPlotCount)]
         [SerializeField] private int unlockedPlotCount = InitialPlotCount;
 
+        [Header("V0.4 Harvest Moon State")]
+        [SerializeField] private bool isHarvestMoonNextDay = false;
+        [SerializeField] private bool isHarvestMoonActiveToday = false;
+
         public int UnlockedPlotCount => unlockedPlotCount;
         public bool IsFullyExpanded => unlockedPlotCount >= MaxPlotCount;
+        public int NextExpansionCost => HomesteadLogisticsEvaluator.GetLandExpansionCost(unlockedPlotCount);
+        public bool IsHarvestMoonNextDay => isHarvestMoonNextDay;
+        public bool IsHarvestMoonActiveToday => isHarvestMoonActiveToday;
+
+        public void SetHarvestMoonNextDay(bool active) => isHarvestMoonNextDay = active;
+
+        public void SetHarvestMoonState(bool activeToday, bool nextDay)
+        {
+            isHarvestMoonActiveToday = activeToday;
+            isHarvestMoonNextDay = nextDay;
+        }
+
+        public void AdvanceHarvestMoonDay()
+        {
+            isHarvestMoonActiveToday = isHarvestMoonNextDay;
+            isHarvestMoonNextDay = false;
+        }
 
         public event Action<int> OnPlotsExpanded;
 
@@ -61,6 +82,25 @@ namespace FeaturesFarming
 
             Instance = this;
             RefreshAllPlots();
+        }
+
+        private void OnEnable()
+        {
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned -= HandleDayTransitioned;
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned += HandleDayTransitioned;
+        }
+
+        private void OnDisable()
+        {
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned -= HandleDayTransitioned;
+        }
+
+        private void HandleDayTransitioned(int newDay)
+        {
+            if (newDay <= 0)
+                SetHarvestMoonState(false, false);
+            else
+                AdvanceHarvestMoonDay();
         }
 
         private void OnDestroy()
@@ -103,13 +143,14 @@ namespace FeaturesFarming
         public bool CanExpand(IWalletService wallet = null)
         {
             if (IsFullyExpanded) return false;
+            int cost = NextExpansionCost;
+            if (cost <= 0) return false;
             if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
-            return wallet != null && wallet.CanAfford(ExpansionCostGold);
+            return wallet != null && wallet.CanAfford(cost);
         }
 
         /// <summary>
-        /// Attempts to purchase the next 2-plot expansion deed.
-        /// Deducts 2,500 Gold and activates the next pair of FarmlandTiles.
+        /// Attempts to purchase the next 2-plot expansion deed using progressive V0.4 pricing (8k/20k/45k/85k/140k G).
         /// </summary>
         public bool TryExpand(IWalletService wallet = null)
         {
@@ -124,21 +165,23 @@ namespace FeaturesFarming
                 wallet = ServiceLocator.Resolve<IWalletService>();
             }
 
-            if (wallet == null || !wallet.CanAfford(ExpansionCostGold))
+            int cost = NextExpansionCost;
+            if (wallet == null || cost <= 0 || !wallet.CanAfford(cost))
             {
-                Debug.LogWarning("[FarmlandExpansionManager] Insufficient gold to purchase Land Expansion Deed!");
+                Debug.LogWarning($"[FarmlandExpansionManager] Insufficient gold ({cost:N0} G required) to purchase Land Expansion Deed!");
                 return false;
             }
 
-            if (!wallet.SpendGold(ExpansionCostGold))
+            if (!wallet.SpendGold(cost))
             {
                 return false;
             }
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportUpgradeGoldSpent(ExpansionCostGold);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
 
             unlockedPlotCount = Mathf.Min(MaxPlotCount, unlockedPlotCount + PlotsPerExpansion);
             RefreshAllPlots();
             OnPlotsExpanded?.Invoke(unlockedPlotCount);
+            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportFarmlandPlotsExpanded(unlockedPlotCount);
 
             var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
             var spawnPos = player != null ? player.transform.position + Vector3.up * 1.5f : Vector3.zero;

@@ -8,6 +8,7 @@ using UnityEngine;
 public interface IFoodBuffApplier
 {
     void ApplyBuffs(IEnumerable<BuffEffectData> buffs);
+    void ApplyFoodBuffs(FoodItemData food);
 }
 
 public enum BuffType

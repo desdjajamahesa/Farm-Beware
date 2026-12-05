@@ -15,8 +15,9 @@ namespace FeaturesTime
     /// are handled in isolation by Observer/Listener components (Phase 2).
     /// </summary>
     [DisallowMultipleComponent]
-    public class DayNightTimeManager : MonoBehaviour, IDayNightTimeService, FarmBeware.Core.Runtime.ITimeService
+    public class DayNightTimeManager : MonoBehaviour, IDayNightTimeService, FarmBeware.Core.Runtime.ITimeService, FarmBeware.Core.Runtime.IDuskStateProvider
     {
+        public static event Action<int> OnAnyDayTransitioned;
         #region Singleton (Awake-Safe Pattern §1.1)
 
         private static DayNightTimeManager _instance;
@@ -65,10 +66,10 @@ namespace FeaturesTime
         #region Serialized Configuration
 
         [Header("1. Time Progression Settings")]
-        [Tooltip("Total durasi dunia nyata (dalam detik) untuk fase siang (06:00 s/d 18:00). Default 1080 detik = 18 menit sesuai tabel linimasa.")]
-        [SerializeField] private float daytimeDurationRealSeconds = 1080f;
+        [Tooltip("Total durasi dunia nyata (dalam detik) untuk fase siang (06:00 s/d 18:00). Default 720 detik = 12 menit real (V0.4).")]
+        [SerializeField] private float daytimeDurationRealSeconds = 720f;
 
-        [Tooltip("Jika true, simulasi waktu berjalan secara realtime kontinu pada siang hari sesuai linimasa (18 menit real = 12 jam in-game).")]
+        [Tooltip("Jika true, simulasi waktu berjalan secara realtime kontinu pada siang hari sesuai linimasa (12 menit real = 12 jam in-game).")]
         [SerializeField] private bool useContinuousTime = true;
 
         [Tooltip("Hari awal kalender saat game dimulai.")]
@@ -150,6 +151,9 @@ namespace FeaturesTime
         [SerializeField] private float daytimeElapsedSeconds = 0f;
         [SerializeField] private bool duskWarningTriggered = false;
         [SerializeField] private bool autoSleepTriggered = false;
+
+        public bool IsDuskWarningTriggered => duskWarningTriggered;
+        public bool IsAutoSleepTriggered => autoSleepTriggered;
 
         private int lastEmittedHour = -1;
         private int lastEmittedMinute = -1;
@@ -350,12 +354,20 @@ namespace FeaturesTime
             duskWarningTriggered = false;
             autoSleepTriggered = false;
             OnDayChanged?.Invoke(currentDay);
+            OnAnyDayTransitioned?.Invoke(currentDay);
         }
 
         private void Update()
         {
             if (Time.timeScale <= 0f || FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen)
                 return;
+
+            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ICutsceneService>(out var cutscene) &&
+                cutscene != null &&
+                (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
+            {
+                return;
+            }
 
             bool isDay = (TimeManager.Instance == null || TimeManager.Instance.currentPhase == TimeManager.DayPhase.Day) && currentPhase != EnvironmentPhase.Night;
 
@@ -474,11 +486,11 @@ namespace FeaturesTime
             {
                 floatingText.SpawnText(
                     player.Transform.position + Vector3.up * 1.5f,
-                    "[Dusk Bell] 3 minutes until nightfall! Prepare for battle!",
+                    "[Dusk Bell] 2 minutes until nightfall! Prepare for battle!",
                     new Color(1f, 0.70f, 0.25f));
             }
 
-            Debug.Log($"[DayNightTimeManager] 🔔 Dusk Bell triggered at {CurrentHourInt:D2}:{CurrentMinuteInt:D2} (3 minutes left until nightfall)");
+            Debug.Log($"[DayNightTimeManager] 🔔 Dusk Bell triggered at {CurrentHourInt:D2}:{CurrentMinuteInt:D2} (2 minutes left until nightfall)");
         }
 
         private void TriggerAutoSleep()
@@ -710,6 +722,11 @@ namespace FeaturesTime
 
         public void SetTime(float targetHour)
         {
+            SetTime(targetHour, true);
+        }
+
+        public void SetTime(float targetHour, bool notifyEvents)
+        {
             currentHour = Mathf.Repeat(targetHour, 24.0f);
             currentPhase = EvaluatePhase(currentHour);
 
@@ -723,33 +740,53 @@ namespace FeaturesTime
 
             if (TimeManager.Instance != null)
             {
-                if (currentPhase == EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Night)
+                if (notifyEvents)
                 {
-                    TimeManager.Instance.StartNightPhase();
+                    if (currentPhase == EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Night)
+                    {
+                        TimeManager.Instance.StartNightPhase();
+                    }
+                    else if ((currentPhase == EnvironmentPhase.Day || currentPhase == EnvironmentPhase.Dawn) && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
+                    {
+                        TimeManager.Instance.SetTimeState(TimeManager.Instance.currentDay, TimeManager.DayPhase.Day, false, notifyPhaseChanged: true);
+                    }
                 }
-                else if ((currentPhase == EnvironmentPhase.Day || currentPhase == EnvironmentPhase.Dawn) && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
+                else
                 {
-                    TimeManager.Instance.SetTimeState(TimeManager.Instance.currentDay, TimeManager.DayPhase.Day, false, notifyPhaseChanged: true);
+                    TimeManager.DayPhase mappedPhase = currentPhase == EnvironmentPhase.Night ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
+                    TimeManager.Instance.SetTimeState(currentDay, mappedPhase, TimeManager.Instance.isNightEncounterCleared, notifyPhaseChanged: false, notifyDayChanged: false);
                 }
             }
 
             OnNormalizedTimeChanged?.Invoke(NormalizedTime);
             OnHourChanged?.Invoke(lastEmittedHour);
             OnMinuteChanged?.Invoke(lastEmittedMinute);
-            OnTimePhaseChanged?.Invoke(currentPhase);
-            _corePhaseChanged?.Invoke(currentDay, (FarmBeware.Core.Runtime.DayPhase)currentPhase);
+            if (notifyEvents)
+            {
+                OnTimePhaseChanged?.Invoke(currentPhase);
+                _corePhaseChanged?.Invoke(currentDay, (FarmBeware.Core.Runtime.DayPhase)currentPhase);
+            }
         }
 
         public void SetDayAndTime(int day, float targetHour)
+        {
+            SetDayAndTime(day, targetHour, true);
+        }
+
+        public void SetDayAndTime(int day, float targetHour, bool notifyEvents)
         {
             currentDay = Mathf.Max(0, day);
             if (TimeManager.Instance != null)
             {
                 TimeManager.Instance.SetTimeState(currentDay, targetHour >= nightStartHour ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
             }
-            SetTime(targetHour);
-            OnDayChanged?.Invoke(currentDay);
-            _corePhaseChanged?.Invoke(currentDay, (FarmBeware.Core.Runtime.DayPhase)currentPhase);
+            SetTime(targetHour, notifyEvents);
+            if (notifyEvents)
+            {
+                OnDayChanged?.Invoke(currentDay);
+                OnAnyDayTransitioned?.Invoke(currentDay);
+                _corePhaseChanged?.Invoke(currentDay, (FarmBeware.Core.Runtime.DayPhase)currentPhase);
+            }
         }
 
         public void SetPaused(bool paused)
@@ -788,6 +825,7 @@ namespace FeaturesTime
             lastEmittedPhase = currentPhase;
 
             OnDayChanged?.Invoke(currentDay);
+            OnAnyDayTransitioned?.Invoke(currentDay);
             OnNormalizedTimeChanged?.Invoke(NormalizedTime);
             OnHourChanged?.Invoke(lastEmittedHour);
             OnMinuteChanged?.Invoke(lastEmittedMinute);

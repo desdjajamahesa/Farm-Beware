@@ -93,11 +93,19 @@ namespace FeaturesEconomy
 
         public void AddGold(int amount)
         {
+            AddGold(amount, true);
+        }
+
+        public void AddGold(int amount, bool countTowardEarnedAchievements)
+        {
             if (amount <= 0) return;
 
             currentGold += amount;
             OnGoldChanged?.Invoke(currentGold);
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldEarned(amount);
+            if (countTowardEarnedAchievements)
+            {
+                FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldEarned(amount);
+            }
             FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportGoldBalanceChanged(currentGold);
         }
 

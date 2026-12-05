@@ -232,6 +232,7 @@ namespace FeaturesEconomy
             if (buyTabTxt != null) buyTabTxt.text = "BUY ITEMS";
 
             var subTxt = cardTr.Find("HeaderBar/SubtitleText")?.GetComponent<TextMeshProUGUI>();
+            subtitleText = subTxt;
             if (subTxt != null) subTxt.text = "Purchase seeds, gear, or sell crops";
 
             EnsureAudioSource();

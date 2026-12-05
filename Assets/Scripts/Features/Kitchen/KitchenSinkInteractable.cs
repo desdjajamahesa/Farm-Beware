@@ -13,8 +13,41 @@ using FarmBeware.Core.Runtime;
 public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWindow
 {
     [Header("Kitchen Sink Settings")]
-    [Tooltip("Default wash duration per item in seconds.")]
+    [Tooltip("Upgrade level of the Kitchen Sink (1..4). Controls batch size and wash duration.")]
+    [Range(1, 4)]
+    [SerializeField] private int sinkLevel = 1;
+
+    [Tooltip("Default wash duration per batch in seconds (dynamically scaled by sinkLevel).")]
     [SerializeField] private float washDurationPerItem = 10f;
+
+    public int SinkLevel => sinkLevel;
+    public int WashBatchSize => HomesteadLogisticsEvaluator.GetKitchenSinkBatchSize(sinkLevel);
+
+    public void SetSinkLevel(int level)
+    {
+        sinkLevel = Mathf.Clamp(level, 1, HomesteadLogisticsEvaluator.MaxKitchenSinkLevel);
+        washDurationPerItem = HomesteadLogisticsEvaluator.GetKitchenSinkWashDuration(sinkLevel);
+        if (virtualRecipe != null) virtualRecipe.processTime = washDurationPerItem;
+        SyncUIIfOpen();
+    }
+
+    public bool TryUpgradeSink(IWalletService wallet = null)
+    {
+        if (sinkLevel >= HomesteadLogisticsEvaluator.MaxKitchenSinkLevel) return false;
+        int cost = HomesteadLogisticsEvaluator.GetKitchenSinkUpgradeCost(sinkLevel);
+        if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
+        if (wallet == null || cost <= 0 || !wallet.SpendGold(cost)) return false;
+
+        AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
+        SetSinkLevel(sinkLevel + 1);
+        return true;
+    }
+
+    public void SetMaxBottleRefillsPerDay(int maxRefills)
+    {
+        maxBottleRefillsPerDay = Mathf.Max(1, maxRefills);
+        SyncUIIfOpen();
+    }
 
     [Tooltip("Allowed food categories that can be washed in the sink.")]
     [SerializeField] private List<ItemData.FoodCategory> allowedCategories =
@@ -291,7 +324,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
     }
 
     /// <summary>
-    /// Transfer 1 dirty item from inputSlot → outputSlot as clean variant.
+    /// Transfer up to WashBatchSize (1/3/5/8 by Sink Level) dirty items from inputSlot → outputSlot as clean variant.
     /// </summary>
     private void CompleteWashOneItem()
     {
@@ -300,7 +333,14 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         ItemData cleanVariant = GetCleanVariant(inputSlot.item);
         if (cleanVariant == null) return;
 
-        inputSlot.quantity--;
+        int maxBatch = Mathf.Max(1, WashBatchSize);
+        int outputSpace = outputSlot.IsEmpty
+            ? cleanVariant.maxStack
+            : (outputSlot.item == cleanVariant ? Mathf.Max(0, cleanVariant.maxStack - outputSlot.quantity) : 0);
+        int washCount = Mathf.Min(maxBatch, inputSlot.quantity, outputSpace);
+        if (washCount <= 0) return;
+
+        inputSlot.quantity -= washCount;
         if (inputSlot.quantity <= 0)
         {
             inputSlot.item = null;
@@ -310,15 +350,15 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         if (outputSlot.IsEmpty)
         {
             outputSlot.item = cleanVariant;
-            outputSlot.quantity = 1;
+            outputSlot.quantity = washCount;
         }
         else
         {
-            outputSlot.quantity++;
+            outputSlot.quantity += washCount;
         }
 
-        OnCropWashed?.Invoke(cleanVariant, 1);
-        FarmBeware.Core.Runtime.NarrativeTelemetry.ReportCropWashed(cleanVariant?.itemName ?? "", 1);
+        OnCropWashed?.Invoke(cleanVariant, washCount);
+        FarmBeware.Core.Runtime.NarrativeTelemetry.ReportCropWashed(cleanVariant?.itemName ?? "", washCount);
     }
 
     /// <summary>

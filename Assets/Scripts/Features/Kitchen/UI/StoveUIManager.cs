@@ -775,10 +775,13 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
         EnsureBurnerUI();
         if (currentStove == null) return;
 
+        int activeBurners = currentStove != null ? currentStove.ActiveBurnerCount : 3;
         for (int i = 0; i < KitchenStove.MaxCookingSlots; i++)
         {
             var ui = burnerSlotUIs[i];
             if (ui == null || ui.root == null) continue;
+            ui.root.SetActive(i < activeBurners);
+            if (i >= activeBurners) continue;
 
             var slot = currentStove.GetSlot(i);
             if (slot == null || slot.IsIdle)
@@ -1052,8 +1055,8 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
             if (cookButtonImage != null) cookButtonImage.color = cannotCookColor;
             if (cookButtonText != null)
             {
-                if (currentStove.ActiveCookingCount == KitchenStove.MaxCookingSlots)
-                    cookButtonText.text = "All 3 Burners Busy";
+                if (currentStove.ActiveCookingCount >= currentStove.ActiveBurnerCount && currentStove.AvailableSlotCount == 0)
+                    cookButtonText.text = $"All {currentStove.ActiveBurnerCount} Burners Busy";
                 else
                     cookButtonText.text = "Take Food to Cook";
             }

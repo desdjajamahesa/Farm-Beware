@@ -183,8 +183,6 @@ namespace FeaturesInteraction
 
             try
             {
-                OnBedSleepExecuted?.Invoke();
-
                 // 1. Smooth Fade In to black screen
                 var fadeService = ServiceLocator.Resolve<IFadeService>();
                 float fadeDuration = 0.5f;
@@ -194,6 +192,13 @@ namespace FeaturesInteraction
                     yield return new WaitForSecondsRealtime(fadeDuration + 0.05f);
                 }
                 else
+                {
+                    yield return null;
+                }
+
+                // Trigger night-cleared dream sequence strictly during night sleep behind the black curtain
+                OnBedSleepExecuted?.Invoke();
+                while (ServiceLocator.TryResolve<IStorylineService>(out var storySvc) && storySvc != null && storySvc.IsDreamPlaying)
                 {
                     yield return null;
                 }
@@ -250,8 +255,6 @@ namespace FeaturesInteraction
             var pc = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
             if (pc != null) pc.AddInputLock("BedSleep");
 
-            OnBedSleepExecuted?.Invoke();
-
             if (interactor != null)
             {
                 SafeClearBuffs(interactor);
@@ -291,9 +294,7 @@ namespace FeaturesInteraction
 
             try
             {
-                OnBedSleepExecuted?.Invoke();
-
-                // 1. Smooth Fade Out to solid black screen
+                // 1. Smooth Fade Out to solid black screen (Day 0 arrival sleep never plays night dreams)
                 var fadeService = ServiceLocator.Resolve<IFadeService>();
                 float fadeDuration = 0.5f;
                 if (fadeService != null)
@@ -366,9 +367,7 @@ namespace FeaturesInteraction
 
             try
             {
-                OnBedSleepExecuted?.Invoke();
-
-                // 1. Smooth Fade Out to solid black screen
+                // 1. Smooth Fade Out to solid black screen (Early daytime rest never triggers night dreams)
                 var fadeService = ServiceLocator.Resolve<IFadeService>();
                 float fadeDuration = 0.5f;
                 if (fadeService != null)
@@ -382,13 +381,33 @@ namespace FeaturesInteraction
                 }
 
                 // 2. Clear buffs and transition to Night phase behind the black screen
+                bool isEarlySleepBeforeDusk = timeService is IDuskStateProvider duskProvider
+                    ? !duskProvider.IsDuskWarningTriggered
+                    : timeService.CurrentHour < 16f;
+
                 if (interactor != null)
                 {
                     SafeClearBuffs(interactor);
+                    if (isEarlySleepBeforeDusk)
+                    {
+                        interactor.GetComponent<IPlayerVitalsAction>()?.SetWellRestedActive(true);
+                    }
                 }
 
-                AchievementTelemetryHooks.ReportDaySkippedToNight();
+                if (timeService.CurrentHour < 12f)
+                {
+                    AchievementTelemetryHooks.ReportDaySkippedToNight();
+                }
                 timeService.StartNightPhase();
+
+                if (isEarlySleepBeforeDusk)
+                {
+                    var ft = ServiceLocator.Resolve<IFloatingTextService>();
+                    ft?.SpawnText(
+                        transform.position + Vector3.up * 1.6f,
+                        "✨ Well-Rested! (+10% Stamina Regen Wave 1)",
+                        new Color(0.4f, 0.95f, 0.75f));
+                }
 
                 // Small pause behind black screen allowing lighting and atmosphere to settle
                 yield return new WaitForSecondsRealtime(0.25f);

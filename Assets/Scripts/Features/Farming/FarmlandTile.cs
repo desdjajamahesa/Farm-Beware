@@ -84,9 +84,22 @@ namespace FeaturesFarming
         [SerializeField] private Highlightable highlightable;
         [SerializeField] private CropGrowthCountdownUI countdownUI;
 
+        public const float PerfectTimingWindowSeconds = 10f;
+
         private bool isPlantingAction = false;
         private bool isHarvestingAction = false;
         private float maturedTimestamp = -1f;
+        private bool hasMaturedTimestamp = false;
+
+        public float RemainingPerfectTimingSeconds
+        {
+            get
+            {
+                if (currentState != TileState.ReadyToHarvest || !hasMaturedTimestamp) return -1f;
+                float remaining = PerfectTimingWindowSeconds - Mathf.Max(0f, Time.time - maturedTimestamp);
+                return remaining > 0f ? remaining : -1f;
+            }
+        }
 
         private void Awake()
         {
@@ -174,7 +187,10 @@ namespace FeaturesFarming
 
                 if (!isNight)
                 {
-                    currentTimer += Time.deltaTime * timeMultiplier;
+                    float harvestMoonMult = (FarmlandExpansionManager.Instance != null && FarmlandExpansionManager.Instance.IsHarvestMoonActiveToday)
+                        ? 1.25f
+                        : 1.0f;
+                    currentTimer += Time.deltaTime * timeMultiplier * harvestMoonMult;
                 }
                 else
                 {
@@ -371,7 +387,9 @@ namespace FeaturesFarming
                 if (success)
                 {
                     plantedSeed = seed;
-                    growthDuration = seed.growthDuration > 0f ? seed.growthDuration : 30f;
+                    float baseDuration = seed.growthDuration > 0f ? seed.growthDuration : 30f;
+                    var gearBonuses = ResolvePlayerFarmingGearBonuses(inventory);
+                    growthDuration = Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(baseDuration, gearBonuses.GrowthRateBonus);
                     currentTimer = 0f;
                     growthProgress = 0f;
                     _ripenedDuringOverdrive = false;
@@ -471,6 +489,8 @@ namespace FeaturesFarming
                 if (dropItem != null)
                 {
                     int yieldCount = Random.Range(plantedSeed.minYield, plantedSeed.maxYield + 1);
+                    var gearBonuses = ResolvePlayerFarmingGearBonuses(inventory);
+                    yieldCount = Core.FarmingGearBonusEvaluator.CalculateBonusHarvestYield(yieldCount, gearBonuses.CropDropBonus, Random.value);
                     if (yieldCount < 1) yieldCount = 1;
 
                     bool fruitAdded = inventory.AddItem(dropItem, yieldCount);
@@ -505,7 +525,7 @@ namespace FeaturesFarming
                     // Record harvest yield to DailyEconomyManager via service
                     ServiceLocator.Resolve<IDailyEconomyService>()?.RecordCropHarvested(dropItem, yieldCount);
 
-                    float secondsSinceMature = maturedTimestamp >= 0f ? Mathf.Max(0f, Time.time - maturedTimestamp) : float.MaxValue;
+                    float secondsSinceMature = hasMaturedTimestamp ? Mathf.Max(0f, Time.time - maturedTimestamp) : float.MaxValue;
                     var timeSvc = ServiceLocator.Resolve<ITimeService>();
                     float currentHour = FeaturesTime.DayNightTimeManager.Instance != null
                         ? FeaturesTime.DayNightTimeManager.Instance.CurrentHour
@@ -554,6 +574,36 @@ namespace FeaturesFarming
             SetState(TileState.Tilled);
 
             isHarvestingAction = false;
+        }
+
+        private static Core.FarmingGearBonuses ResolvePlayerFarmingGearBonuses(InventoryComponent inventory)
+        {
+            if (inventory == null || inventory.slots == null)
+            {
+                return default;
+            }
+
+            int hoeTier = 0;
+            int waterCanTier = PlantWaterer.Instance != null ? 1 : 0;
+
+            for (int i = 0; i < inventory.slots.Count; i++)
+            {
+                var slot = inventory.slots[i];
+                if (slot == null || slot.IsEmpty || slot.item == null) continue;
+                if (slot.item is ToolItemData tool)
+                {
+                    if (tool.isHoe) hoeTier = System.Math.Max(hoeTier, 1);
+                    if (string.Equals(tool.itemId, "tool_plant_waterer", System.StringComparison.OrdinalIgnoreCase))
+                        waterCanTier = System.Math.Max(waterCanTier, 1);
+                }
+            }
+
+            // Player starts with Straw Hat (+5% growth) and Farmer Suit (+10% crop drops)
+            return Core.FarmingGearBonusEvaluator.Evaluate(
+                hasStrawHat: true,
+                hasFarmerSuit: true,
+                hoeUpgradeTier: hoeTier,
+                waterCanUpgradeTier: waterCanTier);
         }
 
         private int CalculateSeedDrop(SeedItemData seed)
@@ -615,10 +665,12 @@ namespace FeaturesFarming
             if (newState == TileState.ReadyToHarvest && currentState != TileState.ReadyToHarvest)
             {
                 maturedTimestamp = Time.time;
+                hasMaturedTimestamp = true;
             }
             else if (newState != TileState.ReadyToHarvest)
             {
                 maturedTimestamp = -1f;
+                hasMaturedTimestamp = false;
             }
 
             currentState = newState;
@@ -756,10 +808,26 @@ namespace FeaturesFarming
 
             growthProgress = Mathf.Clamp01(progress);
             currentTimer = Mathf.Clamp(timer, 0f, growthDuration);
+            maturedTimestamp = -1f;
+            hasMaturedTimestamp = false;
             lastVisualStage = -1;
             UpdateVisuals();
             UpdateLabelText(null);
             UpdateCountdownUI();
+        }
+
+        public void RestorePerfectTimingRemaining(float remainingSeconds)
+        {
+            if (currentState == TileState.ReadyToHarvest && remainingSeconds > 0f && remainingSeconds <= PerfectTimingWindowSeconds)
+            {
+                maturedTimestamp = Time.time - (PerfectTimingWindowSeconds - remainingSeconds);
+                hasMaturedTimestamp = true;
+            }
+            else
+            {
+                maturedTimestamp = -1f;
+                hasMaturedTimestamp = false;
+            }
         }
 
         void FarmBeware.Core.Runtime.IDynamicLabelProvider.UpdateDynamicLabel(GameObject interactor) => UpdateLabelText(interactor);

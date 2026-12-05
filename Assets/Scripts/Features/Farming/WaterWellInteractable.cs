@@ -58,6 +58,12 @@ namespace FeaturesFarming
         public float MaxRefillsPerDay => maxRefillsPerDay;
         public float RefillDuration => refillDuration;
 
+        public void SetMaxRefillsPerDay(float maxRefills)
+        {
+            maxRefillsPerDay = Mathf.Max(1f, maxRefills);
+            UpdatePromptLabel();
+        }
+
         private void SyncRefillFieldsFromFSM()
         {
             hasWatererInWell = _refillFSM.HasItem;

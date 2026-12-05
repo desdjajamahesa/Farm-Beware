@@ -45,6 +45,7 @@ namespace FeaturesEconomy
         [SerializeField] private Button closeButton;
         [SerializeField] private Button bottomCloseButton;
         [SerializeField] private Button backdropButton;
+        [SerializeField] private TextMeshProUGUI subtitleText;
 
         private bool isOpen = false;
         public bool IsOpen => isOpen;
@@ -141,15 +142,17 @@ namespace FeaturesEconomy
             bool IsShopItem(ItemData item)
             {
                 if (item == null || item.isDirty || (item.itemId != null && item.itemId.Contains("dirty"))) return false;
+                if (item.buyPrice <= 0) return false;
                 if (string.Equals(item.itemId, "dummysword", System.StringComparison.OrdinalIgnoreCase)) return false;
+                if (item.category == ItemCategory.MonsterDrop) return false;
                 // Finished dishes can only be obtained through cooking at the kitchen, NEVER sold by merchants
                 if (item is FoodItemData food && food.foodCategory == ItemData.FoodCategory.Dish) return false;
                 if (item.category == ItemCategory.Seed) return true;
-                if (item.category == ItemCategory.Material && item.buyPrice > 0) return true;
+                if (item.category == ItemCategory.Material) return true;
                 if (item.itemId == "food_bottle_water") return true;
-                if ((item.category == ItemCategory.Weapon || item.category == ItemCategory.Tool) && item.buyPrice > 0) return true;
-                if (item is EquipmentItemData && item.buyPrice > 0) return true;
-                if (item.buyPrice > 0 && item.category != ItemCategory.Crop && item.category != ItemCategory.MonsterDrop) return true;
+                if (item.category == ItemCategory.Weapon || item.category == ItemCategory.Tool) return true;
+                if (item is EquipmentItemData) return true;
+                if (item.category != ItemCategory.Crop) return true;
                 return false;
             }
 
@@ -217,11 +220,68 @@ namespace FeaturesEconomy
                 shopPanel.SetActive(true);
 
             NarrativeTelemetryHooks.ReportMerchantOpened();
+            UpdateMerchantArcGreeting();
 
             int currentGold = PlayerWallet.Instance != null ? PlayerWallet.Instance.CurrentGold : 0;
             UpdateGoldDisplay(currentGold);
             SwitchTab(ShopTab.Buy);
             ResetScrollPosition();
+        }
+
+        private void UpdateMerchantArcGreeting()
+        {
+            if (subtitleText == null && shopPanel != null)
+            {
+                subtitleText = shopPanel.transform.Find("ShopCard/HeaderBar/SubtitleText")?.GetComponent<TextMeshProUGUI>();
+            }
+            if (subtitleText == null) return;
+
+            if (!ServiceLocator.TryResolve<IMerchantDialogueProvider>(out var dialogueProvider) || dialogueProvider == null)
+            {
+                return;
+            }
+
+            int day = ServiceLocator.TryResolve<ITimeService>(out var timeSvc) && timeSvc != null ? timeSvc.CurrentDay : 1;
+            int arc = day <= 0 ? 1 : Mathf.Clamp((day - 1) / 10 + 1, 1, 10);
+            bool isPostEnding = day >= 101;
+            if (ServiceLocator.TryResolve<IStorylineService>(out var storySvc) && storySvc != null)
+            {
+                arc = storySvc.CurrentChapter;
+                isPostEnding = isPostEnding || storySvc.HasCompletedDay100Ending;
+            }
+
+            string greeting = dialogueProvider.GetMerchantGreeting(day, arc, IsCampaignBossDay(day), isPostEnding);
+            if (!string.IsNullOrEmpty(greeting))
+            {
+                subtitleText.text = greeting;
+            }
+        }
+
+        private static bool IsCampaignBossDay(int day)
+        {
+            switch (day)
+            {
+                case 40:
+                case 45:
+                case 50:
+                case 55:
+                case 60:
+                case 70:
+                case 75:
+                case 78:
+                case 80:
+                case 82:
+                case 85:
+                case 86:
+                case 90:
+                case 92:
+                case 95:
+                case 96:
+                case 100:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private Coroutine scrollSnapCoroutine;
@@ -348,7 +408,7 @@ namespace FeaturesEconomy
 
             foreach (var item in itemsForSale)
             {
-                if (item == null) continue;
+                if (!CanPurchaseItem(item)) continue;
                 if (!IsMatchingFilter(item)) continue;
 
                 matchedCount++;
@@ -387,6 +447,31 @@ namespace FeaturesEconomy
                     filterButtonTexts[i].fontStyle = isSelected ? FontStyles.Bold : FontStyles.Normal;
                 }
             }
+        }
+
+        private static int GetCurrentCampaignDay()
+        {
+            var timeSvc = ServiceLocator.Resolve<ITimeService>();
+            if (timeSvc != null) return Mathf.Max(1, timeSvc.CurrentDay);
+            return 1;
+        }
+
+        public static bool IsEquipmentUnlockedToday(EquipmentItemData eq)
+        {
+            if (eq == null) return false;
+            return GetCurrentCampaignDay() >= Mathf.Max(1, eq.unlockDay);
+        }
+
+        /// <summary>
+        /// Returns whether an item can currently be purchased from MerchantShopUI.
+        /// Explicitly blocks buyPrice &lt;= 0 (e.g. Boss Cores with buyPrice == 0 cannot be bought for 0 G)
+        /// and blocks locked Day 41+ Taro/Corn armor sets prior to their unlockDay.
+        /// </summary>
+        public static bool CanPurchaseItem(ItemData item)
+        {
+            if (item == null || item.buyPrice <= 0) return false;
+            if (item is EquipmentItemData eq && !IsEquipmentUnlockedToday(eq)) return false;
+            return true;
         }
 
         private bool IsMatchingFilter(ItemData item)
@@ -597,7 +682,7 @@ namespace FeaturesEconomy
             int curPlots = farming != null ? farming.UnlockedPlotCount : 6;
             int maxPlots = farming != null ? farming.MaxPlotCount : 16;
             bool isMax = farming != null ? farming.IsFullyExpanded : (curPlots >= maxPlots);
-            const int cost = 2500;
+            int cost = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.GetLandExpansionCost(curPlots);
 
             GameObject rowGO = new GameObject("BuyRow_LandExpansionDeed", typeof(RectTransform), typeof(Image));
             rowGO.transform.SetParent(parent, false);
@@ -712,7 +797,7 @@ namespace FeaturesEconomy
 
         public static bool IsUnsellableKeyItem(ItemData item)
         {
-            if (item == null) return true;
+            if (item == null || !item.canSell || item.sellPrice <= 0) return true;
             if (item is ToolItemData) return true;
             if (item.category == ItemCategory.Tool || item.category == ItemCategory.Weapon || item.category == ItemCategory.Trophy) return true;
             if (item.type == ItemData.ItemType.Tool || item.type == ItemData.ItemType.Trophy) return true;
@@ -950,7 +1035,15 @@ namespace FeaturesEconomy
         /// </summary>
         private void TryBuyItem(ItemData item, int count)
         {
-            if (item == null || count <= 0) return;
+            if (item == null || count <= 0 || item.buyPrice <= 0) return;
+            if (!CanPurchaseItem(item))
+            {
+                if (item is EquipmentItemData eqItem && !IsEquipmentUnlockedToday(eqItem))
+                {
+                    ShowFloatingNotify($"Unlocks on Day {eqItem.unlockDay}!", new Color(1f, 0.6f, 0.2f));
+                }
+                return;
+            }
             if (PlayerWallet.Instance == null) return;
 
             playerInventory = GetPlayerInventory();
@@ -1007,7 +1100,14 @@ namespace FeaturesEconomy
         /// </summary>
         private void TrySellItem(ItemData item, int count)
         {
-            if (item == null || count <= 0 || IsUnsellableKeyItem(item)) return;
+            if (item == null || count <= 0 || !item.canSell || item.sellPrice <= 0 || IsUnsellableKeyItem(item))
+            {
+                if (item != null && !item.canSell)
+                {
+                    ShowFloatingNotify($"{item.itemName} cannot be sold!", new Color(1f, 0.45f, 0.3f));
+                }
+                return;
+            }
             if (PlayerWallet.Instance == null) return;
 
             playerInventory = GetPlayerInventory();

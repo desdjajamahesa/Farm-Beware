@@ -643,10 +643,25 @@ public class InventoryComponent : MonoBehaviour
                 return false;
             }
 
-            // Apply healing, hunger/thirst restoration, and status buffs via typed contracts
+            // Apply healing (flat + % Max HP scaled by Heartroot Talisman healing bonus), stamina, hunger/thirst, and buffs
             var vitals = GetComponent<IPlayerVitalsAction>();
-            if (food.healAmount > 0)
-                vitals?.Heal(food.healAmount);
+            float healingBonus = vitals != null ? vitals.BonusHealingReceived : 0f;
+
+            int totalHeal = food.healAmount;
+            if (food.healPercentMaxHp > 0f && vitals != null)
+            {
+                totalHeal += Mathf.RoundToInt(vitals.MaxHealth * food.healPercentMaxHp * (1f + healingBonus));
+            }
+            else if (totalHeal > 0 && healingBonus > 0f)
+            {
+                totalHeal = Mathf.RoundToInt(totalHeal * (1f + healingBonus));
+            }
+
+            if (totalHeal > 0)
+                vitals?.Heal(totalHeal);
+
+            if (food.staminaRestorePercent > 0f && vitals != null)
+                vitals.RestoreStamina(vitals.MaxStamina * food.staminaRestorePercent);
 
             if (food.hungerRestore != 0)
                 vitals?.Eat(food.hungerRestore);
@@ -654,11 +669,14 @@ public class InventoryComponent : MonoBehaviour
             if (food.hydrationRestore != 0)
                 vitals?.Drink(food.hydrationRestore);
 
-            if (food.buffEffects != null && food.buffEffects.Count > 0)
-                GetComponent<IFoodBuffApplier>()?.ApplyBuffs(food.buffEffects);
+            // Instant Recovery dishes trigger cooldown without clearing/overwriting active battle or gastronomy buffs
+            if (!food.isInstantRecovery)
+            {
+                GetComponent<IFoodBuffApplier>()?.ApplyFoodBuffs(food);
+            }
 
             cooldown.RecordConsumption(now);
-            Debug.Log($"[Inventory] Consumed {item.itemName}: Heal={food.healAmount}, Hunger={food.hungerRestore}, Thirst={food.hydrationRestore}, Buffs={food.buffEffects?.Count ?? 0}");
+            Debug.Log($"[Inventory] Consumed {item.itemName}: Heal={totalHeal}, Hunger={food.hungerRestore}, Thirst={food.hydrationRestore}, Instant={food.isInstantRecovery}, Gastronomy={food.gastronomyBuff}");
 
             // Deduct quantity ON THE SPECIFICALLY clicked slot.
             slot.quantity -= 1;
@@ -673,7 +691,7 @@ public class InventoryComponent : MonoBehaviour
 
             bool isNightCombat = ServiceLocator.Resolve<ITimeService>()?.IsNight ?? false;
             AchievementFoodType foodType = FoodAchievementClassifier.Classify(food);
-            AchievementTelemetryHooks.ReportFoodConsumed(foodType, food.healAmount, 0, isNightCombat);
+            AchievementTelemetryHooks.ReportFoodConsumed(foodType, totalHeal, 0, isNightCombat);
             return true;
         }
 

@@ -32,12 +32,40 @@ namespace FeaturesKitchen
         }
         private static PlayerWaterBottle _instance;
 
-        [Header("Water Bottle Capacity (100L Bottle)")]
+        [Header("Water Bottle Capacity (100L -> 300L)")]
+        [SerializeField] private int bottleLevel = 1;
         [SerializeField] private float maxWater = 100f;
         [SerializeField] private float currentWater = 100f;
 
+        public int BottleLevel => bottleLevel;
         public float MaxWater => maxWater;
         public float CurrentWater => currentWater;
+
+        public void SetBottleLevel(int level)
+        {
+            bottleLevel = Mathf.Clamp(level, 1, HomesteadLogisticsEvaluator.MaxWaterBottleLevel);
+            maxWater = HomesteadLogisticsEvaluator.GetWaterBottleMaxLiters(bottleLevel);
+            currentWater = Mathf.Clamp(currentWater, 0f, maxWater);
+            if (KitchenSinkInteractable.Instance != null)
+            {
+                KitchenSinkInteractable.Instance.SetMaxBottleRefillsPerDay(
+                    HomesteadLogisticsEvaluator.GetWaterBottleDailyRefills(bottleLevel));
+            }
+            OnWaterChanged?.Invoke(currentWater, maxWater);
+        }
+
+        public bool TryUpgradeBottle(IWalletService wallet = null)
+        {
+            if (bottleLevel >= HomesteadLogisticsEvaluator.MaxWaterBottleLevel) return false;
+            int cost = HomesteadLogisticsEvaluator.GetWaterBottleUpgradeCost(bottleLevel);
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
+            if (wallet == null || cost <= 0 || !wallet.SpendGold(cost)) return false;
+
+            AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
+            SetBottleLevel(bottleLevel + 1);
+            RefillWater(maxWater);
+            return true;
+        }
 
         public event Action<float, float> OnWaterChanged;
 
