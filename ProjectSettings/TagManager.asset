@@ -19,8 +19,8 @@ TagManager:
   - SnapPoint
   - PreviewLayer
   - Wall
-  - 
-  - 
+  - Enemy
+  - Player
   - 
   - 
   - 
