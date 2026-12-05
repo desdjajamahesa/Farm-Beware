@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9a8199cdd539b7c47bd6223cade748a3, type: 3}
+  m_Name: item_earthshaker_greaves
+  m_EditorClassIdentifier: FarmBeware.Features.Inventory::EquipmentItemData
+  itemId: item_earthshaker_greaves
+  itemName: Earthshaker Greaves
+  category: 6
+  rarity: 2
+  itemIcon: {fileID: 21300000, guid: 1d064a05cc8f0bc46a0fd7d4bf8b4385, type: 3}
+  description: Weighted earthen greaves. +25 HP, +5 DEF, +5% Move Spd, +10% Poise
+    Damage.
+  maxStack: 1
+  type: 2
+  buyPrice: 12000
+  sellPrice: 4200
+  canSell: 1
+  isDirty: 0
+  cleanVariant: {fileID: 0}
+  slotType: 4
+  setName: Taro
+  unlockDay: 41
+  bonusHealth: 25
+  bonusDefense: 5
+  bonusAttackSpeed: 0
+  bonusMoveSpeed: 0.05
+  bonusCriticalChance: 0
+  bonusCritDamage: 0
+  bonusPoiseDamage: 0.1
+  bonusHeavyDamage: 0
+  bonusKnockbackResistance: 0
+  bonusHealingReceived: 0
+  bonusDodgeStaminaReduction: 0

@@ -35,4 +35,4 @@ MonoBehaviour:
     dropChance: 1
   minGold: 700
   maxGold: 1000
-  goldChance: 0.8
+  goldChance: 1

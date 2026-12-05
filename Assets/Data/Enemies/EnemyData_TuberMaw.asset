@@ -24,6 +24,10 @@ MonoBehaviour:
   attackRange: 1.5
   aggroRange: 6
   knockbackResistance: 0.2
+  maxPoise: 100
+  poiseRegenRate: 25
+  poiseRegenDelay: 2.5
+  hasSuperArmor: 0
   lootDrops:
   - item: {fileID: 11400000, guid: 631a56d8258854a40afd2bc5508e5304, type: 2}
     minQuantity: 1
@@ -33,6 +37,6 @@ MonoBehaviour:
     minQuantity: 1
     maxQuantity: 4
     dropChance: 0.6
-  minGold: 200
-  maxGold: 500
+  minGold: 120
+  maxGold: 260
   goldChance: 0.5

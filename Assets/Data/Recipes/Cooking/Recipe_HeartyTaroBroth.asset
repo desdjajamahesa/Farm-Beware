@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5335ef365cb29a940816d2e56467f4a9, type: 3}
+  m_Name: Recipe_HeartyTaroBroth
+  m_EditorClassIdentifier: FarmBeware.Features.Kitchen::KitchenRecipe
+  input: {fileID: 0}
+  recipeName: Hearty Taro Broth
+  ingredients:
+  - item: {fileID: 11400000, guid: 0b3f64f5cc4e73e4d8acc8ee24d96fda, type: 2}
+    quantity: 1
+  - item: {fileID: 11400000, guid: 1c6c49817fca65540bf6a914b6a0b007, type: 2}
+    quantity: 1
+  recipeIcon: {fileID: 21300000, guid: a220ba93ab4613e49b0923c45b611544, type: 3}
+  description: Instant Recovery (+25% Max HP). Preserves active battle buff.
+  output: {fileID: 11400000, guid: ddf55e6064c7cd34897ba26693e0a3d3, type: 2}
+  outputCount: 2
+  processTime: 75
+  waterRequired: 15

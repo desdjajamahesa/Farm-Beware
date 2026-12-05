@@ -23,21 +23,28 @@ MonoBehaviour:
   type: 1
   buyPrice: 900
   sellPrice: 550
+  canSell: 1
   isDirty: 0
   cleanVariant: {fileID: 0}
   foodTier: 2
   foodCategory: 5
+  gastronomyBuff: 1
+  isInstantRecovery: 0
   healAmount: 0
+  healPercentMaxHp: 0
+  staminaRestorePercent: 0
   hungerRestore: 20
   hydrationRestore: 10
   buffEffects:
   - buffType: 6
     value: 0.12
     duration: 120
-    buffName: Powerful ATK
+    buffName: Iron Root Stance ATK
     description: +12% Attack Damage
+    buffIcon: {fileID: 0}
   - buffType: 7
     value: 0.12
     duration: 120
-    buffName: Powerful SPD
+    buffName: Iron Root Stance SPD
     description: +12% Attack Speed
+    buffIcon: {fileID: 0}

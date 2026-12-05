@@ -37,6 +37,6 @@ MonoBehaviour:
     minQuantity: 1
     maxQuantity: 3
     dropChance: 0.7
-  minGold: 200
-  maxGold: 500
+  minGold: 120
+  maxGold: 260
   goldChance: 0.5

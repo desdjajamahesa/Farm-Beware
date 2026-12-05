@@ -24,31 +24,34 @@ MonoBehaviour:
   type: 1
   buyPrice: 1200
   sellPrice: 750
+  canSell: 1
   isDirty: 0
   cleanVariant: {fileID: 0}
   foodTier: 2
   foodCategory: 5
+  gastronomyBuff: 3
+  isInstantRecovery: 0
   healAmount: 0
+  healPercentMaxHp: 0
+  staminaRestorePercent: 0
   hungerRestore: 45
   hydrationRestore: 20
   buffEffects:
   - buffType: 5
     value: 0.2
     duration: 120
-    buffName: Traveler Speed
+    buffName: Agility Surge Move
     description: +20% Movement Speed
+    buffIcon: {fileID: 0}
   - buffType: 4
-    value: 0.1
+    value: 0.15
     duration: 120
-    buffName: Traveler Stamina
-    description: +10% Stamina Regen
+    buffName: Agility Surge Stam
+    description: +15% Stamina Regen
+    buffIcon: {fileID: 0}
   - buffType: 6
     value: 0.1
     duration: 120
-    buffName: Power! ATK
+    buffName: Agility Surge ATK
     description: +10% Attack Damage
-  - buffType: 7
-    value: 0.1
-    duration: 120
-    buffName: Power! SPD
-    description: +10% Attack Speed
+    buffIcon: {fileID: 0}

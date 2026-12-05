@@ -21,25 +21,30 @@ MonoBehaviour:
     power and speed enhancements.
   maxStack: 20
   type: 1
-  buyPrice: 0
-  sellPrice: 0
+  buyPrice: 900
+  sellPrice: 550
+  canSell: 1
   isDirty: 0
   cleanVariant: {fileID: 0}
   foodTier: 2
   foodCategory: 5
+  gastronomyBuff: 2
+  isInstantRecovery: 0
   healAmount: 0
+  healPercentMaxHp: 0
+  staminaRestorePercent: 0
   hungerRestore: 15
   hydrationRestore: 10
   buffEffects:
   - buffType: 6
-    value: 0.08
+    value: 0.1
     duration: 120
-    buffName: Corn Potency
-    description: +8% Attack Damage
+    buffName: Reflective Shell ATK
+    description: +10% Attack Damage
     buffIcon: {fileID: 0}
   - buffType: 7
-    value: 0.08
+    value: 0.1
     duration: 120
-    buffName: Corn Swiftness
-    description: +8% Attack Speed
+    buffName: Reflective Shell SPD
+    description: +10% Attack Speed
     buffIcon: {fileID: 0}

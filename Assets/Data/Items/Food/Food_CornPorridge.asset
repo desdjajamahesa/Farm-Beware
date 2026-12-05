@@ -21,8 +21,8 @@ MonoBehaviour:
     stamina recovery.
   maxStack: 20
   type: 1
-  buyPrice: 0
-  sellPrice: 0
+  buyPrice: 300
+  sellPrice: 180
   isDirty: 0
   cleanVariant: {fileID: 0}
   foodTier: 0

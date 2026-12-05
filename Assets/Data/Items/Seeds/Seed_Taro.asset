@@ -23,10 +23,11 @@ MonoBehaviour:
   type: 0
   buyPrice: 250
   sellPrice: 120
+  canSell: 1
   isDirty: 0
   cleanVariant: {fileID: 0}
   cropYield: {fileID: 11400000, guid: 871421747772b8c41b16f38651dece5e, type: 2}
-  growthDuration: 900
+  growthDuration: 600
   minYield: 1
   maxYield: 3
   associatedMonster: Taro Brute
