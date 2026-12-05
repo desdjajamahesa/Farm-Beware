@@ -83,12 +83,14 @@ namespace FeaturesEconomy
             _isApplicationQuitting = true;
         }
 
+        private void OnDisable()
+        {
+            ReleaseModalLocksAndState();
+        }
+
         private void OnDestroy()
         {
-            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-            {
-                ModalStackManager.Instance.PopSpecific(this);
-            }
+            ReleaseModalLocksAndState();
 
             if (_instance == this)
             {
@@ -97,6 +99,23 @@ namespace FeaturesEconomy
                     ServiceLocator.Unregister<IDailyReportService>();
                 }
                 _instance = null;
+            }
+        }
+
+        private void ReleaseModalLocksAndState()
+        {
+            bool wasOpen = isOpen;
+            isOpen = false;
+            onContinueCallback = null;
+
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
+
+            if (wasOpen)
+            {
+                ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("DailyReportUI");
             }
         }
 

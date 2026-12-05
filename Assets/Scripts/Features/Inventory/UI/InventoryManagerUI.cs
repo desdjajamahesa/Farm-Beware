@@ -733,11 +733,8 @@ if (customPanel != null)
             pcClose.RemoveInputLock("InventoryUI");
         }
 
-        // Restore time scale only if no active pause lock is held
-        if (!UIModalHelper.HasActivePauseLock)
-        {
-            Time.timeScale = 1f;
-        }
+        // Synchronize time scale with active pause lock stack
+        UIModalHelper.SyncTimeScale();
 
         SetCursorFree(false);
     }

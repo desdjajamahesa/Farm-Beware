@@ -29,6 +29,7 @@ namespace FeaturesInteraction
         private TextMeshProUGUI warningDetailsText;
         private Action onConfirmAction;
         private Action onCancelAction;
+        private bool _isModalOpen = false;
 
         bool IModalWindow.IsOpen => modalRoot != null && modalRoot.activeSelf;
         bool IModalWindow.CanDismissWithEscape => true;
@@ -110,6 +111,7 @@ namespace FeaturesInteraction
             Cursor.lockState = CursorLockMode.None;
 
             ModalStackManager.Instance?.Push(this);
+            _isModalOpen = true;
             UIModalHelper.IsSaveUIOpen = true;
         }
 
@@ -127,8 +129,14 @@ namespace FeaturesInteraction
             {
                 ModalStackManager.Instance.PopSpecific(this);
             }
+            _isModalOpen = false;
             UIModalHelper.IsSaveUIOpen = false;
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+        }
+
+        private void OnDisable()
+        {
+            ReleaseModalStateOnTeardown();
         }
 
         private void OnApplicationQuit()
@@ -136,8 +144,24 @@ namespace FeaturesInteraction
             _isQuitting = true;
         }
 
+        private void ReleaseModalStateOnTeardown()
+        {
+            if (_isModalOpen)
+            {
+                _isModalOpen = false;
+                UIModalHelper.IsSaveUIOpen = false;
+            }
+            onConfirmAction = null;
+            onCancelAction = null;
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
+        }
+
         private void OnDestroy()
         {
+            ReleaseModalStateOnTeardown();
             if (modalRoot != null)
             {
                 if (Application.isPlaying)
@@ -145,10 +169,6 @@ namespace FeaturesInteraction
                 else
                     DestroyImmediate(modalRoot);
                 modalRoot = null;
-            }
-            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-            {
-                ModalStackManager.Instance.PopSpecific(this);
             }
             if (_instance == this)
             {

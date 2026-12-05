@@ -22,10 +22,18 @@ namespace FeaturesSaveSystem
         public static bool HasInstance => instance != null;
         private static bool isApplicationQuitting = false;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            instance = null;
+            isApplicationQuitting = false;
+        }
+
         public static SaveSystemUI Instance
         {
             get
             {
+                if (!Application.isPlaying) isApplicationQuitting = false;
                 if (isApplicationQuitting) return null;
 
                 if (instance == null)
@@ -718,7 +726,7 @@ namespace FeaturesSaveSystem
 
         private void EnsureUIHierarchy()
         {
-            if (isApplicationQuitting) return;
+            if (isApplicationQuitting && Application.isPlaying) return;
             if (modalPanel != null) return;
             if (!gameObject.scene.isLoaded) return;
 

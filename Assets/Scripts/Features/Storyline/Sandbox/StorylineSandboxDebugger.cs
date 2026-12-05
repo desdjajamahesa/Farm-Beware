@@ -349,7 +349,10 @@ namespace FarmBeware.Features.Storyline.Sandbox
         public void SetTimeScale(float scale)
         {
             float targetScale = Mathf.Clamp(scale, 0.1f, 20.0f);
-            Time.timeScale = targetScale;
+            if (!FarmBeware.Core.Runtime.UIModalHelper.HasActivePauseLock)
+            {
+                Time.timeScale = targetScale;
+            }
 
             if (DayNightTimeManager.Instance != null)
             {

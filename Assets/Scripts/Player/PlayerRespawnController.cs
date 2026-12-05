@@ -184,9 +184,8 @@ public class PlayerRespawnController : MonoBehaviour
         isRespawning = true;
         isDefeated = false;
 
-        // Restore game simulation speed
+        // Restore game simulation speed via central pause lock stack
         UIModalHelper.RemovePauseLock("DeathScreenUI");
-        Time.timeScale = 1f;
 
         // Lock player control input during respawn transition
         if (playerControl != null)

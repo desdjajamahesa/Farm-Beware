@@ -260,6 +260,13 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
     {
         if (!isOpen) return;
 
+        // Keep world simulation paused via central pause lock stack unless executing a respawn
+        bool isRespawning = PlayerRespawnController.Instance != null && PlayerRespawnController.Instance.IsRespawning;
+        if (!isRespawning && !isBrowsingSaveUI && (!UIModalHelper.HasPauseLock("DeathScreenUI") || Time.timeScale != 0f))
+        {
+            UIModalHelper.AddPauseLock("DeathScreenUI");
+        }
+
         // Skip intro if player presses any key or clicks mouse during intro animation
         if (isIntroAnimating && CheckAnyInputPressed())
         {
@@ -279,13 +286,6 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
         {
             float breath = 1f + Mathf.Sin(Time.unscaledTime * 2.0f) * 0.012f;
             bannerContainer.localScale = bannerHeaderScale * breath;
-        }
-
-        // Keep world simulation paused unless executing a respawn
-        bool isRespawning = PlayerRespawnController.Instance != null && PlayerRespawnController.Instance.IsRespawning;
-        if (!isRespawning && !isBrowsingSaveUI && Time.timeScale != 0f)
-        {
-            Time.timeScale = 0f;
         }
     }
 
