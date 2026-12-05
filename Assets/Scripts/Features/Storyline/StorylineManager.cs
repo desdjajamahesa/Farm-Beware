@@ -68,7 +68,7 @@ namespace FeaturesStoryline
         [Tooltip("Catalog of all collectible journal entries. If empty, automatically populates from StoryDatabase defaults.")]
         [SerializeField] private List<JournalEntryData> journalEntries = new List<JournalEntryData>();
 
-        [Header("Atmospheric Sky Control (Day 5 Red Sky)")]
+        [Header("Atmospheric Sky Control (Arc 10 Days 91-100 Crimson Sky)")]
         [SerializeField] private bool overrideDay5Atmosphere = true;
         [SerializeField] private Color day5AmbientColor = new Color(0.65f, 0.25f, 0.25f);
 
@@ -238,9 +238,9 @@ namespace FeaturesStoryline
             SubscribeToGameEvents();
 
             int currentDay = GetCurrentGameDay();
-            _facts?.SetFact(NarrativeFactKey.CurrentDay, currentDay);
+            SyncDayProgress(currentDay);
 
-            if (currentDay >= 5)
+            if (currentDay >= 91)
             {
                 ApplyAtmosphericEffects(currentDay);
             }
@@ -503,9 +503,19 @@ namespace FeaturesStoryline
             _engine?.SetChapter(chapter);
         }
 
+        /// <summary>
+        /// Synchronizes both the exact game day fact and the 10-day Greenhollow story arc chapter (1-10).
+        /// </summary>
+        public void SyncDayProgress(int day)
+        {
+            int sanitizedDay = Mathf.Max(0, day);
+            _facts?.SetFact(NarrativeFactKey.CurrentDay, sanitizedDay);
+            _engine?.SyncChapterForDay(sanitizedDay);
+        }
+
         private void HandleDayChanged(int newDay)
         {
-            SetChapter(newDay);
+            SyncDayProgress(newDay);
             ApplyAtmosphericEffects(newDay);
             AssignDailyStoryObjectives(newDay);
 
@@ -519,12 +529,12 @@ namespace FeaturesStoryline
         }
 
         /// <summary>
-        /// Dispatches daily storyline objectives to the unified INarrativeObjectiveService.
+        /// Dispatches daily and arc-milestone storyline objectives to INarrativeObjectiveService across Days 1-100.
         /// </summary>
         public void AssignDailyStoryObjectives(int day)
         {
             var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
-            if (objService == null) return;
+            if (objService == null || day < 1) return;
 
             switch (day)
             {
@@ -588,19 +598,119 @@ namespace FeaturesStoryline
                     }
                     break;
 
-                case 5:
+                case 10:
                     objService.AssignStoryObjective(
-                        "OBJ_D5_PURGE_VALVE",
+                        "OBJ_D10_THE_RETURN",
                         NarrativeObjectiveCategory.MainStory,
-                        "Final Stand: Purge Conduit",
-                        "Defeat The Ranger and purge subterranean Reagent 7",
+                        "The Return: Hold Ten Nights",
+                        "Endure the tenth night in Greenhollow as surface anomalies intensify",
                         1,
-                        NarrativeFactKey.TheRangerSlayed);
-                    if (_facts != null && _facts.GetFact(NarrativeFactKey.TheRangerSlayed) > 0)
-                    {
-                        objService.CompleteStoryObjective("OBJ_D5_PURGE_VALVE");
-                    }
+                        NarrativeFactKey.CurrentDay);
                     break;
+
+                case 20:
+                    objService.AssignStoryObjective(
+                        "OBJ_D20_CORRUPTED_SOIL",
+                        NarrativeObjectiveCategory.MainStory,
+                        "Corrupted Soil: Grandfather's Research",
+                        "Uncover subterranean soil telemetry and cleanse Taro harvests",
+                        1,
+                        NarrativeFactKey.DirtyCropsWashedCount);
+                    break;
+
+                case 30:
+                    UpdatePlantedCropCounts();
+                    objService.AssignStoryObjective(
+                        "OBJ_D30_THREE_SEEDS",
+                        NarrativeObjectiveCategory.MainStory,
+                        "The Three Seeds: Balanced Harvest",
+                        "Grow Sweet Potato, Taro, and Corn on Greenhollow terraces",
+                        3,
+                        NarrativeFactKey.PlantedCount_Corn);
+                    break;
+
+                case 50:
+                    objService.AssignStoryObjective(
+                        "OBJ_D50_THE_UNDERGROUND",
+                        NarrativeObjectiveCategory.MainStory,
+                        "The Underground: Trace the Heartroot",
+                        "Follow the south sinkhole passage to the living Heartroot",
+                        1,
+                        NarrativeFactKey.NexaPhytoTruthLevel);
+                    break;
+
+                case 60:
+                    objService.AssignStoryObjective(
+                        "OBJ_D60_BROKEN_REGULATOR",
+                        NarrativeObjectiveCategory.MainStory,
+                        "The Broken Regulator: Inspect Core",
+                        "Examine Grandfather's schematics for the cracked Heartroot Regulator",
+                        1,
+                        NarrativeFactKey.NexaPhytoTruthLevel);
+                    break;
+
+                case 80:
+                    objService.AssignStoryObjective(
+                        "OBJ_D80_DEEPENING_CORRUPTION",
+                        NarrativeObjectiveCategory.MainStory,
+                        "Deepening Corruption: Stabilize Terraces",
+                        "Weather escalating Heartroot surges and stockpile rations",
+                        1,
+                        NarrativeFactKey.NexaPhytoCorruptionLevel);
+                    break;
+
+                case 90:
+                    objService.AssignStoryObjective(
+                        "OBJ_D90_FINAL_PREPARATION",
+                        NarrativeObjectiveCategory.MainStory,
+                        "Final Preparation: Forge Regulator Seals",
+                        "Prepare workbench gear and supplies before Arc 10 begins",
+                        1,
+                        NarrativeFactKey.CurrentDay);
+                    break;
+            }
+
+            if (day >= 31 && day <= 40)
+            {
+                objService.AssignStoryObjective(
+                    "OBJ_D40_FIRST_GUARDIAN",
+                    NarrativeObjectiveCategory.MainStory,
+                    "The First Guardian: Cyclops Tuber Maw",
+                    "Defeat Cyclops Tuber Maw on Day 40 to breach the underground cavern",
+                    1,
+                    NarrativeFactKey.TrophyUnlockedBitmask);
+                if (_facts != null && (_facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 1) != 0)
+                {
+                    objService.CompleteStoryObjective("OBJ_D40_FIRST_GUARDIAN");
+                }
+            }
+            else if (day >= 61 && day <= 70)
+            {
+                objService.AssignStoryObjective(
+                    "OBJ_D70_TARO_COLOSSUS",
+                    NarrativeObjectiveCategory.MainStory,
+                    "The Colossus: Shatter the Warden",
+                    "Defeat Taro Colossus on Day 70 to clear the Regulator chamber",
+                    1,
+                    NarrativeFactKey.TrophyUnlockedBitmask);
+                if (_facts != null && (_facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 2) != 0)
+                {
+                    objService.CompleteStoryObjective("OBJ_D70_TARO_COLOSSUS");
+                }
+            }
+            else if (day >= 91)
+            {
+                objService.AssignStoryObjective(
+                    "OBJ_D100_HEARTROOT_REGULATOR",
+                    NarrativeObjectiveCategory.MainStory,
+                    "The Last Harvest: Repair Heartroot Regulator",
+                    "Defeat The Ranger on Day 100 and stabilize the Heartroot Regulator",
+                    1,
+                    NarrativeFactKey.TheRangerSlayed);
+                if (_facts != null && _facts.GetFact(NarrativeFactKey.TheRangerSlayed) > 0)
+                {
+                    objService.CompleteStoryObjective("OBJ_D100_HEARTROOT_REGULATOR");
+                }
             }
         }
 
@@ -725,14 +835,26 @@ namespace FeaturesStoryline
                     _facts.SetFact(NarrativeFactKey.TrophyUnlockedBitmask, mask);
                 }
 
-                if (enemy.enemyType == EnemyType.TheRanger)
+                var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
+                if (enemy.enemyType == EnemyType.CyclopsTuberMaw)
+                {
+                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 1));
+                    objService?.CompleteStoryObjective("OBJ_D40_FIRST_GUARDIAN");
+                }
+                else if (enemy.enemyType == EnemyType.TaroColossus)
+                {
+                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 2));
+                    objService?.CompleteStoryObjective("OBJ_D70_TARO_COLOSSUS");
+                }
+                else if (enemy.enemyType == EnemyType.TheRanger)
                 {
                     _facts?.SetFact(NarrativeFactKey.TheRangerSlayed, 1);
-                    ServiceLocator.Resolve<INarrativeObjectiveService>()?.CompleteStoryObjective("OBJ_D5_PURGE_VALVE");
+                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 4));
+                    objService?.CompleteStoryObjective("OBJ_D100_HEARTROOT_REGULATOR");
                 }
 
-                // If The Ranger was defeated on Day 5, complete story (Epilogue will be chained on victory dismissal)
-                if (enemy.enemyType == EnemyType.TheRanger && currentDay >= 5)
+                // Complete main story when The Ranger is defeated on Day 100+ (Epilogue chains upon D100_VICTORY dismissal)
+                if (enemy.enemyType == EnemyType.TheRanger && currentDay >= 100)
                 {
                     _engine.MarkStoryComplete();
                 }
@@ -892,7 +1014,31 @@ namespace FeaturesStoryline
             var winningBeat = _engine.EvaluateTrigger(triggerType, _facts, candidates, day, wave, bossType);
             if (winningBeat != null)
             {
+                SyncMilestoneObjectiveOnBeat(winningBeat.beatId);
                 DeliverStoryBeat(winningBeat);
+            }
+        }
+
+        private static void SyncMilestoneObjectiveOnBeat(string beatId)
+        {
+            if (string.IsNullOrEmpty(beatId)) return;
+            var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
+            if (objService == null) return;
+
+            string targetObjectiveId = beatId switch
+            {
+                "D10_ARC1_MILESTONE" => "OBJ_D10_THE_RETURN",
+                "D20_ARC2_MILESTONE" => "OBJ_D20_CORRUPTED_SOIL",
+                "D50_HEARTROOT_DISCOVERY" => "OBJ_D50_THE_UNDERGROUND",
+                "D60_REGULATOR_TRUTH" => "OBJ_D60_BROKEN_REGULATOR",
+                "D80_CORRUPTION_PEAK" => "OBJ_D80_DEEPENING_CORRUPTION",
+                "D90_FINAL_PREP_MILESTONE" => "OBJ_D90_FINAL_PREPARATION",
+                _ => null
+            };
+
+            if (!string.IsNullOrEmpty(targetObjectiveId))
+            {
+                objService.CompleteStoryObjective(targetObjectiveId);
             }
         }
 
@@ -1161,7 +1307,7 @@ namespace FeaturesStoryline
             }
 
             Action onBeatComplete = null;
-            if (string.Equals(beat.beatId, "D5_VICTORY", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(beat.beatId, "D100_VICTORY", StringComparison.OrdinalIgnoreCase))
             {
                 onBeatComplete = () =>
                 {
@@ -1228,9 +1374,20 @@ namespace FeaturesStoryline
             }
         }
 
+        /// <summary>
+        /// Applies Arc 10 endgame crimson corruption atmosphere (Days 91-100).
+        /// </summary>
+        public void ApplyEndgameAtmosphere()
+        {
+            ApplyAtmosphericEffects(100);
+        }
+
+        /// <summary>
+        /// Backwards-compatible alias forwarding to endgame crimson corruption atmosphere.
+        /// </summary>
         public void ApplyDay5Atmosphere()
         {
-            ApplyAtmosphericEffects(5);
+            ApplyAtmosphericEffects(91);
         }
 
         private void ApplyAtmosphericEffects(int day)
@@ -1239,11 +1396,11 @@ namespace FeaturesStoryline
 
             CacheBaselineAtmosphere();
 
-            if (day >= 5)
+            if (day >= 91)
             {
                 RenderSettings.ambientLight = day5AmbientColor;
                 _isAtmosphereOverridden = true;
-                Debug.Log("[StorylineManager] 🩸 Applied Day 5 Crimson Sky atmosphere.");
+                Debug.Log("[StorylineManager] 🩸 Applied Arc 10 (Days 91-100) Crimson Horizon atmosphere.");
             }
             else if (_isAtmosphereOverridden)
             {
@@ -1280,6 +1437,11 @@ namespace FeaturesStoryline
                 return DayNightTimeManager.Instance.CurrentDay;
             if (TimeManager.Instance != null)
                 return TimeManager.Instance.currentDay;
+            if (_facts != null)
+            {
+                int factDay = _facts.GetFact(NarrativeFactKey.CurrentDay);
+                if (factDay > 0) return factDay;
+            }
             return _engine.CurrentChapter;
         }
 

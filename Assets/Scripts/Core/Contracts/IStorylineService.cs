@@ -10,7 +10,7 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public interface IStorylineService
     {
-        /// <summary>Current story chapter (1-5, maps to in-game day).</summary>
+        /// <summary>Current story chapter / 10-day arc (1-10 across Days 1-100).</summary>
         int CurrentChapter { get; }
 
         /// <summary>Whether a specific story beat has been triggered.</summary>

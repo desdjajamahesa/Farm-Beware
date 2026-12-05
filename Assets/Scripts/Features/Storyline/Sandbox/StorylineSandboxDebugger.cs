@@ -249,14 +249,14 @@ namespace FarmBeware.Features.Storyline.Sandbox
         /// </summary>
         public void JumpToDay(int day)
         {
-            int targetDay = Mathf.Clamp(day, 1, 5);
+            int targetDay = Mathf.Clamp(day, 1, 100);
             if (DayNightTimeManager.Instance != null)
             {
                 DayNightTimeManager.Instance.SetDayAndTime(targetDay, 6.0f);
             }
             if (StorylineManager.Instance != null)
             {
-                StorylineManager.Instance.SetChapter(targetDay);
+                StorylineManager.Instance.SyncDayProgress(targetDay);
             }
             Debug.Log($"[StorylineSandboxDebugger] 📅 Jumped to Day {targetDay} (06:00 Dawn).");
         }
@@ -566,13 +566,14 @@ namespace FarmBeware.Features.Storyline.Sandbox
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6f);
-            GUILayout.Label("Day Progression Scrub (Day 1 - 5)", _sectionLabelStyle);
+            GUILayout.Label("Day Progression Scrub (Days 1 - 100)", _sectionLabelStyle);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Day 1", _buttonStyle)) JumpToDay(1);
-            if (GUILayout.Button("Day 2", _buttonStyle)) JumpToDay(2);
-            if (GUILayout.Button("Day 3", _buttonStyle)) JumpToDay(3);
-            if (GUILayout.Button("Day 4", _buttonStyle)) JumpToDay(4);
-            if (GUILayout.Button("Day 5", _buttonStyle)) JumpToDay(5);
+            if (GUILayout.Button("Day 10", _buttonStyle)) JumpToDay(10);
+            if (GUILayout.Button("Day 40", _buttonStyle)) JumpToDay(40);
+            if (GUILayout.Button("Day 50", _buttonStyle)) JumpToDay(50);
+            if (GUILayout.Button("Day 70", _buttonStyle)) JumpToDay(70);
+            if (GUILayout.Button("Day 100", _buttonStyle)) JumpToDay(100);
             GUILayout.EndHorizontal();
 
             if (GUILayout.Button("🔄 One-Click Day 1 State Reset", _buttonStyle))
@@ -607,13 +608,17 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
             // 5. Narrative Beat Invocators
             GUILayout.Label("Narrative Beat Invocators", _sectionLabelStyle);
-            DrawNarrativeBeatButton("PROLOGUE", "Prologue Cutscene (Gate Arrival)");
-            DrawNarrativeBeatButton("D1_MANIFEST_FOUND", "D1: Manifest Found (Dawn Dialogue)");
-            DrawNarrativeBeatButton("D1_FIRST_TILL", "D1: First Till (Metal Sign Clang)");
-            DrawNarrativeBeatButton("D2_SINK_WASH_TARO", "D2: Sink Wash Taro (Armored Skin)");
-            DrawNarrativeBeatButton("D5_BOSS2_INTRO", "D5: Boss 2 Intro (The Ranger)");
-            DrawNarrativeBeatButton("D5_VICTORY", "D5: Victory (Purge Valve Sealed)");
-            DrawNarrativeBeatButton("EPILOGUE_STATS", "Epilogue Stats (Peace Earned)");
+            DrawNarrativeBeatButton("PROLOGUE", "Prologue Cutscene (Greenhollow Arrival)");
+            DrawNarrativeBeatButton("D1_MANIFEST_FOUND", "D1: Homestead Deed (Dawn Dialogue)");
+            DrawNarrativeBeatButton("D1_FIRST_TILL", "D1: First Till (Buried Brass Conduit)");
+            DrawNarrativeBeatButton("D12_SINK_WASH_TARO", "D12: Sink Wash Taro (Cleanse Residue)");
+            DrawNarrativeBeatButton("D40_CYCLOPS_SPAWN", "D40: Boss I Intro (Cyclops Tuber Maw)");
+            DrawNarrativeBeatButton("D50_HEARTROOT_DISCOVERY", "D50: Underground Heartroot Discovery");
+            DrawNarrativeBeatButton("D60_REGULATOR_TRUTH", "D60: The Broken Heartroot Regulator");
+            DrawNarrativeBeatButton("D70_COLOSSUS_SPAWN", "D70: Boss II Intro (Taro Colossus)");
+            DrawNarrativeBeatButton("D100_RANGER_SPAWN", "D100: Final Boss Intro (The Ranger)");
+            DrawNarrativeBeatButton("D100_VICTORY", "D100: Victory (Heartroot Regulator Sealed)");
+            DrawNarrativeBeatButton("EPILOGUE_STATS", "Epilogue Stats (Greenhollow Restored)");
 
             GUILayout.Space(8f);
 

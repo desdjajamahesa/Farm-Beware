@@ -147,6 +147,9 @@ namespace FeaturesSaveSystem
 
         // Quest Progress Persistence
         public QuestSavePayload questPayload;
+
+        // Achievement Progress Persistence
+        public AchievementSavePayload achievementPayload;
     }
 
     [Serializable]

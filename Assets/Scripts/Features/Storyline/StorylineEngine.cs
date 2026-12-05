@@ -278,6 +278,26 @@ namespace FeaturesStoryline
             return true;
         }
 
+        public const int TotalStoryArcs = 10;
+
+        /// <summary>
+        /// Maps a campaign day (1-100+) into its corresponding Greenhollow story arc chapter (1-10).
+        /// Days 1-10 = Arc 1, Days 11-20 = Arc 2, ..., Days 91-100 = Arc 10.
+        /// </summary>
+        public static int GetArcChapterForDay(int day)
+        {
+            if (day <= 1) return 1;
+            return Math.Min(TotalStoryArcs, ((day - 1) / 10) + 1);
+        }
+
+        /// <summary>
+        /// Synchronizes the active chapter from an in-game day index across the 100-day Greenhollow campaign.
+        /// </summary>
+        public void SyncChapterForDay(int day)
+        {
+            SetChapter(GetArcChapterForDay(day));
+        }
+
         public void SetChapter(int chapter)
         {
             int clamped = Math.Max(1, Math.Min(_maxChapter, chapter));
@@ -285,11 +305,6 @@ namespace FeaturesStoryline
 
             _currentChapter = clamped;
             OnChapterChanged?.Invoke(_currentChapter);
-
-            if (_currentChapter >= 5 && !_isStoryComplete)
-            {
-                // Completed story threshold
-            }
         }
 
         public void AdvanceChapter()

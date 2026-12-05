@@ -343,6 +343,13 @@ namespace FeaturesSaveSystem
                 data.questPayload = questService.ExportSavePayload();
             }
 
+            // 12. Achievement Progress Persistence
+            var achievementService = ServiceLocator.Resolve<IAchievementService>();
+            if (achievementService != null)
+            {
+                data.achievementPayload = achievementService.ExportSavePayload();
+            }
+
             return data;
         }
 
@@ -722,6 +729,13 @@ namespace FeaturesSaveSystem
             if (loadedQuestService != null && data.questPayload != null)
             {
                 loadedQuestService.ImportSavePayload(data.questPayload);
+            }
+
+            // 18. Achievement Progress Persistence (import or clear cleanly for older slots)
+            var loadedAchievementService = ServiceLocator.Resolve<IAchievementService>();
+            if (loadedAchievementService != null)
+            {
+                loadedAchievementService.ImportSavePayload(data.achievementPayload);
             }
         }
 

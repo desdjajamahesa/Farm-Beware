@@ -129,16 +129,7 @@ namespace FeaturesSaveSystem
                 TimeManager.Instance.SetTimeState(0, TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
             }
 
-            var storyline = ServiceLocator.Resolve<IStorylineService>();
-            storyline?.ResetStorylineState();
-
-            var facts = ServiceLocator.Resolve<INarrativeFactBoard>();
-            facts?.ResetFacts();
-
-            if (ServiceLocator.Resolve<INarrativeObjectiveService>() is IResettableQuestService resettableQuests)
-            {
-                resettableQuests.ResetQuests();
-            }
+            ResetSessionNarrativeAndAchievements();
 
             ResetWorldStationsAndBuffs();
 
@@ -783,16 +774,7 @@ namespace FeaturesSaveSystem
             IsPendingNewGameIntroCutscene = true;
             UIModalHelper.ClearAllPauseLocks();
 
-            var storyline = ServiceLocator.Resolve<IStorylineService>();
-            storyline?.ResetStorylineState();
-
-            var facts = ServiceLocator.Resolve<INarrativeFactBoard>();
-            facts?.ResetFacts();
-
-            if (ServiceLocator.Resolve<INarrativeObjectiveService>() is IResettableQuestService resettableQuests)
-            {
-                resettableQuests.ResetQuests();
-            }
+            ResetSessionNarrativeAndAchievements();
 
             if (DailyEconomyManager.Instance != null)
             {
@@ -836,6 +818,19 @@ namespace FeaturesSaveSystem
             {
                 UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
             }
+        }
+
+        private void ResetSessionNarrativeAndAchievements()
+        {
+            ServiceLocator.Resolve<IStorylineService>()?.ResetStorylineState();
+            ServiceLocator.Resolve<INarrativeFactBoard>()?.ResetFacts();
+
+            if (ServiceLocator.Resolve<INarrativeObjectiveService>() is IResettableQuestService resettableQuests)
+            {
+                resettableQuests.ResetQuests();
+            }
+
+            ServiceLocator.Resolve<IAchievementService>()?.ResetAchievements();
         }
 
         private void ResetWorldStationsAndBuffs()

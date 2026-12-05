@@ -481,6 +481,13 @@ public partial class MainMenuController : MonoBehaviour
             closedAny = true;
         }
 
+        // 11. Achievements UI
+        if (FeaturesAchievements.UI.AchievementsUI.HasInstance && FeaturesAchievements.UI.AchievementsUI.Instance.IsOpen)
+        {
+            FeaturesAchievements.UI.AchievementsUI.Instance.CloseAchievements();
+            closedAny = true;
+        }
+
         return closedAny;
     }
 

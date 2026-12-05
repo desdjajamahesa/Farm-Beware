@@ -1,17 +1,14 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
-using FeaturesStoryline.Data;
 using FeaturesCombat;
 using FarmBeware.Core.Runtime;
 
-namespace FeaturesStoryline
+namespace FeaturesStoryline.Data
 {
     /// <summary>
-    /// Narrative database and factory providing complete story beats, archival research logs,
-    /// and pre-allocated trigger bucket caches for the "NexaPhyto Bio-Hazard" campaign.
-    /// Fully aligned with the official canon: abandoned research facility, chemical leakage in soil,
-    /// mutated crop flora, daytime farming & defense preparation, and nighttime survival defense.
-    /// Supports Quality-Based Narrative (QBN) criteria, specificity scoring, and Zero-GC pre-baked lookups.
+    /// Procedural factory and curated database supplying collectible journals, story beats,
+    /// and pre-allocated trigger bucket caches for the 100-Day "Greenhollow &amp; Heartroot" campaign.
     /// </summary>
     public static class StoryDatabase
     {
@@ -21,524 +18,647 @@ namespace FeaturesStoryline
 
         public static List<JournalEntryData> CreateDefaultJournalEntries()
         {
-            var entries = new List<JournalEntryData>
+            var list = new List<JournalEntryData>(10)
             {
-                // Canonical Dossier 1: Cheap Land Deed
                 JournalEntryData.CreateRuntimeInstance(
-                    "JOURNAL_01_WAIVER",
-                    1,
-                    "Cheap Land Deed",
-                    "Municipal Land Registry / Ucup",
-                    "PARCEL ACQUISITION RECORD — LOT 417-B\n\n" +
-                    "I used my military severance to buy this land for next to nothing. The contract had an environmental waiver mentioning an old factory from 1989 that was shut down and buried.\n\n" +
-                    "Clause 14 basically said: 'Buy at your own risk. Municipality is not responsible for whatever is left underneath.' I didn't think much of it at the time. Land is land.",
-                    1
-                ),
-                // Canonical Dossier 2: Recovered Warning Tag
+                    "JOURNAL_01_HOMESTEAD_DEED", 1,
+                    "Greenhollow Homestead Deed",
+                    "Grandfather's Desk Note",
+                    "Greenhollow Parcel - Outer Hollow Farm.\n\n" +
+                    "\"If you are reading this, Ucup, the orchard has gone wild again. The soil down on the south flat " +
+                    "hums after sundown, and roots have grown teeth. Keep your lamp lit, draw from the upper well, " +
+                    "and lock the door before the crimson mist rises.\"",
+                    order: 1),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "JOURNAL_02_REAGENT7",
-                    2,
-                    "Recovered Warning Tag",
-                    "Scraped Metal Plaque",
-                    "STAMPED STEEL TAG — DUST & RUST\n\n" +
-                    "I took a wire brush to the metal sign I hit with my hoe. The stamped letters read:\n" +
-                    "'WARNING: EXPERIMENTAL AGRO-CHEMICAL REAGENT 7. DO NOT DISTURB SUB-SURFACE CONDUITS.'\n\n" +
-                    "The corner of the metal was sheared off when my hoe pulled it. That's right where the green fluid started bubbling up.",
-                    2
-                ),
-                // Canonical Dossier 3: Incident 042: Buried Tanks
+                    "JOURNAL_02_SOIL_SAMPLES", 2,
+                    "Field Survey: Mutated Soil",
+                    "Grandfather's Research Notebook",
+                    "Daylight Survey Log #14:\n\n" +
+                    "Faint radiation traces linger in the subsoil across Greenhollow's lower terraces. Sweet Potato " +
+                    "vines warp first into aggressive swarms, while deeper Taro clusters fuse minerals around their hides. " +
+                    "Fresh well water in the kitchen sink still strips the glowing residue right off harvested roots.",
+                    order: 2),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "JOURNAL_03_INCIDENT042",
-                    3,
-                    "Incident 042: Buried Tanks",
-                    "Old Factory Evacuation Sheet",
-                    "FACILITY LOG ARCHIVE — 1989\n\n" +
-                    "A pressurized containment tank ruptured beneath this soil over thirty years ago. Instead of cleaning it up, management poured quick-drying concrete over the conduits and abandoned the facility.\n\n" +
-                    "The chemicals stayed trapped in the dark... until my hoe cracked the outer casing yesterday morning.",
-                    3
-                ),
-                // Canonical Dossier 4: Mutant Combat Dossier
+                    "JOURNAL_03_THREE_SEEDS", 3,
+                    "Almanac of the Three Seeds",
+                    "Grandfather's Seed Ledger",
+                    "Sweet Potato, Taro, and Corn react violently—yet predictably—to the underground anomaly.\n\n" +
+                    "Refined extracts at the workbench turn Sweet Potato into swift agility gear, Taro into dense carapace " +
+                    "plating, and Corn into pressurized ballistic shells. Grow all three, or the night will outpace you.",
+                    order: 3),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "JOURNAL_04_APEX_BIO",
-                    4,
-                    "Mutant Combat Dossier",
-                    "Ucup's Field Observations",
-                    "TACTICAL LOG — DEFENSE ANALYSIS\n\n" +
-                    "1. Tuber Maws: Fast and erratic, but soft skin. Easy to bring down with quick strikes.\n" +
-                    "2. Taro Brutes: Armored in petrified plant bark. Need heavy weapons and timed dodges to crack their plating.\n" +
-                    "3. The Giant Sentinel: A massive mutant root system controlling the flow of chemicals through the broken factory pipes.",
-                    4
-                ),
-                // Canonical Dossier 5: Emergency Clean-Up Valve Blueprint
+                    "JOURNAL_04_CYCLOPS_RECORD", 4,
+                    "The First Guardian Sighting",
+                    "Charred Watchtower Sketch",
+                    "A massive single-eyed Tuber Maw stalks the outer sinkhole line whenever deep tremors surge.\n\n" +
+                    "Its core beats in time with pulses rising from beneath the cellar stones. Defeating it may finally " +
+                    "open a way down into whatever still breathes under Greenhollow.",
+                    order: 4),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "JOURNAL_05_FAILSAFE",
-                    5,
-                    "Emergency Clean-Up Valve Blueprint",
-                    "Waterproof Conduit Schematic",
-                    "DRAINAGE SYSTEM BLUEPRINT — VALVE #09\n\n" +
-                    "Found inside a sealed conduit pipe: There's an emergency neutralization valve located right beneath the central field.\n\n" +
-                    "When opened, it floods the underground pipes with neutralizing gas that renders the chemical harmless. But the main valve wheel is strangled by the giant root boss.",
-                    5
-                ),
-                // Additional canonical dossiers
+                    "JOURNAL_05_HEARTROOT_ENTRY", 5,
+                    "Subterranean Survey: The Heartroot",
+                    "Ucup's Underground Notes",
+                    "Behind the shattered sinkhole wall lies a vaulted cavern webbed with glowing amber tendrils.\n\n" +
+                    "Grandfather called it the Heartroot: an ancient botanical core threading through the entire valley. " +
+                    "The soil here isn't poisoned by outsiders—it's reacting to a living engine starving for stability.",
+                    order: 5),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "LOG_NEXAPHYTO_06", 4, "Heavy Armor Observations", "Ucup's Weapon Bench Notes",
-                    "The taro roots pulled from the ground don't rot. They harden into composite armor within hours of being exposed to well water. Wrapping these dried fibers around my weapons adds serious kinetic weight.", 6
-                ),
+                    "JOURNAL_06_REGULATOR_SCHEMATIC", 6,
+                    "The Broken Heartroot Regulator",
+                    "Old Brass Assembly Blueprint",
+                    "Brass-and-basalt conduit housings ring the lower chamber, meant to throttle the Heartroot's pulse.\n\n" +
+                    "Three pressure locks have cracked clean through. Every surge leaks unshielded radiation upward into the beds, " +
+                    "warping the seeds before dawn can settle them.",
+                    order: 6),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "LOG_NEXAPHYTO_07", 5, "Neutralizing Gas Specs", "Maintenance Memo",
-                    "The emergency relief tank contains high-pressure neutralizing vapor. One burst is enough to neutralize the entire subterranean basin. All I need to do is clear the roots off the release lever.", 7
-                ),
+                    "JOURNAL_07_COLOSSUS_LOG", 7,
+                    "Excavation Warning: The Colossus",
+                    "Grandfather's Final Margin Note",
+                    "A towering Taro Colossus guards the central Regulator collar.\n\n" +
+                    "Stone-hard tuber bark shrugs off glancing blows. Only cooked sustenance, sharp workbench tempering, and " +
+                    "patient dodges can crack its armor when it charges the ring.",
+                    order: 7),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "LOG_NEXAPHYTO_08", 5, "The Root of the Problem", "Ucup's Threat Assessment",
-                    "The monster guarding the central valve isn't just an overgrown plant—it's plugged directly into the ruptured chemical conduit. It won't let go of the valve willingly. Time to treat this like a combat breach.", 8
-                ),
+                    "JOURNAL_08_CORRUPTION_REPORT", 8,
+                    "Deepening Corruption Telemetry",
+                    "Ucup's Aquifer Readings",
+                    "With the outer guardians down, raw Heartroot pulses reach the surface faster each week.\n\n" +
+                    "Soil moisture sours faster unless tended carefully, and night waves are marshaling all three mutated strains " +
+                    "together. Repairing the Regulator won't happen unless the farm holds through the apex surge.",
+                    order: 8),
+
                 JournalEntryData.CreateRuntimeInstance(
-                    "LOG_FARMER_PURGE", 5, "Peace at Last: Ucup's Journal", "Ucup",
-                    "The big monster is down. The emergency valve popped open with a thunderous hiss, and white neutralizing gas swept through the cracked pipes. The green slime dissolved into clean, rich soil.\n\n" +
-                    "No more monsters. No more war. Tomorrow morning, I can finally be just a farmer.", 9
-                )
+                    "JOURNAL_09_REPAIR_LIST", 9,
+                    "Regulator Stabilization Checklist",
+                    "Ucup's Workbench Diagram",
+                    "Replacement sleeves machined from tempered Taro shell, Sweet Potato tension springs, and Corn seals " +
+                    "are packed and ready for final assembly.\n\n" +
+                    "One dominant sentinel—The Ranger—still commands the ridge gunfire above the main shaft. Hold the yard " +
+                    "through Night 100 and lock the Heartroot Regulator home.",
+                    order: 9),
+
+                JournalEntryData.CreateRuntimeInstance(
+                    "JOURNAL_10_HEARTROOT_DAWN", 10,
+                    "The Last Harvest: Greenhollow Restored",
+                    "Ucup's Closing Ledger",
+                    "Day 100 ended with sparks cooling along the repaired brass collar.\n\n" +
+                    "The Heartroot's glow faded from fever crimson to calm ember gold. Grandfather's crops can finally grow " +
+                    "as food again—and Greenhollow belongs to the living once more.",
+                    order: 10)
             };
 
-            return entries;
+            _cachedJournals = list;
+            return list;
         }
 
         public static List<StoryBeatData> CreateDefaultStoryBeats(List<JournalEntryData> journals = null)
         {
-            if (journals == null || journals.Count == 0)
+            if (journals == null) journals = CreateDefaultJournalEntries();
+
+            JournalEntryData GetJournal(string id)
             {
-                journals = CreateDefaultJournalEntries();
+                for (int i = 0; i < journals.Count; i++)
+                {
+                    if (journals[i] != null && string.Equals(journals[i].entryId, id, StringComparison.OrdinalIgnoreCase))
+                        return journals[i];
+                }
+                return null;
             }
 
-            var journalDict = new Dictionary<string, JournalEntryData>();
-            foreach (var j in journals)
-            {
-                if (j != null && !string.IsNullOrEmpty(j.entryId))
-                    journalDict[j.entryId] = j;
-            }
+            var beats = new List<StoryBeatData>(42);
 
-            JournalEntryData GetJournal(string id) => journalDict.TryGetValue(id, out var j) ? j : null;
-
-            var beats = new List<StoryBeatData>();
-
-            // ==========================================
-            // DAY 1: A CHEAP PARCEL OF LAND
-            // ==========================================
+            // =========================================================================
+            // DAY 0: ARRIVAL AT GREENHOLLOW
+            // =========================================================================
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "PROLOGUE",
-                1,
-                StoryTriggerType.GameStart,
-                StoryDeliveryType.TimelineCutscene,
-                "A Quiet Life",
-                "After years in the military, this remote farm is finally yours. Head inside the cabin and get some rest. Tomorrow, the real farm work begins.",
+                "PROLOGUE", 1, StoryTriggerType.GameStart, StoryDeliveryType.FullScreenOverlay,
+                "Greenhollow Homestead",
+                "Years after Grandfather left the keys behind, Ucup returns to the silent homestead at the edge of Greenhollow. " +
+                "Get inside before dark, rest until Dawn, and see what still sleeps beneath this soil.",
                 day: 0,
-                criteria: new[] {
-                    new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.Equal, 0, 10),
-                    new NarrativeFactCondition(NarrativeFactKey.IntroCutsceneCompleted, FactOperator.Equal, 0, 10)
-                },
-                mutations: new[] {
+                mutations: new[]
+                {
                     new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 1),
-                    new NarrativeFactMutation(NarrativeFactKey.IntroCutsceneCompleted, FactMutationOp.Set, 1)
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Set, 5)
                 },
-                repeatPolicy: RepeatPolicy.MatchOnce,
-                saliencePriority: 5
-            ));
+                saliencePriority: 10,
+                speaker: "Ucup"));
 
+            // =========================================================================
+            // ARC 1 (DAYS 1–10): THE RETURN
+            // =========================================================================
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_MANIFEST_FOUND",
-                1,
-                StoryTriggerType.Dawn,
-                StoryDeliveryType.DialogueBox,
-                "New Plot to Clear",
-                "Morning already. The main garden beds are ready, but there's still a patch of untouched dirt by the edge of the field. Time to grab the hoe and plant some seeds.",
+                "D1_MANIFEST_FOUND", 1, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 1: The Return",
+                "Grandfather's homestead deed and margin letter were tucked inside the front ledger box. " +
+                "Till a plot, draw clean well water, and plant Sweet Potato before sunset settles over Greenhollow.",
                 day: 1,
-                criteria: new[] {
-                    new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.GreaterOrEqual, 1, 10),
-                    new NarrativeFactCondition(NarrativeFactKey.IntroCutsceneCompleted, FactOperator.Equal, 1, 10)
+                journal: GetJournal("JOURNAL_01_HOMESTEAD_DEED"),
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.IntroCutsceneCompleted, FactOperator.GreaterOrEqual, 1)
                 },
-                journal: GetJournal("JOURNAL_01_WAIVER"),
-                saliencePriority: 2,
-                speaker: "Ucup"
-            ));
-
-            // Reactive Storylet: First well water draw
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_WELL_WATER_100",
-                1,
-                StoryTriggerType.WellWaterRefilled,
-                StoryDeliveryType.DialogueBox,
-                "Weird Smell in the Well",
-                "Wait a second... the well water feels colder than usual today, and it has a strange metallic smell. Did my digging earlier shake something loose underground?",
-                day: 1,
-                criteria: new[] { new NarrativeFactCondition(NarrativeFactKey.TotalWellWaterDrawnLiters, FactOperator.GreaterOrEqual, 100, 20) },
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 2) },
-                saliencePriority: 2,
-                speaker: "Ucup"
-            ));
+                saliencePriority: 10,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_FIRST_TILL",
-                1,
-                StoryTriggerType.FirstTill,
-                StoryDeliveryType.DialogueBox,
-                "Something Under the Dirt",
-                "CLANG! My hoe just hit something metal buried deep in the dirt. I pulled it up—it's a bent, rusty warning sign from an old factory. The letters are almost completely faded. Probably just old junk. I tossed it to the side of the field and got back to work... unaware that pulling it out cracked a sealed underground pipe right below my farm.",
-                day: 1,
-                speaker: "Ucup",
-                shake: true,
-                shakeIntensity: 0.35f
-            ));
-
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_DUSK_WARNING",
-                1,
-                StoryTriggerType.Dusk,
-                StoryDeliveryType.DialogueBox,
-                "Growing Way Too Fast",
-                "That's crazy. The seeds I planted earlier today are already growing huge. At first I thought the soil was just rich, but now the vines are actually twitching in the dirt...",
-                day: 1,
-                speaker: "Ucup",
-                shake: true,
-                shakeIntensity: 0.25f
-            ));
-
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_NIGHT_START",
-                1,
-                StoryTriggerType.WaveStart,
-                StoryDeliveryType.BossIntro,
-                "WHAT IS THAT?!",
-                "The sweet potatoes just ripped themselves out of the ground! They turned into monsters! Good thing my army reflexes are still sharp—defend the farm!",
-                day: 1,
-                wave: 1
-            ));
-
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D1_NIGHT_CLEARED",
-                1,
-                StoryTriggerType.WaveCleared,
-                StoryDeliveryType.JournalPage,
-                "Not Just Normal Soil",
-                "They melted into glowing green slime. Normal plants don't grow teeth. This all started right after my hoe hit that buried metal sign today. Something toxic is leaking under my land.",
-                day: 1,
-                journal: GetJournal("JOURNAL_02_REAGENT7"),
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 3) },
-                saliencePriority: 3
-            ));
-
-            // Dream Sequence 1: Well Roots Nightmare
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "DREAM_01_WELL",
-                1,
-                StoryTriggerType.Sleep,
-                StoryDeliveryType.DreamSequence,
-                "Echo of the Hoe",
-                "You dream of your old army days, hearing the metallic clink of a shovel hitting a buried landmine—except when you look down, it's your farm hoe hitting that rusty factory sign, and glowing green water is seeping up around your boots.",
-                day: 1,
-                saliencePriority: 3
-            ));
-
-            // ==========================================
-            // DAY 2: CORRODED RUNOFF & TARO HARDENING
-            // ==========================================
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D2_DAWN_PIPES",
-                2,
-                StoryTriggerType.Dawn,
-                StoryDeliveryType.DialogueBox,
-                "Checking the Old Sign",
-                "I went back to the edge of the field and scraped the rust off that metal sign I dug up yesterday. Beneath the dirt, I can still read part of it: 'NEXAPHYTO FACTORY — DANGER: CHEMICAL TANK 04'. So this land wasn't just an ordinary factory...",
-                day: 2,
-                speaker: "Ucup"
-            ));
-
-            // Reactive Storylet: Washing Taro in Sink
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D2_SINK_WASH_TARO",
-                2,
-                StoryTriggerType.CropWashedInSink,
-                StoryDeliveryType.DialogueBox,
-                "Hard as Armor",
-                "When I washed the dirt off this taro in the sink, the skin turned hard as steel. It actually clinked against the metal basin. If these things mutate tonight, they're going to have heavy armor.",
+                "D1_WELL_WATER_100", 1, StoryTriggerType.WellWaterRefilled, StoryDeliveryType.HudBanner,
+                "Upper Well Aquifer",
+                "At least the stone well still taps clean water ({WaterLiters}L drawn). Enough to keep new shoots hydrated.",
                 day: 0,
-                criteria: new[] {
-                    new NarrativeFactCondition(NarrativeFactKey.CurrentDay, FactOperator.GreaterOrEqual, 2, 10),
-                    new NarrativeFactCondition(NarrativeFactKey.DirtyCropsWashedCount, FactOperator.GreaterOrEqual, 1, 10),
-                    new NarrativeFactCondition(NarrativeFactKey.WashedCount_Taro, FactOperator.GreaterOrEqual, 1, 20)
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.TotalWellWaterDrawnLiters, FactOperator.GreaterOrEqual, 50)
                 },
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 4) },
                 saliencePriority: 3,
-                speaker: "Ucup"
-            ));
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D2_FIRST_HARVEST",
-                2,
-                StoryTriggerType.FirstHarvest,
-                StoryDeliveryType.DialogueBox,
-                "Glowing Veins",
-                "Look at the roots on this harvest. They grew twice as fast overnight, and there are weird glowing veins inside them. Whatever leaked from that crack is feeding the plants.",
-                day: 2,
-                speaker: "Ucup"
-            ));
+                "D1_FIRST_TILL", 1, StoryTriggerType.FirstTill, StoryDeliveryType.DialogueBox,
+                "Buried Conduit",
+                "Whoa—my hoe just hit something metal! A damp copper-and-brass conduit runs straight underneath Grandfather's south plot. " +
+                "What kind of machinery did they bury beneath Greenhollow?",
+                day: 0,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 2)
+                },
+                saliencePriority: 6,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D2_NIGHT_START",
-                2,
-                StoryTriggerType.WaveStart,
-                StoryDeliveryType.HudBanner,
-                "Armored Monsters",
-                "Just as I feared—the taro crops mutated into heavy brutes with rock-hard skin! Watch their swings and dodge!",
-                day: 2,
-                wave: 1
-            ));
-
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D2_NIGHT_CLEARED",
-                2,
-                StoryTriggerType.WaveCleared,
-                StoryDeliveryType.JournalPage,
-                "Cracked Concrete Below",
-                "Where the brutes burst out of the ground, the dirt caved in a little. I found an old waterproof tube near a cracked pipe. This whole farm is sitting right on top of a buried chemical dump.",
-                day: 2,
-                journal: GetJournal("JOURNAL_03_INCIDENT042")
-            ));
-
-            // Dream Sequence 2: Petrified Skin
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "DREAM_02_SINK",
-                2,
-                StoryTriggerType.Sleep,
-                StoryDeliveryType.DreamSequence,
-                "Spreading Cracks",
-                "In your sleep, you hear the old metal sign creaking at the edge of the field. Underneath the soil, cracks are spreading like tree roots, drinking the water from your well.",
-                day: 2,
-                saliencePriority: 3
-            ));
-
-            // ==========================================
-            // DAY 3: THE TOXIC NODE & CORN CROSSFIRE
-            // ==========================================
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D3_DAWN_PULSE",
-                3,
-                StoryTriggerType.Dawn,
-                StoryDeliveryType.HudBanner,
-                "The Leak is Spreading",
-                "The ground is shaking around the water well. That small crack I opened on Day 1 is getting wider, pushing more factory chemicals into the groundwater.",
-                day: 3,
-                shake: true,
-                shakeIntensity: 0.4f
-            ));
-
-            // Reactive Storylet: Workbench Weapon Upgrade
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D3_WORKBENCH_UPGRADE",
-                3,
-                StoryTriggerType.WeaponUpgradedAtBench,
-                StoryDeliveryType.DialogueBox,
-                "Ucup's Ingenuity",
-                "The roots left behind by those monsters don't rot—they dry harder than iron. Back in the army, we used whatever we had to survive. Wrapping these fibers around my weapon makes it hit twice as hard.",
-                day: 3,
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 6) },
+                "D1_FIRST_PLANT", 1, StoryTriggerType.FirstPlant, StoryDeliveryType.HudBanner,
+                "First Roots in Loam",
+                "Sweet Potato slips pressed into warm soil. Water them well before Dusk.",
+                day: 0,
                 saliencePriority: 2,
-                speaker: "Ucup"
-            ));
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D3_BOSS_INTRO",
-                3,
-                StoryTriggerType.BossSpawn,
-                StoryDeliveryType.BossIntro,
-                "CYCLOPS TUBER MAW",
-                "A dozen mutated roots under the field just fused together into one massive one-eyed monster! Keep moving and watch its ground slam!",
-                day: 3,
-                wave: 3,
-                bossType: EnemyType.CyclopsTuberMaw,
-                saliencePriority: 4
-            ));
+                "D1_DUSK_WARNING", 1, StoryTriggerType.Dusk, StoryDeliveryType.HudBanner,
+                "Dusk Over Greenhollow",
+                "16:00 — Cold vapor lifts from the furrows. Mutated tubers stir when the sun drops!",
+                day: 1,
+                saliencePriority: 8,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D3_NIGHT_CLEARED",
-                3,
-                StoryTriggerType.WaveCleared,
-                StoryDeliveryType.JournalPage,
-                "What Lies Beneath",
-                "That giant thing tore open a deep hole when it surfaced. Inside the rubble, I found an old inspection folder. I finally know what happened here in 1989.",
-                day: 3,
-                journal: GetJournal("JOURNAL_04_APEX_BIO"),
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 7) }
-            ));
-
-            // Dream Sequence 3: Conduits Under the Bedroom
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "DREAM_03_PIPES",
-                3,
-                StoryTriggerType.Sleep,
-                StoryDeliveryType.DreamSequence,
-                "Beneath the Floorboards",
-                "You dream you can see right through the cabin floorboards. Deep below your house, giant rusted factory pipes are wrapped in thick, breathing plant roots.",
-                day: 3,
-                saliencePriority: 3
-            ));
-
-            // ==========================================
-            // DAY 4: GROUNDWATER SATURATION & COLOSSUS
-            // ==========================================
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D4_DAWN_TREMORS",
-                4,
-                StoryTriggerType.Dawn,
-                StoryDeliveryType.HudBanner,
-                "Pipes Under Pressure",
-                "Heavy tremors across the field. Green smoke is hissing out of the dirt where my hoe hit that sign days ago. The underground tank is about to blow.",
-                day: 4,
-                shake: true,
-                shakeIntensity: 0.5f
-            ));
+                "D1_NIGHT_START", 1, StoryTriggerType.WaveStart, StoryDeliveryType.DialogueBox,
+                "Roots That Walk",
+                "Sweet Potatoes bursting out of the soil?! Something underground has twisted the harvest itself—grab your weapon!",
+                day: 1, wave: 1,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 3)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D4_MERCHANT_FLAVOR",
-                4,
-                StoryTriggerType.MerchantOpen,
-                StoryDeliveryType.DialogueBox,
-                "Nervous Trader",
-                "Hey, soldier... your crops are huge, sure, but why are the roots glowing in the dark? Whatever you dug up on this farm, watch your back tonight.",
-                day: 4,
-                speaker: "Merchant"
-            ));
+                "D1_NIGHT_CLEARED", 1, StoryTriggerType.WaveCleared, StoryDeliveryType.HudBanner,
+                "Dawn Earned",
+                "First night survived. Rest in bed when ready to face the next harvest.",
+                day: 1,
+                saliencePriority: 7,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D4_BOSS_INTRO",
-                4,
-                StoryTriggerType.BossSpawn,
-                StoryDeliveryType.BossIntro,
-                "THE TARO COLOSSUS",
-                "A massive beast covered in stone-hard bark just broke through the old factory pipes! Don't let it crush you!",
-                day: 4,
-                wave: 4,
-                bossType: EnemyType.TaroColossus,
-                journal: GetJournal("LOG_NEXAPHYTO_06"),
-                saliencePriority: 4
-            ));
+                "D10_ARC1_MILESTONE", 1, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 10 — Survival Takes Root",
+                "Ten nights clearing Tuber Maws off Grandfather's terraces. Yet every morning the loam feels warmer underfoot, " +
+                "as if a deeper seam is waking up.",
+                day: 10,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 15)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 2 (DAYS 11–20): THE CORRUPTED SOIL
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D11_ARC2_START", 2, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 2: The Corrupted Soil",
+                "Thick-shelled Taro stalks were waiting near the trellises before sunrise. I pulled Grandfather's soil notebook " +
+                "out of storage—radiation telemetry down the terraces is climbing.",
+                day: 11,
+                journal: GetJournal("JOURNAL_02_SOIL_SAMPLES"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 4),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 22)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D4_NIGHT_CLEARED",
-                4,
-                StoryTriggerType.WaveCleared,
-                StoryDeliveryType.JournalPage,
-                "A Way to Stop the Leak",
-                "In the broken pipe beneath the Colossus, I found the old factory blueprint! There's an emergency clean-up valve underground that can neutralize all the chemicals—if I can clear the giant roots blocking it.",
-                day: 4,
-                journal: GetJournal("JOURNAL_05_FAILSAFE"),
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 9) }
-            ));
-
-            // Dream Sequence 4: The Ocular Reflection
-            beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "DREAM_04_OCULAR",
-                4,
-                StoryTriggerType.Sleep,
-                StoryDeliveryType.DreamSequence,
-                "The Blocked Valve",
-                "A muffled alarm echoes in your dream. Down in the dark beneath the farm, a massive tangle of roots is squeezing a heavy metal valve shut, waiting for tomorrow night.",
-                day: 4,
-                saliencePriority: 3
-            ));
-
-            // ==========================================
-            // DAY 5: THE FINAL CONTAINMENT & RESOLUTION
-            // ==========================================
-            var d5Dawn = StoryBeatData.CreateRuntimeInstance(
-                "D5_DAWN_REDSKY",
-                5,
-                StoryTriggerType.Dawn,
-                StoryDeliveryType.DialogueBox,
-                "The Final Stand",
-                "Red chemical gas is pouring out of the vents, turning the whole sky dark red. If I run away now, I lose everything I worked for. One more night. I finish this tonight.",
-                day: 5,
-                speaker: "Ucup"
-            );
-            d5Dawn.triggersAtmosphericChange = true;
-            beats.Add(d5Dawn);
+                "D12_SINK_WASH_TARO", 1, StoryTriggerType.CropWashedInSink, StoryDeliveryType.HudBanner,
+                "Cleansed in Well Water",
+                "The ash-gray residue washes clean under cold well water, leaving sound Taro fit for cooking or crafting.",
+                day: 0,
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.WashedCount_Taro, FactOperator.GreaterOrEqual, 1)
+                },
+                saliencePriority: 5,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D5_DUSK_DISTORTED",
-                5,
-                StoryTriggerType.Dusk,
-                StoryDeliveryType.HudBanner,
-                "Old Factory Siren",
-                "An old emergency siren is echoing from deep underground! Lock and load—the biggest mutation is coming up right now!",
-                day: 5,
-                journal: GetJournal("LOG_NEXAPHYTO_07")
-            ));
+                "D20_ARC2_MILESTONE", 2, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 20 — Grandfather's Research",
+                "Cross-checking Grandfather's notebook confirms it: the contamination radiates upward from beneath the cellar line, " +
+                "strengthening both our crops and the creatures hunting them.",
+                day: 20,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 30)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 3 (DAYS 21–30): THE THREE SEEDS
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D21_ARC3_START", 3, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 3: The Three Seeds",
+                "Long-range Corn Musketeers have begun firing from the dark ridges! Grandfather's Three Seeds Almanac shows " +
+                "how Sweet Potato, Taro, and Corn each forge different gear at the workbench.",
+                day: 21,
+                journal: GetJournal("JOURNAL_03_THREE_SEEDS"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 5),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 38)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D5_BOSS1_INTRO",
-                5,
-                StoryTriggerType.BossSpawn,
-                StoryDeliveryType.BossIntro,
-                "COLOSSUS RETURNS",
-                "Another giant brute is climbing out of the main trench! Put it down fast!",
-                day: 5,
-                wave: 4,
-                bossType: EnemyType.TaroColossus,
-                saliencePriority: 4
-            ));
+                "D30_ARC3_MILESTONE", 3, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 30 — Roots Balanced",
+                "Thirty days defending the terraces. Sweet Potato, Taro, and Corn are all thriving under care—yet the earth " +
+                "trembles louder along the outer sinkhole every twilight.",
+                day: 30,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 45)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 4 (DAYS 31–40): THE FIRST GUARDIAN (DAY 40 CYCLOPS)
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D31_ARC4_START", 4, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 4: The First Guardian",
+                "Deep thuds shake the floorboards before first light. Grandfather's tower sketch warns of an alpha single-eyed Tuber Maw " +
+                "guarding the sinkhole approach.",
+                day: 31,
+                journal: GetJournal("JOURNAL_04_CYCLOPS_RECORD"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 50)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D5_BOSS2_INTRO",
-                5,
-                StoryTriggerType.BossSpawn,
-                StoryDeliveryType.BossIntro,
-                "THE RANGER — ROOT OF THE LEAK",
-                "There it is! That massive corn monster has its roots wrapped right around the underground clean-up valve! Kill it to release the valve and save the farm!",
-                day: 5,
-                wave: 5,
-                bossType: EnemyType.TheRanger,
-                journal: GetJournal("LOG_NEXAPHYTO_08"),
-                saliencePriority: 5
-            ));
+                "D40_DAWN_GUARDIAN", 4, StoryTriggerType.Dawn, StoryDeliveryType.HudBanner,
+                "Day 40 — Tremors at the Sinkhole",
+                "Heavy footfalls circle the fence line. Sharpen tools and cook combat rations before nightfall!",
+                day: 40,
+                saliencePriority: 9,
+                speaker: "Ucup"));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "D5_VICTORY",
-                5,
-                StoryTriggerType.BossDeath,
-                StoryDeliveryType.FullScreenOverlay,
-                "The Leak is Sealed",
-                "With the giant monster dead, its roots finally let go of the underground valve!\nA loud hiss echoes beneath the farm as clean neutralizing gas floods the broken pipes, turning all the toxic slime into harmless dirt.\nThe air clears. The fight is finally over.",
-                day: 5,
-                bossType: EnemyType.TheRanger,
-                journal: GetJournal("LOG_FARMER_PURGE"),
-                mutations: new[] { new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 10) },
-                saliencePriority: 6
-            ));
+                "D40_CYCLOPS_SPAWN", 4, StoryTriggerType.BossSpawn, StoryDeliveryType.BossIntro,
+                "Cyclops Tuber Maw",
+                "The First Guardian tears out of the sinkhole clearing—one glaring eye locked onto the farmhouse!",
+                day: 40, bossType: EnemyType.CyclopsTuberMaw,
+                saliencePriority: 10,
+                speaker: "System",
+                shake: true, shakeIntensity: 0.7f, shakeDuration: 0.9f));
 
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "EPILOGUE_STATS",
-                5,
-                StoryTriggerType.Custom,
-                StoryDeliveryType.FullScreenOverlay,
-                "Peace Earned",
-                "I came here to leave the battlefield behind, only to accidentally wake up a buried nightmare under my own soil.\nFive days of hard work and five nights of survival—now this farm is truly safe.",
-                day: 5
-            ));
+                "D40_CYCLOPS_VICTORY", 4, StoryTriggerType.BossDeath, StoryDeliveryType.DialogueBox,
+                "The First Guardian Fallen",
+                "The Cyclops collapses beside the south ridge, splitting open a sunken stairwell lined with warm stone. " +
+                "Tomorrow, I follow the corridor beneath Greenhollow.",
+                day: 40, bossType: EnemyType.CyclopsTuberMaw,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 6),
+                    new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 1)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
 
-            // Dream Sequence 5: Purified Soil
+            // =========================================================================
+            // ARC 5 (DAYS 41–50): THE UNDERGROUND (DAY 50 HEARTROOT DISCOVERY)
+            // =========================================================================
             beats.Add(StoryBeatData.CreateRuntimeInstance(
-                "DREAM_05_DAWN",
-                5,
-                StoryTriggerType.Sleep,
-                StoryDeliveryType.DreamSequence,
-                "Quiet Morning Rain",
-                "No more gunfire, no more underground rumbling. You dream of quiet morning rain falling over clean, normal green fields. You are finally home.",
-                day: 5,
-                saliencePriority: 3
-            ));
+                "D41_ARC5_START", 5, StoryTriggerType.Dawn, StoryDeliveryType.HudBanner,
+                "Arc 5: The Underground",
+                "Steam breathes out of the stairwell unlocked beyond the sinkhole. The roots run deep.",
+                day: 41,
+                saliencePriority: 8,
+                speaker: "Ucup"));
 
-            // Populate pre-baked trigger buckets cache
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D50_HEARTROOT_DISCOVERY", 5, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 50 — The Heartroot",
+                "Halfway through the season, I traced the conduits down to the cavern floor: the Heartroot itself. " +
+                "A colossal glowing taproot pulses under the entire Greenhollow valley—alive, feverish, and uncontained.",
+                day: 50,
+                journal: GetJournal("JOURNAL_05_HEARTROOT_ENTRY"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 7),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 58)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 6 (DAYS 51–60): THE BROKEN REGULATOR (DAY 60 REGULATOR TRUTH)
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D51_ARC6_START", 6, StoryTriggerType.Dawn, StoryDeliveryType.HudBanner,
+                "Arc 6: Fractured Conduits",
+                "Pressure gauges along the cellar pipework chatter wildly before Dawn.",
+                day: 51,
+                saliencePriority: 8,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D60_REGULATOR_TRUTH", 6, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 60 — The Broken Regulator",
+                "Here is why Greenhollow went wild: an ancient brass-and-stone Heartroot Regulator wraps the taproot, " +
+                "and its pressure collar is split wide open. Repairing it is the only way to heal the soil permanently.",
+                day: 60,
+                journal: GetJournal("JOURNAL_06_REGULATOR_SCHEMATIC"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 8),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 66)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 7 (DAYS 61–70): THE COLOSSUS (DAY 70 TARO COLOSSUS)
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D61_ARC7_START", 7, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 7: Armor Beneath Stone",
+                "Heavy basalt-plated Taro roots are converging near the inner shaft—a juggernaut stands between me " +
+                "and the Heartroot Regulator housing.",
+                day: 61,
+                journal: GetJournal("JOURNAL_07_COLOSSUS_LOG"),
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D70_DAWN_COLOSSUS", 7, StoryTriggerType.Dawn, StoryDeliveryType.HudBanner,
+                "Day 70 — The Armored Siege",
+                "Earthquake rumbles roll through the yard. Keep parries and cooked meals ready for tonight!",
+                day: 70,
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D70_COLOSSUS_SPAWN", 7, StoryTriggerType.BossSpawn, StoryDeliveryType.BossIntro,
+                "Taro Colossus",
+                "Towering plates of fossilized Taro rise over the perimeter—the armored warden of the Regulator shaft!",
+                day: 70, bossType: EnemyType.TaroColossus,
+                saliencePriority: 10,
+                speaker: "System",
+                shake: true, shakeIntensity: 0.9f, shakeDuration: 1.1f));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D70_COLOSSUS_VICTORY", 7, StoryTriggerType.BossDeath, StoryDeliveryType.DialogueBox,
+                "The Colossus Shattered",
+                "Mineral plates shatter across the courtyard as the Colossus falls. The path to the Regulator's main " +
+                "collar is open—but the Heartroot itself is swelling faster now.",
+                day: 70, bossType: EnemyType.TaroColossus,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 2),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Max, 9)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 8 (DAYS 71–80): THE DEEPENING CORRUPTION
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D71_ARC8_START", 8, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 8: The Deepening Corruption",
+                "With the shaft unsealed, pulses from the broken Regulator saturate the terraces ({CorruptionLevel}% blight). " +
+                "Every wave hits harder from here on out.",
+                day: 71,
+                journal: GetJournal("JOURNAL_08_CORRUPTION_REPORT"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 78)
+                },
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D80_CORRUPTION_PEAK", 8, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 80 — On the Razor's Edge",
+                "Amber static sparks over the fences before dawn. The Heartroot cannot endure many more fractured cycles—time " +
+                "to gather final repair components.",
+                day: 80,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 86)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 9 (DAYS 81–90): THE FINAL PREPARATION
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D81_ARC9_START", 9, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 9: The Final Preparation",
+                "Drawn from Grandfather's schematics, I drafted the Regulator stabilization list at the bench. Ten days left " +
+                "to finish forging tools, armor, and rations.",
+                day: 81,
+                journal: GetJournal("JOURNAL_09_REPAIR_LIST"),
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D90_FINAL_PREP_MILESTONE", 9, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 90 — Regulator Seals Forged",
+                "Ninety nights behind me, and the brass Regulator sleeve sits packed by the workbench. Tomorrow begins " +
+                "the final ten nights—The Last Harvest.",
+                day: 90,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Max, 94)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            // =========================================================================
+            // ARC 10 (DAYS 91–100): THE LAST HARVEST (DAY 100 THE RANGER & REGULATOR)
+            // =========================================================================
+            var arc10Dawn = StoryBeatData.CreateRuntimeInstance(
+                "D91_ARC10_CRIMSON_SKY", 10, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Arc 10: Crimson Horizon",
+                "A deep crimson glow hangs over Greenhollow at dawn. The Heartroot Regulator is redlining—hold the line " +
+                "across these final ten nights!",
+                day: 91,
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Set, 100)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup",
+                shake: true, shakeIntensity: 0.35f, shakeDuration: 0.6f);
+            arc10Dawn.triggersAtmosphericChange = true;
+            beats.Add(arc10Dawn);
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D99_EVE_OF_HARVEST", 10, StoryTriggerType.Dusk, StoryDeliveryType.HudBanner,
+                "Eve of Day 100",
+                "One more sunrise until stabilization. Make every seed, forge upgrade, and dish count!",
+                day: 99,
+                saliencePriority: 9,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D100_DAWN_LAST_STAND", 10, StoryTriggerType.Dawn, StoryDeliveryType.DialogueBox,
+                "Day 100 — The Last Harvest",
+                "Day 100. All conduits converge under the yard tonight. Defeat the apex sentinel guarding the crown " +
+                "and lock the Heartroot Regulator back into equilibrium!",
+                day: 100,
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D100_RANGER_SPAWN", 10, StoryTriggerType.BossSpawn, StoryDeliveryType.BossIntro,
+                "The Ranger",
+                "Born from the Heartroot's highest surge, The Ranger steps onto the ridge beneath a crimson sky!",
+                day: 100, bossType: EnemyType.TheRanger,
+                saliencePriority: 10,
+                speaker: "System",
+                shake: true, shakeIntensity: 1.0f, shakeDuration: 1.2f));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "D100_VICTORY", 10, StoryTriggerType.BossDeath, StoryDeliveryType.DialogueBox,
+                "Heartroot Regulator Repaired",
+                "The Ranger dissolves into amber spores as Ucup slams the replacement collar onto the Heartroot Regulator! " +
+                "Across Greenhollow, the trembling earth exhales into stillness.",
+                day: 100, bossType: EnemyType.TheRanger,
+                journal: GetJournal("JOURNAL_10_HEARTROOT_DAWN"),
+                mutations: new[]
+                {
+                    new NarrativeFactMutation(NarrativeFactKey.TheRangerSlayed, FactMutationOp.Set, 1),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoTruthLevel, FactMutationOp.Set, 10),
+                    new NarrativeFactMutation(NarrativeFactKey.NexaPhytoCorruptionLevel, FactMutationOp.Set, 0),
+                    new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 4)
+                },
+                saliencePriority: 10,
+                speaker: "Ucup"));
+
+            var epilogueBeat = StoryBeatData.CreateRuntimeInstance(
+                "EPILOGUE_STATS", 10, StoryTriggerType.Custom, StoryDeliveryType.FullScreenOverlay,
+                "Greenhollow Restored",
+                "After 100 nights of toil and defense, the Heartroot Regulator beats steady beneath Grandfather's farm.\n\n" +
+                "Greenhollow awakens to uncorrupted morning sun. Thank you for bringing the Last Harvest home.",
+                day: 0,
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.TheRangerSlayed, FactOperator.GreaterOrEqual, 1)
+                },
+                saliencePriority: 10,
+                speaker: "Greenhollow Ledger");
+            epilogueBeat.prerequisiteBeatIds = new[] { "D100_VICTORY" };
+            beats.Add(epilogueBeat);
+
+            // =========================================================================
+            // REACTIVE WORLD & DREAM STORYLETS (ZERO-GC CONTEXTUAL BEATS)
+            // =========================================================================
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "WORKBENCH_CRAFTED", 1, StoryTriggerType.WeaponUpgradedAtBench, StoryDeliveryType.HudBanner,
+                "Tempered at the Workbench",
+                "Infusing Greenhollow roots into cold steel—each upgrade tips the odds back toward daylight.",
+                day: 0,
+                saliencePriority: 4,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "FIRST_HARVEST_REACTION", 1, StoryTriggerType.FirstHarvest, StoryDeliveryType.HudBanner,
+                "Clean Roots Reclaimed",
+                "A full basket harvested before nightfall. Clean them at the sink or cook rations at the stove!",
+                day: 0,
+                saliencePriority: 3,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "MERCHANT_WELCOME", 1, StoryTriggerType.MerchantOpen, StoryDeliveryType.HudBanner,
+                "Supply Exchange",
+                "Fresh heirloom seed packets and pantry stock ready to sustain another stretch in Greenhollow.",
+                day: 0,
+                repeatPolicy: RepeatPolicy.CooldownDays,
+                saliencePriority: 2,
+                speaker: "Merchant"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "TROPHY_INSPECTED", 4, StoryTriggerType.TrophyInspected, StoryDeliveryType.DialogueBox,
+                "Cabinet of Guardians",
+                "Fossilized horns and brass shards resting inside Grandfather's oak trophy case—proof the valley is healing.",
+                day: 0,
+                criteria: new[]
+                {
+                    new NarrativeFactCondition(NarrativeFactKey.TrophyUnlockedBitmask, FactOperator.GreaterOrEqual, 1)
+                },
+                repeatPolicy: RepeatPolicy.CooldownDays,
+                saliencePriority: 3,
+                speaker: "Ucup"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "DREAM_ARC1", 1, StoryTriggerType.Sleep, StoryDeliveryType.DreamSequence,
+                "Roots in the Dark",
+                "In half-sleep, golden veins trace patterns beneath the floorboards—waiting to be tended, not feared.",
+                day: 0,
+                saliencePriority: 2,
+                speaker: "Dream"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "DREAM_HEARTROOT", 5, StoryTriggerType.Sleep, StoryDeliveryType.DreamSequence,
+                "The Pulse Below",
+                "A slow, steady heartbeat echoes through the stone foundation—like Grandfather's clockwork ticking deep underground.",
+                day: 0,
+                saliencePriority: 4,
+                speaker: "Dream"));
+
+            beats.Add(StoryBeatData.CreateRuntimeInstance(
+                "DREAM_LAST_HARVEST", 9, StoryTriggerType.Sleep, StoryDeliveryType.DreamSequence,
+                "Before Dawn Breaks",
+                "The crimson haze softens into emerald shoots in the distance. Hold on—the Last Harvest is almost within reach.",
+                day: 0,
+                saliencePriority: 6,
+                speaker: "Dream"));
+
             BakeTriggerBuckets(beats);
-
             return beats;
         }
 
@@ -570,12 +690,11 @@ namespace FeaturesStoryline
                 CreateDefaultStoryBeats();
             }
 
-            if (_triggerBuckets.TryGetValue(trigger, out var list))
+            if (_triggerBuckets != null && _triggerBuckets.TryGetValue(trigger, out var list))
             {
                 return list;
             }
-
-            return System.Array.Empty<StoryBeatData>();
+            return Array.Empty<StoryBeatData>();
         }
     }
 }

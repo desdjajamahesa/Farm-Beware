@@ -10,6 +10,7 @@
         "FarmBeware.Features.Inventory",
         "FarmBeware.Features.Kitchen",
         "FarmBeware.Features.Quest",
+        "FarmBeware.Features.Achievements",
         "FarmBeware.Features.SaveSystem",
         "FarmBeware.Features.Storyline",
         "FarmBeware.Features.Trophy",
