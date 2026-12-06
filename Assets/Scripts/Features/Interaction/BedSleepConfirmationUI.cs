@@ -33,6 +33,7 @@ namespace FeaturesInteraction
         private Action onConfirmAction;
         private Action onCancelAction;
         private bool _isModalOpen = false;
+        private int _openedFrame = -1;
 
         bool IModalWindow.IsOpen => modalRoot != null && modalRoot.activeSelf;
         bool IModalWindow.CanDismissWithEscape => true;
@@ -115,7 +116,9 @@ namespace FeaturesInteraction
 
             if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
             _isModalOpen = true;
+            _openedFrame = Time.frameCount;
             UIModalHelper.IsSaveUIOpen = true;
+            ServiceLocator.Resolve<IPlayerContext>()?.AddInputLock("BedSleepConfirmationUI");
         }
 
         private void CloseModal()
@@ -135,6 +138,7 @@ namespace FeaturesInteraction
             _isModalOpen = false;
             UIModalHelper.IsSaveUIOpen = false;
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+            ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("BedSleepConfirmationUI");
         }
 
         private void OnDisable()
@@ -153,6 +157,7 @@ namespace FeaturesInteraction
             {
                 _isModalOpen = false;
                 UIModalHelper.IsSaveUIOpen = false;
+                ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("BedSleepConfirmationUI");
             }
             onConfirmAction = null;
             onCancelAction = null;
@@ -200,6 +205,8 @@ namespace FeaturesInteraction
         {
             if (modalRoot != null && modalRoot.activeSelf)
             {
+                if (Time.frameCount <= _openedFrame) return;
+
                 if (UnityEngine.InputSystem.Keyboard.current != null)
                 {
                     var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -207,7 +214,7 @@ namespace FeaturesInteraction
                     {
                         HandleCancel();
                     }
-                    else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)
+                    else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                     {
                         HandleConfirm();
                     }
@@ -233,15 +240,18 @@ namespace FeaturesInteraction
         {
             if (modalRoot != null) return;
 
-            Canvas targetCanvas = null;
-            var canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            foreach (var c in canvases)
+            Canvas targetCanvas = GameObject.Find("UI_Canvas")?.GetComponent<Canvas>();
+            if (targetCanvas == null)
             {
-                if (c.gameObject.name == "VehicleDrivingCanvas") continue;
-                if (c.isRootCanvas && c.renderMode != RenderMode.WorldSpace)
+                var canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                foreach (var c in canvases)
                 {
-                    targetCanvas = c;
-                    break;
+                    if (c.gameObject.name == "VehicleDrivingCanvas" || c.gameObject.name == "CropCountdownContainer") continue;
+                    if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                    {
+                        targetCanvas = c;
+                        break;
+                    }
                 }
             }
 

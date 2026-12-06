@@ -246,10 +246,10 @@ namespace FeaturesEconomy
             rowImg.raycastTarget = false;
 
             var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.padding = new RectOffset(14, 14, 10, 10);
-            rowLayout.spacing = 12f;
+            rowLayout.padding = new RectOffset(12, 12, 8, 8);
+            rowLayout.spacing = 8f;
             rowLayout.childAlignment = TextAnchor.MiddleLeft;
-            rowLayout.childControlWidth = false;
+            rowLayout.childControlWidth = true;
             rowLayout.childControlHeight = true;
             rowLayout.childForceExpandWidth = false;
             rowLayout.childForceExpandHeight = true;
@@ -278,8 +278,9 @@ namespace FeaturesEconomy
             infoTmp.raycastTarget = false;
 
             var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 310f;
-            infoElem.preferredWidth = 310f;
+            infoElem.minWidth = 160f;
+            infoElem.preferredWidth = 220f;
+            infoElem.flexibleWidth = 1f;
 
             // 3. Payout Column (Normal vs 1.2x Board)
             GameObject priceGO = new GameObject("PayoutInfo", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -295,15 +296,16 @@ namespace FeaturesEconomy
             priceTmp.raycastTarget = false;
 
             var priceElem = priceGO.AddComponent<LayoutElement>();
-            priceElem.minWidth = 145f;
-            priceElem.preferredWidth = 145f;
+            priceElem.minWidth = 125f;
+            priceElem.preferredWidth = 125f;
+            priceElem.flexibleWidth = 0f;
 
             // 4. Deliver Button
             Color deliverColor = canDeliver ? new Color(0.16f, 0.62f, 0.34f, 1f) : new Color(0.24f, 0.27f, 0.32f, 0.65f);
             CreateButton(
                 rowGO.transform,
                 canDeliver ? "Deliver" : "Need Crops",
-                110f,
+                104f,
                 deliverColor,
                 canDeliver,
                 () => OnDeliverClicked(slotIndex));
@@ -312,7 +314,7 @@ namespace FeaturesEconomy
             CreateButton(
                 rowGO.transform,
                 "New",
-                64f,
+                60f,
                 new Color(0.28f, 0.33f, 0.42f, 0.95f),
                 true,
                 () => OnSkipClicked(slotIndex));
