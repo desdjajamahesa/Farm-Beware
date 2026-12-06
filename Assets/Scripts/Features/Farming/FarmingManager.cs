@@ -20,9 +20,17 @@ namespace FeaturesFarming
 
         [Header("Farmland Plot Registry")]
         [SerializeField] private List<FarmlandTile> farmTiles = new List<FarmlandTile>();
-        public IReadOnlyList<FarmlandTile> FarmTiles => farmTiles;
+        public IReadOnlyList<FarmlandTile> FarmTiles
+        {
+            get
+            {
+                EnsureFarmTilesInitialized();
+                return farmTiles;
+            }
+        }
 
         private TimeManager _subscribedTimeManager;
+        private bool _hasBootstrappedTiles;
 
         private void Awake()
         {
@@ -33,8 +41,6 @@ namespace FeaturesFarming
             }
             Instance = this;
             FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.IFarmingService>(this);
-
-            RefreshFarmTiles();
         }
 
         private void OnEnable()
@@ -80,6 +86,7 @@ namespace FeaturesFarming
 
         private void HandlePhaseChanged(TimeManager.DayPhase newPhase)
         {
+            EnsureFarmTilesInitialized();
             Debug.Log($"[FarmingManager] Phase changed to {newPhase}. Updating farm tiles...");
             foreach (var tile in farmTiles)
             {
@@ -92,6 +99,16 @@ namespace FeaturesFarming
 
         private void Start()
         {
+            EnsureFarmTilesInitialized();
+        }
+
+        private void EnsureFarmTilesInitialized()
+        {
+            if (_hasBootstrappedTiles)
+            {
+                return;
+            }
+
             RefreshFarmTiles();
         }
 
@@ -100,11 +117,13 @@ namespace FeaturesFarming
             farmTiles.Clear();
             var found = FindObjectsByType<FarmlandTile>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             farmTiles.AddRange(found);
+            _hasBootstrappedTiles = true;
             Debug.Log($"[FarmingManager] Registered {farmTiles.Count} active farmland plots.");
         }
 
         private void HandleDayChanged(int newDay)
         {
+            EnsureFarmTilesInitialized();
             Debug.Log($"[FarmingManager] New day {newDay}! Updating all farmland plots...");
             foreach (var tile in farmTiles)
             {
@@ -145,6 +164,7 @@ namespace FeaturesFarming
 
         public bool HasCropsAboutToRipen(float thresholdSeconds, out string cropSummary)
         {
+            EnsureFarmTilesInitialized();
             cropSummary = string.Empty;
             int ripeningCount = 0;
             float minRemaining = float.MaxValue;
