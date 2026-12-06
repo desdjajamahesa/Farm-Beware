@@ -30,9 +30,9 @@ namespace FeaturesFarming.Core
         public const float StrawHatGrowthBonus = 0.05f;
         public const float FarmerSuitDropBonus = 0.10f;
 
-        private static readonly float[] HoeGrowthByTier = { 0f, 0.02f, 0.04f, 0.06f };
+        private static readonly float[] HoeGrowthByTier = { 0f, 0f, 0.04f, 0.06f };
         private static readonly float[] HoeDropByTier = { 0f, 0.01f, 0.03f, 0.06f };
-        private static readonly float[] WaterCanGrowthByTier = { 0f, 0.04f, 0.08f, 0.10f };
+        private static readonly float[] WaterCanGrowthByTier = { 0f, 0f, 0.08f, 0.10f };
 
         public static FarmingGearBonuses Evaluate(
             bool hasStrawHat,

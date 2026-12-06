@@ -506,21 +506,24 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                // Starter gear farming bonus math verification (Straw Hat +5%, Farmer Suit +10%, Hoe +2/4/6% & 1/3/6%, Watering Can +4/8/10%)
+                // Starter gear farming bonus math verification (Tier-1 tools = +0% growth baseline, Straw Hat +5%, Tier-3 tools +6%/+10%, Farmer Suit +10% drops)
+                var gearBase = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(false, false, 1, 1);
                 var gearT1 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 1, 1);
                 var gearT3 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 3, 3);
-                if (Mathf.Abs(gearT1.GrowthRateBonus - 0.11f) > 0.001f ||
+                if (Mathf.Abs(gearBase.GrowthRateBonus) > 0.001f ||
+                    Mathf.Abs(gearT1.GrowthRateBonus - 0.05f) > 0.001f ||
                     Mathf.Abs(gearT1.CropDropBonus - 0.11f) > 0.001f ||
                     Mathf.Abs(gearT3.GrowthRateBonus - 0.21f) > 0.001f ||
                     Mathf.Abs(gearT3.CropDropBonus - 0.16f) > 0.001f)
                 {
-                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
+                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: Base=({gearBase.GrowthRateBonus}), T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
                     return false;
                 }
+                float unboostedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearBase.GrowthRateBonus);
                 float reducedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearT1.GrowthRateBonus);
-                if (reducedDur >= 360f || Mathf.Abs(reducedDur - (360f / 1.11f)) > 0.1f)
+                if (Mathf.Abs(unboostedDur - 360f) > 0.1f || reducedDur >= 360f || Mathf.Abs(reducedDur - (360f / 1.05f)) > 0.1f)
                 {
-                    Debug.LogError($"[Test 100] Effective growth duration mismatch: got {reducedDur}");
+                    Debug.LogError($"[Test 100] Effective growth duration mismatch: base={unboostedDur}, T1={reducedDur}");
                     return false;
                 }
 

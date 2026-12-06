@@ -388,8 +388,7 @@ namespace FeaturesFarming
                 {
                     plantedSeed = seed;
                     float baseDuration = seed.growthDuration > 0f ? seed.growthDuration : 30f;
-                    var gearBonuses = ResolvePlayerFarmingGearBonuses(inventory);
-                    growthDuration = Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(baseDuration, gearBonuses.GrowthRateBonus);
+                    growthDuration = baseDuration;
                     currentTimer = 0f;
                     growthProgress = 0f;
                     _ripenedDuringOverdrive = false;
@@ -430,7 +429,7 @@ namespace FeaturesFarming
                 {
                     playerContext.TriggerWaterAnimation();
                 }
-                WaterCrop();
+                WaterCrop(interactor);
                 ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                     transform.position + Vector3.up * 1.2f,
                     $"Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/100L)",
@@ -446,8 +445,16 @@ namespace FeaturesFarming
             Debug.LogWarning("[FarmlandTile] Cannot water crop: Plant Waterer is empty or has less than 10L! Refill at Garden Well.");
         }
 
-        private void WaterCrop()
+        private void WaterCrop(GameObject interactor = null)
         {
+            if (currentTimer <= 0f && plantedSeed != null)
+            {
+                float baseDuration = plantedSeed.growthDuration > 0f ? plantedSeed.growthDuration : 30f;
+                var inv = interactor != null ? interactor.GetComponent<InventoryComponent>() : null;
+                var gearBonuses = ResolvePlayerFarmingGearBonuses(inv);
+                growthDuration = Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(baseDuration, gearBonuses.GrowthRateBonus);
+            }
+
             SetState(TileState.PlantedWatered);
             OnCropWatered?.Invoke(this);
             AchievementTelemetryHooks.ReportFarmingActivity();
@@ -587,29 +594,28 @@ namespace FeaturesFarming
 
         private static Core.FarmingGearBonuses ResolvePlayerFarmingGearBonuses(InventoryComponent inventory)
         {
-            if (inventory == null || inventory.slots == null)
-            {
-                return default;
-            }
-
             int hoeTier = 0;
-            int waterCanTier = PlantWaterer.Instance != null ? 1 : 0;
+            int waterCanTier = PlantWaterer.Instance != null ? PlantWaterer.Instance.WatererLevel : 0;
 
-            for (int i = 0; i < inventory.slots.Count; i++)
+            if (inventory != null && inventory.slots != null)
             {
-                var slot = inventory.slots[i];
-                if (slot == null || slot.IsEmpty || slot.item == null) continue;
-                if (slot.item is ToolItemData tool)
+                for (int i = 0; i < inventory.slots.Count; i++)
                 {
-                    if (tool.isHoe) hoeTier = System.Math.Max(hoeTier, 1);
-                    if (string.Equals(tool.itemId, "tool_plant_waterer", System.StringComparison.OrdinalIgnoreCase))
-                        waterCanTier = System.Math.Max(waterCanTier, 1);
+                    var slot = inventory.slots[i];
+                    if (slot == null || slot.IsEmpty || slot.item == null) continue;
+                    if (slot.item is ToolItemData tool)
+                    {
+                        if (tool.isHoe) hoeTier = System.Math.Max(hoeTier, 1);
+                        if (string.Equals(tool.itemId, "tool_plant_waterer", System.StringComparison.OrdinalIgnoreCase))
+                            waterCanTier = System.Math.Max(waterCanTier, 1);
+                    }
                 }
             }
 
-            // Player starts with Straw Hat (+5% growth) and Farmer Suit (+10% crop drops)
+            var outfitService = ServiceLocator.Resolve<IOutfitStateService>();
+            bool hasHatEquipped = outfitService != null && outfitService.IsHatEquipped;
             return Core.FarmingGearBonusEvaluator.Evaluate(
-                hasStrawHat: true,
+                hasStrawHat: hasHatEquipped,
                 hasFarmerSuit: true,
                 hoeUpgradeTier: hoeTier,
                 waterCanUpgradeTier: waterCanTier);
@@ -799,10 +805,32 @@ namespace FeaturesFarming
         public void OnCropWithered() => WitherCrop();
 
         /// <summary>
+        /// Resets the farmland tile back to clean initial Untilled state (used on New Game / full state rollback).
+        /// </summary>
+        public void ResetTileState()
+        {
+            StopAllCoroutines();
+            isPlantingAction = false;
+            isHarvestingAction = false;
+            plantedSeed = null;
+            growthProgress = 0f;
+            currentTimer = 0f;
+            growthDuration = 30f;
+            _ripenedDuringOverdrive = false;
+            maturedTimestamp = -1f;
+            hasMaturedTimestamp = false;
+            lastVisualStage = -1;
+            SetState(TileState.Untilled);
+        }
+
+        /// <summary>
         /// Restores complete crop state (used by Save/Load system).
         /// </summary>
         public void RestoreCropState(TileState state, SeedItemData seed, float progress, float timer, float duration = -1f)
         {
+            StopAllCoroutines();
+            isPlantingAction = false;
+            isHarvestingAction = false;
             currentState = state;
             plantedSeed = seed;
 

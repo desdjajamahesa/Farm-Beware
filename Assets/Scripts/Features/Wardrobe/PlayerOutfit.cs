@@ -16,9 +16,10 @@ namespace FeaturesWardrobe
         public List<string> unlockedOutfitNames = new List<string>();
     }
 
-    public class PlayerOutfit : MonoBehaviour
+    public class PlayerOutfit : MonoBehaviour, FarmBeware.Core.Runtime.IOutfitStateService
     {
         public static PlayerOutfit Instance { get; private set; }
+        public bool IsHatEquipped => isHatEquipped;
 
         [Header("Setup")]
         [SerializeField] private GameObject characterModel;
@@ -52,6 +53,7 @@ namespace FeaturesWardrobe
                 return;
             }
             Instance = this;
+            FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.IOutfitStateService>(this);
 
             if (characterModel == null)
                 characterModel = FindCharacterModel();
