@@ -135,6 +135,15 @@ namespace FeaturesAchievements.UI
             return new AchievementSummarySnapshot(all.Count, unlockedCount, unclaimedCount, bossTrophyBitmask);
         }
 
+        public static int GetDisplaySortRank(in AchievementEntrySnapshot entry)
+        {
+            if (entry.IsClaimable)
+                return 0;
+            if (entry.HasReward && entry.RewardClaimed)
+                return 2;
+            return 1;
+        }
+
         public static void FilterEntries(
             IReadOnlyList<AchievementEntrySnapshot> source,
             AchievementCategory? categoryFilter,
@@ -145,22 +154,28 @@ namespace FeaturesAchievements.UI
             destination.Clear();
             if (source == null) return;
 
-            for (int i = 0; i < source.Count; i++)
+            for (int targetRank = 0; targetRank <= 2; targetRank++)
             {
-                AchievementEntrySnapshot entry = source[i];
-                if (categoryFilter.HasValue && entry.Category != categoryFilter.Value)
-                    continue;
+                for (int i = 0; i < source.Count; i++)
+                {
+                    AchievementEntrySnapshot entry = source[i];
+                    if (GetDisplaySortRank(in entry) != targetRank)
+                        continue;
 
-                if (stateFilter == AchievementStateFilter.Unlocked && !entry.IsUnlocked)
-                    continue;
+                    if (categoryFilter.HasValue && entry.Category != categoryFilter.Value)
+                        continue;
 
-                if (stateFilter == AchievementStateFilter.Claimable && !entry.IsClaimable)
-                    continue;
+                    if (stateFilter == AchievementStateFilter.Unlocked && !entry.IsUnlocked)
+                        continue;
 
-                if (stateFilter == AchievementStateFilter.Locked && entry.IsUnlocked)
-                    continue;
+                    if (stateFilter == AchievementStateFilter.Claimable && !entry.IsClaimable)
+                        continue;
 
-                destination.Add(entry);
+                    if (stateFilter == AchievementStateFilter.Locked && entry.IsUnlocked)
+                        continue;
+
+                    destination.Add(entry);
+                }
             }
         }
 

@@ -1926,7 +1926,7 @@ namespace FarmBeware.EditorTests
                     !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.FarmPerfectTiming) ||
                     !svc.IsUnlocked(FeaturesAchievements.Core.AchievementIds.SpecialEarlyBird) ||
                     wallet.CurrentGold != 0 ||
-                    svc.UnclaimedRewardCount != 1)
+                    svc.UnclaimedRewardCount != 3)
                 {
                     Debug.LogError($"[Test 128] First harvest hooks/manual-claim hold mismatch! Gold={wallet.CurrentGold}, Unclaimed={svc.UnclaimedRewardCount}");
                     return false;
@@ -1934,7 +1934,7 @@ namespace FarmBeware.EditorTests
 
                 if (!svc.TryClaimReward(FeaturesAchievements.Core.AchievementIds.FarmFirstHarvest) ||
                     wallet.CurrentGold != 2000 ||
-                    svc.UnclaimedRewardCount != 0)
+                    svc.UnclaimedRewardCount != 2)
                 {
                     Debug.LogError($"[Test 128] Manual claim for First Harvest failed! Gold={wallet.CurrentGold}");
                     return false;
@@ -1983,6 +1983,10 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
+                // Claim all remaining unlocked rewards before Save/Load so we can verify zero double-claims after round-trip
+                svc.TryClaimAllRewards();
+                int preSaveGold = wallet.CurrentGold;
+
                 // Verify idempotent non-reclaim across Save/Load
                 var snapshot = svc.ExportSavePayload();
                 svc.ResetAchievements();
@@ -1990,9 +1994,9 @@ namespace FarmBeware.EditorTests
                 AchievementTelemetryHooks.ReportCropHarvested("corn", 10, 2f, 6.2f);
                 if (svc.TryClaimReward(FeaturesAchievements.Core.AchievementIds.FarmMasterFarmer) ||
                     svc.TryClaimAllRewards() != 0 ||
-                    wallet.CurrentGold != 212000)
+                    wallet.CurrentGold != preSaveGold)
                 {
-                    Debug.LogError($"[Test 128] Reward double-claimed after save/load round-trip! Gold={wallet.CurrentGold}");
+                    Debug.LogError($"[Test 128] Reward double-claimed after save/load round-trip! Gold={wallet.CurrentGold}, Expected={preSaveGold}");
                     return false;
                 }
 
@@ -2350,14 +2354,14 @@ namespace FarmBeware.EditorTests
                 }
 
                 // Modal should auto-refresh Unlocked & Claimable filters when open
-                if (modalUi.Summary.UnlockedCount != 3 || modalUi.DisplayedEntries.Count != 3 || modalUi.Summary.UnclaimedRewardCount != 1)
+                if (modalUi.Summary.UnlockedCount != 3 || modalUi.DisplayedEntries.Count != 3 || modalUi.Summary.UnclaimedRewardCount != 3)
                 {
                     Debug.LogError($"[Test 129] AchievementsUI failed live refresh on unlock! Unlocked={modalUi.Summary.UnlockedCount}, Displayed={modalUi.DisplayedEntries.Count}, Unclaimed={modalUi.Summary.UnclaimedRewardCount}");
                     return false;
                 }
 
                 modalUi.SetStateFilter(FeaturesAchievements.UI.AchievementStateFilter.Claimable);
-                if (modalUi.DisplayedEntries.Count != 1 || modalUi.DisplayedEntries[0].Id != AchievementIds.FarmFirstHarvest)
+                if (modalUi.DisplayedEntries.Count != 3 || modalUi.DisplayedEntries[0].Id != AchievementIds.FarmFirstHarvest)
                 {
                     Debug.LogError($"[Test 129] Claimable filter mismatch! Displayed={modalUi.DisplayedEntries.Count}");
                     return false;
@@ -2371,22 +2375,36 @@ namespace FarmBeware.EditorTests
                 }
                 firstCardClaimBtn.onClick.Invoke();
 
-                if (wallet.CurrentGold != 2000 || modalUi.Summary.UnclaimedRewardCount != 0 || modalUi.DisplayedEntries.Count != 0)
+                if (wallet.CurrentGold != 2000 || modalUi.Summary.UnclaimedRewardCount != 2 || modalUi.DisplayedEntries.Count != 2)
                 {
                     Debug.LogError($"[Test 129] Btn_Claim click failed to claim or refresh UI! Gold={wallet.CurrentGold}, Unclaimed={modalUi.Summary.UnclaimedRewardCount}, Displayed={modalUi.DisplayedEntries.Count}");
                     return false;
                 }
 
-                // Unlock Green Thumb (+10,000 G) and claim via Btn_ClaimAll
+                // Verify All-filter 3-tier sort: Claimable first, Locked/Normal in catalog order, Claimed at bottom
+                modalUi.SetStateFilter(FeaturesAchievements.UI.AchievementStateFilter.All);
+                if (modalUi.DisplayedEntries.Count != 74 ||
+                    !modalUi.DisplayedEntries[0].IsClaimable ||
+                    !modalUi.DisplayedEntries[1].IsClaimable ||
+                    modalUi.DisplayedEntries[2].IsUnlocked ||
+                    modalUi.DisplayedEntries[73].Id != AchievementIds.FarmFirstHarvest ||
+                    !modalUi.DisplayedEntries[73].RewardClaimed)
+                {
+                    Debug.LogError($"[Test 129] Achievement sort order mismatch! First={modalUi.DisplayedEntries[0].Id}, Last={modalUi.DisplayedEntries[modalUi.DisplayedEntries.Count - 1].Id}");
+                    return false;
+                }
+                modalUi.SetStateFilter(FeaturesAchievements.UI.AchievementStateFilter.Claimable);
+
+                // Unlock Green Thumb (+10,000 G) and claim remaining via Btn_ClaimAll (Perfect Timing +2,500, Early Bird +1,000, Green Thumb +10,000)
                 AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 49, 20f, 10.0f);
                 var claimAllBtn = modalPanel.transform.Find("AchievementsModalCard/FilterSummaryBar/Btn_ClaimAll")?.GetComponent<UnityEngine.UI.Button>();
-                if (claimAllBtn == null || !claimAllBtn.interactable || modalUi.Summary.UnclaimedRewardCount != 1)
+                if (claimAllBtn == null || !claimAllBtn.interactable || modalUi.Summary.UnclaimedRewardCount != 3)
                 {
-                    Debug.LogError($"[Test 129] Btn_ClaimAll not interactable when Green Thumb is claimable! Unclaimed={modalUi.Summary.UnclaimedRewardCount}");
+                    Debug.LogError($"[Test 129] Btn_ClaimAll not interactable when rewards are claimable! Unclaimed={modalUi.Summary.UnclaimedRewardCount}");
                     return false;
                 }
                 claimAllBtn.onClick.Invoke();
-                if (wallet.CurrentGold != 12000 || modalUi.Summary.UnclaimedRewardCount != 0 || claimAllBtn.interactable)
+                if (wallet.CurrentGold != 18000 || modalUi.Summary.UnclaimedRewardCount != 0 || claimAllBtn.interactable)
                 {
                     Debug.LogError($"[Test 129] Btn_ClaimAll click failed! Gold={wallet.CurrentGold}, Unclaimed={modalUi.Summary.UnclaimedRewardCount}");
                     return false;

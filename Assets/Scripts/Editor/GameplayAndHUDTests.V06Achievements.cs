@@ -147,20 +147,21 @@ namespace FarmBeware.EditorTests
                 mgr.EnsureInitialized();
                 var svc = ServiceLocator.Resolve<IAchievementService>();
 
-                // 1. Unlock First Harvest (+2k), Green Thumb (+10k), Master Farmer (+200k + cosmetic)
+                // 1. Unlock First Harvest (+2k), Green Thumb (+10k), Dedicated Farmer (+2.5k), Master Farmer (+200k + cosmetic),
+                //    Sweet Potato Specialist (+2.5k)
                 AchievementTelemetryHooks.ReportDayChanged(1);
                 AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 1000, 15f, 10f);
 
                 if (wallet.CurrentGold != 0 ||
-                    svc.UnclaimedRewardCount != 3 ||
-                    svc.UnreadCount < 3 ||
+                    svc.UnclaimedRewardCount != 5 ||
+                    svc.UnreadCount < 5 ||
                     svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId))
                 {
                     Debug.LogError($"[Test V06-1] Rewards were auto-granted or unread/unclaimed mismatch! Gold={wallet.CurrentGold}, Unclaimed={svc.UnclaimedRewardCount}, Unread={svc.UnreadCount}");
                     return false;
                 }
 
-                // 2. Single claim + idempotency + Claim All
+                // 2. Single claim + idempotency + Claim All (also unlocks & claims EconRichFarmer +2.5k when gold crosses 10k)
                 if (!svc.TryClaimReward(AchievementIds.FarmFirstHarvest) ||
                     wallet.CurrentGold != 2000 ||
                     svc.TryClaimReward(AchievementIds.FarmFirstHarvest))
@@ -170,8 +171,8 @@ namespace FarmBeware.EditorTests
                 }
 
                 int claimedRest = svc.TryClaimAllRewards();
-                if (claimedRest != 2 ||
-                    wallet.CurrentGold != 212000 ||
+                if (claimedRest != 5 ||
+                    wallet.CurrentGold != 219500 ||
                     !svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId) ||
                     svc.UnclaimedRewardCount != 0)
                 {
@@ -216,7 +217,7 @@ namespace FarmBeware.EditorTests
 
                 if (!svc.IsRewardClaimed(AchievementIds.FarmFirstHarvest) ||
                     svc.TryClaimReward(AchievementIds.FarmFirstHarvest) ||
-                    svc.UnclaimedRewardCount != 0 ||
+                    svc.UnclaimedRewardCount != 1 ||
                     svc.UnreadCount != 0 ||
                     mgr.Engine.Counters.highestFarmlandPlotsUnlocked != 6)
                 {
