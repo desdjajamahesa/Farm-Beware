@@ -394,9 +394,9 @@ Sumber: [`Assets/Data/Items/`](../Assets/Data/Items/), [`DailyEconomyManager.cs`
 ### 7.1 Bibit & Hasil Panen
 | Tanaman | Waktu Tumbuh (Siang) | Panen / Plot | Beli Bibit / Jual | Harga Pasar Clean (`DailyEconomyManager`) | Harga Dirty (`50%`) | Order Board (`1.2× Clean`) |
 |---|---:|---|---:|---|---|---|
-| **Sweet Potato** | `240 s` (**4 menit**) | `1–3` *(rata-rata `2`)* | `150 G` / `75 G` | `375 – 500 G` *(base asset `375 G`)* | `~188 – 250 G` | `450 – 600 G / unit` |
-| **Taro** | `600 s` (**10 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `120 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
-| **Corn** | `600 s` (**10 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `50 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
+| **Sweet Potato** | `360 s` (**6 menit**) | `1–3` *(rata-rata `2`)* | `150 G` / `75 G` | `375 – 500 G` *(base asset `375 G`)* | `~188 – 250 G` | `450 – 600 G / unit` |
+| **Taro** | `900 s` (**15 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `120 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
+| **Corn** | `900 s` (**15 menit**) | `1–3` *(rata-rata `2`)* | `250 G` / `50 G` | `700 – 900 G` *(base asset `800 G`)* | `~350 – 450 G` | `840 – 1,080 G / unit` |
 
 - **Ekspansi Lahan (`HomesteadLogisticsEvaluator.GetLandExpansionCost`)**: Awal **`6` plot** terbuka (maks `16` plot, total **`298,000 G`**) dengan kurva bertingkat: Deed I `8,000 G` (`6→8`), Deed II `20,000 G` (`8→10`), Deed III `45,000 G` (`10→12`), Deed IV `85,000 G` (`12→14`), Deed V `140,000 G` (`14→16`). *(Harvest Moon memberi `+25%` kecepatan tumbuh siang keesokan harinya).*
 
@@ -458,8 +458,8 @@ Sumber: [`DayNightTimeManager.cs`](../Assets/Scripts/Features/Time/DayNightTimeM
 
 | Parameter | Nilai | Keterangan |
 |---|---:|---|
-| **Durasi Fase Siang** | `720 s` (**12 menit real**) | `06:00 -> 18:00` in-game (`1 menit real = 60 menit in-game`) |
-| **Dusk Bell** | Menit ke-`10:00` (`600 s`) | `16:00` in-game; peringatan 2 menit menuju malam |
-| **Auto-Sleep / Curfew** | Menit ke-`12:00` (`720 s`) | `18:00` in-game; Early Sleep sebelum Dusk Bell memberi buff *Well-Rested* (`+10% Stamina Regen` di Wave 1) |
+| **Durasi Fase Siang** | `1080 s` (**18 menit real**) | `06:00 -> 18:00` in-game (`1.5 menit real = 60 menit in-game`) |
+| **Dusk Bell** | Menit ke-`15:00` (`900 s`) | `16:00` in-game; peringatan 3 menit menuju malam |
+| **Auto-Sleep / Curfew** | Menit ke-`18:00` (`1080 s`) | `18:00` in-game; Early Sleep sebelum Dusk Bell memberi buff *Well-Rested* (`+10% Stamina Regen` di Wave 1) |
 | **Mode Jam HUD** (`T` / `9`) | `60s` / `30s` / `15s` | Mengubah langkah tampilan jam HUD tanpa mengubah laju hari |
 | **Fast-Forward Testing** (`0`) | `8×` speed multiplier | Mempercepat waktu siang, pertumbuhan tanaman, sink, dan kompor |

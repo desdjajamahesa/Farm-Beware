@@ -75,10 +75,10 @@ namespace FeaturesTime
         #region Serialized Configuration
 
         [Header("1. Time Progression Settings")]
-        [Tooltip("Total durasi dunia nyata (dalam detik) untuk fase siang (06:00 s/d 18:00). Default 720 detik = 12 menit real (V0.4).")]
-        [SerializeField] private float daytimeDurationRealSeconds = 720f;
+        [Tooltip("Total durasi dunia nyata (dalam detik) untuk fase siang (06:00 s/d 18:00). Default 1080 detik = 18 menit real.")]
+        [SerializeField] private float daytimeDurationRealSeconds = 1080f;
 
-        [Tooltip("Jika true, simulasi waktu berjalan secara realtime kontinu pada siang hari sesuai linimasa (12 menit real = 12 jam in-game).")]
+        [Tooltip("Jika true, simulasi waktu berjalan secara realtime kontinu pada siang hari sesuai linimasa (18 menit real = 12 jam in-game).")]
         [SerializeField] private bool useContinuousTime = true;
 
         [Tooltip("Hari awal kalender saat game dimulai.")]
