@@ -77,6 +77,7 @@ namespace FeaturesStoryline
         private float _baselineFogDensity;
         private bool _baselineAtmosphereCached = false;
         private bool _isAtmosphereOverridden = false;
+        private bool _pendingBaselineAtmosphereCapture = false;
 
         private readonly StorylineEngine _engine = new StorylineEngine();
         private StorylineEngine _wiredEngine;
@@ -156,12 +157,13 @@ namespace FeaturesStoryline
                 DontDestroyOnLoad(gameObject);
             }
 
-            CacheBaselineAtmosphere();
+            _pendingBaselineAtmosphereCapture = true;
             Initialize();
         }
 
         public void CacheBaselineAtmosphere()
         {
+            _pendingBaselineAtmosphereCapture = false;
             if (_baselineAtmosphereCached || _isAtmosphereOverridden)
             {
                 return;
@@ -170,18 +172,57 @@ namespace FeaturesStoryline
             _baselineAmbientLight = RenderSettings.ambientLight;
             _baselineFogDensity = RenderSettings.fogDensity;
             _baselineAtmosphereCached = true;
-            Debug.Log($"[StorylineManager] 🌤️ Cached baseline atmosphere: Ambient={_baselineAmbientLight}, Fog={_baselineFogDensity}");
+            Debug.Log($"[StorylineManager] Cached baseline atmosphere: Ambient={_baselineAmbientLight}, Fog={_baselineFogDensity}");
         }
 
         public void RestoreAtmosphere()
         {
-            if (_isAtmosphereOverridden && _baselineAtmosphereCached)
+            if (!_isAtmosphereOverridden)
+            {
+                return;
+            }
+
+            _isAtmosphereOverridden = false;
+
+            if (TryRestoreAtmosphereViaLightingSystem())
+            {
+                _baselineAmbientLight = RenderSettings.ambientLight;
+                _baselineFogDensity = RenderSettings.fogDensity;
+                _baselineAtmosphereCached = true;
+                Debug.Log("[StorylineManager] Restored atmosphere via active lighting system.");
+                return;
+            }
+
+            if (_baselineAtmosphereCached)
             {
                 RenderSettings.ambientLight = _baselineAmbientLight;
                 RenderSettings.fogDensity = _baselineFogDensity;
-                _isAtmosphereOverridden = false;
-                Debug.Log("[StorylineManager] 🌤️ Restored baseline atmosphere settings.");
+                Debug.Log("[StorylineManager] Restored baseline atmosphere settings.");
             }
+        }
+
+        private bool TryRestoreAtmosphereViaLightingSystem()
+        {
+            if (!Application.isPlaying)
+            {
+                return false;
+            }
+
+            var director = Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance;
+            if (director != null && director.isActiveAndEnabled)
+            {
+                director.ForceSyncCurrentAtmosphere();
+                return true;
+            }
+
+            var lightingController = FindFirstObjectByType<FeaturesTime.Atmosphere.DayNightLightingController>();
+            if (lightingController != null && lightingController.isActiveAndEnabled)
+            {
+                lightingController.ApplyPresetInstant(IsNightPhase() ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
+                return true;
+            }
+
+            return false;
         }
 
         public void Initialize()
@@ -266,17 +307,12 @@ namespace FeaturesStoryline
 
             _baselineAtmosphereCached = false;
             _isAtmosphereOverridden = false;
-            CacheBaselineAtmosphere();
+            _pendingBaselineAtmosphereCapture = true;
 
             SubscribeToGameEvents();
 
             int currentDay = GetCurrentGameDay();
             SyncDayProgress(currentDay);
-
-            if (currentDay >= 91)
-            {
-                ApplyAtmosphericEffects(currentDay);
-            }
 
             int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
             if (threats == 0)
@@ -312,6 +348,32 @@ namespace FeaturesStoryline
                     EvaluateTrigger(StoryTriggerType.Dawn, currentDay);
                 }
             }
+
+            if (!_baselineAtmosphereCached && !_isAtmosphereOverridden)
+            {
+                _pendingBaselineAtmosphereCapture = true;
+            }
+        }
+
+        private void Update()
+        {
+            if (!_pendingBaselineAtmosphereCapture)
+            {
+                return;
+            }
+
+            _pendingBaselineAtmosphereCapture = false;
+
+            if (!_baselineAtmosphereCached && !_isAtmosphereOverridden)
+            {
+                CacheBaselineAtmosphere();
+            }
+
+            int currentDay = GetCurrentGameDay();
+            if (currentDay >= 91 && !_engine.HasCompletedDay100Ending)
+            {
+                ApplyAtmosphericEffects(currentDay);
+            }
         }
 
         /// <summary>
@@ -328,8 +390,8 @@ namespace FeaturesStoryline
             _pendingNonModalBeats.Clear();
             _pendingDay100EpilogueCutscene = false;
             _pendingBossFocusPosition = null;
-            _isAtmosphereOverridden = false;
             RestoreAtmosphere();
+            _isAtmosphereOverridden = false;
             Debug.Log("[StorylineManager] 🔄 Narrative state and FactBoard fully reset for fresh session.");
         }
 
@@ -1516,13 +1578,17 @@ namespace FeaturesStoryline
         {
             if (!overrideDay5Atmosphere) return;
 
-            CacheBaselineAtmosphere();
-
             if (day >= 91 && !_engine.HasCompletedDay100Ending)
             {
+                _pendingBaselineAtmosphereCapture = false;
+                if (!_baselineAtmosphereCached)
+                {
+                    CacheBaselineAtmosphere();
+                }
+
                 RenderSettings.ambientLight = day5AmbientColor;
                 _isAtmosphereOverridden = true;
-                Debug.Log("[StorylineManager] 🩸 Applied Arc 10 (Days 91-100) Crimson Horizon atmosphere.");
+                Debug.Log("[StorylineManager] Applied Arc 10 (Days 91-100) Crimson Horizon atmosphere.");
             }
             else if (_isAtmosphereOverridden)
             {

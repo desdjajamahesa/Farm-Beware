@@ -22,6 +22,12 @@ namespace Features.Time.Atmosphere
     {
         public static LightingAndAtmosphereDirector Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+        }
+
         #region Serialized Fields
 
         [Header("Target Light References")]
@@ -299,16 +305,15 @@ namespace Features.Time.Atmosphere
             }
 
             // Explicit check if system is in Night phase
-            bool isNightPhase = (currentPhase == DayPhase.Night) ||
-                               (registeredTimeService != null && registeredTimeService.IsNight);
+            bool isNightPhase = (registeredTimeService != null)
+                ? (registeredTimeService.IsNight || registeredTimeService.CurrentPhase == DayPhase.Night)
+                : (currentPhase == DayPhase.Night);
 
             bool isDay = !isNightPhase && (hour >= sunriseHour && hour < sunsetHour);
 
             // Always evaluate and dispatch character night highlight weight (Zero-GC)
             float highlightWeight = isNightPhase ? 1.0f : EvaluateNightHighlightWeight(hour);
             DispatchNightHighlightWeight(highlightWeight);
-
-            if (sunLight == null) return;
 
             if (isDay)
             {
@@ -335,6 +340,10 @@ namespace Features.Time.Atmosphere
                 {
                     SyncRenderSettingsDiscrete(activeTheme);
                 }
+                else
+                {
+                    ApplyDefaultDayAmbientAndFog();
+                }
 
                 // Subordinate controllers in Day
                 if (outdoorLighting != null) outdoorLighting.ApplyInstant(TimeManager.DayPhase.Day);
@@ -347,6 +356,10 @@ namespace Features.Time.Atmosphere
                 if (nightTheme != null)
                 {
                     SyncRenderSettingsDiscrete(nightTheme);
+                }
+                else
+                {
+                    ApplyDefaultNightAmbientAndFog();
                 }
 
                 // Subordinate controllers in Night
@@ -432,6 +445,84 @@ namespace Features.Time.Atmosphere
             }
         }
 
+        /// <summary>
+        /// Clears cached RenderSettings values so the next sync re-applies external overrides (e.g., Storyline crimson sky).
+        /// </summary>
+        public void InvalidateRenderSettingsCache()
+        {
+            cachedSkyColor = Color.clear;
+            cachedEquatorColor = Color.clear;
+            cachedGroundColor = Color.clear;
+            cachedFogColor = Color.clear;
+            cachedFogStart = -1f;
+            cachedFogEnd = -1f;
+        }
+
+        /// <summary>
+        /// Forces immediate re-evaluation and application of RenderSettings and lights for the active time phase.
+        /// </summary>
+        public void ForceSyncCurrentAtmosphere()
+        {
+            InvalidateRenderSettingsCache();
+
+            if (registeredTimeService == null)
+            {
+                registeredTimeService = ServiceLocator.Resolve<ITimeService>();
+            }
+
+            if (registeredTimeService != null)
+            {
+                bool isNight = registeredTimeService.IsNight || registeredTimeService.CurrentPhase == DayPhase.Night;
+                currentPhase = registeredTimeService.CurrentPhase;
+                if (isNight)
+                {
+                    ApplyPresetInstant(DayPhase.Night);
+                }
+                else if (registeredTimeService.UseContinuousTime)
+                {
+                    EvaluateSunParameters(registeredTimeService.CurrentHour);
+                }
+                else
+                {
+                    ApplyPresetInstant(currentPhase);
+                }
+                return;
+            }
+
+            if (TimeManager.Instance != null)
+            {
+                ApplyPresetInstant(TimeManager.Instance.currentPhase);
+            }
+            else
+            {
+                ApplyPresetInstant(currentPhase);
+            }
+        }
+
+        private void ApplyDefaultDayAmbientAndFog()
+        {
+            ApplyAmbientAndFogDiscrete(
+                new Color(0.70f, 0.74f, 0.80f),
+                new Color(0.55f, 0.52f, 0.48f),
+                new Color(0.35f, 0.32f, 0.28f),
+                new Color(0.65f, 0.72f, 0.80f),
+                35f,
+                120f
+            );
+        }
+
+        private void ApplyDefaultNightAmbientAndFog()
+        {
+            ApplyAmbientAndFogDiscrete(
+                new Color(0.36f, 0.40f, 0.55f),
+                new Color(0.26f, 0.30f, 0.42f),
+                new Color(0.22f, 0.24f, 0.28f),
+                new Color(0.18f, 0.24f, 0.34f),
+                52f,
+                115f
+            );
+        }
+
         #endregion
 
         #region Public API & Instant Preset Application
@@ -460,14 +551,7 @@ namespace Features.Time.Atmosphere
                 else
                 {
                     ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
-                    ApplyAmbientAndFogDiscrete(
-                        new Color(0.36f, 0.40f, 0.55f),
-                        new Color(0.26f, 0.30f, 0.42f),
-                        new Color(0.22f, 0.24f, 0.28f),
-                        new Color(0.18f, 0.24f, 0.34f),
-                        52f,
-                        115f
-                    );
+                    ApplyDefaultNightAmbientAndFog();
                 }
             }
             else if (registeredTimeService != null && registeredTimeService.UseContinuousTime)
@@ -493,14 +577,7 @@ namespace Features.Time.Atmosphere
                 else
                 {
                     ApplyLightParameters(50f, -30f, new Color(1.0f, 0.95f, 0.88f), 1.0f);
-                    ApplyAmbientAndFogDiscrete(
-                        new Color(0.70f, 0.74f, 0.80f),
-                        new Color(0.55f, 0.52f, 0.48f),
-                        new Color(0.35f, 0.32f, 0.28f),
-                        new Color(0.65f, 0.72f, 0.80f),
-                        35f,
-                        120f
-                    );
+                    ApplyDefaultDayAmbientAndFog();
                 }
             }
 
