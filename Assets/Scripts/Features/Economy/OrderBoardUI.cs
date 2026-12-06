@@ -117,7 +117,8 @@ namespace FeaturesEconomy
                 playerInventory.OnInventoryChanged += HandleDataChanged;
             }
 
-            var wallet = PlayerWallet.Instance ?? ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
+            PlayerWallet wallet = PlayerWallet.Instance;
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
             if (wallet != null)
             {
                 wallet.OnGoldChanged -= UpdateGoldDisplay;
@@ -132,7 +133,7 @@ namespace FeaturesEconomy
             Cursor.lockState = CursorLockMode.None;
 
             isOpen = true;
-            ModalStackManager.Instance?.Push(this);
+            if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
             if (boardPanel != null)
             {
                 boardPanel.SetActive(true);
@@ -144,7 +145,10 @@ namespace FeaturesEconomy
         public void CloseBoard()
         {
             isOpen = false;
-            ModalStackManager.Instance?.PopSpecific(this);
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
             if (boardPanel != null)
             {
                 boardPanel.SetActive(false);
@@ -319,7 +323,8 @@ namespace FeaturesEconomy
             if (activeBoard == null) return;
 
             playerInventory = ResolvePlayerInventory();
-            var wallet = PlayerWallet.Instance ?? ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
+            PlayerWallet wallet = PlayerWallet.Instance;
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
 
             if (activeBoard.TryFulfillOrder(slotIndex, playerInventory, wallet, out _, out string msg))
             {
@@ -519,6 +524,7 @@ namespace FeaturesEconomy
         {
             if (boardPanel != null)
             {
+                ResolveChildReferences();
                 BindButtons();
                 return;
             }
@@ -691,19 +697,26 @@ namespace FeaturesEconomy
             boardPanel.SetActive(false);
         }
 
+        private static T FindChildComponent<T>(Transform parent, string path) where T : Component
+        {
+            if (parent == null || string.IsNullOrEmpty(path)) return null;
+            Transform child = parent.Find(path);
+            return child != null ? child.GetComponent<T>() : null;
+        }
+
         private void ResolveChildReferences()
         {
             if (boardPanel == null) return;
             Transform card = boardPanel.transform.Find("OrderBoardModalCard");
-            backdropButton ??= boardPanel.transform.Find("BackdropDimmer")?.GetComponent<Button>();
+            if (backdropButton == null) backdropButton = FindChildComponent<Button>(boardPanel.transform, "BackdropDimmer");
             if (card == null) return;
 
-            closeButton ??= card.Find("HeaderBar/Btn_XClose")?.GetComponent<Button>();
-            bottomCloseButton ??= card.Find("BottomBar/Btn_CloseBoard")?.GetComponent<Button>();
-            goldBalanceText ??= card.Find("GoldPill/GoldText")?.GetComponent<TextMeshProUGUI>();
-            marketSummaryText ??= card.Find("MarketRatePill/RateSummary")?.GetComponent<TextMeshProUGUI>();
-            toastBannerText ??= card.Find("ToastBannerText")?.GetComponent<TextMeshProUGUI>();
-            ordersContainer ??= card.Find("OrderScrollView/Viewport/OrdersContent");
+            if (closeButton == null) closeButton = FindChildComponent<Button>(card, "HeaderBar/Btn_XClose");
+            if (bottomCloseButton == null) bottomCloseButton = FindChildComponent<Button>(card, "BottomBar/Btn_CloseBoard");
+            if (goldBalanceText == null) goldBalanceText = FindChildComponent<TextMeshProUGUI>(card, "GoldPill/GoldText");
+            if (marketSummaryText == null) marketSummaryText = FindChildComponent<TextMeshProUGUI>(card, "MarketRatePill/RateSummary");
+            if (toastBannerText == null) toastBannerText = FindChildComponent<TextMeshProUGUI>(card, "ToastBannerText");
+            if (ordersContainer == null) ordersContainer = card.Find("OrderScrollView/Viewport/OrdersContent");
         }
 
         private void BindButtons()

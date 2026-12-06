@@ -336,11 +336,23 @@ namespace FeaturesAchievements.UI
             {
                 toastRoot = existing.gameObject;
                 _ownsProceduralRoot = false;
-                toastCanvasGroup ??= toastRoot.GetComponent<CanvasGroup>();
-                toastButton ??= toastRoot.GetComponent<UnityEngine.UI.Button>();
-                headerText ??= toastRoot.transform.Find("HeaderText")?.GetComponent<TextMeshProUGUI>();
-                titleText ??= toastRoot.transform.Find("TitleText")?.GetComponent<TextMeshProUGUI>();
-                detailText ??= toastRoot.transform.Find("DetailText")?.GetComponent<TextMeshProUGUI>();
+                if (toastCanvasGroup == null) toastCanvasGroup = toastRoot.GetComponent<CanvasGroup>();
+                if (toastButton == null) toastButton = toastRoot.GetComponent<UnityEngine.UI.Button>();
+                if (headerText == null)
+                {
+                    Transform ht = toastRoot.transform.Find("HeaderText");
+                    if (ht != null) headerText = ht.GetComponent<TextMeshProUGUI>();
+                }
+                if (titleText == null)
+                {
+                    Transform tt = toastRoot.transform.Find("TitleText");
+                    if (tt != null) titleText = tt.GetComponent<TextMeshProUGUI>();
+                }
+                if (detailText == null)
+                {
+                    Transform dt = toastRoot.transform.Find("DetailText");
+                    if (dt != null) detailText = dt.GetComponent<TextMeshProUGUI>();
+                }
                 BindButton();
                 return;
             }

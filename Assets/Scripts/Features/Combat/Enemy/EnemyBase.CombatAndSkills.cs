@@ -199,7 +199,10 @@ namespace FeaturesCombat
             isPerformingSkill = false;
             lastAttackTime = Time.time;
             skillCooldownTimer = Mathf.Min(skillCooldownTimer, Mathf.Max(0f, GetSkillCooldown() - 1.2f));
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), false);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), false);
+            }
         }
 
         /// <summary>
@@ -317,7 +320,10 @@ namespace FeaturesCombat
             isPerformingSkill = false;
             lastAttackTime = Time.time;
             skillCooldownTimer = Mathf.Min(skillCooldownTimer, Mathf.Max(0f, GetSkillCooldown() - 1.2f));
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), true);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), true);
+            }
         }
 
         /// <summary>
@@ -431,7 +437,10 @@ namespace FeaturesCombat
             isPerformingSkill = false;
             lastAttackTime = Time.time;
             skillCooldownTimer = Mathf.Min(skillCooldownTimer, Mathf.Max(0f, GetSkillCooldown() - 1.2f));
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), true);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), true);
+            }
         }
 
         private float GetSkillCooldown()
@@ -487,7 +496,10 @@ namespace FeaturesCombat
                     }
                     else
                     {
-                        NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), false);
+                        if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), false);
+            }
                     }
                     break;
 
@@ -707,7 +719,10 @@ namespace FeaturesCombat
             yield return new WaitForSeconds(0.35f);
             isPerformingSkill = false;
             lastAttackTime = Time.time + 0.6f;
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), false);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), false);
+            }
         }
 
         private IEnumerator RoutineTrackingBeam()
@@ -810,7 +825,10 @@ namespace FeaturesCombat
             CurrentWindupProgress = 0f;
             isPerformingSkill = false;
             lastAttackTime = Time.time + 0.6f;
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), false);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), false);
+            }
         }
 
         private IEnumerator RoutineRootGuard()
@@ -896,7 +914,10 @@ namespace FeaturesCombat
             IsTrackingLocked = false;
             isPerformingSkill = false;
             lastAttackTime = Time.time + 0.8f;
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), false);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), false);
+            }
         }
 
         private IEnumerator RoutineKernelShot()
@@ -954,7 +975,10 @@ namespace FeaturesCombat
             yield return new WaitForSeconds(0.3f);
             isPerformingSkill = false;
             lastAttackTime = Time.time + 0.6f;
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), true);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), true);
+            }
         }
 
         private IEnumerator RoutineCornHeavensFall()
@@ -1011,7 +1035,10 @@ namespace FeaturesCombat
             IsTrackingLocked = false;
             isPerformingSkill = false;
             lastAttackTime = Time.time + 0.8f;
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseToken(gameObject.GetInstanceID(), true);
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseToken(gameObject.GetInstanceID(), true);
+            }
         }
     }
 }

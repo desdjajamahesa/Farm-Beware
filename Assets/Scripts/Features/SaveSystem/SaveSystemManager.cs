@@ -848,11 +848,13 @@ namespace FeaturesSaveSystem
             var buffService = ServiceLocator.Resolve<IBuffStateService>() ?? ServiceLocator.Resolve<IPlayerContext>()?.GetPlayerComponent<IBuffStateService>();
             buffService?.ClearAllBuffs();
 
-            var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
-            kitchenSink?.ResetSinkState();
+            var kitchenSink = KitchenSinkInteractable.Instance;
+            if (kitchenSink == null) kitchenSink = FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            if (kitchenSink != null) kitchenSink.ResetSinkState();
 
-            var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
-            kitchenStove?.ResetStoveState();
+            var kitchenStove = KitchenStove.Instance;
+            if (kitchenStove == null) kitchenStove = FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            if (kitchenStove != null) kitchenStove.ResetStoveState();
         }
 
         #endregion

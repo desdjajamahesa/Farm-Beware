@@ -494,7 +494,8 @@ namespace FeaturesFarming
 
         private ItemData GetWatererItemData()
         {
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
             return db != null ? db.GetItem("tool_plant_waterer") : null;
         }
 

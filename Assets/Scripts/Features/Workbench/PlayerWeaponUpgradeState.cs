@@ -285,7 +285,7 @@ namespace FeaturesWorkbench
             var node1 = EquipmentUpgradeEvaluator.GetNodeInfo(path, 1);
             if (!string.IsNullOrEmpty(node1.RequiredMaterialId) && node1.RequiredMaterialCount > 0)
             {
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ResolveItemDatabase();
                 var mat = db?.GetItem(node1.RequiredMaterialId);
                 int matCount = (mat != null && inv != null) ? inv.CountItem(mat) : 0;
                 if (matCount < node1.RequiredMaterialCount)
@@ -320,6 +320,13 @@ namespace FeaturesWorkbench
 
             OnUpgradesChanged?.Invoke();
             return true;
+        }
+
+        private static ItemDatabase ResolveItemDatabase()
+        {
+            ItemDatabase db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            return db;
         }
 
         public bool UpgradeActiveSpecialization(InventoryComponent inv = null)
@@ -358,7 +365,8 @@ namespace FeaturesWorkbench
             ItemData requiredItem = null;
             if (!string.IsNullOrEmpty(nodeInfo.RequiredMaterialId) && nodeInfo.RequiredMaterialCount > 0)
             {
-                requiredItem = ItemDatabase.Instance?.GetItem(nodeInfo.RequiredMaterialId);
+                var db = ResolveItemDatabase();
+                requiredItem = db != null ? db.GetItem(nodeInfo.RequiredMaterialId) : null;
                 if (requiredItem == null || inv == null || inv.CountItem(requiredItem) < nodeInfo.RequiredMaterialCount)
                 {
                     Debug.LogWarning($"[PlayerWeaponUpgradeState] Insufficient materials ({nodeInfo.RequiredMaterialId} x{nodeInfo.RequiredMaterialCount})!");
@@ -380,7 +388,7 @@ namespace FeaturesWorkbench
             // Corn Doctrine Node 1 rewards the Homestead Slingshot
             if (activeSpecialization == SpecializationPath.Corn && specializationNodeLevel == 1)
             {
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ResolveItemDatabase();
                 var slingshot = db?.GetItem("tool_weapon_corn_repeater");
                 if (slingshot != null)
                 {

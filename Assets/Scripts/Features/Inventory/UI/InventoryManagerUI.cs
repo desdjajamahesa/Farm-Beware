@@ -362,11 +362,14 @@ public class InventoryManagerUI : MonoBehaviour, IModalWindow
         if (isPlayerOpen)
         {
             frameInventoryOpened = Time.frameCount;
-            ModalStackManager.Instance?.Push(this);
+            if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
         }
         else
         {
-            ModalStackManager.Instance?.PopSpecific(this);
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
         }
 
@@ -574,7 +577,7 @@ if (customPanel != null)
         if (pc != null) pc.AddInputLock("InventoryUI");
 
         SetCursorFree(true);
-        ModalStackManager.Instance?.Push(this);
+        if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
         UpdateUI();
     }
 
@@ -682,7 +685,7 @@ if (customPanel != null)
         if (pcCabinet != null) pcCabinet.AddInputLock("InventoryUI");
 
         SetCursorFree(true);
-        ModalStackManager.Instance?.Push(this);
+        if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
         UpdateUI();
     }
 
@@ -693,7 +696,10 @@ if (customPanel != null)
     public void CloseAllUI()
     {
         isPlayerOpen = false;
-        ModalStackManager.Instance?.PopSpecific(this);
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
         UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
 
         // Close all panels

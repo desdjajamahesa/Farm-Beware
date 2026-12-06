@@ -16,6 +16,34 @@ namespace FeaturesSaveSystem
     {
         #region Game State Capture & Apply
 
+        private static GameObject FindPlayerGameObject()
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
+            return player;
+        }
+
+        private static KitchenSinkInteractable ResolveKitchenSink()
+        {
+            KitchenSinkInteractable sink = KitchenSinkInteractable.Instance;
+            if (sink == null) sink = FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            return sink;
+        }
+
+        private static KitchenStove ResolveKitchenStove()
+        {
+            KitchenStove stove = KitchenStove.Instance;
+            if (stove == null) stove = FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            return stove;
+        }
+
+        private static ItemDatabase ResolveItemDatabase()
+        {
+            ItemDatabase db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            return db;
+        }
+
         private GameSaveData CaptureCurrentGameState()
         {
             var data = new GameSaveData
@@ -24,7 +52,7 @@ namespace FeaturesSaveSystem
             };
 
             // 1. Player Transform & Stats & Inventory
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = FindPlayerGameObject();
             if (player != null)
             {
                 data.playerPosX = player.transform.position.x;
@@ -278,7 +306,7 @@ namespace FeaturesSaveSystem
             }
 
             // 9b. Kitchen Sink Washing & Bottle Refill State
-            var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            var kitchenSink = ResolveKitchenSink();
             if (kitchenSink != null)
             {
                 data.kitchenSinkLevel = kitchenSink.SinkLevel;
@@ -306,7 +334,7 @@ namespace FeaturesSaveSystem
             }
 
             // 9c. Kitchen Stove Active Burners & Output State
-            var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            var kitchenStove = ResolveKitchenStove();
             if (kitchenStove != null)
             {
                 data.kitchenStoveLevel = kitchenStove.StoveLevel;
@@ -321,7 +349,9 @@ namespace FeaturesSaveSystem
                     string recName = slot.activeRecipe != null
                         ? (!string.IsNullOrEmpty(slot.activeRecipe.recipeName) ? slot.activeRecipe.recipeName : slot.activeRecipe.name)
                         : "";
-                    ItemData outItem = slot.HasOutput ? slot.outputSlot.item : slot.activeRecipe?.output;
+                    ItemData outItem = slot.HasOutput
+                        ? slot.outputSlot.item
+                        : (slot.activeRecipe != null ? slot.activeRecipe.output : null);
                     string outId = outItem != null
                         ? (!string.IsNullOrEmpty(outItem.itemId) ? outItem.itemId : outItem.name)
                         : "";
@@ -425,7 +455,7 @@ namespace FeaturesSaveSystem
         private void ApplyLoadedGameState(GameSaveData data)
         {
             // 1. Player Transform & Physics (Clean Teleport with linear/angular velocity reset)
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = FindPlayerGameObject();
             if (player != null)
             {
                 Vector3 targetPos = new Vector3(data.playerPosX, data.playerPosY, data.playerPosZ);
@@ -527,12 +557,15 @@ namespace FeaturesSaveSystem
                     if (data.equippedSlots != null)
                     {
                         var db = ItemDatabase.Instance;
-                        foreach (var eq in data.equippedSlots)
+                        if (db != null)
                         {
-                            var item = db?.GetItem(eq.itemId);
-                            if (item != null)
+                            foreach (var eq in data.equippedSlots)
                             {
-                                au.EquipItem((EquipmentSlotType)eq.slotType, item, out _);
+                                var item = db.GetItem(eq.itemId);
+                                if (item != null)
+                                {
+                                    au.EquipItem((EquipmentSlotType)eq.slotType, item, out _);
+                                }
                             }
                         }
                     }
@@ -583,8 +616,8 @@ namespace FeaturesSaveSystem
 
             // 5. Restore & clamp V0.4 Kitchen/Water upgrade levels (>= 1 for backward-compat with Alpha 0.3.0 saves)
             //    BEFORE restoring water volumes, sink state, and active stove burner slots!
-            var kitchenSink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
-            var kitchenStove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            var kitchenSink = ResolveKitchenSink();
+            var kitchenStove = ResolveKitchenStove();
             RestoreV04HomesteadLevelsAndWater(
                 data,
                 kitchenSink,
@@ -635,7 +668,10 @@ namespace FeaturesSaveSystem
             }
 
             // Cancel any DayTransitionUI fade so no false 'Morning' banner is shown
-            DayTransitionUI.Instance?.CancelTransition();
+            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null)
+            {
+                DayTransitionUI.Instance.CancelTransition();
+            }
 
             // 9. Time & Day State
             var phase = (TimeManager.DayPhase)data.currentPhase;
@@ -688,8 +724,14 @@ namespace FeaturesSaveSystem
             }
 
             // 11. Combat & Night Brawl
-            FeaturesCombat.UI.EnemyHealthBarManager.Instance?.ReleaseAllBars();
-            FeaturesCombat.UI.BossHealthBarManager.Instance?.ClearAllBosses();
+            if (FeaturesCombat.UI.EnemyHealthBarManager.Instance != null)
+            {
+                FeaturesCombat.UI.EnemyHealthBarManager.Instance.ReleaseAllBars();
+            }
+            if (FeaturesCombat.UI.BossHealthBarManager.Instance != null)
+            {
+                FeaturesCombat.UI.BossHealthBarManager.Instance.ClearAllBosses();
+            }
 
             if (FeaturesCombat.NightBrawlManager.Instance != null)
             {
@@ -759,7 +801,7 @@ namespace FeaturesSaveSystem
             var beds = FindObjectsByType<FeaturesInteraction.BedInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             foreach (var b in beds)
             {
-                b?.UpdateLabel();
+                if (b != null) b.UpdateLabel();
             }
 
             // 14. Wardrobe Outfit & Hat
@@ -1182,7 +1224,7 @@ namespace FeaturesSaveSystem
 
         private string GetCurrentPlayerLocationName()
         {
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = FindPlayerGameObject();
             if (player != null)
             {
                 var zone = player.GetComponentInChildren<InteractionZone>();
@@ -1207,7 +1249,7 @@ namespace FeaturesSaveSystem
         {
             if (string.IsNullOrEmpty(itemId)) return null;
 
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
             if (db != null)
             {
                 var item = db.GetItem(itemId);
@@ -1242,7 +1284,7 @@ namespace FeaturesSaveSystem
             var fct = ServiceLocator.Resolve<IFloatingTextService>();
             if (fct != null)
             {
-                var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                var player = FindPlayerGameObject();
                 Vector3 pos = player != null ? player.transform.position + Vector3.up * 1.8f : Vector3.zero;
                 fct.SpawnText(pos, msg, col);
             }

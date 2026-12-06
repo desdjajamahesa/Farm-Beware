@@ -322,6 +322,7 @@ namespace FarmBeware.Features.Quest.UI
         {
             if (questLogRoot != null)
             {
+                ResolveExistingReferences();
                 BindButtons();
                 return;
             }
@@ -965,6 +966,13 @@ namespace FarmBeware.Features.Quest.UI
             }
         }
 
+        private static T FindChildComponent<T>(Transform parent, string path) where T : Component
+        {
+            if (parent == null || string.IsNullOrEmpty(path)) return null;
+            Transform child = parent.Find(path);
+            return child != null ? child.GetComponent<T>() : null;
+        }
+
         private void ResolveExistingReferences()
         {
             if (questLogRoot == null) return;
@@ -972,18 +980,18 @@ namespace FarmBeware.Features.Quest.UI
             Transform card = questLogRoot.transform.Find("QuestLogModalCard");
             if (card == null) return;
 
-            summaryText ??= card.Find("FilterSummaryBar/SummaryText")?.GetComponent<TextMeshProUGUI>();
-            closeXButton ??= card.Find("HeaderBar/Btn_XClose")?.GetComponent<UnityEngine.UI.Button>();
-            closeFooterButton ??= card.Find("FooterBar/Btn_CloseFooter")?.GetComponent<UnityEngine.UI.Button>();
-            backdropButton ??= questLogRoot.transform.Find("BackdropDimmer")?.GetComponent<UnityEngine.UI.Button>();
-            filterAllButton ??= card.Find("FilterSummaryBar/FilterTabs/Btn_Filter_All")?.GetComponent<UnityEngine.UI.Button>();
-            filterUnfinishedButton ??= card.Find("FilterSummaryBar/FilterTabs/Btn_Filter_Unfinished")?.GetComponent<UnityEngine.UI.Button>();
-            filterFinishedButton ??= card.Find("FilterSummaryBar/FilterTabs/Btn_Filter_Finished")?.GetComponent<UnityEngine.UI.Button>();
-            filterAllLabel ??= filterAllButton?.GetComponentInChildren<TextMeshProUGUI>(true);
-            filterUnfinishedLabel ??= filterUnfinishedButton?.GetComponentInChildren<TextMeshProUGUI>(true);
-            filterFinishedLabel ??= filterFinishedButton?.GetComponentInChildren<TextMeshProUGUI>(true);
-            scrollRect ??= card.Find("QuestScrollView")?.GetComponent<UnityEngine.UI.ScrollRect>();
-            questsContent ??= card.Find("QuestScrollView/Viewport/QuestsContent");
+            if (summaryText == null) summaryText = FindChildComponent<TextMeshProUGUI>(card, "FilterSummaryBar/SummaryText");
+            if (closeXButton == null) closeXButton = FindChildComponent<UnityEngine.UI.Button>(card, "HeaderBar/Btn_XClose");
+            if (closeFooterButton == null) closeFooterButton = FindChildComponent<UnityEngine.UI.Button>(card, "FooterBar/Btn_CloseFooter");
+            if (backdropButton == null) backdropButton = FindChildComponent<UnityEngine.UI.Button>(questLogRoot.transform, "BackdropDimmer");
+            if (filterAllButton == null) filterAllButton = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/FilterTabs/Btn_Filter_All");
+            if (filterUnfinishedButton == null) filterUnfinishedButton = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/FilterTabs/Btn_Filter_Unfinished");
+            if (filterFinishedButton == null) filterFinishedButton = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/FilterTabs/Btn_Filter_Finished");
+            if (filterAllLabel == null && filterAllButton != null) filterAllLabel = filterAllButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (filterUnfinishedLabel == null && filterUnfinishedButton != null) filterUnfinishedLabel = filterUnfinishedButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (filterFinishedLabel == null && filterFinishedButton != null) filterFinishedLabel = filterFinishedButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (scrollRect == null) scrollRect = FindChildComponent<UnityEngine.UI.ScrollRect>(card, "QuestScrollView");
+            if (questsContent == null) questsContent = card.Find("QuestScrollView/Viewport/QuestsContent");
         }
 
         private void BindButtons()

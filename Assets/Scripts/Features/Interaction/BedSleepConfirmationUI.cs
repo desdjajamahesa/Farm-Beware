@@ -113,7 +113,7 @@ namespace FeaturesInteraction
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
-            ModalStackManager.Instance?.Push(this);
+            if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
             _isModalOpen = true;
             UIModalHelper.IsSaveUIOpen = true;
         }

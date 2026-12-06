@@ -132,7 +132,13 @@ namespace FeaturesWardrobe
         private void InitializeReferences()
         {
             if (wardrobePanel == null)
-                wardrobePanel = gameObject?.transform?.Find("WardrobePanel")?.gameObject;
+            {
+                Transform panelTransform = transform.Find("WardrobePanel");
+                if (panelTransform != null)
+                {
+                    wardrobePanel = panelTransform.gameObject;
+                }
+            }
             if (itemGridContent == null)
                 itemGridContent = transform.Find("ItemGrid/Content");
         }
@@ -202,9 +208,19 @@ namespace FeaturesWardrobe
 
         public void RefreshItemGrid()
         {
-            var playerOutfit = WardrobeManager.Instance?.PlayerOutfitProp 
-                ?? PlayerOutfit.Instance 
-                ?? FindFirstObjectByType<PlayerOutfit>(FindObjectsInactive.Include);
+            PlayerOutfit playerOutfit = null;
+            if (WardrobeManager.Instance != null)
+            {
+                playerOutfit = WardrobeManager.Instance.PlayerOutfitProp;
+            }
+            if (playerOutfit == null)
+            {
+                playerOutfit = PlayerOutfit.Instance;
+            }
+            if (playerOutfit == null)
+            {
+                playerOutfit = FindFirstObjectByType<PlayerOutfit>(FindObjectsInactive.Include);
+            }
 
             if (itemGridContent == null)
             {
@@ -267,9 +283,7 @@ namespace FeaturesWardrobe
                 else if (txt != null) txt.text = displayName;
 
                 // Configure Icon image
-                Image iconImage = slotGO.transform.Find("IconImage")?.GetComponent<Image>()
-                    ?? slotGO.transform.Find("Icon")?.GetComponent<Image>()
-                    ?? slotGO.transform.Find("ItemIcon")?.GetComponent<Image>();
+                Image iconImage = FindChildImage(slotGO.transform, "IconImage", "Icon", "ItemIcon");
                 if (iconImage == null)
                 {
                     var images = slotGO.GetComponentsInChildren<Image>(true);
@@ -350,6 +364,20 @@ namespace FeaturesWardrobe
             itemData.category = OutfitPartResolver.Category.Top;
             itemData.description = outfit.description;
             return itemData;
+        }
+
+        private static Image FindChildImage(Transform root, params string[] names)
+        {
+            if (root == null || names == null) return null;
+            for (int i = 0; i < names.Length; i++)
+            {
+                Transform child = root.Find(names[i]);
+                if (child != null && child.TryGetComponent<Image>(out Image img))
+                {
+                    return img;
+                }
+            }
+            return null;
         }
 
         private void OnToggleHatClicked()

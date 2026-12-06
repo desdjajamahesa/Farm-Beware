@@ -173,7 +173,8 @@ namespace FeaturesEconomy
         private void HandlePurchaseLandDeedClicked()
         {
             var farmService = ServiceLocator.Resolve<IFarmingService>();
-            var wallet = PlayerWallet.Instance ?? ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
+            PlayerWallet wallet = PlayerWallet.Instance;
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
             if (farmService != null && farmService.TryExpandPlots(wallet))
             {
                 RefreshBuyList();
@@ -324,7 +325,7 @@ namespace FeaturesEconomy
             Cursor.lockState = CursorLockMode.None;
 
             isOpen = true;
-            ModalStackManager.Instance?.Push(this);
+            if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
             if (shopPanel != null)
                 shopPanel.SetActive(true);
 
@@ -434,7 +435,10 @@ namespace FeaturesEconomy
             }
 
             isOpen = false;
-            ModalStackManager.Instance?.PopSpecific(this);
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
             if (shopPanel != null)
                 shopPanel.SetActive(false);
 
@@ -693,8 +697,16 @@ namespace FeaturesEconomy
             // Check ownership status (in inventory or equipped)
             bool isOwnedInBag = playerInventory != null && playerInventory.CountItem(item) > 0;
             bool isEquipped = false;
-            var armorState = ServiceLocator.Resolve<IPlayerContext>()?.Transform?.GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() 
-                             ?? FindFirstObjectByType<FeaturesWorkbench.PlayerArmorUpgradeState>(FindObjectsInactive.Include);
+            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
+            FeaturesWorkbench.PlayerArmorUpgradeState armorState = null;
+            if (playerCtx != null && playerCtx.Transform != null)
+            {
+                armorState = playerCtx.Transform.GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+            }
+            if (armorState == null)
+            {
+                armorState = FindFirstObjectByType<FeaturesWorkbench.PlayerArmorUpgradeState>(FindObjectsInactive.Include);
+            }
             if (armorState != null)
             {
                 if (item is EquipmentItemData eqCheck)

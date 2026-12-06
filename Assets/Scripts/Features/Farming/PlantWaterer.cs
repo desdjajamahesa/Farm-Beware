@@ -94,7 +94,8 @@ namespace FeaturesFarming
             if (inv != null)
             {
                 ItemData watererItem = null;
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ItemDatabase.Instance;
+                if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
                 if (db != null)
                 {
                     watererItem = db.GetItem("tool_plant_waterer");

@@ -157,11 +157,21 @@ namespace PlayerUI
             UpdateBuffStats();
         }
 
+        private PlayerArmorUpgradeState ResolveArmorState()
+        {
+            PlayerArmorUpgradeState armorState = PlayerArmorUpgradeState.Instance;
+            if (armorState == null && playerStats != null)
+            {
+                armorState = playerStats.GetComponent<PlayerArmorUpgradeState>();
+            }
+            return armorState;
+        }
+
         private void UpdateCoreStats()
         {
             if (playerStats == null) return;
 
-            var armorState = PlayerArmorUpgradeState.Instance ?? playerStats.GetComponent<PlayerArmorUpgradeState>();
+            var armorState = ResolveArmorState();
             var snap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
 
             if (txtHealth != null)
@@ -215,7 +225,7 @@ namespace PlayerUI
 
         private void UpdateCombatStats()
         {
-            var armorState = PlayerArmorUpgradeState.Instance ?? (playerStats != null ? playerStats.GetComponent<PlayerArmorUpgradeState>() : null);
+            var armorState = ResolveArmorState();
             var snap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
             int armorLv = armorState != null ? armorState.armorLevel : 1;
 
@@ -285,7 +295,7 @@ namespace PlayerUI
                 sprint = playerControl.EffectiveRunSpeed;
             }
 
-            var armorState = PlayerArmorUpgradeState.Instance ?? (playerStats != null ? playerStats.GetComponent<PlayerArmorUpgradeState>() : null);
+            var armorState = ResolveArmorState();
             var snap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
             int movePct = Mathf.RoundToInt(snap.BonusMoveSpeed * 100f);
 

@@ -1101,40 +1101,66 @@ namespace FeaturesAchievements.UI
             row.ProgressText.color = entry.IsUnlocked ? new Color(0.55f, 0.92f, 0.58f, 1f) : WoodenBoardStyle.TextMutedWarm;
         }
 
+        private static T FindChildComponent<T>(Transform parent, string path) where T : Component
+        {
+            if (parent == null || string.IsNullOrEmpty(path)) return null;
+            Transform child = parent.Find(path);
+            return child != null ? child.GetComponent<T>() : null;
+        }
+
         private void ResolveExistingReferences()
         {
             if (panelRoot == null) return;
             Transform card = panelRoot.transform.Find("AchievementsModalCard");
             if (card == null) return;
 
-            summaryText ??= card.Find("FilterSummaryBar/SummaryText")?.GetComponent<TextMeshProUGUI>();
-            claimAllButton ??= card.Find("FilterSummaryBar/Btn_ClaimAll")?.GetComponent<UnityEngine.UI.Button>();
-            claimAllButtonBg ??= claimAllButton != null ? claimAllButton.GetComponent<UnityEngine.UI.Image>() : null;
-            claimAllButtonText ??= claimAllButton != null ? claimAllButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
-            bossTrophyStrip ??= card.Find("BossTrophyStrip")?.gameObject;
-            bossTrophyStripText ??= bossTrophyStrip != null ? bossTrophyStrip.transform.Find("BossTrophyText")?.GetComponent<TextMeshProUGUI>() : null;
-            closeXButton ??= card.Find("HeaderBar/Btn_XClose")?.GetComponent<UnityEngine.UI.Button>();
-            closeFooterButton ??= card.Find("FooterBar/Btn_CloseFooter")?.GetComponent<UnityEngine.UI.Button>();
-            backdropButton ??= panelRoot.transform.Find("BackdropDimmer")?.GetComponent<UnityEngine.UI.Button>();
-            scrollRect ??= card.Find("AchievementsScrollView")?.GetComponent<UnityEngine.UI.ScrollRect>();
-            scrollViewRect ??= scrollRect != null ? scrollRect.GetComponent<RectTransform>() : null;
-            achievementsContent ??= card.Find("AchievementsScrollView/Viewport/AchievementsContent");
+            if (summaryText == null) summaryText = FindChildComponent<TextMeshProUGUI>(card, "FilterSummaryBar/SummaryText");
+            if (claimAllButton == null) claimAllButton = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/Btn_ClaimAll");
+            if (claimAllButtonBg == null && claimAllButton != null) claimAllButtonBg = claimAllButton.GetComponent<UnityEngine.UI.Image>();
+            if (claimAllButtonText == null && claimAllButton != null) claimAllButtonText = claimAllButton.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (bossTrophyStrip == null)
+            {
+                Transform trophyTransform = card.Find("BossTrophyStrip");
+                if (trophyTransform != null) bossTrophyStrip = trophyTransform.gameObject;
+            }
+            if (bossTrophyStripText == null && bossTrophyStrip != null)
+            {
+                bossTrophyStripText = FindChildComponent<TextMeshProUGUI>(bossTrophyStrip.transform, "BossTrophyText");
+            }
+            if (closeXButton == null) closeXButton = FindChildComponent<UnityEngine.UI.Button>(card, "HeaderBar/Btn_XClose");
+            if (closeFooterButton == null) closeFooterButton = FindChildComponent<UnityEngine.UI.Button>(card, "FooterBar/Btn_CloseFooter");
+            if (backdropButton == null) backdropButton = FindChildComponent<UnityEngine.UI.Button>(panelRoot.transform, "BackdropDimmer");
+            if (scrollRect == null) scrollRect = FindChildComponent<UnityEngine.UI.ScrollRect>(card, "AchievementsScrollView");
+            if (scrollViewRect == null && scrollRect != null) scrollViewRect = scrollRect.GetComponent<RectTransform>();
+            if (achievementsContent == null) achievementsContent = card.Find("AchievementsScrollView/Viewport/AchievementsContent");
 
-            _stateButtons[0] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_All")?.GetComponent<UnityEngine.UI.Button>();
-            _stateButtons[1] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Unlocked")?.GetComponent<UnityEngine.UI.Button>();
-            _stateButtons[2] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Claimable")?.GetComponent<UnityEngine.UI.Button>();
-            _stateButtons[3] ??= card.Find("FilterSummaryBar/StateFilterRow/Btn_State_Locked")?.GetComponent<UnityEngine.UI.Button>();
+            if (_stateButtons[0] == null) _stateButtons[0] = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/StateFilterRow/Btn_State_All");
+            if (_stateButtons[1] == null) _stateButtons[1] = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/StateFilterRow/Btn_State_Unlocked");
+            if (_stateButtons[2] == null) _stateButtons[2] = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/StateFilterRow/Btn_State_Claimable");
+            if (_stateButtons[3] == null) _stateButtons[3] = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/StateFilterRow/Btn_State_Locked");
             for (int i = 0; i < _stateButtons.Length; i++)
             {
-                _stateLabels[i] ??= _stateButtons[i]?.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (_stateLabels[i] == null && _stateButtons[i] != null)
+                {
+                    _stateLabels[i] = _stateButtons[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
             }
 
-            _categoryButtons[0] ??= card.Find("FilterSummaryBar/CategoryTabs/Btn_Cat_All")?.GetComponent<UnityEngine.UI.Button>();
-            _categoryLabels[0] ??= _categoryButtons[0]?.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (_categoryButtons[0] == null) _categoryButtons[0] = FindChildComponent<UnityEngine.UI.Button>(card, "FilterSummaryBar/CategoryTabs/Btn_Cat_All");
+            if (_categoryLabels[0] == null && _categoryButtons[0] != null)
+            {
+                _categoryLabels[0] = _categoryButtons[0].GetComponentInChildren<TextMeshProUGUI>(true);
+            }
             for (int i = 0; i < CategoryOrder.Length; i++)
             {
-                _categoryButtons[i + 1] ??= card.Find($"FilterSummaryBar/CategoryTabs/Btn_Cat_{CategoryOrder[i]}")?.GetComponent<UnityEngine.UI.Button>();
-                _categoryLabels[i + 1] ??= _categoryButtons[i + 1]?.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (_categoryButtons[i + 1] == null)
+                {
+                    _categoryButtons[i + 1] = FindChildComponent<UnityEngine.UI.Button>(card, $"FilterSummaryBar/CategoryTabs/Btn_Cat_{CategoryOrder[i]}");
+                }
+                if (_categoryLabels[i + 1] == null && _categoryButtons[i + 1] != null)
+                {
+                    _categoryLabels[i + 1] = _categoryButtons[i + 1].GetComponentInChildren<TextMeshProUGUI>(true);
+                }
             }
         }
 

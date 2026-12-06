@@ -452,7 +452,10 @@ namespace FeaturesCombat
             }
 
             // Audit Hardening: Release all tokens held by this entity across melee and ranged pools
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseAllForEntity(gameObject.GetInstanceID());
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
+            }
 
             // Audit Hardening: Deactivate airborne hazard state if disabled/pooled mid-air
             if (airborneHazard != null)
@@ -812,7 +815,9 @@ namespace FeaturesCombat
                     float approachThreshold = Mathf.Max(2.4f, attackRange + 1.4f);
                     if (!hasToken && isAttackReady)
                     {
-                        if (distToPlayer <= approachThreshold && NightBrawlManager.Instance?.TokenDispatcher != null)
+                        if (distToPlayer <= approachThreshold &&
+                            NightBrawlManager.Instance != null &&
+                            NightBrawlManager.Instance.TokenDispatcher != null)
                         {
                             var priority = isBoss ? FeaturesCombat.Core.PureLogic.AttackTokenPriority.Boss : FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion;
                             hasToken = NightBrawlManager.Instance.TokenDispatcher.TryAcquireToken(
@@ -1170,7 +1175,10 @@ namespace FeaturesCombat
                     }
                     if (profile.EvictTokenOnStagger)
                     {
-                        NightBrawlManager.Instance?.TokenDispatcher?.ReleaseAllForEntity(gameObject.GetInstanceID());
+                        if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+                        {
+                            NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
+                        }
                     }
 
                     if (staggerTier >= FeaturesCombat.Core.PureLogic.StaggerTier.HeavyStagger && isPerformingSkill && !isBurrowed)
@@ -1283,11 +1291,20 @@ namespace FeaturesCombat
             if (laserSightLine != null) laserSightLine.enabled = false;
 
             // Trigger visceral monster defeat sound & burst VFX
-            FeaturesCombat.Adapters.CombatHitVfxEngine.Instance?.TriggerMonsterDefeated(transform.position, Vector3.up);
+            if (FeaturesCombat.Adapters.CombatHitVfxEngine.Instance != null)
+            {
+                FeaturesCombat.Adapters.CombatHitVfxEngine.Instance.TriggerMonsterDefeated(transform.position, Vector3.up);
+            }
 
-            FeaturesCombat.Adapters.HitstopCoordinator.Instance?.Unregister(gameObject);
+            if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance && FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
+            {
+                FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject);
+            }
             if (airborneHazard != null) airborneHazard.DeactivateHazard();
-            NightBrawlManager.Instance?.TokenDispatcher?.ReleaseAllForEntity(gameObject.GetInstanceID());
+            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
+            {
+                NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
+            }
 
             // Process Loot Drops (Task 4.1 Refactor: Delegated to modular handler)
             EnemyLootDropHandler.ProcessDeathDrops(this);

@@ -478,7 +478,7 @@ namespace FeaturesWorkbench.UI
         private int CountMaterial(string itemId)
         {
             if (playerInventory == null || string.IsNullOrEmpty(itemId)) return 0;
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
             var item = db != null ? db.GetItem(itemId) : null;
             if (item != null)
             {
@@ -533,10 +533,31 @@ namespace FeaturesWorkbench.UI
             return sb.ToString();
         }
 
+        private static ItemDatabase ResolveItemDatabase()
+        {
+            ItemDatabase db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            return db;
+        }
+
+        private static KitchenSinkInteractable ResolveKitchenSink()
+        {
+            KitchenSinkInteractable sink = KitchenSinkInteractable.Instance;
+            if (sink == null) sink = FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            return sink;
+        }
+
+        private static KitchenStove ResolveKitchenStove()
+        {
+            KitchenStove stove = KitchenStove.Instance;
+            if (stove == null) stove = FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            return stove;
+        }
+
         private void RefreshWeaponTab(int currentGold)
         {
             bool hasWeapon = weaponState.HasDummySword(playerInventory);
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
 
             var equippedWeapon = armorState != null ? armorState.GetEquippedItem(EquipmentSlotType.MainWeapon) : null;
             bool isRepeaterEquipped = equippedWeapon != null && string.Equals(equippedWeapon.itemId, "tool_weapon_corn_repeater", StringComparison.OrdinalIgnoreCase);
@@ -708,7 +729,7 @@ namespace FeaturesWorkbench.UI
 
         private void RefreshSpecializationTreePane(int currentGold)
         {
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
             bool hasLockedPath = weaponState.activeSpecialization != SpecializationPath.None;
 
             // Keep buttons active at all times so the player can inspect all 3 paths or see which is locked!
@@ -1155,8 +1176,8 @@ namespace FeaturesWorkbench.UI
 
         private void RefreshLogisticsCards(int currentGold)
         {
-            var sink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
-            var stove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+            var sink = ResolveKitchenSink();
+            var stove = ResolveKitchenStove();
             var bottle = FeaturesKitchen.PlayerWaterBottle.Instance;
             var waterer = FeaturesFarming.PlantWaterer.Instance;
 
@@ -1211,11 +1232,11 @@ namespace FeaturesWorkbench.UI
             switch (idx)
             {
                 case 0:
-                    var sink = KitchenSinkInteractable.Instance ?? FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+                    var sink = ResolveKitchenSink();
                     upgraded = sink != null && sink.TryUpgradeSink();
                     break;
                 case 1:
-                    var stove = KitchenStove.Instance ?? FindFirstObjectByType<KitchenStove>(FindObjectsInactive.Include);
+                    var stove = ResolveKitchenStove();
                     upgraded = stove != null && stove.TryUpgradeStove();
                     break;
                 case 2:
@@ -1312,7 +1333,7 @@ namespace FeaturesWorkbench.UI
         public void CraftSetPiece(string itemId, int goldCost, string matId, int matCount)
         {
             var wallet = ServiceLocator.Resolve<IWalletService>();
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
             var targetItem = db?.GetItem(itemId);
             var reqMat = db?.GetItem(matId);
 
@@ -1399,7 +1420,7 @@ namespace FeaturesWorkbench.UI
 
             if (owned && armorState != null && playerInventory != null)
             {
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ResolveItemDatabase();
                 var item = db?.GetItem(bp.ItemId);
                 if (item != null && armorState.EquipItem(bp.SlotType, item, out var prevItem))
                 {
@@ -1437,7 +1458,7 @@ namespace FeaturesWorkbench.UI
 
             if (ownsCleaver && armorState != null)
             {
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ResolveItemDatabase();
                 var cleaver = db?.GetItem("tool_weapon_root_cleaver");
                 if (cleaver != null)
                 {
@@ -1452,7 +1473,7 @@ namespace FeaturesWorkbench.UI
             bool owns = OwnsItemInBagOrEquipped("tool_weapon_corn_repeater", out bool isEquipped);
             if (isEquipped) return;
 
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ResolveItemDatabase();
             var repeater = db?.GetItem("tool_weapon_corn_repeater");
 
             if (!owns)

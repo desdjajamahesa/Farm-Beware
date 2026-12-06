@@ -118,11 +118,25 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     public int MaxHealth => maxHealth;
     public float MaxStamina => maxStamina;
+    private FeaturesWorkbench.PlayerArmorUpgradeState ResolveArmorUpgradeState()
+    {
+        FeaturesWorkbench.PlayerArmorUpgradeState local = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+        if (local != null) return local;
+        return FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+    }
+
+    private FeaturesWorkbench.PlayerWeaponUpgradeState ResolveWeaponUpgradeState()
+    {
+        FeaturesWorkbench.PlayerWeaponUpgradeState local = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        if (local != null) return local;
+        return FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+    }
+
     public float BonusHealingReceived
     {
         get
         {
-            var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+            var armorState = ResolveArmorUpgradeState();
             return armorState != null ? armorState.GetAggregatedArmorStats().BonusHealingReceived : 0f;
         }
     }
@@ -148,7 +162,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     public void ArmRootCounterIfEligible()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState == null || !armorState.GetAggregatedArmorStats().TaroSetBonus.HasRootCounterShockwave) return;
         if (Time.time - _lastRootCounterTriggerTime < RootCounterShockwaveICD) return;
         _isRootCounterArmed = true;
@@ -168,7 +182,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     private void OnEnable()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorStateChanged;
@@ -176,7 +190,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             armorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
             armorState.OnArmorUpgraded += HandleArmorUpgradedChanged;
         }
-        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var weaponState = ResolveWeaponUpgradeState();
         if (weaponState != null)
         {
             weaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
@@ -186,13 +200,13 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
 
     private void OnDisable()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorStateChanged;
             armorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
         }
-        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var weaponState = ResolveWeaponUpgradeState();
         if (weaponState != null)
         {
             weaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
@@ -234,12 +248,12 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     {
         if (baseMaxHealth <= 0) baseMaxHealth = maxHealth > 0 ? maxHealth : 100;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         int armorBonusHp = armorState != null ? armorState.GetAggregatedArmorStats().BonusHealth : 0;
         int prevBonusHp = _appliedArmorBonusHealth;
         _appliedArmorBonusHealth = armorBonusHp;
 
-        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var weaponState = ResolveWeaponUpgradeState();
         float specHpRatio = weaponState != null
             ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
                 weaponState.activeSpecialization,
@@ -273,11 +287,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         if (baseStaminaRegenRate <= 0f) baseStaminaRegenRate = staminaRegenRate > 0f ? staminaRegenRate : 20f;
 
         _lastBuffHealthModPercent = healthModPercent;
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         int armorBonusHp = armorState != null ? armorState.GetAggregatedArmorStats().BonusHealth : 0;
         _appliedArmorBonusHealth = armorBonusHp;
 
-        var weaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var weaponState = ResolveWeaponUpgradeState();
         float specHpRatio = weaponState != null
             ? FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
                 weaponState.activeSpecialization,
@@ -460,13 +474,13 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         bool hasBerserker = gastroBuff == GastronomyBuffType.BerserkerHarvest;
         bool hasReflective = gastroBuff == GastronomyBuffType.ReflectiveShell;
 
-        var weaponUpgrade = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var weaponUpgrade = ResolveWeaponUpgradeState();
         bool sweetPotato = weaponUpgrade != null && weaponUpgrade.sweetPotatoPathUnlocked;
         bool taro = weaponUpgrade != null && weaponUpgrade.taroPathUnlocked;
 
         bool isDodgeEmpowered = DefenseEvaluator != null && DefenseEvaluator.IsDodgeEmpowermentActive;
         float setDodgeBonus = 0f;
-        var armorUpgrade = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorUpgrade = ResolveArmorUpgradeState();
         if (armorUpgrade != null)
         {
             setDodgeBonus = armorUpgrade.GetCurrentSetBonus("Sweet Potato").DodgeDamageBonus;
@@ -486,7 +500,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             var col = _parryShockwaveBuffer[i];
             if (col == null || col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
 
-            var enemy = col.GetComponent<FeaturesCombat.EnemyBase>() ?? col.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            var enemy = col.GetComponent<FeaturesCombat.EnemyBase>();
+            if (enemy == null)
+            {
+                enemy = col.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            }
             if (enemy != null && !enemy.IsDead)
             {
                 Vector3 pushDir = (enemy.transform.position - transform.position).normalized;
@@ -506,8 +524,8 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         if (isGodMode || amount <= 0 || currentHealth <= 0 || isDeadHandled) return;
 
         var mods = GetCombatStatModifiers();
-        var armorUpgrade = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
-        var weaponUpgrade = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var armorUpgrade = ResolveArmorUpgradeState();
+        var weaponUpgrade = ResolveWeaponUpgradeState();
         var equip = GetComponent<PlayerEquipment>();
         bool taroHeavySuperArmor = armorUpgrade != null &&
                                    armorUpgrade.GetAggregatedArmorStats().TaroSetBonus.HasHeavyStartupSuperArmor &&
@@ -529,8 +547,14 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
                         "PARRY! RIPOSTE READY!",
                         new Color(1f, 0.85f, 0.1f));
                 }
-                FeaturesCombat.Adapters.TraumaCameraShake.Instance?.AddTrauma(0.38f);
-                FeaturesCombat.Adapters.HitstopCoordinator.Instance?.RegisterHitstop(gameObject, 0.10f);
+                if (FeaturesCombat.Adapters.TraumaCameraShake.HasInstance && FeaturesCombat.Adapters.TraumaCameraShake.Instance != null)
+                {
+                    FeaturesCombat.Adapters.TraumaCameraShake.Instance.AddTrauma(0.38f);
+                }
+                if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance && FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
+                {
+                    FeaturesCombat.Adapters.HitstopCoordinator.Instance.RegisterHitstop(gameObject, 0.10f);
+                }
                 return;
             }
 
@@ -638,7 +662,10 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         TriggerHurtFlash();
 
         // 2. Camera trauma shake on player damage
-        FeaturesCombat.Adapters.TraumaCameraShake.Instance?.AddTrauma(0.20f);
+        if (FeaturesCombat.Adapters.TraumaCameraShake.HasInstance && FeaturesCombat.Adapters.TraumaCameraShake.Instance != null)
+        {
+            FeaturesCombat.Adapters.TraumaCameraShake.Instance.AddTrauma(0.20f);
+        }
         if (FeaturesCamera.IsometricCameraController.Instance != null)
         {
             FeaturesCamera.IsometricCameraController.Instance.TriggerShake(0.14f, 0.20f);

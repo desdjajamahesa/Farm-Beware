@@ -279,7 +279,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
             panelStove.SetActive(true);
 
         ApplyWoodenBoardTheme();
-        ModalStackManager.Instance?.Push(this);
+        if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
 
         EnsureCookedSlotUI();
         EnsureBurnerUI();
@@ -334,7 +334,10 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
         if (playerClose != null)
             playerClose.RemoveInputLock("StoveUI");
 
-        ModalStackManager.Instance?.PopSpecific(this);
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
     }
 
     void IModalWindow.OpenModal()

@@ -309,15 +309,43 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
     public float AttackSpeedMultiplier => buffManager != null ? buffManager.GetAttackSpeedMultiplier() : 1f;
     public float AttackHitRange => attackHitRange;
 
+    private FeaturesWorkbench.PlayerArmorUpgradeState ResolveArmorUpgradeState()
+    {
+        FeaturesWorkbench.PlayerArmorUpgradeState local = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+        if (local != null) return local;
+        return FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+    }
+
+    private FeaturesWorkbench.PlayerWeaponUpgradeState ResolveWeaponUpgradeState()
+    {
+        FeaturesWorkbench.PlayerWeaponUpgradeState inst = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        if (inst != null) return inst;
+        return GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+    }
+
+    private PlayerStanceManager ResolveStanceManager()
+    {
+        PlayerStanceManager local = GetComponent<PlayerStanceManager>();
+        if (local != null) return local;
+        return PlayerStanceManager.Instance;
+    }
+
+    private static T FindOnColliderOrParent<T>(Collider col) where T : class
+    {
+        if (col == null) return null;
+        if (col.TryGetComponent<T>(out T direct)) return direct;
+        return col.GetComponentInParent<T>();
+    }
+
     public float GetArmorAttackSpeedMultiplier()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         return armorState != null ? (1f + armorState.GetAggregatedArmorStats().TotalAttackSpeed) : 1f;
     }
 
     public float GetArmorCriticalChance()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         return armorState != null ? armorState.GetAggregatedArmorStats().BonusCriticalChance : 0f;
     }
 
@@ -346,7 +374,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
     private bool ApplyArmorCritIfTriggered(ref float dmgMultiplier, bool alreadyGuaranteedCrit = false)
     {
         _lastAttackWasCrit = false;
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         float critBonusDmg = armorState != null ? armorState.GetAggregatedArmorStats().BonusCritDamage : 0f;
         if (alreadyGuaranteedCrit)
         {
@@ -378,14 +406,14 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
     public void TryTriggerGoldenRicochet(Vector3 center, FeaturesCombat.IDamageable excludeTarget = null)
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState == null || !armorState.GetAggregatedArmorStats().CornSetBonus.HasGoldenRicochet) return;
         if (Time.time - _lastGoldenRicochetTime < GoldenRicochetICD) return;
 
         _lastGoldenRicochetTime = Time.time;
 
         if (playerStats == null) playerStats = GetComponent<PlayerStats>();
-        playerStats?.RegenStamina(8f);
+        if (playerStats != null) playerStats.RegenStamina(8f);
 
         int count = Physics.OverlapSphereNonAlloc(center, 3.5f, _shockwaveBuffer, EnemyLayerMask, QueryTriggerInteraction.Collide);
         FeaturesCombat.EnemyBase nearestEnemy = null;
@@ -394,7 +422,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         {
             var col = _shockwaveBuffer[i];
             if (col == null || col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
-            var enemy = col.GetComponent<FeaturesCombat.EnemyBase>() ?? col.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            var enemy = FindOnColliderOrParent<FeaturesCombat.EnemyBase>(col);
             if (enemy == null || enemy.IsDead || ReferenceEquals(enemy, excludeTarget)) continue;
 
             float dSqr = (enemy.transform.position - center).sqrMagnitude;
@@ -407,7 +435,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
         if (nearestEnemy != null)
         {
-            var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+            var upgradeState = ResolveWeaponUpgradeState();
             int baseWeaponDmg = upgradeState != null ? upgradeState.baseDamage : (CurrentEquippedItem is ToolItemData td ? td.baseDamage : 22);
             int ricochetDmg = Mathf.Max(1, Mathf.RoundToInt(baseWeaponDmg * 0.35f));
             Vector3 dir = (nearestEnemy.transform.position - center).normalized;
@@ -437,10 +465,10 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                            (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
                            (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
 
-            var stance = GetComponent<PlayerStanceManager>() ?? PlayerStanceManager.Instance;
+            var stance = ResolveStanceManager();
             if (isNight || (stance != null && stance.IsInCombatStance))
             {
-                var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+                var armorState = ResolveArmorUpgradeState();
                 if (armorState != null)
                 {
                     var equippedWep = armorState.GetEquippedItem(FarmBeware.Core.Runtime.EquipmentSlotType.MainWeapon);
@@ -467,7 +495,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
             // Fallback when hotbar slot is empty: if a ranged weapon (Slingshot) is equipped in MainWeapon slot,
             // return it so daytime/dusk attacks fire the Slingshot instead of bare-hands melee punching.
-            var armorStateFallback = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+            var armorStateFallback = ResolveArmorUpgradeState();
             if (armorStateFallback != null)
             {
                 var mainWep = armorStateFallback.GetEquippedItem(FarmBeware.Core.Runtime.EquipmentSlotType.MainWeapon);
@@ -768,7 +796,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
         if (animator != null && !string.IsNullOrEmpty(attackTriggerName))
         {
-            var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+            var upgradeState = ResolveWeaponUpgradeState();
             float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
             animator.speed = atkSpdMultiplier;
@@ -890,7 +918,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
     public void CancelActiveAttackSwing()
     {
         EndActiveSwingTrailAndHitbox();
-        combatStateMachine?.InterruptCombatSequence();
+        if (combatStateMachine != null) combatStateMachine.InterruptCombatSequence();
     }
 
     public bool TryPerformBranchingHeavyFinisher()
@@ -925,7 +953,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
             return true;
         }
 
-        var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        var upgradeState = ResolveWeaponUpgradeState();
         float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
         currentComboIndex = 3;
@@ -960,7 +988,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 upgradeState.specializationNodeLevel)
             : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
         float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier * statMods.FinisherDamageMultiplier * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
@@ -1035,7 +1063,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
         lastAttackTime = Time.time;
 
-        var upgradeState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+        var upgradeState = ResolveWeaponUpgradeState();
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
         float playerDmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * statMods.DamageMultiplier * (isRiposte ? 2.5f : 1.0f);
 
@@ -1043,7 +1071,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         bool activePath = upgradeState != null && upgradeState.activeSpecialization == FeaturesWorkbench.Core.SpecializationPath.Corn;
         int specNodeLevel = upgradeState != null ? upgradeState.specializationNodeLevel : 0;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
 
         var profile = FeaturesCombat.Core.PureLogic.RangedWeaponEvaluator.EvaluateShot(
@@ -1163,7 +1191,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
             return true;
         }
 
-        var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        var upgradeState = ResolveWeaponUpgradeState();
         float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
         currentComboIndex = 3;
@@ -1198,7 +1226,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 upgradeState.specializationNodeLevel)
             : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
         bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
@@ -1271,7 +1299,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
             return true;
         }
 
-        var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        var upgradeState = ResolveWeaponUpgradeState();
         float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
         currentComboIndex = 3;
@@ -1306,7 +1334,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 upgradeState.specializationNodeLevel)
             : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
         float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * statMods.DamageMultiplier * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
@@ -1370,7 +1398,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
             return true;
         }
 
-        var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        var upgradeState = ResolveWeaponUpgradeState();
         float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
         if (animator != null)
@@ -1400,7 +1428,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 upgradeState.specializationNodeLevel)
             : FeaturesWorkbench.Core.SpecializationCombatModifiers.Default;
 
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         float dmgMult = (buffManager != null ? buffManager.GetAttackDamageMultiplier() : 1f) * combatStateMachine.GetCurrentDamageMultiplier() * specMods.HeavyAttackMultiplier * (1f + armorSnap.BonusHeavyDamage);
         bool rootCounterTriggered = playerStats != null && playerStats.TryConsumeRootCounter();
@@ -1481,7 +1509,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
         if (animator != null && !string.IsNullOrEmpty(skillTriggerName))
         {
-            var upgradeState = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance ?? GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+            var upgradeState = ResolveWeaponUpgradeState();
             float atkSpdMultiplier = ResolveAttackSpeedMultiplier(upgradeState);
 
             animator.speed = atkSpdMultiplier;
@@ -1612,7 +1640,8 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
             hitbox = currentWeaponModel.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
             if (hitbox == null)
             {
-                var col = currentWeaponModel.GetComponent<Collider>() ?? currentWeaponModel.AddComponent<BoxCollider>();
+                var col = currentWeaponModel.GetComponent<Collider>();
+                if (col == null) col = currentWeaponModel.AddComponent<BoxCollider>();
                 col.isTrigger = true;
                 hitbox = currentWeaponModel.AddComponent<FeaturesCombat.WeaponHitbox>();
             }
@@ -1784,7 +1813,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         bool landedHit = false;
         var moveData = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(CurrentCombatActionID);
         var statMods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         var armorSnap = armorState != null ? armorState.GetAggregatedArmorStats() : default;
         float poiseDmg = (isExecutingSkill ? 65f : (moveData.PoiseDamage > 0f ? moveData.PoiseDamage : 20f)) * (isRiposte ? 2.0f : 1.0f) * (1f + armorSnap.BonusPoiseDamage);
         float calibratedKb = isExecutingSkill
@@ -1805,7 +1834,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                     continue;
             }
 
-            var target = c.GetComponent<FeaturesCombat.IDamageable>() ?? c.GetComponentInParent<FeaturesCombat.IDamageable>();
+            var target = FindOnColliderOrParent<FeaturesCombat.IDamageable>(c);
             if (target != null && !target.IsDead && !HasTargetBeenHit(target))
             {
                 // Line-of-sight occlusion check: verify attack is not obstructed by solid walls or fences
@@ -1861,7 +1890,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
 
                 if (target is FeaturesCombat.EnemyBase enemyTarget)
                 {
-                    var specState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>() ?? FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+                    var specState = ResolveWeaponUpgradeState();
                     if (specState != null &&
                         specState.activeSpecialization != FeaturesWorkbench.Core.SpecializationPath.None &&
                         specState.specializationNodeLevel > 0 &&
@@ -1880,7 +1909,8 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 else
                 {
                     target.TakeDamage(effectiveDamage, hitPoint, hitDir);
-                    Rigidbody targetRb = c.GetComponent<Rigidbody>() ?? c.GetComponentInParent<Rigidbody>();
+                    Rigidbody targetRb = c.GetComponent<Rigidbody>();
+                    if (targetRb == null) targetRb = c.GetComponentInParent<Rigidbody>();
                     if (targetRb != null && !targetRb.isKinematic)
                     {
                         targetRb.AddForce((hitDir + Vector3.up * 0.35f).normalized * knockback, ForceMode.Impulse);
@@ -1921,7 +1951,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
         {
             Collider c = _shockwaveBuffer[i];
             if (c == null || c.gameObject == gameObject || c.transform.IsChildOf(transform)) continue;
-            var enemy = c.GetComponent<FeaturesCombat.EnemyBase>() ?? c.GetComponentInParent<FeaturesCombat.EnemyBase>();
+            var enemy = FindOnColliderOrParent<FeaturesCombat.EnemyBase>(c);
             if (enemy != null && !enemy.IsDead)
             {
                 Vector3 dir = (enemy.transform.position - transform.position).normalized;

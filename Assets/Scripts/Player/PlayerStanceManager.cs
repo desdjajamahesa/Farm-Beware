@@ -135,11 +135,20 @@ public class PlayerStanceManager : MonoBehaviour
         }
     }
 
+    private void ResolveArmorState()
+    {
+        if (_armorState == null)
+        {
+            _armorState = GetComponent<PlayerArmorUpgradeState>();
+            if (_armorState == null) _armorState = PlayerArmorUpgradeState.Instance;
+        }
+    }
+
     private void ResolveDependencies()
     {
         if (_inventory == null) _inventory = GetComponent<InventoryComponent>();
         if (_playerEquipment == null) _playerEquipment = GetComponent<PlayerEquipment>();
-        if (_armorState == null) _armorState = GetComponent<PlayerArmorUpgradeState>() ?? PlayerArmorUpgradeState.Instance;
+        ResolveArmorState();
 
         if (_timeService == null)
         {
@@ -198,7 +207,7 @@ public class PlayerStanceManager : MonoBehaviour
         if (_context.CurrentStance == PlayerStanceMode.CombatBrawl)
         {
             // Night Phase: Auto-wield combat weapon and mute farming tools
-            _playerEquipment?.RefreshEquipmentForStance();
+            if (_playerEquipment != null) _playerEquipment.RefreshEquipmentForStance();
 
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 transform.position + Vector3.up * 1.6f,
@@ -213,7 +222,7 @@ public class PlayerStanceManager : MonoBehaviour
             {
                 _inventory.SelectHotbarSlot(restoredSlot);
             }
-            _playerEquipment?.RefreshEquipmentForStance();
+            if (_playerEquipment != null) _playerEquipment.RefreshEquipmentForStance();
 
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 transform.position + Vector3.up * 1.6f,
@@ -231,7 +240,7 @@ public class PlayerStanceManager : MonoBehaviour
     /// </summary>
     public ItemData GetActiveCombatWeapon()
     {
-        if (_armorState == null) _armorState = GetComponent<PlayerArmorUpgradeState>() ?? PlayerArmorUpgradeState.Instance;
+        ResolveArmorState();
         if (_armorState != null)
         {
             var equipped = _armorState.GetEquippedItem(EquipmentSlotType.MainWeapon);

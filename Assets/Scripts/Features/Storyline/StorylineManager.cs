@@ -1234,7 +1234,8 @@ namespace FeaturesStoryline
                 _engine.EnqueuePendingModalBeat(beat);
                 Debug.Log($"[StorylineManager] 🛡️ Hard Safety Invariant: Deferred modal beat '{beat.beatId}' to safe zone queue (Threats: {threats}).");
 
-                var ui = StorylineUI.Instance ?? FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
+                var ui = StorylineUI.Instance;
+                if (ui == null) ui = FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
                 if (ui != null)
                 {
                     ui.ShowBanner("Archival Log Discovered", "New dossier recovered. Read safely after combat.", 3.5f);
@@ -1631,9 +1632,16 @@ namespace FeaturesStoryline
             }
         }
 
+        private static JournalUI ResolveJournalUI()
+        {
+            var jUI = JournalUI.Instance;
+            if (jUI == null) jUI = FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+            return jUI;
+        }
+
         public void HideJournal()
         {
-            var jUI = JournalUI.Instance ?? FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+            var jUI = ResolveJournalUI();
             if (jUI != null)
             {
                 jUI.CloseJournal();
@@ -1700,7 +1708,7 @@ namespace FeaturesStoryline
             }
             _engine.RestoreState(payload, _facts, storyBeats);
 
-            var jUI = JournalUI.Instance ?? FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+            var jUI = ResolveJournalUI();
             if (jUI != null)
             {
                 jUI.SetEntries(journalEntries, _engine.UnlockedJournalIds);
@@ -1736,7 +1744,7 @@ namespace FeaturesStoryline
 
             ApplyAtmosphericEffects(currentDay);
 
-            var jUI = JournalUI.Instance ?? FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+            var jUI = ResolveJournalUI();
             if (jUI != null)
             {
                 jUI.SetEntries(journalEntries, _engine.UnlockedJournalIds);
@@ -1787,7 +1795,7 @@ namespace FeaturesStoryline
             _facts?.SetFact(NarrativeFactKey.CurrentDayPhase, 0);
             _pendingDay100EpilogueCutscene = false;
             _pendingBossFocusPosition = null;
-            var jUI = JournalUI.Instance ?? FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+            var jUI = ResolveJournalUI();
             if (jUI != null)
             {
                 jUI.SetEntries(journalEntries, _engine != null ? _engine.UnlockedJournalIds : null);

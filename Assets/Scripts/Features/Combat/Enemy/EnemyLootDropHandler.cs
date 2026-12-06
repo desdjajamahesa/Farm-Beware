@@ -108,7 +108,8 @@ namespace FeaturesCombat
 
         private static ItemData ResolveFallbackMaterial(EnemyType type)
         {
-            var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            var db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
             if (db == null) return null;
 
             return type switch
@@ -215,7 +216,8 @@ namespace FeaturesCombat
 
             if (!string.IsNullOrEmpty(seedId) && seedCount > 0)
             {
-                var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+                var db = ItemDatabase.Instance;
+            if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
                 var seedItem = db != null ? db.GetItem(seedId) : null;
                 if (seedItem != null)
                 {

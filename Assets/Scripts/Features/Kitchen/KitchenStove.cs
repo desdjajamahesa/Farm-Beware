@@ -271,7 +271,10 @@ public class KitchenStove : MonoBehaviour, IInteractable
             cookedOutputSlot = new InventorySlot();
 
         if (stoveUI == null)
-            stoveUI = StoveUIManager.Instance ?? FindFirstObjectByType<StoveUIManager>(FindObjectsInactive.Include);
+        {
+            stoveUI = StoveUIManager.Instance;
+            if (stoveUI == null) stoveUI = FindFirstObjectByType<StoveUIManager>(FindObjectsInactive.Include);
+        }
 
         if (audioSource == null)
             audioSource = GetComponent<AudioSource>();
@@ -343,7 +346,10 @@ public class KitchenStove : MonoBehaviour, IInteractable
         }
 
         if (stoveUI == null)
-            stoveUI = StoveUIManager.Instance ?? FindFirstObjectByType<StoveUIManager>(FindObjectsInactive.Include);
+        {
+            stoveUI = StoveUIManager.Instance;
+            if (stoveUI == null) stoveUI = FindFirstObjectByType<StoveUIManager>(FindObjectsInactive.Include);
+        }
 
         if (stoveUI == null)
         {

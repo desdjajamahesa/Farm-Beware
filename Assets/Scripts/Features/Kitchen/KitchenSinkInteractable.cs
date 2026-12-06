@@ -423,7 +423,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
             return false;
         }
 
-        var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+        var db = ResolveItemDatabase();
         var bottleItem = db != null ? db.GetItem("food_bottle_water") : null;
         if (bottleItem == null)
         {
@@ -454,7 +454,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         if (playerInv == null)
             playerInv = ServiceLocator.Resolve<IPlayerContext>()?.GetPlayerComponent<InventoryComponent>();
 
-        var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+        var db = ResolveItemDatabase();
         var bottleItem = db?.GetItem("food_bottle_water");
         if (bottleItem != null && playerInv != null)
         {
@@ -546,6 +546,13 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         SyncUIIfOpen();
     }
 
+    private static ItemDatabase ResolveItemDatabase()
+    {
+        ItemDatabase db = ItemDatabase.Instance;
+        if (db == null) db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
+        return db;
+    }
+
     public bool CollectFilledBottle(InventoryComponent playerInv = null)
     {
         if (!hasBottleInSink || !isBottleReadyToCollect) return false;
@@ -553,7 +560,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         if (playerInv == null)
             playerInv = ServiceLocator.Resolve<IPlayerContext>()?.GetPlayerComponent<InventoryComponent>();
 
-        var db = ItemDatabase.Instance ?? Resources.Load<ItemDatabase>("Database/ItemDatabase");
+        var db = ResolveItemDatabase();
         var bottleItem = db?.GetItem("food_bottle_water");
         if (bottleItem == null || playerInv == null) return false;
 

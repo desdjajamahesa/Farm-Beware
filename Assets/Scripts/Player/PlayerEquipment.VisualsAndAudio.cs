@@ -309,7 +309,7 @@ public partial class PlayerEquipment
                        (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
                        (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
 
-        var stance = GetComponent<PlayerStanceManager>() ?? PlayerStanceManager.Instance;
+        var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
         {
             SpawnCombatWeaponVisual();
@@ -342,7 +342,7 @@ public partial class PlayerEquipment
                        (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
                        (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
 
-        var stance = GetComponent<PlayerStanceManager>() ?? PlayerStanceManager.Instance;
+        var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
         {
             SpawnCombatWeaponVisual();
@@ -374,7 +374,7 @@ public partial class PlayerEquipment
         // 2. Second priority: Stance manager resolution (checks inventory for Root Cleaver / Slingshot)
         if (weapon == null)
         {
-            var stance = GetComponent<PlayerStanceManager>() ?? PlayerStanceManager.Instance;
+            var stance = ResolveStanceManager();
             weapon = stance != null ? stance.GetActiveCombatWeapon() : null;
         }
 
@@ -474,7 +474,7 @@ public partial class PlayerEquipment
                        (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
                        (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
 
-        var stance = GetComponent<PlayerStanceManager>() ?? PlayerStanceManager.Instance;
+        var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
         {
             SpawnCombatWeaponVisual();

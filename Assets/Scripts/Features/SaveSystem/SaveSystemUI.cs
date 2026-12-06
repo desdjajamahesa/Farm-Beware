@@ -227,7 +227,10 @@ namespace FeaturesSaveSystem
             Cursor.lockState = CursorLockMode.None;
 
             isOpen = true;
-            FarmBeware.Core.Runtime.ModalStackManager.Instance?.Push(this);
+            if (FarmBeware.Core.Runtime.ModalStackManager.Instance != null)
+            {
+                FarmBeware.Core.Runtime.ModalStackManager.Instance.Push(this);
+            }
             FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen = true;
             if (modalPanel != null)
             {
@@ -307,7 +310,10 @@ namespace FeaturesSaveSystem
 
             // Prevent ESC from triggering the Pause Menu simultaneously
             FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-            FarmBeware.Core.Runtime.ModalStackManager.Instance?.PopSpecific(this);
+            if (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance != null)
+            {
+                FarmBeware.Core.Runtime.ModalStackManager.Instance.PopSpecific(this);
+            }
 
             OnSaveUIClosed?.Invoke();
         }

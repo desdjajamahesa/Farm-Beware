@@ -135,7 +135,13 @@ namespace FeaturesFarming
         public int MaxPlotCount => FarmlandExpansionManager.MaxPlotCount;
         public bool IsFullyExpanded => FarmlandExpansionManager.Instance != null ? FarmlandExpansionManager.Instance.IsFullyExpanded : false;
         public bool TryExpandPlots(FarmBeware.Core.Runtime.IWalletService wallet) => FarmlandExpansionManager.Instance != null && FarmlandExpansionManager.Instance.TryExpand(wallet);
-        public void SetHarvestMoonNextDay(bool active) => FarmlandExpansionManager.Instance?.SetHarvestMoonNextDay(active);
+        public void SetHarvestMoonNextDay(bool active)
+        {
+            if (FarmlandExpansionManager.Instance != null)
+            {
+                FarmlandExpansionManager.Instance.SetHarvestMoonNextDay(active);
+            }
+        }
 
         public bool HasCropsAboutToRipen(float thresholdSeconds, out string cropSummary)
         {

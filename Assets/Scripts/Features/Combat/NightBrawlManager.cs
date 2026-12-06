@@ -1136,8 +1136,8 @@ namespace FeaturesCombat
             }
 
             // Also clean up UI overhead health bars
-            UI.EnemyHealthBarManager.Instance?.ReleaseAllBars();
-            UI.BossHealthBarManager.Instance?.ClearAllBosses();
+            if (UI.EnemyHealthBarManager.Instance != null) UI.EnemyHealthBarManager.Instance.ReleaseAllBars();
+            if (UI.BossHealthBarManager.Instance != null) UI.BossHealthBarManager.Instance.ClearAllBosses();
 
             currentDay = day;
             totalWaves = total > 0 ? total : Wave.WaveProgressionEngine.GetTotalWavesForDay(currentDay);

@@ -229,7 +229,10 @@ namespace FeaturesEconomy
 
             rewardGold = pricing.BoardTotalReward;
             wallet.AddGold(rewardGold);
-            DailyEconomyManager.Instance?.RecordCropSold(item, slot.RequiredQuantity, rewardGold);
+            if (DailyEconomyManager.Instance != null)
+            {
+                DailyEconomyManager.Instance.RecordCropSold(item, slot.RequiredQuantity, rewardGold);
+            }
 
             cycleCounter++;
             uint rollSeed = (uint)(Mathf.Max(1, currentGeneratedDay) * 65537 + (slotIndex + 1) * 131 + cycleCounter * 977);
