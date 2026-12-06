@@ -39,6 +39,7 @@ namespace FeaturesEconomy
             if (cardTr == null) return;
 
             ApplyWoodenBoardLayout();
+            UnbindStaticButtonListeners();
 
             // 1. Close [X] Button
             if (closeButton == null)
@@ -48,8 +49,9 @@ namespace FeaturesEconomy
             }
             if (closeButton != null)
             {
-                closeButton.onClick.RemoveAllListeners();
+                closeButton.onClick.RemoveListener(CloseShop);
                 closeButton.onClick.AddListener(CloseShop);
+                _boundCloseButton = closeButton;
             }
 
             // 2. Bottom Close Button
@@ -60,8 +62,9 @@ namespace FeaturesEconomy
             }
             if (bottomCloseButton != null)
             {
-                bottomCloseButton.onClick.RemoveAllListeners();
+                bottomCloseButton.onClick.RemoveListener(CloseShop);
                 bottomCloseButton.onClick.AddListener(CloseShop);
+                _boundBottomCloseButton = bottomCloseButton;
             }
 
             // 3. Backdrop Dimmer Button
@@ -72,8 +75,9 @@ namespace FeaturesEconomy
             }
             if (backdropButton != null)
             {
-                backdropButton.onClick.RemoveAllListeners();
+                backdropButton.onClick.RemoveListener(CloseShop);
                 backdropButton.onClick.AddListener(CloseShop);
+                _boundBackdropButton = backdropButton;
             }
 
             // 4. Buy Tab Button
@@ -85,8 +89,9 @@ namespace FeaturesEconomy
             if (buyTabButton != null)
             {
                 buyTabImage = buyTabButton.GetComponent<Image>();
-                buyTabButton.onClick.RemoveAllListeners();
-                buyTabButton.onClick.AddListener(() => SwitchTab(ShopTab.Buy));
+                buyTabButton.onClick.RemoveListener(HandleBuyTabClicked);
+                buyTabButton.onClick.AddListener(HandleBuyTabClicked);
+                _boundBuyTabButton = buyTabButton;
             }
 
             // 5. Sell Tab Button
@@ -98,8 +103,9 @@ namespace FeaturesEconomy
             if (sellTabButton != null)
             {
                 sellTabImage = sellTabButton.GetComponent<Image>();
-                sellTabButton.onClick.RemoveAllListeners();
-                sellTabButton.onClick.AddListener(() => SwitchTab(ShopTab.Sell));
+                sellTabButton.onClick.RemoveListener(HandleSellTabClicked);
+                sellTabButton.onClick.AddListener(HandleSellTabClicked);
+                _boundSellTabButton = sellTabButton;
             }
 
             // 6. Gold Text
@@ -177,7 +183,9 @@ namespace FeaturesEconomy
                     fImg.color = (idx == (int)currentFilter) ? WoodenBoardStyle.TabActive : WoodenBoardStyle.TabInactive;
 
                     var fBtn = fBtnGO.GetComponent<Button>();
-                    fBtn.onClick.AddListener(() => SetCategoryFilter(fEnum));
+                    var filterHandler = GetFilterClickHandler(fEnum);
+                    fBtn.onClick.RemoveListener(filterHandler);
+                    fBtn.onClick.AddListener(filterHandler);
 
                     GameObject fTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
                     fTxtGO.transform.SetParent(fBtnGO.transform, false);
@@ -219,8 +227,9 @@ namespace FeaturesEconomy
                     if (btn != null && i < filterEnums.Length)
                     {
                         var fEnum = filterEnums[i];
-                        btn.onClick.RemoveAllListeners();
-                        btn.onClick.AddListener(() => SetCategoryFilter(fEnum));
+                        var filterHandler = GetFilterClickHandler(fEnum);
+                        btn.onClick.RemoveListener(filterHandler);
+                        btn.onClick.AddListener(filterHandler);
                         filterButtons.Add(btn);
                         if (img != null) filterButtonImages.Add(img);
                         if (txt != null) filterButtonTexts.Add(txt);

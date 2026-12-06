@@ -27,6 +27,9 @@ namespace FeaturesInteraction
         private GameObject modalRoot;
         private TextMeshProUGUI titleTextTmp;
         private TextMeshProUGUI warningDetailsText;
+        private Button backdropButton;
+        private Button cancelButton;
+        private Button confirmButton;
         private Action onConfirmAction;
         private Action onCancelAction;
         private bool _isModalOpen = false;
@@ -161,6 +164,7 @@ namespace FeaturesInteraction
 
         private void OnDestroy()
         {
+            UnbindUIListeners();
             ReleaseModalStateOnTeardown();
             if (modalRoot != null)
             {
@@ -173,6 +177,22 @@ namespace FeaturesInteraction
             if (_instance == this)
             {
                 _instance = null;
+            }
+        }
+
+        private void UnbindUIListeners()
+        {
+            if (backdropButton != null)
+            {
+                backdropButton.onClick.RemoveListener(HandleCancel);
+            }
+            if (cancelButton != null)
+            {
+                cancelButton.onClick.RemoveListener(HandleCancel);
+            }
+            if (confirmButton != null)
+            {
+                confirmButton.onClick.RemoveListener(HandleConfirm);
             }
         }
 
@@ -266,8 +286,9 @@ namespace FeaturesInteraction
             var backdropImg = backdropObj.GetComponent<Image>();
             backdropImg.color = new Color(0f, 0f, 0f, 0.65f);
             backdropImg.raycastTarget = true;
-            var backdropBtn = backdropObj.GetComponent<Button>();
-            backdropBtn.onClick.AddListener(HandleCancel);
+            backdropButton = backdropObj.GetComponent<Button>();
+            backdropButton.onClick.RemoveListener(HandleCancel);
+            backdropButton.onClick.AddListener(HandleCancel);
 
             // Dialog Panel Card
             var cardObj = new GameObject("DialogCard", typeof(RectTransform), typeof(Image));
@@ -325,12 +346,12 @@ namespace FeaturesInteraction
             btnsRt.offsetMax = Vector2.zero;
 
             // Cancel Button (Left)
-            CreateButton(buttonsObj.transform, "CancelBtn", "CANCEL (STAY)",
+            cancelButton = CreateButton(buttonsObj.transform, "CancelBtn", "CANCEL (STAY)",
                 new Vector2(0f, 0f), new Vector2(0.48f, 1f),
                 new Color(0.28f, 0.33f, 0.40f, 1f), HandleCancel);
 
             // Confirm Button (Right)
-            CreateButton(buttonsObj.transform, "ConfirmBtn", "SLEEP ANYWAY",
+            confirmButton = CreateButton(buttonsObj.transform, "ConfirmBtn", "SLEEP ANYWAY",
                 new Vector2(0.52f, 0f), new Vector2(1f, 1f),
                 new Color(0.85f, 0.22f, 0.22f, 1f), HandleConfirm);
         }
@@ -344,7 +365,7 @@ namespace FeaturesInteraction
             return existing != null ? existing.font : null;
         }
 
-        private static void CreateButton(Transform parent, string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color bgColor, Action onClick)
+        private static Button CreateButton(Transform parent, string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color bgColor, UnityEngine.Events.UnityAction onClick)
         {
             var btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             btnObj.transform.SetParent(parent, false);
@@ -365,7 +386,11 @@ namespace FeaturesInteraction
             colors.pressedColor = bgColor * 0.8f;
             btn.colors = colors;
             btn.targetGraphic = img;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            if (onClick != null)
+            {
+                btn.onClick.RemoveListener(onClick);
+                btn.onClick.AddListener(onClick);
+            }
 
             var lblObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
             lblObj.transform.SetParent(btnObj.transform, false);
@@ -383,6 +408,7 @@ namespace FeaturesInteraction
             tmp.color = Color.white;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.raycastTarget = false; // CRITICAL: Must be false so button image receives pointer clicks!
+            return btn;
         }
     }
 }

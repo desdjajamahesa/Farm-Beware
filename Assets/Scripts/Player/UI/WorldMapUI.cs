@@ -68,6 +68,21 @@ namespace FarmBeware.Player.UI
         private Transform _cachedPlayerTransform;
         private IPlayerContext _cachedPlayerContext;
         private readonly List<GameObject> _spawnedPoiPins = new List<GameObject>();
+        private Button _boundCloseButton;
+
+        private readonly struct PoiTriggerBinding
+        {
+            public readonly EventTrigger.TriggerEvent TriggerEvent;
+            public readonly UnityEngine.Events.UnityAction<BaseEventData> Callback;
+
+            public PoiTriggerBinding(EventTrigger.TriggerEvent triggerEvent, UnityEngine.Events.UnityAction<BaseEventData> callback)
+            {
+                TriggerEvent = triggerEvent;
+                Callback = callback;
+            }
+        }
+
+        private readonly List<PoiTriggerBinding> _poiTriggerBindings = new List<PoiTriggerBinding>();
 
         private float _currentZoom = 1.0f;
         private float _targetZoom = 1.0f;
@@ -87,7 +102,17 @@ namespace FarmBeware.Player.UI
         private void Awake()
         {
             if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();
-            if (closeButton != null) closeButton.onClick.AddListener(CloseModal);
+            if (_boundCloseButton != null)
+            {
+                _boundCloseButton.onClick.RemoveListener(CloseModal);
+                _boundCloseButton = null;
+            }
+            if (closeButton != null)
+            {
+                closeButton.onClick.RemoveListener(CloseModal);
+                closeButton.onClick.AddListener(CloseModal);
+                _boundCloseButton = closeButton;
+            }
 
             if (mapContent == null)
             {
@@ -107,10 +132,45 @@ namespace FarmBeware.Player.UI
 
         private void OnDestroy()
         {
-            if (_isOpen && ModalStackManager.HasInstance)
+            UnbindUIListeners();
+
+            if (_isOpen)
             {
-                ModalStackManager.Instance.PopSpecific(this);
+                if (ModalStackManager.HasInstance)
+                {
+                    ModalStackManager.Instance.PopSpecific(this);
+                }
+                _cachedPlayerContext?.RemoveInputLock("WorldMapUI");
+                _isOpen = false;
             }
+        }
+
+        private void UnbindUIListeners()
+        {
+            if (_boundCloseButton != null)
+            {
+                _boundCloseButton.onClick.RemoveListener(CloseModal);
+                _boundCloseButton = null;
+            }
+            if (closeButton != null)
+            {
+                closeButton.onClick.RemoveListener(CloseModal);
+            }
+
+            UnbindPoiMarkerListeners();
+        }
+
+        private void UnbindPoiMarkerListeners()
+        {
+            for (int i = _poiTriggerBindings.Count - 1; i >= 0; i--)
+            {
+                var binding = _poiTriggerBindings[i];
+                if (binding.TriggerEvent != null && binding.Callback != null)
+                {
+                    binding.TriggerEvent.RemoveListener(binding.Callback);
+                }
+            }
+            _poiTriggerBindings.Clear();
         }
 
         private void Update()
@@ -479,6 +539,8 @@ namespace FarmBeware.Player.UI
         {
             if (poiContainer == null) return;
 
+            UnbindPoiMarkerListeners();
+
             foreach (var pin in _spawnedPoiPins)
             {
                 if (pin != null) Destroy(pin);
@@ -504,15 +566,23 @@ namespace FarmBeware.Player.UI
 
                 var entryEnter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
                 string poiName = poi.name;
-                entryEnter.callback.AddListener((_) => ShowTooltip(poiName, rt.anchoredPosition));
+                UnityEngine.Events.UnityAction<BaseEventData> enterAction = (_) => ShowTooltip(poiName, rt.anchoredPosition);
+                entryEnter.callback.AddListener(enterAction);
                 eventTrigger.triggers.Add(entryEnter);
+                _poiTriggerBindings.Add(new PoiTriggerBinding(entryEnter.callback, enterAction));
 
                 var entryExit = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-                entryExit.callback.AddListener((_) => HideTooltip());
+                entryExit.callback.AddListener(HandlePoiPointerExit);
                 eventTrigger.triggers.Add(entryExit);
+                _poiTriggerBindings.Add(new PoiTriggerBinding(entryExit.callback, HandlePoiPointerExit));
 
                 _spawnedPoiPins.Add(pinGo);
             }
+        }
+
+        private void HandlePoiPointerExit(BaseEventData _)
+        {
+            HideTooltip();
         }
 
         public void ShowTooltip(string text, Vector2 pinAnchoredPos)

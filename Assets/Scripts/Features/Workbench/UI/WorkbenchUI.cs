@@ -189,6 +189,22 @@ namespace FeaturesWorkbench.UI
         private InventoryComponent playerInventory;
         private PlayerWeaponUpgradeState weaponState;
         private PlayerArmorUpgradeState armorState;
+        private IWalletService _subscribedWallet;
+
+        private readonly struct ButtonListenerBinding
+        {
+            public readonly Button Button;
+            public readonly UnityEngine.Events.UnityAction Action;
+
+            public ButtonListenerBinding(Button button, UnityEngine.Events.UnityAction action)
+            {
+                Button = button;
+                Action = action;
+            }
+        }
+
+        private readonly System.Collections.Generic.List<ButtonListenerBinding> _boundButtonListeners =
+            new System.Collections.Generic.List<ButtonListenerBinding>(32);
 
         private void Awake()
         {
@@ -225,21 +241,86 @@ namespace FeaturesWorkbench.UI
         private void OnEnable()
         {
             var wallet = ServiceLocator.Resolve<IWalletService>();
+            if (_subscribedWallet != null && !ReferenceEquals(_subscribedWallet, wallet))
+            {
+                _subscribedWallet.OnGoldChanged -= HandleGoldChanged;
+                _subscribedWallet = null;
+            }
             if (wallet != null)
             {
+                wallet.OnGoldChanged -= HandleGoldChanged;
                 wallet.OnGoldChanged += HandleGoldChanged;
+                _subscribedWallet = wallet;
             }
         }
 
         private void OnDisable()
         {
             HideSpecConfirmOverlay();
-            var wallet = ServiceLocator.Resolve<IWalletService>();
+            var wallet = _subscribedWallet ?? ServiceLocator.Resolve<IWalletService>();
             if (wallet != null)
             {
                 wallet.OnGoldChanged -= HandleGoldChanged;
             }
+            _subscribedWallet = null;
         }
+
+        private void OnDestroy()
+        {
+            UnbindAllUIListeners();
+            HideSpecConfirmOverlay();
+
+            var wallet = _subscribedWallet ?? ServiceLocator.Resolve<IWalletService>();
+            if (wallet != null)
+            {
+                wallet.OnGoldChanged -= HandleGoldChanged;
+            }
+            _subscribedWallet = null;
+
+            if (isOpen)
+            {
+                isOpen = false;
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+                {
+                    ModalStackManager.Instance.PopSpecific(this);
+                }
+                PlayerContext?.RemoveInputLock("WorkbenchUI");
+            }
+
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        private void BindButtonListener(Button btn, UnityEngine.Events.UnityAction action)
+        {
+            if (btn == null || action == null) return;
+            btn.onClick.RemoveListener(action);
+            btn.onClick.AddListener(action);
+            _boundButtonListeners.Add(new ButtonListenerBinding(btn, action));
+        }
+
+        private void UnbindAllUIListeners()
+        {
+            for (int i = _boundButtonListeners.Count - 1; i >= 0; i--)
+            {
+                ButtonListenerBinding binding = _boundButtonListeners[i];
+                if (binding.Button != null && binding.Action != null)
+                {
+                    binding.Button.onClick.RemoveListener(binding.Action);
+                }
+            }
+            _boundButtonListeners.Clear();
+        }
+
+        private void OnClickWeaponTab() => SetTab(WorkbenchTab.Weapon);
+        private void OnClickArmorTab() => SetTab(WorkbenchTab.Armor);
+        private void OnClickFarmlandTab() => SetTab(WorkbenchTab.Farmland);
+        private void OnClickOverdriveTab() => SetTab(WorkbenchTab.Overdrive);
+        private void OnClickInspectSweetPotato() => OnClickInspectPath(SpecializationPath.SweetPotato);
+        private void OnClickInspectTaro() => OnClickInspectPath(SpecializationPath.Taro);
+        private void OnClickInspectCorn() => OnClickInspectPath(SpecializationPath.Corn);
 
         private void HandleGoldChanged(int newGold)
         {

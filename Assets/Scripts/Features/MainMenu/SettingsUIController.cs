@@ -43,9 +43,11 @@ public class SettingsUIController : MonoBehaviour
     private SettingsButtonAnimator musicBtnAnim;
     private SettingsButtonAnimator soundBtnAnim;
     private SettingsButtonAnimator sfxBtnAnim;
+    private Slider _boundMainSoundSlider;
 
     private void Awake()
     {
+        UnbindUIListeners();
         AutoResolveReferences();
         PopulateResolutions();
         PopulateQuality();
@@ -56,7 +58,9 @@ public class SettingsUIController : MonoBehaviour
         {
             float savedSound = PlayerPrefs.GetFloat("SoundVolume", 1.0f);
             mainSound.value = savedSound;
+            mainSound.onValueChanged.RemoveListener(OnSoundVolumeChanged);
             mainSound.onValueChanged.AddListener(OnSoundVolumeChanged);
+            _boundMainSoundSlider = mainSound;
         }
 
         // 2. Music volume
@@ -64,6 +68,7 @@ public class SettingsUIController : MonoBehaviour
         {
             float savedMusic = PlayerPrefs.GetFloat("MusicVolume", 0.8f);
             musicVolumeSlider.value = savedMusic;
+            musicVolumeSlider.onValueChanged.RemoveListener(OnMusicVolumeChanged);
             musicVolumeSlider.onValueChanged.AddListener(OnMusicVolumeChanged);
         }
 
@@ -72,6 +77,7 @@ public class SettingsUIController : MonoBehaviour
         {
             float savedSfx = PlayerPrefs.GetFloat("SFXVolume", 1.0f);
             sfxVolumeSlider.value = savedSfx;
+            sfxVolumeSlider.onValueChanged.RemoveListener(OnSfxVolumeChanged);
             sfxVolumeSlider.onValueChanged.AddListener(OnSfxVolumeChanged);
         }
 
@@ -82,12 +88,14 @@ public class SettingsUIController : MonoBehaviour
         if (fullscreenToggle != null)
         {
             fullscreenToggle.isOn = Screen.fullScreen;
+            fullscreenToggle.onValueChanged.RemoveListener(OnFullscreenToggled);
             fullscreenToggle.onValueChanged.AddListener(OnFullscreenToggled);
         }
 
         // 5. Back Button
         if (backButton != null)
         {
+            backButton.onClick.RemoveListener(OnBackButtonClicked);
             backButton.onClick.AddListener(OnBackButtonClicked);
         }
 
@@ -96,6 +104,7 @@ public class SettingsUIController : MonoBehaviour
         {
             isSoundMuted = PlayerPrefs.GetInt("MuteAll", 0) == 1;
             muteAllToggle.isOn = isSoundMuted;
+            muteAllToggle.onValueChanged.RemoveListener(OnMuteAllToggled);
             muteAllToggle.onValueChanged.AddListener(OnMuteAllToggled);
         }
 
@@ -108,14 +117,21 @@ public class SettingsUIController : MonoBehaviour
             qualitySlider.maxValue = maxQ;
             qualitySlider.wholeNumbers = true;
             qualitySlider.value = Mathf.Clamp(q, 0, maxQ);
+            qualitySlider.onValueChanged.RemoveListener(OnQualitySliderChanged);
             qualitySlider.onValueChanged.AddListener(OnQualitySliderChanged);
         }
 
         if (resolutionDropdown != null)
+        {
+            resolutionDropdown.onValueChanged.RemoveListener(OnResolutionChanged);
             resolutionDropdown.onValueChanged.AddListener(OnResolutionChanged);
+        }
 
         if (qualityDropdown != null)
+        {
+            qualityDropdown.onValueChanged.RemoveListener(OnQualityChanged);
             qualityDropdown.onValueChanged.AddListener(OnQualityChanged);
+        }
     }
 
     private void AutoResolveReferences()
@@ -165,6 +181,7 @@ public class SettingsUIController : MonoBehaviour
             musicBtnAnim = musicButton.GetComponent<SettingsButtonAnimator>() ?? musicButton.gameObject.AddComponent<SettingsButtonAnimator>();
             musicBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.MusicChime);
             musicBtnAnim.SetMutedState(isMusicMuted);
+            musicButton.onClick.RemoveListener(OnMusicButtonClicked);
             musicButton.onClick.AddListener(OnMusicButtonClicked);
         }
 
@@ -173,6 +190,7 @@ public class SettingsUIController : MonoBehaviour
             soundBtnAnim = soundButton.GetComponent<SettingsButtonAnimator>() ?? soundButton.gameObject.AddComponent<SettingsButtonAnimator>();
             soundBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.SoundTone);
             soundBtnAnim.SetMutedState(isSoundMuted);
+            soundButton.onClick.RemoveListener(OnSoundButtonClicked);
             soundButton.onClick.AddListener(OnSoundButtonClicked);
         }
 
@@ -181,8 +199,34 @@ public class SettingsUIController : MonoBehaviour
             sfxBtnAnim = sfxButton.GetComponent<SettingsButtonAnimator>() ?? sfxButton.gameObject.AddComponent<SettingsButtonAnimator>();
             sfxBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.SFXPop);
             sfxBtnAnim.SetMutedState(isSfxMuted);
+            sfxButton.onClick.RemoveListener(OnSfxButtonClicked);
             sfxButton.onClick.AddListener(OnSfxButtonClicked);
         }
+    }
+
+    private void OnDestroy()
+    {
+        UnbindUIListeners();
+    }
+
+    private void UnbindUIListeners()
+    {
+        if (_boundMainSoundSlider != null) _boundMainSoundSlider.onValueChanged.RemoveListener(OnSoundVolumeChanged);
+        if (soundVolumeSlider != null) soundVolumeSlider.onValueChanged.RemoveListener(OnSoundVolumeChanged);
+        if (volumeSlider != null) volumeSlider.onValueChanged.RemoveListener(OnSoundVolumeChanged);
+        _boundMainSoundSlider = null;
+
+        if (musicVolumeSlider != null) musicVolumeSlider.onValueChanged.RemoveListener(OnMusicVolumeChanged);
+        if (sfxVolumeSlider != null) sfxVolumeSlider.onValueChanged.RemoveListener(OnSfxVolumeChanged);
+        if (musicButton != null) musicButton.onClick.RemoveListener(OnMusicButtonClicked);
+        if (soundButton != null) soundButton.onClick.RemoveListener(OnSoundButtonClicked);
+        if (sfxButton != null) sfxButton.onClick.RemoveListener(OnSfxButtonClicked);
+        if (fullscreenToggle != null) fullscreenToggle.onValueChanged.RemoveListener(OnFullscreenToggled);
+        if (backButton != null) backButton.onClick.RemoveListener(OnBackButtonClicked);
+        if (muteAllToggle != null) muteAllToggle.onValueChanged.RemoveListener(OnMuteAllToggled);
+        if (qualitySlider != null) qualitySlider.onValueChanged.RemoveListener(OnQualitySliderChanged);
+        if (resolutionDropdown != null) resolutionDropdown.onValueChanged.RemoveListener(OnResolutionChanged);
+        if (qualityDropdown != null) qualityDropdown.onValueChanged.RemoveListener(OnQualityChanged);
     }
 
     private void OnEnable()

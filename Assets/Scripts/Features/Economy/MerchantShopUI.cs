@@ -67,6 +67,28 @@ namespace FeaturesEconomy
         private readonly List<TextMeshProUGUI> filterButtonTexts = new List<TextMeshProUGUI>();
 
         private InventoryComponent playerInventory;
+        private PlayerWallet _subscribedWallet;
+
+        private Button _boundCloseButton;
+        private Button _boundBottomCloseButton;
+        private Button _boundBackdropButton;
+        private Button _boundBuyTabButton;
+        private Button _boundSellTabButton;
+
+        private readonly struct ButtonListenerBinding
+        {
+            public readonly Button Button;
+            public readonly UnityEngine.Events.UnityAction Action;
+
+            public ButtonListenerBinding(Button button, UnityEngine.Events.UnityAction action)
+            {
+                Button = button;
+                Action = action;
+            }
+        }
+
+        private readonly List<ButtonListenerBinding> _buyDynamicButtonBindings = new List<ButtonListenerBinding>();
+        private readonly List<ButtonListenerBinding> _sellDynamicButtonBindings = new List<ButtonListenerBinding>();
 
         private readonly Color activeTabColor = WoodenBoardStyle.TabActive;
         private readonly Color inactiveTabColor = WoodenBoardStyle.TabInactive;
@@ -108,21 +130,108 @@ namespace FeaturesEconomy
         {
             ResolveReferencesAndBind();
 
-            if (PlayerWallet.Instance != null)
+            PlayerWallet wallet = PlayerWallet.Instance;
+            if (wallet != null)
             {
-                PlayerWallet.Instance.OnGoldChanged -= UpdateGoldDisplay;
-                PlayerWallet.Instance.OnGoldChanged += UpdateGoldDisplay;
+                wallet.OnGoldChanged -= UpdateGoldDisplay;
+                wallet.OnGoldChanged += UpdateGoldDisplay;
+                _subscribedWallet = wallet;
             }
         }
 
         private void OnDestroy()
         {
-            if (PlayerWallet.Instance != null)
+            UnbindAllUIListeners();
+
+            PlayerWallet wallet = _subscribedWallet != null ? _subscribedWallet : PlayerWallet.Instance;
+            if (wallet != null)
             {
-                PlayerWallet.Instance.OnGoldChanged -= UpdateGoldDisplay;
+                wallet.OnGoldChanged -= UpdateGoldDisplay;
             }
+            _subscribedWallet = null;
+
             if (instance == this)
                 instance = null;
+        }
+
+        private void HandleBuyTabClicked() => SwitchTab(ShopTab.Buy);
+        private void HandleSellTabClicked() => SwitchTab(ShopTab.Sell);
+        private void HandleFilterAllClicked() => SetCategoryFilter(ShopCategoryFilter.All);
+        private void HandleFilterWeaponsAndArmorClicked() => SetCategoryFilter(ShopCategoryFilter.WeaponsAndArmor);
+        private void HandleFilterSeedsClicked() => SetCategoryFilter(ShopCategoryFilter.Seeds);
+        private void HandleFilterSuppliesClicked() => SetCategoryFilter(ShopCategoryFilter.Supplies);
+
+        private UnityEngine.Events.UnityAction GetFilterClickHandler(ShopCategoryFilter filter) => filter switch
+        {
+            ShopCategoryFilter.All => HandleFilterAllClicked,
+            ShopCategoryFilter.WeaponsAndArmor => HandleFilterWeaponsAndArmorClicked,
+            ShopCategoryFilter.Seeds => HandleFilterSeedsClicked,
+            ShopCategoryFilter.Supplies => HandleFilterSuppliesClicked,
+            _ => HandleFilterAllClicked
+        };
+
+        private void HandlePurchaseLandDeedClicked()
+        {
+            var farmService = ServiceLocator.Resolve<IFarmingService>();
+            var wallet = PlayerWallet.Instance ?? ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
+            if (farmService != null && farmService.TryExpandPlots(wallet))
+            {
+                RefreshBuyList();
+                UpdateGoldDisplay(wallet != null ? wallet.CurrentGold : 0);
+            }
+        }
+
+        private void UnbindStaticButtonListeners()
+        {
+            if (_boundCloseButton != null) _boundCloseButton.onClick.RemoveListener(CloseShop);
+            if (closeButton != null) closeButton.onClick.RemoveListener(CloseShop);
+            _boundCloseButton = null;
+
+            if (_boundBottomCloseButton != null) _boundBottomCloseButton.onClick.RemoveListener(CloseShop);
+            if (bottomCloseButton != null) bottomCloseButton.onClick.RemoveListener(CloseShop);
+            _boundBottomCloseButton = null;
+
+            if (_boundBackdropButton != null) _boundBackdropButton.onClick.RemoveListener(CloseShop);
+            if (backdropButton != null) backdropButton.onClick.RemoveListener(CloseShop);
+            _boundBackdropButton = null;
+
+            if (_boundBuyTabButton != null) _boundBuyTabButton.onClick.RemoveListener(HandleBuyTabClicked);
+            if (buyTabButton != null) buyTabButton.onClick.RemoveListener(HandleBuyTabClicked);
+            _boundBuyTabButton = null;
+
+            if (_boundSellTabButton != null) _boundSellTabButton.onClick.RemoveListener(HandleSellTabClicked);
+            if (sellTabButton != null) sellTabButton.onClick.RemoveListener(HandleSellTabClicked);
+            _boundSellTabButton = null;
+
+            for (int i = 0; i < filterButtons.Count; i++)
+            {
+                Button btn = filterButtons[i];
+                if (btn == null) continue;
+                btn.onClick.RemoveListener(HandleFilterAllClicked);
+                btn.onClick.RemoveListener(HandleFilterWeaponsAndArmorClicked);
+                btn.onClick.RemoveListener(HandleFilterSeedsClicked);
+                btn.onClick.RemoveListener(HandleFilterSuppliesClicked);
+            }
+        }
+
+        private static void UnbindDynamicButtons(List<ButtonListenerBinding> bindings)
+        {
+            for (int i = bindings.Count - 1; i >= 0; i--)
+            {
+                ButtonListenerBinding binding = bindings[i];
+                if (binding.Button != null && binding.Action != null)
+                {
+                    binding.Button.onClick.RemoveListener(binding.Action);
+                }
+            }
+            bindings.Clear();
+        }
+
+        private void UnbindAllUIListeners()
+        {
+            UnbindStaticButtonListeners();
+            UnbindDynamicButtons(_buyDynamicButtonBindings);
+            UnbindDynamicButtons(_sellDynamicButtonBindings);
         }
 
         private void Update()
@@ -388,6 +497,7 @@ namespace FeaturesEconomy
         {
             if (buyContentContainer == null) return;
 
+            UnbindDynamicButtons(_buyDynamicButtonBindings);
             ClearContainer(buyContentContainer);
             cachedBuyRows.Clear();
 
@@ -646,10 +756,12 @@ namespace FeaturesEconomy
 
             // 3. Buy 1 Button
             bool canAfford1 = (playerGold >= item.buyPrice);
+            UnityEngine.Events.UnityAction buy1Action = () => TryBuyItem(item, 1);
             var b1 = CreateResponsiveButton(rowGO.transform, canAfford1 ? "Buy 1" : "No Gold", 82,
                 canAfford1 ? new Color(0.14f, 0.58f, 0.32f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
                 canAfford1,
-                () => TryBuyItem(item, 1));
+                buy1Action,
+                _buyDynamicButtonBindings);
 
             // 4. Buy 5 Button (only for stackable items)
             ButtonResult b5 = default;
@@ -657,10 +769,12 @@ namespace FeaturesEconomy
             {
                 int cost5 = item.buyPrice * 5;
                 bool canAfford5 = (playerGold >= cost5);
+                UnityEngine.Events.UnityAction buy5Action = () => TryBuyItem(item, 5);
                 b5 = CreateResponsiveButton(rowGO.transform, canAfford5 ? "Buy 5" : $"Buy 5 ({cost5}G)", 108,
                     canAfford5 ? new Color(0.12f, 0.48f, 0.28f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
                     canAfford5,
-                    () => TryBuyItem(item, 5));
+                    buy5Action,
+                    _buyDynamicButtonBindings);
             }
 
             cachedBuyRows.Add(new BuyRowView
@@ -783,16 +897,9 @@ namespace FeaturesEconomy
                 : (canAfford ? new Color(0.18f, 0.65f, 0.35f, 1f) : new Color(0.3f, 0.3f, 0.35f, 0.5f));
             btnTmp.text = isMax ? "MAX PLOTS" : (canAfford ? $"Purchase Deed" : $"Need {cost:N0}G");
 
-            btn.onClick.AddListener(() =>
-            {
-                var farmService = ServiceLocator.Resolve<IFarmingService>();
-                var wallet = PlayerWallet.Instance ?? ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
-                if (farmService != null && farmService.TryExpandPlots(wallet))
-                {
-                    RefreshBuyList();
-                    UpdateGoldDisplay(wallet != null ? wallet.CurrentGold : 0);
-                }
-            });
+            btn.onClick.RemoveListener(HandlePurchaseLandDeedClicked);
+            btn.onClick.AddListener(HandlePurchaseLandDeedClicked);
+            _buyDynamicButtonBindings.Add(new ButtonListenerBinding(btn, HandlePurchaseLandDeedClicked));
         }
 
         public static bool IsUnsellableKeyItem(ItemData item)
@@ -818,6 +925,7 @@ namespace FeaturesEconomy
         {
             if (sellContentContainer == null) return;
 
+            UnbindDynamicButtons(_sellDynamicButtonBindings);
             ClearContainer(sellContentContainer);
 
             playerInventory = GetPlayerInventory();
@@ -933,17 +1041,13 @@ namespace FeaturesEconomy
             infoElem.preferredHeight = 48;
 
             // 3. Sell 1 Button
-            CreateResponsiveButton(rowGO.transform, "Sell 1", 80, new Color(0.75f, 0.45f, 0.15f, 1f), true, () =>
-            {
-                TrySellItem(item, 1);
-            });
+            UnityEngine.Events.UnityAction sell1Action = () => TrySellItem(item, 1);
+            CreateResponsiveButton(rowGO.transform, "Sell 1", 80, new Color(0.75f, 0.45f, 0.15f, 1f), true, sell1Action, _sellDynamicButtonBindings);
 
             // 4. Sell All Button
             int totalGain = unitPrice * ownedCount;
-            CreateResponsiveButton(rowGO.transform, $"Sell All (+{totalGain:N0}G)", 138, new Color(0.85f, 0.38f, 0.15f, 1f), true, () =>
-            {
-                TrySellItem(item, ownedCount);
-            });
+            UnityEngine.Events.UnityAction sellAllAction = () => TrySellItem(item, ownedCount);
+            CreateResponsiveButton(rowGO.transform, $"Sell All (+{totalGain:N0}G)", 138, new Color(0.85f, 0.38f, 0.15f, 1f), true, sellAllAction, _sellDynamicButtonBindings);
         }
 
         private void CreateItemIcon(Transform parent, Sprite icon)
@@ -973,7 +1077,7 @@ namespace FeaturesEconomy
             public TextMeshProUGUI tmp;
         }
 
-        private ButtonResult CreateResponsiveButton(Transform parent, string label, float width, Color bgColor, bool interactable, UnityEngine.Events.UnityAction onClick)
+        private ButtonResult CreateResponsiveButton(Transform parent, string label, float width, Color bgColor, bool interactable, UnityEngine.Events.UnityAction onClick, List<ButtonListenerBinding> bindingTracker = null)
         {
             GameObject btnGO = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
             btnGO.transform.SetParent(parent, false);
@@ -998,7 +1102,12 @@ namespace FeaturesEconomy
             colors.fadeDuration = 0.08f; // Snappy transition
             btn.colors = colors;
 
-            btn.onClick.AddListener(onClick);
+            if (onClick != null)
+            {
+                btn.onClick.RemoveListener(onClick);
+                btn.onClick.AddListener(onClick);
+                bindingTracker?.Add(new ButtonListenerBinding(btn, onClick));
+            }
 
             var elem = btnGO.AddComponent<LayoutElement>();
             elem.minWidth = width;

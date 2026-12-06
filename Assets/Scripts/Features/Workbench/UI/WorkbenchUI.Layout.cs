@@ -16,6 +16,8 @@ namespace FeaturesWorkbench.UI
         {
             if (panelRoot != null) return;
 
+            UnbindAllUIListeners();
+
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 Destroy(transform.GetChild(i).gameObject);
@@ -30,7 +32,7 @@ namespace FeaturesWorkbench.UI
             backdrop.transform.SetParent(panelRoot.transform, false);
             StretchFull(backdrop.GetComponent<RectTransform>());
             backdrop.GetComponent<Image>().color = ColBackdrop;
-            backdrop.GetComponent<Button>().onClick.AddListener(Close);
+            BindButtonListener(backdrop.GetComponent<Button>(), Close);
 
             // 2. Two-Column Rustic Wooden Board Container (16:9 ratio matching 1024x572)
             var borderFrame = CreatePanel("DialogBorder", panelRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), ColWindowBorder);
@@ -70,19 +72,19 @@ namespace FeaturesWorkbench.UI
             // 4. Primary Navigation Strip (4 Tactical Module Tabs at top of Right Column)
             tabWeaponButton = CreateNavTab(dialog.transform, new Vector2(0.378f, 0.785f), new Vector2(0.510f, 0.858f),
                 "<b>01 // WEAPONRY</b>\n<size=10>Forging & Mastery</size>",
-                () => SetTab(WorkbenchTab.Weapon), out tabWeaponButtonText, out tabWeaponIndicator);
+                OnClickWeaponTab, out tabWeaponButtonText, out tabWeaponIndicator);
 
             tabArmorButton = CreateNavTab(dialog.transform, new Vector2(0.516f, 0.785f), new Vector2(0.648f, 0.858f),
                 "<b>02 // ARMOR SETS</b>\n<size=10>Plating & 5-Pc Set</size>",
-                () => SetTab(WorkbenchTab.Armor), out tabArmorButtonText, out tabArmorIndicator);
+                OnClickArmorTab, out tabArmorButtonText, out tabArmorIndicator);
 
             tabFarmlandButton = CreateNavTab(dialog.transform, new Vector2(0.654f, 0.785f), new Vector2(0.786f, 0.858f),
                 "<b>03 // LAND DEEDS</b>\n<size=10>Plot Expansion</size>",
-                () => SetTab(WorkbenchTab.Farmland), out tabFarmlandButtonText, out tabFarmlandIndicator);
+                OnClickFarmlandTab, out tabFarmlandButtonText, out tabFarmlandIndicator);
 
             tabOverdriveButton = CreateNavTab(dialog.transform, new Vector2(0.792f, 0.785f), new Vector2(0.924f, 0.858f),
                 "<b>04 // BIO-REACTOR</b>\n<size=10>Night Overdrive</size>",
-                () => SetTab(WorkbenchTab.Overdrive), out tabOverdriveButtonText, out tabOverdriveIndicator);
+                OnClickOverdriveTab, out tabOverdriveButtonText, out tabOverdriveIndicator);
 
             // =================================================================
             // TAB 01 CONTENT: WEAPONRY & DOCTRINE TREE (Left Pane / Right Pane)
@@ -147,17 +149,17 @@ namespace FeaturesWorkbench.UI
 
             // 3 Doctrine Path Selector Tabs (Horizontal Row: 0.755 to 0.855)
             var spBtnObj = CreateButton(wpRight.transform, new Vector2(0.03f, 0.755f), new Vector2(0.335f, 0.855f),
-                "Sweet Potato", () => OnClickInspectPath(SpecializationPath.SweetPotato), ColTabInactive, 12f);
+                "Sweet Potato", OnClickInspectSweetPotato, ColTabInactive, 12f);
             sweetPotatoButton = spBtnObj.GetComponent<Button>();
             sweetPotatoButtonText = spBtnObj.GetComponentInChildren<TextMeshProUGUI>();
 
             var taroBtnObj = CreateButton(wpRight.transform, new Vector2(0.347f, 0.755f), new Vector2(0.652f, 0.855f),
-                "Taro", () => OnClickInspectPath(SpecializationPath.Taro), ColTabInactive, 12f);
+                "Taro", OnClickInspectTaro, ColTabInactive, 12f);
             taroButton = taroBtnObj.GetComponent<Button>();
             taroButtonText = taroBtnObj.GetComponentInChildren<TextMeshProUGUI>();
 
             var cornBtnObj = CreateButton(wpRight.transform, new Vector2(0.665f, 0.755f), new Vector2(0.97f, 0.855f),
-                "Corn", () => OnClickInspectPath(SpecializationPath.Corn), ColTabInactive, 12f);
+                "Corn", OnClickInspectCorn, ColTabInactive, 12f);
             cornButton = cornBtnObj.GetComponent<Button>();
             cornButtonText = cornBtnObj.GetComponentInChildren<TextMeshProUGUI>();
 
@@ -483,7 +485,7 @@ namespace FeaturesWorkbench.UI
             return tmp;
         }
 
-        private static Button CreateNavTab(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, Action onClick, out TextMeshProUGUI labelOut, out Image indicatorOut)
+        private Button CreateNavTab(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, UnityEngine.Events.UnityAction onClick, out TextMeshProUGUI labelOut, out Image indicatorOut)
         {
             var go = CreateButton(parent, anchorMin, anchorMax, text, onClick, ColTabInactive, 13f);
             var btn = go.GetComponent<Button>();
@@ -494,7 +496,7 @@ namespace FeaturesWorkbench.UI
             return btn;
         }
 
-        private static GameObject CreateButton(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, Action onClick, Color bgColor, float fontSize = 13f)
+        private GameObject CreateButton(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, UnityEngine.Events.UnityAction onClick, Color bgColor, float fontSize = 13f)
         {
             var btnObj = new GameObject("Btn_" + text.Substring(0, Mathf.Min(12, text.Length)).Replace(" ", ""), typeof(RectTransform), typeof(Image), typeof(Button));
             btnObj.transform.SetParent(parent, false);
@@ -506,7 +508,7 @@ namespace FeaturesWorkbench.UI
 
             var btn = btnObj.GetComponent<Button>();
             btn.targetGraphic = img;
-            btn.onClick.AddListener(() => onClick?.Invoke());
+            BindButtonListener(btn, onClick);
 
             var textObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             textObj.transform.SetParent(btnObj.transform, false);

@@ -90,6 +90,7 @@ namespace FeaturesEconomy
 
         private void OnDestroy()
         {
+            UnbindUIListeners();
             ReleaseModalLocksAndState();
 
             if (_instance == this)
@@ -99,6 +100,14 @@ namespace FeaturesEconomy
                     ServiceLocator.Unregister<IDailyReportService>();
                 }
                 _instance = null;
+            }
+        }
+
+        private void UnbindUIListeners()
+        {
+            if (continueButton != null)
+            {
+                continueButton.onClick.RemoveListener(OnContinueClicked);
             }
         }
 
@@ -310,6 +319,7 @@ namespace FeaturesEconomy
             btnImg.color = new Color(0.85f, 0.55f, 0.15f, 1f);
 
             continueButton = btnGO.GetComponent<Button>();
+            continueButton.onClick.RemoveListener(OnContinueClicked);
             continueButton.onClick.AddListener(OnContinueClicked);
 
             ColorBlock colors = continueButton.colors;
