@@ -29,6 +29,7 @@ namespace FeaturesSaveSystem
             instance = null;
             isQuitting = false;
             PendingSaveIdToLoad = null;
+            PendingCheckpointRestore = false;
         }
 
         public static SaveSystemManager Instance
@@ -71,7 +72,12 @@ namespace FeaturesSaveSystem
 
         private SaveManifest cachedManifest = new SaveManifest();
         private bool isManifestLoaded = false;
+        private string _sessionCheckpointJson = null;
+        private bool _isRestoringCheckpoint = false;
+
+        public bool HasSessionCheckpoint => !string.IsNullOrEmpty(_sessionCheckpointJson);
         public static string PendingSaveIdToLoad { get; set; } = null;
+        public static bool PendingCheckpointRestore { get; set; } = false;
         public static bool IsPendingNewGameIntroCutscene
         {
             get => GameSessionState.IsPendingNewGameIntroCutscene;
@@ -81,18 +87,49 @@ namespace FeaturesSaveSystem
         private void OnEnable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned -= HandleDayTransitionedForCheckpoint;
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned += HandleDayTransitionedForCheckpoint;
         }
 
         private void OnDisable()
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+            FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned -= HandleDayTransitionedForCheckpoint;
+        }
+
+        private void HandleDayTransitionedForCheckpoint(int newDay)
+        {
+            if (!Application.isPlaying || newDay < 1 || _isRestoringCheckpoint || PendingCheckpointRestore || IsPendingNewGameIntroCutscene)
+            {
+                return;
+            }
+            if (SceneNames.IsGameplayScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name))
+            {
+                StartCoroutine(RoutineCaptureMorningCheckpoint());
+            }
+        }
+
+        private System.Collections.IEnumerator RoutineCaptureMorningCheckpoint()
+        {
+            yield return new WaitForEndOfFrame();
+            if (!_isRestoringCheckpoint && !PendingCheckpointRestore && !IsPendingNewGameIntroCutscene)
+            {
+                CaptureSessionCheckpoint();
+            }
         }
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
             if (SceneNames.IsGameplayScene(scene.name))
             {
-                if (!string.IsNullOrEmpty(PendingSaveIdToLoad))
+                if (PendingCheckpointRestore)
+                {
+                    PendingCheckpointRestore = false;
+                    PendingSaveIdToLoad = null;
+                    IsPendingNewGameIntroCutscene = false;
+                    StartCoroutine(RoutineApplyPendingCheckpoint());
+                }
+                else if (!string.IsNullOrEmpty(PendingSaveIdToLoad))
                 {
                     string saveToLoad = PendingSaveIdToLoad;
                     PendingSaveIdToLoad = null;
@@ -122,6 +159,35 @@ namespace FeaturesSaveSystem
             yield return new WaitForEndOfFrame();
             bool success = LoadSave(saveId, out string msg);
             Debug.Log($"[SaveSystemManager] Auto-applied pending save on scene start: '{saveId}' - Success: {success}, {msg}");
+        }
+
+        private System.Collections.IEnumerator RoutineApplyPendingCheckpoint()
+        {
+            yield return new WaitForEndOfFrame();
+
+            if (string.IsNullOrEmpty(_sessionCheckpointJson))
+            {
+                yield break;
+            }
+
+            _isRestoringCheckpoint = true;
+            try
+            {
+                var checkpointData = JsonUtility.FromJson<GameSaveData>(_sessionCheckpointJson);
+                if (checkpointData != null)
+                {
+                    ApplyLoadedGameState(checkpointData);
+                    UIModalHelper.ClearAllPauseLocks();
+                    UIModalHelper.ClearAllPauseMenuBlocks();
+                    Time.timeScale = 1f;
+                    OnLoadCompleted?.Invoke(checkpointData);
+                    Debug.Log($"[SaveSystemManager] Session checkpoint restored cleanly (Day {checkpointData.currentDay}).");
+                }
+            }
+            finally
+            {
+                _isRestoringCheckpoint = false;
+            }
         }
 
         private System.Collections.IEnumerator RoutineApplyNewGameInitialization()
@@ -197,6 +263,7 @@ namespace FeaturesSaveSystem
             }
 
             IsPendingNewGameIntroCutscene = false;
+            CaptureSessionCheckpoint();
             Debug.Log("[SaveSystemManager] Initialized fresh New Game session on Day 0 outside homestead gate.");
         }
 
@@ -722,6 +789,7 @@ namespace FeaturesSaveSystem
                 Debug.Log($"[SaveSystemManager] Game loaded from {filePath}");
 
                 ShowNotification($"[Loaded] '{meta.displayName}' (Day {data.currentDay})", new Color(0.35f, 0.85f, 1f));
+                CaptureSessionCheckpoint();
                 OnLoadCompleted?.Invoke(data);
                 return true;
             }
@@ -774,21 +842,99 @@ namespace FeaturesSaveSystem
         }
 
         /// <summary>
+        /// Captures an immutable deep-copy JSON snapshot of the current session state as the active checkpoint.
+        /// Called strictly after New Game init, after Load Save, and at the start of a new morning (Day >= 1).
+        /// </summary>
+        public void CaptureSessionCheckpoint()
+        {
+            if (_isRestoringCheckpoint) return;
+
+            var snapshot = CaptureCurrentGameState();
+            if (snapshot != null)
+            {
+                _sessionCheckpointJson = JsonUtility.ToJson(snapshot, prettyPrint: false);
+            }
+        }
+
+        public void ClearSessionCheckpoint()
+        {
+            _sessionCheckpointJson = null;
+        }
+
+        /// <summary>
+        /// Performs a full deterministic state rollback to the last captured session checkpoint
+        /// by cleanly reloading MainScene and applying the deep-copied snapshot.
+        /// </summary>
+        public bool RestoreSessionCheckpoint()
+        {
+            if (string.IsNullOrEmpty(_sessionCheckpointJson))
+            {
+                return false;
+            }
+
+            PendingSaveIdToLoad = null;
+            IsPendingNewGameIntroCutscene = false;
+            PendingCheckpointRestore = true;
+
+            UIModalHelper.ClearAllPauseLocks();
+            UIModalHelper.ClearAllPauseMenuBlocks();
+            Time.timeScale = 1f;
+
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.CloseAll();
+            }
+
+            if (SaveSystemUI.HasInstance && SaveSystemUI.Instance != null)
+            {
+                SaveSystemUI.Instance.Close();
+            }
+
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
+            var fade = ServiceLocator.Resolve<IFadeService>();
+            if (fade != null)
+            {
+                fade.FadeIn(0.4f, () =>
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
+                });
+            }
+            else
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Starts a fresh New Game session:
-        /// Resets PendingSaveIdToLoad, resets DailyEconomyManager stats,
-        /// restores normal timescale, unlocks input, and transitions to StagingScene.
+        /// Resets PendingSaveIdToLoad, session checkpoint, DontDestroyOnLoad managers,
+        /// restores normal timescale, unlocks input, and cleanly reloads MainScene.
         /// </summary>
         public void StartNewGame()
         {
             PendingSaveIdToLoad = null;
+            PendingCheckpointRestore = false;
+            ClearSessionCheckpoint();
             IsPendingNewGameIntroCutscene = true;
             UIModalHelper.ClearAllPauseLocks();
+            UIModalHelper.ClearAllPauseMenuBlocks();
+            Time.timeScale = 1f;
 
             ResetSessionNarrativeAndAchievements();
 
             if (DailyEconomyManager.Instance != null)
             {
                 DailyEconomyManager.Instance.ResetEconomyState();
+            }
+
+            if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
+            {
+                FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(6);
+                FeaturesFarming.FarmlandExpansionManager.Instance.SetHarvestMoonState(false, false);
             }
 
             ResetWorldStationsAndBuffs();
@@ -807,14 +953,7 @@ namespace FeaturesSaveSystem
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
-            string activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            if (SceneNames.IsGameplayScene(activeScene))
-            {
-                StartCoroutine(RoutineApplyNewGameInitialization());
-                return;
-            }
-
-            Debug.Log("[SaveSystemManager] Starting fresh New Game, transitioning to MainScene...");
+            Debug.Log("[SaveSystemManager] Starting fresh New Game, loading MainScene...");
 
             var fade = ServiceLocator.Resolve<IFadeService>();
             if (fade != null)

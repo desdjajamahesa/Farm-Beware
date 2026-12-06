@@ -1116,7 +1116,16 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
 
         if (feedbackText != null)
         {
-            feedbackText.text = "Restoring vitals and awakening in bed...";
+            feedbackText.text = "Reloading last checkpoint...";
+        }
+
+        if (SaveSystemManager.HasInstance && SaveSystemManager.Instance != null && SaveSystemManager.Instance.HasSessionCheckpoint)
+        {
+            CloseInstant();
+            UIModalHelper.ClearAllPauseLocks();
+            Time.timeScale = 1f;
+            SaveSystemManager.Instance.RestoreSessionCheckpoint();
+            return;
         }
 
         if (PlayerRespawnController.Instance != null)

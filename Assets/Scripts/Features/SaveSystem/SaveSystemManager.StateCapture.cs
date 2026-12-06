@@ -754,45 +754,59 @@ namespace FeaturesSaveSystem
                 }
             }
 
+            // 11b. Clear any leftover world item drops so post-checkpoint drops cannot persist across rollback
+            var worldPickups = FindObjectsByType<FeaturesCombat.WorldItemPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (var pickup in worldPickups)
+            {
+                if (pickup != null) Destroy(pickup.gameObject);
+            }
+
             // 12. Farmland Crops & Capacity
             if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
             {
-                if (data.unlockedFarmlandPlots >= 6)
-                {
-                    FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(data.unlockedFarmlandPlots);
-                }
+                int targetPlots = data.unlockedFarmlandPlots >= 6 ? data.unlockedFarmlandPlots : 6;
+                FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(targetPlots);
                 FeaturesFarming.FarmlandExpansionManager.Instance.SetHarvestMoonState(data.isHarvestMoonActiveToday, data.isHarvestMoonNextDay);
+                FeaturesFarming.FarmlandExpansionManager.Instance.RefreshAllPlots();
             }
 
             var tiles = FindObjectsByType<FarmlandTile>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            if (tiles != null && data.farmlandTiles != null)
+            if (tiles != null)
             {
-                var tileLookup = new Dictionary<string, FarmlandTile>();
                 foreach (var t in tiles)
                 {
-                    if (t != null && !tileLookup.ContainsKey(t.gameObject.name))
-                        tileLookup.Add(t.gameObject.name, t);
+                    if (t != null) t.ResetTileState();
                 }
 
-                foreach (var savedTile in data.farmlandTiles)
+                if (data.farmlandTiles != null)
                 {
-                    if (tileLookup.TryGetValue(savedTile.tileName, out var tile))
+                    var tileLookup = new Dictionary<string, FarmlandTile>();
+                    foreach (var t in tiles)
                     {
-                        SeedItemData seed = null;
-                        if (!string.IsNullOrEmpty(savedTile.seedItemId))
-                        {
-                            var resolved = ResolveItem(savedTile.seedItemId);
-                            seed = resolved as SeedItemData;
-                        }
+                        if (t != null && !tileLookup.ContainsKey(t.gameObject.name))
+                            tileLookup.Add(t.gameObject.name, t);
+                    }
 
-                        tile.RestoreCropState(
-                            (TileState)savedTile.tileState,
-                            seed,
-                            savedTile.growthProgress,
-                            savedTile.currentTimer,
-                            savedTile.growthDuration
-                        );
-                        tile.RestorePerfectTimingRemaining(savedTile.remainingPerfectTimingSeconds);
+                    foreach (var savedTile in data.farmlandTiles)
+                    {
+                        if (savedTile != null && tileLookup.TryGetValue(savedTile.tileName, out var tile))
+                        {
+                            SeedItemData seed = null;
+                            if (!string.IsNullOrEmpty(savedTile.seedItemId))
+                            {
+                                var resolved = ResolveItem(savedTile.seedItemId);
+                                seed = resolved as SeedItemData;
+                            }
+
+                            tile.RestoreCropState(
+                                (TileState)savedTile.tileState,
+                                seed,
+                                savedTile.growthProgress,
+                                savedTile.currentTimer,
+                                savedTile.growthDuration
+                            );
+                            tile.RestorePerfectTimingRemaining(savedTile.remainingPerfectTimingSeconds);
+                        }
                     }
                 }
             }
@@ -1037,8 +1051,49 @@ namespace FeaturesSaveSystem
             return storage != null ? "Storage:" + BuildHierarchyPath(storage.transform) : string.Empty;
         }
 
+        private static void ClearInventorySlots(InventoryComponent inv)
+        {
+            if (inv == null) return;
+            inv.EnsureSlotsAllocated();
+            if (inv.slots == null) return;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                if (inv.slots[i] != null)
+                {
+                    inv.slots[i].item = null;
+                    inv.slots[i].quantity = 0;
+                }
+            }
+            inv.OnInventoryChanged?.Invoke();
+        }
+
+        private void ClearAllContainerInventories()
+        {
+            var fridge = FindFirstObjectByType<RefrigeratorInteractable>(FindObjectsInactive.Include);
+            if (fridge != null) ClearInventorySlots(fridge.GetComponent<InventoryComponent>());
+
+            var sink = FindFirstObjectByType<KitchenSinkInteractable>(FindObjectsInactive.Include);
+            if (sink != null) ClearInventorySlots(sink.GetComponent<InventoryComponent>());
+
+            if (TrophySystemManager.Instance != null)
+            {
+                ClearInventorySlots(TrophySystemManager.Instance.CabinetInventory);
+                ClearInventorySlots(TrophySystemManager.Instance.RackInventory);
+            }
+
+            var allStorages = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (allStorages != null)
+            {
+                foreach (var st in allStorages)
+                {
+                    if (st != null) ClearInventorySlots(st.GetComponent<InventoryComponent>());
+                }
+            }
+        }
+
         private void RestoreContainerInventories(GameSaveData data)
         {
+            ClearAllContainerInventories();
             if (data.containerInventories == null) return;
 
             var storageChests = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
