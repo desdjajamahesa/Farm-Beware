@@ -256,7 +256,7 @@ namespace FeaturesEconomy
             cardRT.anchorMin = new Vector2(0.5f, 0.5f);
             cardRT.anchorMax = new Vector2(0.5f, 0.5f);
             cardRT.pivot = new Vector2(0.5f, 0.5f);
-            cardRT.sizeDelta = new Vector2(520f, 440f);
+            cardRT.sizeDelta = new Vector2(720f, 560f);
             cardRT.anchoredPosition = Vector2.zero;
 
             var cardImg = cardGO.GetComponent<Image>();
@@ -276,7 +276,7 @@ namespace FeaturesEconomy
             titleGO.transform.SetParent(cardGO.transform, false);
             headerText = titleGO.GetComponent<TextMeshProUGUI>();
             headerText.text = "DAY 1 COMPLETE";
-            headerText.fontSize = 24;
+            headerText.fontSize = 28;
             headerText.fontStyle = FontStyles.Bold;
             headerText.alignment = TextAlignmentOptions.Center;
             headerText.color = new Color(1f, 0.88f, 0.35f, 1f);
@@ -288,7 +288,7 @@ namespace FeaturesEconomy
             subGO.transform.SetParent(cardGO.transform, false);
             var subTmp = subGO.GetComponent<TextMeshProUGUI>();
             subTmp.text = "Morning Operations & Combat Report";
-            subTmp.fontSize = 13;
+            subTmp.fontSize = 16;
             subTmp.alignment = TextAlignmentOptions.Center;
             subTmp.color = new Color(0.7f, 0.75f, 0.85f, 0.8f);
             var subElem = subGO.AddComponent<LayoutElement>();
@@ -305,7 +305,7 @@ namespace FeaturesEconomy
             walletGO.transform.SetParent(cardGO.transform, false);
             walletText = walletGO.GetComponent<TextMeshProUGUI>();
             walletText.text = "Total Wallet Balance: <color=#FFD700>1,250 G</color>";
-            walletText.fontSize = 15;
+            walletText.fontSize = 18;
             walletText.fontStyle = FontStyles.Bold;
             walletText.alignment = TextAlignmentOptions.Center;
             walletText.color = Color.white;
@@ -340,7 +340,7 @@ namespace FeaturesEconomy
 
             continueButtonText = btnTextGO.GetComponent<TextMeshProUGUI>();
             continueButtonText.text = "Begin Next Day >";
-            continueButtonText.fontSize = 16;
+            continueButtonText.fontSize = 19;
             continueButtonText.fontStyle = FontStyles.Bold;
             continueButtonText.alignment = TextAlignmentOptions.Center;
             continueButtonText.color = Color.white;
@@ -364,28 +364,28 @@ namespace FeaturesEconomy
             vBox.childForceExpandWidth = true;
 
             var elem = boxGO.AddComponent<LayoutElement>();
-            elem.preferredHeight = 85;
+            elem.preferredHeight = 112;
 
             // Box Title
             GameObject titleGO = new GameObject("BoxTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
             titleGO.transform.SetParent(boxGO.transform, false);
             var tTmp = titleGO.GetComponent<TextMeshProUGUI>();
             tTmp.text = title;
-            tTmp.fontSize = 13;
+            tTmp.fontSize = 16;
             tTmp.fontStyle = FontStyles.Bold;
             tTmp.color = new Color(0.9f, 0.95f, 1f, 0.9f);
             var tElem = titleGO.AddComponent<LayoutElement>();
-            tElem.preferredHeight = 18;
+            tElem.preferredHeight = 22;
 
             // Box Content
             GameObject contentGO = new GameObject("BoxContent", typeof(RectTransform), typeof(TextMeshProUGUI));
             contentGO.transform.SetParent(boxGO.transform, false);
             contentTmp = contentGO.GetComponent<TextMeshProUGUI>();
             contentTmp.text = "• Loading...";
-            contentTmp.fontSize = 13;
+            contentTmp.fontSize = 16;
             contentTmp.color = Color.white;
             var cElem = contentGO.AddComponent<LayoutElement>();
-            cElem.preferredHeight = 44;
+            cElem.preferredHeight = 60;
         }
     }
 }

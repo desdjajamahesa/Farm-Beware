@@ -1035,7 +1035,7 @@ namespace FeaturesSaveSystem
             var boxGO = new GameObject("ConfirmBox", typeof(RectTransform), typeof(Image));
             boxGO.transform.SetParent(confirmDialogRoot.transform, false);
             var bRT = boxGO.GetComponent<RectTransform>();
-            bRT.sizeDelta = new Vector2(560, 300);
+            bRT.sizeDelta = new Vector2(660, 340);
             bRT.anchoredPosition = Vector2.zero;
             var bImg = boxGO.GetComponent<Image>();
             bImg.color = new Color(0.14f, 0.17f, 0.25f, 1f);

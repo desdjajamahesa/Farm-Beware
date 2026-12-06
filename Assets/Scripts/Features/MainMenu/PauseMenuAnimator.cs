@@ -407,9 +407,11 @@ public class PauseMenuAnimator : MonoBehaviour
 
     private void CacheInitialTransforms()
     {
+        cardInitialPos = Vector2.zero;
         if (cardRect != null)
         {
-            cardInitialPos = cardRect.anchoredPosition;
+            cardRect.anchoredPosition = cardInitialPos;
+            cardRect.localEulerAngles = Vector3.zero;
             cardRect.localScale = Vector3.one * menuScale;
         }
 
@@ -420,8 +422,51 @@ public class PauseMenuAnimator : MonoBehaviour
             if (buttonPlanks[i] != null)
             {
                 buttonPlanks[i].localScale = Vector3.one;
+                buttonPlanks[i].localEulerAngles = Vector3.zero;
                 buttonInitialPositions.Add(buttonPlanks[i].anchoredPosition);
                 buttonSwayPhases.Add(i * 0.95f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops active pop-in coroutines and resets parallax/tilt/hover state cleanly on close.
+    /// </summary>
+    public void ResetVisualState()
+    {
+        if (popInCoroutine != null)
+        {
+            StopCoroutine(popInCoroutine);
+            popInCoroutine = null;
+        }
+
+        currentParallaxOffset = Vector2.zero;
+        targetParallaxOffset = Vector2.zero;
+        currentTiltX = 0f;
+        currentTiltY = 0f;
+
+        if (cardRect != null)
+        {
+            cardRect.anchoredPosition = cardInitialPos;
+            cardRect.localEulerAngles = Vector3.zero;
+            cardRect.localScale = Vector3.one * menuScale;
+        }
+
+        for (int i = 0; i < buttonPlanks.Count; i++)
+        {
+            var rt = buttonPlanks[i];
+            if (rt == null) continue;
+            rt.localScale = Vector3.one;
+            rt.localEulerAngles = Vector3.zero;
+            if (i < buttonInitialPositions.Count)
+            {
+                rt.anchoredPosition = buttonInitialPositions[i];
+            }
+            var backlight = rt.Find("BacklightHalo");
+            if (backlight != null)
+            {
+                var bcg = backlight.GetComponent<CanvasGroup>();
+                if (bcg != null) bcg.alpha = 0f;
             }
         }
     }
@@ -429,6 +474,7 @@ public class PauseMenuAnimator : MonoBehaviour
     public void TriggerPopIn()
     {
         EnsureFantasyElements();
+        ResetVisualState();
         CacheInitialTransforms();
 
         if (popInCoroutine != null) StopCoroutine(popInCoroutine);

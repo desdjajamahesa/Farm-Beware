@@ -276,14 +276,27 @@ public partial class MainMenuController
         if (stateTimer < fadeDur)
         {
             float t = EaseOutCubic(Mathf.Clamp01(stateTimer / fadeDur));
-            if (mainPanelCG != null) mainPanelCG.alpha = 1f - t;
+            if (mainPanelCG != null)
+            {
+                mainPanelCG.alpha = 1f - t;
+                mainPanelCG.blocksRaycasts = false;
+                mainPanelCG.interactable = false;
+            }
             if (titleCG != null) titleCG.alpha = 1f - t;
+            if (pauseSidePanelCG != null)
+            {
+                pauseSidePanelCG.alpha = 1f - t;
+                pauseSidePanelCG.blocksRaycasts = false;
+                pauseSidePanelCG.interactable = false;
+            }
         }
         else
         {
-            // Ensure MainMenuPanel and GameTitle are closed and do not block raycasts
+            // Ensure MainMenuPanel, PauseSidePanel, and GameTitle are closed and do not block raycasts
             if (mainMenuPanel != null && mainMenuPanel.activeSelf)
                 mainMenuPanel.SetActive(false);
+            if (pauseSidePanel != null && pauseSidePanel.activeSelf)
+                pauseSidePanel.SetActive(false);
             if (titleRoot != null && titleRoot.activeSelf)
                 titleRoot.SetActive(false);
             if (loadGameButton != null && loadGameButton.gameObject.activeSelf)
@@ -294,6 +307,12 @@ public partial class MainMenuController
                 mainPanelCG.alpha = 0f;
                 mainPanelCG.blocksRaycasts = false;
                 mainPanelCG.interactable = false;
+            }
+            if (pauseSidePanelCG != null)
+            {
+                pauseSidePanelCG.alpha = 0f;
+                pauseSidePanelCG.blocksRaycasts = false;
+                pauseSidePanelCG.interactable = false;
             }
             if (titleCG != null)
             {
@@ -358,6 +377,7 @@ public partial class MainMenuController
             if (settingsCG != null)
             {
                 settingsCG.alpha = 1f - t;
+                settingsCG.blocksRaycasts = false;
                 settingsCG.interactable = false;
             }
             if (settingsPanel != null)
@@ -378,10 +398,20 @@ public partial class MainMenuController
                 settingsPanel.SetActive(false);
             }
 
-            // Re-enable MainMenuPanel and GameTitle
+            // Re-enable MainMenuPanel, PauseSidePanel (if pause mode), and GameTitle
             if (mainMenuPanel != null && !mainMenuPanel.activeSelf)
             {
                 mainMenuPanel.SetActive(true);
+            }
+            if (isShowingPauseMode && pauseSidePanel != null)
+            {
+                pauseSidePanel.SetActive(true);
+                if (pauseSidePanelCG != null)
+                {
+                    pauseSidePanelCG.alpha = 1f;
+                    pauseSidePanelCG.blocksRaycasts = true;
+                    pauseSidePanelCG.interactable = true;
+                }
             }
             if (titleRoot != null && !titleRoot.activeSelf)
             {

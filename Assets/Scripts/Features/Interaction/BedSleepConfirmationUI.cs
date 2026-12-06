@@ -297,7 +297,7 @@ namespace FeaturesInteraction
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(460f, 260f);
+            cardRt.sizeDelta = new Vector2(680f, 380f);
             var cardImg = cardObj.GetComponent<Image>();
             cardImg.color = new Color(0.12f, 0.14f, 0.18f, 0.96f);
             cardImg.raycastTarget = true;
@@ -313,7 +313,7 @@ namespace FeaturesInteraction
             titleTextTmp = titleObj.GetComponent<TextMeshProUGUI>();
             var defaultFont = GetFontAsset();
             if (defaultFont != null) titleTextTmp.font = defaultFont;
-            titleTextTmp.fontSize = 18f;
+            titleTextTmp.fontSize = 24f;
             titleTextTmp.fontStyle = FontStyles.Bold;
             titleTextTmp.color = new Color(1f, 0.78f, 0.25f);
             titleTextTmp.alignment = TextAlignmentOptions.Center;
@@ -330,7 +330,7 @@ namespace FeaturesInteraction
             msgRt.offsetMax = Vector2.zero;
             warningDetailsText = msgObj.GetComponent<TextMeshProUGUI>();
             if (defaultFont != null) warningDetailsText.font = defaultFont;
-            warningDetailsText.fontSize = 13.5f;
+            warningDetailsText.fontSize = 18f;
             warningDetailsText.color = new Color(0.92f, 0.94f, 0.96f);
             warningDetailsText.alignment = TextAlignmentOptions.Center;
             warningDetailsText.textWrappingMode = TextWrappingModes.Normal;
@@ -404,7 +404,7 @@ namespace FeaturesInteraction
             var font = GetFontAsset();
             if (font != null) tmp.font = font;
             tmp.text = $"<b>{label}</b>";
-            tmp.fontSize = 12f;
+            tmp.fontSize = 17f;
             tmp.color = Color.white;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.raycastTarget = false; // CRITICAL: Must be false so button image receives pointer clicks!

@@ -360,6 +360,11 @@ namespace FeaturesStoryline.UI
                 if (existing != null)
                 {
                     journalRoot = existing.gameObject;
+                    var existingRt = journalRoot.GetComponent<RectTransform>();
+                    if (existingRt != null && existingRt.sizeDelta.x < 1200f)
+                    {
+                        existingRt.sizeDelta = new Vector2(1280f, 715f);
+                    }
                 }
                 else
                 {
@@ -371,7 +376,7 @@ namespace FeaturesStoryline.UI
                     rt.anchorMin = new Vector2(0.5f, 0.5f);
                     rt.anchorMax = new Vector2(0.5f, 0.5f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.sizeDelta = new Vector2(1160f, 648f);
+                    rt.sizeDelta = new Vector2(1280f, 715f);
 
                     var img = journalRoot.GetComponent<Image>();
                     WoodenBoardStyle.ApplyBoardBackground(img);

@@ -67,6 +67,7 @@ namespace FeaturesEconomy
         private readonly List<TextMeshProUGUI> filterButtonTexts = new List<TextMeshProUGUI>();
 
         private InventoryComponent playerInventory;
+        private InventoryComponent _subscribedInventory;
         private PlayerWallet _subscribedWallet;
 
         private Button _boundCloseButton;
@@ -98,6 +99,8 @@ namespace FeaturesEconomy
         {
             public ItemData item;
             public GameObject rowGO;
+            public TextMeshProUGUI txtInfo;
+            public bool isEquipped;
             public Button btnBuy1;
             public TextMeshProUGUI txtBuy1;
             public Image imgBuy1;
@@ -139,9 +142,15 @@ namespace FeaturesEconomy
             }
         }
 
+        private void OnDisable()
+        {
+            UnsubscribeInventoryEvents();
+        }
+
         private void OnDestroy()
         {
             UnbindAllUIListeners();
+            UnsubscribeInventoryEvents();
 
             PlayerWallet wallet = _subscribedWallet != null ? _subscribedWallet : PlayerWallet.Instance;
             if (wallet != null)
@@ -317,6 +326,7 @@ namespace FeaturesEconomy
             }
 
             playerInventory = GetPlayerInventory();
+            SubscribeInventoryEvents(playerInventory);
             var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
             if (playerCtx != null)
                 playerCtx.AddInputLock("MerchantShopUI");
@@ -435,6 +445,7 @@ namespace FeaturesEconomy
             }
 
             isOpen = false;
+            UnsubscribeInventoryEvents();
             if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
             {
                 ModalStackManager.Instance.PopSpecific(this);
@@ -615,16 +626,100 @@ namespace FeaturesEconomy
             }
         }
 
+        private void SubscribeInventoryEvents(InventoryComponent inv)
+        {
+            if (ReferenceEquals(_subscribedInventory, inv)) return;
+            UnsubscribeInventoryEvents();
+            if (inv != null)
+            {
+                inv.OnInventoryChanged -= HandlePlayerInventoryChanged;
+                inv.OnInventoryChanged += HandlePlayerInventoryChanged;
+                _subscribedInventory = inv;
+            }
+        }
+
+        private void UnsubscribeInventoryEvents()
+        {
+            if (_subscribedInventory != null)
+            {
+                _subscribedInventory.OnInventoryChanged -= HandlePlayerInventoryChanged;
+                _subscribedInventory = null;
+            }
+        }
+
+        private void HandlePlayerInventoryChanged()
+        {
+            if (!isOpen) return;
+            if (currentTab == ShopTab.Buy)
+            {
+                UpdateBuyButtonStates();
+            }
+            else if (currentTab == ShopTab.Sell)
+            {
+                RefreshSellList();
+            }
+        }
+
+        private static int GetOwnedCountInBag(InventoryComponent inv, ItemData item)
+        {
+            if (inv == null || inv.slots == null || item == null) return 0;
+            int count = 0;
+            for (int i = 0; i < inv.slots.Count; i++)
+            {
+                var slot = inv.slots[i];
+                if (slot != null && !slot.IsEmpty && slot.item == item)
+                {
+                    count += slot.quantity;
+                }
+            }
+            return count;
+        }
+
+        private static string BuildBuyRowInfoText(ItemData item, int ownedCount, bool isEquipped)
+        {
+            string equippedBadge = isEquipped ? " <color=#38C773>[EQUIPPED]</color>" : "";
+            string inBagColor = ownedCount > 0 ? "#00E5FF" : "#8B949E";
+            string inBagBadge = $"  <color={inBagColor}>(x{ownedCount} in bag)</color>";
+
+            if (item is EquipmentItemData eqItem)
+            {
+                string stats = "";
+                if (eqItem.bonusHealth > 0) stats += $"HP +{eqItem.bonusHealth} ";
+                if (eqItem.bonusDefense > 0) stats += $"DEF +{eqItem.bonusDefense} ";
+                if (eqItem.bonusMoveSpeed > 0f) stats += $"SPD +{(eqItem.bonusMoveSpeed * 100f):F0}% ";
+                if (eqItem.bonusAttackSpeed > 0f) stats += $"ATK SPD +{(eqItem.bonusAttackSpeed * 100f):F0}% ";
+                if (eqItem.bonusCriticalChance > 0f) stats += $"CRIT +{(eqItem.bonusCriticalChance * 100f):F0}% ";
+
+                return $"<b>{item.itemName}</b> <color=#F5AE2E>[{eqItem.slotType.ToString().ToUpper()}]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>{stats.Trim()}</color></size>";
+            }
+            if (item.itemId == "tool_weapon_root_cleaver")
+            {
+                return $"<b>{item.itemName}</b> <color=#4FC3F7>[MELEE WEAPON]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>25 Base Dmg | 3-Hit Combo | Night Auto-Wield</color></size>";
+            }
+            if (item.itemId == "tool_weapon_corn_repeater")
+            {
+                return $"<b>{item.itemName}</b> <color=#FFD54F>[RANGED WEAPON]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>22 Base Dmg | Cursor-Aimed 3D Slingshot</color></size>";
+            }
+            return $"<b>{item.itemName}</b>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=12><color=#8B949E>{item.description}</color></size>";
+        }
+
         /// <summary>
-        /// Updates button interactability and text colors in-place without rebuilding UI hierarchy.
+        /// Updates button interactability, owned counts, and text colors in-place without rebuilding UI hierarchy.
         /// </summary>
         private void UpdateBuyButtonStates()
         {
             int playerGold = PlayerWallet.Instance != null ? PlayerWallet.Instance.CurrentGold : 0;
+            playerInventory = GetPlayerInventory();
 
             foreach (var row in cachedBuyRows)
             {
                 if (row == null || row.item == null) continue;
+
+                if (row.txtInfo != null)
+                {
+                    int ownedCount = GetOwnedCountInBag(playerInventory, row.item);
+                    row.txtInfo.text = BuildBuyRowInfoText(row.item, ownedCount, row.isEquipped);
+                }
 
                 // Buy 1
                 bool canAfford1 = (playerGold >= row.item.buyPrice);
@@ -695,7 +790,7 @@ namespace FeaturesEconomy
             var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
 
             // Check ownership status (in inventory or equipped)
-            bool isOwnedInBag = playerInventory != null && playerInventory.CountItem(item) > 0;
+            int ownedCount = GetOwnedCountInBag(playerInventory, item);
             bool isEquipped = false;
             var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
             FeaturesWorkbench.PlayerArmorUpgradeState armorState = null;
@@ -727,31 +822,7 @@ namespace FeaturesEconomy
                 }
             }
 
-            string ownedBadge = isEquipped ? " <color=#38C773>[EQUIPPED]</color>" : (isOwnedInBag ? " <color=#4FC3F7>[IN BAG]</color>" : "");
-
-            if (item is EquipmentItemData eqItem)
-            {
-                string stats = "";
-                if (eqItem.bonusHealth > 0) stats += $"HP +{eqItem.bonusHealth} ";
-                if (eqItem.bonusDefense > 0) stats += $"DEF +{eqItem.bonusDefense} ";
-                if (eqItem.bonusMoveSpeed > 0f) stats += $"SPD +{(eqItem.bonusMoveSpeed * 100f):F0}% ";
-                if (eqItem.bonusAttackSpeed > 0f) stats += $"ATK SPD +{(eqItem.bonusAttackSpeed * 100f):F0}% ";
-                if (eqItem.bonusCriticalChance > 0f) stats += $"CRIT +{(eqItem.bonusCriticalChance * 100f):F0}% ";
-
-                infoTmp.text = $"<b>{item.itemName}</b> <color=#F5AE2E>[{eqItem.slotType.ToString().ToUpper()}]</color>{ownedBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>{stats.Trim()}</color></size>";
-            }
-            else if (item.itemId == "tool_weapon_root_cleaver")
-            {
-                infoTmp.text = $"<b>{item.itemName}</b> <color=#4FC3F7>[MELEE WEAPON]</color>{ownedBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>25 Base Dmg | 3-Hit Combo | Night Auto-Wield</color></size>";
-            }
-            else if (item.itemId == "tool_weapon_corn_repeater")
-            {
-                infoTmp.text = $"<b>{item.itemName}</b> <color=#FFD54F>[RANGED WEAPON]</color>{ownedBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>22 Base Dmg | Cursor-Aimed 3D Slingshot</color></size>";
-            }
-            else
-            {
-                infoTmp.text = $"<b>{item.itemName}</b>{ownedBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=12><color=#8B949E>{item.description}</color></size>";
-            }
+            infoTmp.text = BuildBuyRowInfoText(item, ownedCount, isEquipped);
 
             infoTmp.fontSize = 14;
             infoTmp.color = Color.white;
@@ -793,6 +864,8 @@ namespace FeaturesEconomy
             {
                 item = item,
                 rowGO = rowGO,
+                txtInfo = infoTmp,
+                isEquipped = isEquipped,
                 btnBuy1 = b1.btn,
                 txtBuy1 = b1.tmp,
                 imgBuy1 = b1.img,
@@ -941,6 +1014,7 @@ namespace FeaturesEconomy
             ClearContainer(sellContentContainer);
 
             playerInventory = GetPlayerInventory();
+            SubscribeInventoryEvents(playerInventory);
             if (playerInventory == null || playerInventory.slots == null)
             {
                 ShowEmptyState(sellContentContainer, "Backpack inventory could not be loaded.");
@@ -1168,6 +1242,7 @@ namespace FeaturesEconomy
             if (PlayerWallet.Instance == null) return;
 
             playerInventory = GetPlayerInventory();
+            SubscribeInventoryEvents(playerInventory);
             if (playerInventory == null) return;
 
             int totalCost = item.buyPrice * count;
@@ -1232,6 +1307,7 @@ namespace FeaturesEconomy
             if (PlayerWallet.Instance == null) return;
 
             playerInventory = GetPlayerInventory();
+            SubscribeInventoryEvents(playerInventory);
             if (playerInventory == null) return;
 
             int owned = playerInventory.CountItem(item);

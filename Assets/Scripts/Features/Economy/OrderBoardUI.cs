@@ -565,7 +565,7 @@ namespace FeaturesEconomy
             var cardRT = cardGO.GetComponent<RectTransform>();
             cardRT.anchorMin = new Vector2(0.5f, 0.5f);
             cardRT.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRT.sizeDelta = new Vector2(1180f, 659f);
+            cardRT.sizeDelta = new Vector2(1280f, 715f);
             var cardImg = cardGO.GetComponent<Image>();
             WoodenBoardStyle.ApplyBoardBackground(cardImg);
             cardImg.raycastTarget = true;

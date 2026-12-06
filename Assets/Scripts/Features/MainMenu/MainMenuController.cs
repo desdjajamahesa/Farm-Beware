@@ -85,6 +85,7 @@ public partial class MainMenuController : MonoBehaviour
     private CanvasGroup settingsCG;
     private System.DateTime lastFrameTime;
     private GameObject pauseSidePanel;
+    private CanvasGroup pauseSidePanelCG;
     private Button pauseJournalButton;
     private TextMeshProUGUI pauseJournalButtonText;
     private Button pauseAchievementsButton;
@@ -364,6 +365,12 @@ public partial class MainMenuController : MonoBehaviour
         if (FarmBeware.Core.Runtime.UIModalHelper.IsPauseMenuBlocked)
             return false;
 
+        if (FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen)
+            return false;
+
+        if (DeathScreenUI.HasInstance && DeathScreenUI.Instance != null && DeathScreenUI.Instance.IsOpen)
+            return false;
+
         if (FadeManager.Instance != null && FadeManager.Instance.IsFading)
             return false;
 
@@ -566,7 +573,7 @@ public partial class MainMenuController : MonoBehaviour
 
         if (titleText != null)
         {
-            titleText.gameObject.SetActive(true);
+            titleText.gameObject.SetActive(!isPause || GetComponent<PauseMenuAnimator>() == null);
         }
 
         if (mainMenuPanel != null)
@@ -576,22 +583,16 @@ public partial class MainMenuController : MonoBehaviour
             mainPanelCG.alpha = 1f;
             mainPanelCG.blocksRaycasts = true;
             mainPanelCG.interactable = true;
-
-            foreach (Transform child in mainMenuPanel.transform)
-            {
-                var cg = child.GetComponent<CanvasGroup>();
-                if (cg == null) cg = child.gameObject.AddComponent<CanvasGroup>();
-                cg.alpha = 1f;
-                cg.blocksRaycasts = true;
-                cg.interactable = true;
-            }
         }
 
         if (settingsPanel != null)
         {
+            settingsPanel.SetActive(false);
             settingsCG = settingsPanel.GetComponent<CanvasGroup>();
             if (settingsCG == null) settingsCG = settingsPanel.AddComponent<CanvasGroup>();
-            settingsCG.alpha = 1f;
+            settingsCG.alpha = 0f;
+            settingsCG.blocksRaycasts = false;
+            settingsCG.interactable = false;
         }
 
         stateTimer = 0f;
@@ -651,7 +652,17 @@ public partial class MainMenuController : MonoBehaviour
 
         if (!active)
         {
-            if (pauseSidePanel != null) pauseSidePanel.SetActive(false);
+            GetComponent<PauseMenuAnimator>()?.ResetVisualState();
+            if (pauseSidePanel != null)
+            {
+                if (pauseSidePanelCG != null)
+                {
+                    pauseSidePanelCG.alpha = 0f;
+                    pauseSidePanelCG.blocksRaycasts = false;
+                    pauseSidePanelCG.interactable = false;
+                }
+                pauseSidePanel.SetActive(false);
+            }
             UnsubscribePauseSidePanelEvents();
         }
     }
@@ -751,6 +762,12 @@ public partial class MainMenuController : MonoBehaviour
         {
             if (pauseSidePanel != null)
             {
+                if (pauseSidePanelCG != null)
+                {
+                    pauseSidePanelCG.alpha = 0f;
+                    pauseSidePanelCG.blocksRaycasts = false;
+                    pauseSidePanelCG.interactable = false;
+                }
                 pauseSidePanel.SetActive(false);
             }
             UnsubscribePauseSidePanelEvents();
@@ -759,10 +776,25 @@ public partial class MainMenuController : MonoBehaviour
 
         if (pauseSidePanel == null)
         {
-            Transform existingPanel = mainMenuPanel.transform.Find("PauseSidePanel");
+            Transform existingPanel = mainMenuPanel.transform.Find("PauseSidePanel") ?? transform.Find("PauseSidePanel");
             if (existingPanel != null)
             {
                 pauseSidePanel = existingPanel.gameObject;
+                if (pauseSidePanel.transform.parent != mainMenuPanel.transform)
+                {
+                    pauseSidePanel.transform.SetParent(mainMenuPanel.transform, false);
+                }
+                var panelRt = pauseSidePanel.GetComponent<RectTransform>();
+                if (panelRt != null)
+                {
+                    panelRt.anchorMin = new Vector2(1f, 0.5f);
+                    panelRt.anchorMax = new Vector2(1f, 0.5f);
+                    panelRt.pivot = new Vector2(1f, 0.5f);
+                    panelRt.anchoredPosition = new Vector2(-36f, 0f);
+                    panelRt.sizeDelta = new Vector2(230f, 178f);
+                    panelRt.localScale = Vector3.one;
+                    panelRt.localEulerAngles = Vector3.zero;
+                }
                 pauseJournalButton = existingPanel.Find("Btn_Journal")?.GetComponent<Button>();
                 pauseJournalButtonText = pauseJournalButton != null ? pauseJournalButton.GetComponentInChildren<TextMeshProUGUI>(true) : null;
                 pauseAchievementsButton = existingPanel.Find("Btn_Achievements")?.GetComponent<Button>();
@@ -773,6 +805,7 @@ public partial class MainMenuController : MonoBehaviour
                 pauseSidePanel = new GameObject(
                     "PauseSidePanel",
                     typeof(RectTransform),
+                    typeof(CanvasGroup),
                     typeof(Image),
                     typeof(Outline),
                     typeof(VerticalLayoutGroup));
@@ -781,9 +814,11 @@ public partial class MainMenuController : MonoBehaviour
                 var panelRt = pauseSidePanel.GetComponent<RectTransform>();
                 panelRt.anchorMin = new Vector2(1f, 0.5f);
                 panelRt.anchorMax = new Vector2(1f, 0.5f);
-                panelRt.pivot = new Vector2(0f, 0.5f);
-                panelRt.anchoredPosition = new Vector2(24f, 0f);
-                panelRt.sizeDelta = new Vector2(264f, 178f);
+                panelRt.pivot = new Vector2(1f, 0.5f);
+                panelRt.anchoredPosition = new Vector2(-36f, 0f);
+                panelRt.sizeDelta = new Vector2(230f, 178f);
+                panelRt.localScale = Vector3.one;
+                panelRt.localEulerAngles = Vector3.zero;
 
                 var panelBg = pauseSidePanel.GetComponent<Image>();
                 panelBg.sprite = FarmBeware.Core.Runtime.ProceduralUIAssetCache.GetRoundedBarSprite();
@@ -836,7 +871,15 @@ public partial class MainMenuController : MonoBehaviour
             pauseAchievementsButton.gameObject.SetActive(true);
         }
 
-        pauseSidePanel.SetActive(true);
+        if (pauseSidePanel != null)
+        {
+            pauseSidePanelCG = pauseSidePanel.GetComponent<CanvasGroup>() ?? pauseSidePanel.AddComponent<CanvasGroup>();
+            pauseSidePanelCG.alpha = 1f;
+            pauseSidePanelCG.blocksRaycasts = true;
+            pauseSidePanelCG.interactable = true;
+            pauseSidePanel.SetActive(true);
+            pauseSidePanel.transform.SetAsLastSibling();
+        }
         SubscribePauseSidePanelEvents();
         RefreshPauseSidePanelBadges();
     }

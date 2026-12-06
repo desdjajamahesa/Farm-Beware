@@ -653,7 +653,7 @@ namespace FeaturesEconomy
             cardRect.anchorMin = new Vector2(0.5f, 0.5f);
             cardRect.anchorMax = new Vector2(0.5f, 0.5f);
             cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(1180, 659);
+            cardRect.sizeDelta = new Vector2(1280, 715);
             cardRect.anchoredPosition = Vector2.zero;
 
             var cardImg = cardGO.GetComponent<Image>();

@@ -387,7 +387,7 @@ namespace FeaturesAchievements.UI
             cardRt.anchorMin = new Vector2(0.5f, 0.5f);
             cardRt.anchorMax = new Vector2(0.5f, 0.5f);
             cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(1180f, 659f);
+            cardRt.sizeDelta = new Vector2(1280f, 715f);
             var cardImg = cardGO.GetComponent<UnityEngine.UI.Image>();
             WoodenBoardStyle.ApplyBoardBackground(cardImg);
             cardImg.raycastTarget = true;
