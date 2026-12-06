@@ -136,7 +136,7 @@ namespace FarmBeware.Player.UI
 
             if (_isOpen)
             {
-                if (ModalStackManager.HasInstance)
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
                 {
                     ModalStackManager.Instance.PopSpecific(this);
                 }
@@ -372,7 +372,7 @@ namespace FarmBeware.Player.UI
                 contentTarget.anchoredPosition = Vector2.zero;
             }
 
-            if (ModalStackManager.HasInstance)
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
             {
                 ModalStackManager.Instance.Push(this);
             }
@@ -395,7 +395,7 @@ namespace FarmBeware.Player.UI
 
             _isOpen = false;
 
-            if (ModalStackManager.HasInstance)
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
             {
                 ModalStackManager.Instance.PopSpecific(this);
             }

@@ -19,7 +19,7 @@ namespace FeaturesSaveSystem
     /// </summary>
     public class SaveSystemUI : MonoBehaviour, FarmBeware.Core.Runtime.IModalWindow
     {
-        public static bool HasInstance => instance != null;
+        public static bool HasInstance => instance != null && (!isApplicationQuitting || !Application.isPlaying);
         private static bool isApplicationQuitting = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

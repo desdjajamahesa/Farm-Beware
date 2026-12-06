@@ -21,7 +21,7 @@ namespace FeaturesSaveSystem
     {
         private static SaveSystemManager instance;
         private static bool isQuitting = false;
-        public static bool HasInstance => instance != null;
+        public static bool HasInstance => instance != null && (!isQuitting || !Application.isPlaying);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()

@@ -250,11 +250,13 @@ namespace FeaturesCombat
                 return;
             }
 
+            var hitstop = FeaturesCombat.Adapters.HitstopCoordinator.HasInstance
+                ? FeaturesCombat.Adapters.HitstopCoordinator.Instance
+                : null;
             bool suppressLocomotion =
                 _knockbackLocomotionSuppressTimer > 0f ||
                 (airborneHazard != null && airborneHazard.IsHazardActive) ||
-                (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance &&
-                 FeaturesCombat.Adapters.HitstopCoordinator.Instance.IsEntityInHitstop(gameObject));
+                (hitstop != null && hitstop.IsEntityInHitstop(gameObject));
 
             switch (_physicsIntentMode)
             {
@@ -448,7 +450,11 @@ namespace FeaturesCombat
             // Audit Hardening: Release from HitstopCoordinator to prevent dangling slot references in object pools
             if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance)
             {
-                FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject, false);
+                var hitstop = FeaturesCombat.Adapters.HitstopCoordinator.Instance;
+                if (hitstop != null)
+                {
+                    hitstop.Unregister(gameObject, false);
+                }
             }
 
             // Audit Hardening: Release all tokens held by this entity across melee and ranged pools

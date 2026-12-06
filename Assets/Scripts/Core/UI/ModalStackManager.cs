@@ -10,7 +10,7 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public class ModalStackManager : MonoBehaviour, IModalStackService
     {
-        public static bool HasInstance => _instance != null;
+        public static bool HasInstance => _instance != null && (!_isApplicationQuitting || !Application.isPlaying);
         private static bool _isApplicationQuitting = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

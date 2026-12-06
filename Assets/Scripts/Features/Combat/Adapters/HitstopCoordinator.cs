@@ -13,7 +13,7 @@ namespace FeaturesCombat.Adapters
     {
         private static HitstopCoordinator _instance;
         private static bool _isQuitting = false;
-        public static bool HasInstance => _instance != null;
+        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()

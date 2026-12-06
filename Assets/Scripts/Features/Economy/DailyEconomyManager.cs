@@ -14,7 +14,7 @@ namespace FeaturesEconomy
     /// </summary>
     public class DailyEconomyManager : MonoBehaviour, IDailyEconomyService
     {
-        public static bool HasInstance => _instance != null;
+        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
         private static bool _isQuitting = false;
         private static DailyEconomyManager _instance;
 

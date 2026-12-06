@@ -15,7 +15,7 @@ namespace FeaturesInteraction
     {
         private static BedSleepConfirmationUI _instance;
         private static bool _isQuitting = false;
-        public static bool HasInstance => _instance != null;
+        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
