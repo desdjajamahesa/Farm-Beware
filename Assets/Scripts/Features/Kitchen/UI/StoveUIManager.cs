@@ -797,7 +797,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
             }
             else if (slot.IsCooking)
             {
-                ui.titleText.text = $"🔥 Burner {i + 1}";
+                ui.titleText.text = $"Burner {i + 1} [Cooking]";
                 ui.titleText.color = new Color(0.96f, 0.62f, 0.04f, 1f);
 
                 string dishName = (slot.activeRecipe != null && slot.activeRecipe.output != null)
@@ -834,7 +834,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
             }
             else if (slot.HasOutput)
             {
-                ui.titleText.text = $"🍲 Burner {i + 1}";
+                ui.titleText.text = $"Burner {i + 1} [Ready]";
                 ui.titleText.color = new Color(0.2f, 0.85f, 0.45f, 1f);
 
                 var item = slot.outputSlot.item;

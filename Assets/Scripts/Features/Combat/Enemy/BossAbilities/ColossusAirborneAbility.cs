@@ -71,7 +71,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 2.5f,
-                    "🌋 Colossus Leap!",
+                    "Colossus Leap!",
                     new Color(0.9f, 0.5f, 0.1f));
             }
 
@@ -149,7 +149,7 @@ namespace FeaturesCombat
                 {
                     FloatingCombatTextManager.Instance.SpawnText(
                         transform.position + Vector3.up * 1.5f,
-                        "💥 Slam Interrupted!",
+                        "Slam Interrupted!",
                         new Color(0.3f, 0.8f, 1f));
                 }
 
@@ -180,7 +180,7 @@ namespace FeaturesCombat
                 {
                     FloatingCombatTextManager.Instance.SpawnText(
                         transform.position + Vector3.up * 2f,
-                        "💥 EARTHQUAKE SLAM!",
+                        "EARTHQUAKE SLAM!",
                         new Color(1f, 0.2f, 0.2f));
                 }
 

@@ -634,7 +634,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
         if (floatText != null && recipe != null && recipe.output != null)
         {
             Vector3 pos = transform.position + Vector3.up * 1.8f;
-            floatText.SpawnText(pos, $"🍲 Burner {slot.slotIndex + 1}: {recipe.output.itemName} is ready!", new Color(1f, 0.85f, 0.3f));
+            floatText.SpawnText(pos, $"Burner {slot.slotIndex + 1}: {recipe.output.itemName} is ready!", new Color(1f, 0.85f, 0.3f));
         }
 
         OnSlotCookingCompleted?.Invoke(slot.slotIndex, recipe);

@@ -361,16 +361,16 @@ namespace FeaturesTime.UI
                 switch (clockMode)
                 {
                     case ClockDisplayMode.QuarterStep15s:
-                        msg = "⏱️ Clock Display: 15s Real = 10m Game (Quarter Step)";
+                        msg = "Clock Display: 15s Real = 10m Game (Quarter Step)";
                         col = new Color(0.35f, 0.95f, 0.55f); // Bright Emerald
                         break;
                     case ClockDisplayMode.HalfStep30s:
-                        msg = "⏱️ Clock Display: 30s Real = 20m Game (Half Step)";
+                        msg = "Clock Display: 30s Real = 20m Game (Half Step)";
                         col = new Color(0.25f, 0.85f, 1f); // Cyan
                         break;
                     case ClockDisplayMode.FullStep60s:
                     default:
-                        msg = "⏱️ Clock Display: 60s Real = 40m Game (Full Step)";
+                        msg = "Clock Display: 60s Real = 40m Game (Full Step)";
                         col = new Color(0.95f, 0.95f, 0.95f); // Silver/White
                         break;
                 }
@@ -432,7 +432,7 @@ namespace FeaturesTime.UI
             {
                 int displayMinute = clockUpdateIntervalRealSeconds > 0f ? minute : FormatSteppedMinute(minute);
                 string ffTag = (DayNightTimeManager.Instance != null && DayNightTimeManager.Instance.IsFastForwardActive)
-                    ? $" <size=70%><color=#38BDF8>▶▶ {DayNightTimeManager.Instance.FastForwardMultiplier:0.##}x</color></size>"
+                    ? $" <size=70%><color=#38BDF8>>> {DayNightTimeManager.Instance.FastForwardMultiplier:0.##}x</color></size>"
                     : "";
                 clockText.text = $"{hour:D2}:{displayMinute:D2}{ffTag}";
             }
@@ -787,7 +787,7 @@ namespace FeaturesTime.UI
             waveText.fontSize = 11.5f;
             waveText.color = new Color(0.70f, 0.92f, 0.75f);
             waveText.alignment = TextAlignmentOptions.Left;
-            waveText.text = "🛡️ Safe & Farming";
+            waveText.text = "Safe & Farming";
 
             GameObject enemyObj = new GameObject("EnemyText", typeof(RectTransform), typeof(TextMeshProUGUI));
             enemyObj.transform.SetParent(badgeObj.transform, false);

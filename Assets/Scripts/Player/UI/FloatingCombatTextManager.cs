@@ -168,19 +168,19 @@ namespace PlayerUI
 
             if (damage >= 9999)
             {
-                text = "💥 9999";
+                text = "CRIT! 9999";
                 textColor = godModeDamageColor;
                 scaleMultiplier = 1.55f;
             }
             else if (isSkill)
             {
-                text = $"💥 {damage}";
+                text = $"CRIT! {damage}";
                 textColor = enemySkillDamageColor;
                 scaleMultiplier = 1.45f;
             }
             else if (isCrit)
             {
-                text = $"⚡ {damage}";
+                text = $"! {damage}";
                 textColor = enemyFinisherDamageColor;
                 scaleMultiplier = 1.25f;
             }

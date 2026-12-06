@@ -527,7 +527,7 @@ namespace FeaturesWorkbench.UI
             for (int i = 1; i <= max; i++)
             {
                 if (i == current + 1) sb.Append("</color><color=#2C3340>");
-                sb.Append(i <= current ? "■ " : "□ ");
+                sb.Append(i <= current ? "# " : "□ ");
             }
             sb.Append("</color>");
             return sb.ToString();
@@ -581,11 +581,11 @@ namespace FeaturesWorkbench.UI
 
                 string dmgDelta = isMaxLv
                     ? $"<b>{weaponState.baseDamage}</b> <color=#38C773>(MAX +{curBonusPct:F0}%)</color>"
-                    : $"<b>{weaponState.baseDamage}</b> <color=#8A94A6>➔</color> <color=#38C773><b>{nextDmg}</b> (+{nextBonusPct:F0}%)</color>";
+                    : $"<b>{weaponState.baseDamage}</b> <color=#8A94A6>-></color> <color=#38C773><b>{nextDmg}</b> (+{nextBonusPct:F0}%)</color>";
 
                 string kbDelta = isMaxLv
                     ? $"<b>{weaponState.baseKnockback:F1}m</b> <color=#38C773>(MAX)</color>"
-                    : $"<b>{weaponState.baseKnockback:F1}m</b> <color=#8A94A6>➔</color> <color=#38C773><b>{nextKb:F1}m</b></color>";
+                    : $"<b>{weaponState.baseKnockback:F1}m</b> <color=#8A94A6>-></color> <color=#38C773><b>{nextKb:F1}m</b></color>";
 
                 string activeSpecName = weaponState.activeSpecialization switch
                 {
@@ -606,7 +606,7 @@ namespace FeaturesWorkbench.UI
             {
                 if (isMaxLv)
                 {
-                    upgradeBaseButtonText.text = "✓ MAXIMUM WEAPON CALIBRATION REACHED (LV. 10)";
+                    upgradeBaseButtonText.text = "[OK] MAXIMUM WEAPON CALIBRATION REACHED (LV. 10)";
                     upgradeBaseButton.interactable = false;
                     upgradeBaseButton.GetComponent<Image>().color = ColBtnDisabled;
                 }
@@ -621,7 +621,7 @@ namespace FeaturesWorkbench.UI
                     int cost = weaponState.GetNextUpgradeCost();
                     bool canAfford = currentGold >= cost;
                     upgradeBaseButtonText.text = canAfford
-                        ? $"▲ FORGE WEAPON CALIBRATION TO LV. {nextLv}   [{cost:N0} GOLD]"
+                        ? $"[+] FORGE WEAPON CALIBRATION TO LV. {nextLv}   [{cost:N0} GOLD]"
                         : $"LOCKED: FORGE TO LV. {nextLv} [{cost:N0} G] — <color=#FF8A80>NEED {cost - currentGold:N0} MORE GOLD</color>";
                     upgradeBaseButton.interactable = canAfford;
                     upgradeBaseButton.GetComponent<Image>().color = canAfford ? ColBtnPrimary : ColBtnDisabled;
@@ -674,7 +674,7 @@ namespace FeaturesWorkbench.UI
                     equipCleaverButtonText.color = Color.white;
                     equipCleaverButtonText.text = isRepeaterEquipped
                         ? "EQUIP ROOT CLEAVER (MELEE)"
-                        : "✓ ROOT CLEAVER ACTIVE";
+                        : "[OK] ROOT CLEAVER ACTIVE";
                 }
             }
 
@@ -701,7 +701,7 @@ namespace FeaturesWorkbench.UI
                     craftOrEquipRepeaterButton.interactable = false;
                     craftOrEquipRepeaterButton.GetComponent<Image>().color = ColBtnDisabled;
                     craftOrEquipRepeaterButtonText.color = ColTextPrimary;
-                    craftOrEquipRepeaterButtonText.text = "✓ HOMESTEAD SLINGSHOT ACTIVE";
+                    craftOrEquipRepeaterButtonText.text = "[OK] HOMESTEAD SLINGSHOT ACTIVE";
                 }
             }
         }
@@ -770,8 +770,8 @@ namespace FeaturesWorkbench.UI
                 if (nodeCardTexts[i] != null)
                 {
                     string stateBadge;
-                    if (isUnlocked) stateBadge = "<color=#38C773><b>[✓ UNLOCKED]</b></color>";
-                    else if (isNextToUnlock) stateBadge = "<color=#F5AE2E><b>[► NEXT NODE]</b></color>";
+                    if (isUnlocked) stateBadge = "<color=#38C773><b>[UNLOCKED]</b></color>";
+                    else if (isNextToUnlock) stateBadge = "<color=#F5AE2E><b>[> NEXT NODE]</b></color>";
                     else if (isLockedOtherPath) stateBadge = "<color=#666E7A>[PATH LOCKED]</color>";
                     else stateBadge = "<color=#8A94A6>[PREVIEW]</color>";
 
@@ -836,7 +836,7 @@ namespace FeaturesWorkbench.UI
                         {
                             commitPathButton.interactable = true;
                             commitPathButton.GetComponent<Image>().color = ColBtnPrimary;
-                            commitPathButtonText.text = $"★ COMMIT TO {GetPathDisplayName(inspectedPath)} & UNLOCK NODE 1 ({node1.GoldCost:N0} GOLD + {node1.RequiredMaterialCount}x {matName})";
+                            commitPathButtonText.text = $"* COMMIT TO {GetPathDisplayName(inspectedPath)} & UNLOCK NODE 1 ({node1.GoldCost:N0} GOLD + {node1.RequiredMaterialCount}x {matName})";
                         }
                     }
                 }
@@ -856,7 +856,7 @@ namespace FeaturesWorkbench.UI
                     }
                     else if (weaponState.specializationNodeLevel >= EquipmentUpgradeEvaluator.MaxSpecializationNodeLevel)
                     {
-                        advanceSpecButtonText.text = "✓ ULTIMATE DOCTRINE MASTERED (6 / 6 NODES UNLOCKED)";
+                        advanceSpecButtonText.text = "[OK] ULTIMATE DOCTRINE MASTERED (6 / 6 NODES UNLOCKED)";
                         advanceSpecButton.interactable = false;
                         advanceSpecButton.GetComponent<Image>().color = ColBtnDisabled;
                     }
@@ -884,7 +884,7 @@ namespace FeaturesWorkbench.UI
                         }
 
                         advanceSpecButtonText.text = canUnlock
-                            ? $"▲ UNLOCK {node.Title.ToUpper()}   [{costDesc}]"
+                            ? $"[+] UNLOCK {node.Title.ToUpper()}   [{costDesc}]"
                             : $"LOCKED: {node.Title.ToUpper()}   [{costDesc}]";
                         advanceSpecButton.interactable = canUnlock;
                         advanceSpecButton.GetComponent<Image>().color = canUnlock ? ColBtnPrimary : ColBtnDisabled;
@@ -919,7 +919,7 @@ namespace FeaturesWorkbench.UI
                         switchSpecButton.GetComponent<Image>().color = canSwitch ? ColAccentAmber : ColBtnDisabled;
                         switchSpecButtonText.color = canSwitch ? Color.black : ColTextPrimary;
                         switchSpecButtonText.text = canSwitch
-                            ? $"⇄ SWITCH TO {inspectedPath.ToString().ToUpper()} ({node1.GoldCost:N0}G + {node1.RequiredMaterialCount}x {matName})"
+                            ? $"<-> SWITCH TO {inspectedPath.ToString().ToUpper()} ({node1.GoldCost:N0}G + {node1.RequiredMaterialCount}x {matName})"
                             : $"SWITCH LOCKED: NEED {node1.GoldCost:N0}G + {matCount}/{node1.RequiredMaterialCount} {matName.ToUpper()}";
                     }
                 }
@@ -985,10 +985,10 @@ namespace FeaturesWorkbench.UI
 
                 string mitDelta = isMax
                     ? $"<b>{curMit:F0}%</b> <color=#38C773>(MAX PLATING)</color>"
-                    : $"<b>{curMit:F0}%</b> <color=#8A94A6>➔</color> <color=#3DD5F3><b>{nextMit:F0}%</b></color>";
+                    : $"<b>{curMit:F0}%</b> <color=#8A94A6>-></color> <color=#3DD5F3><b>{nextMit:F0}%</b></color>";
 
                 string effectiveLine = hasGear
-                    ? $"<color=#38C773>EQUIPPED ({snap.EquippedArmorPieceCount}/5):</color> +{snap.BonusHealth} HP | +{snap.BonusDefense} DEF | Total DR: <b>{curTotalDr:0.0}%</b> ➔ <color=#3DD5F3><b>{nextTotalDr:0.0}%</b></color> | EHP: <b>{ehp}</b>"
+                    ? $"<color=#38C773>EQUIPPED ({snap.EquippedArmorPieceCount}/5):</color> +{snap.BonusHealth} HP | +{snap.BonusDefense} DEF | Total DR: <b>{curTotalDr:0.0}%</b> -> <color=#3DD5F3><b>{nextTotalDr:0.0}%</b></color> | EHP: <b>{ehp}</b>"
                     : "<color=#FF8A80>NO ARMOR EQUIPPED:</color> Plating & Gear Defense stay inactive (0% DR) until you equip at least 1 piece.";
 
                 armorStatsText.text =
@@ -1002,7 +1002,7 @@ namespace FeaturesWorkbench.UI
             {
                 if (isMax)
                 {
-                    upgradeArmorButtonText.text = "✓ MAXIMUM ARMOR PLATING REACHED (LV. 10)";
+                    upgradeArmorButtonText.text = "[OK] MAXIMUM ARMOR PLATING REACHED (LV. 10)";
                     upgradeArmorButton.interactable = false;
                     upgradeArmorButton.GetComponent<Image>().color = ColBtnDisabled;
                 }
@@ -1017,7 +1017,7 @@ namespace FeaturesWorkbench.UI
                     int cost = armorState.GetNextUpgradeCost();
                     bool canAfford = currentGold >= cost;
                     upgradeArmorButtonText.text = canAfford
-                        ? $"▲ REINFORCE ARMOR PLATING TO LV. {nextLv}   [{cost:N0} GOLD]"
+                        ? $"[+] REINFORCE ARMOR PLATING TO LV. {nextLv}   [{cost:N0} GOLD]"
                         : $"LOCKED: REINFORCE TO LV. {nextLv} [{cost:N0} G] — <color=#FF8A80>NEED {cost - currentGold:N0} MORE GOLD</color>";
                     upgradeArmorButton.interactable = canAfford;
                     upgradeArmorButton.GetComponent<Image>().color = canAfford ? ColBtnPrimary : ColBtnDisabled;
@@ -1036,9 +1036,9 @@ namespace FeaturesWorkbench.UI
 
                 setSynergyMatrixText.text =
                     $"<b>SWEET POTATO COMBAT SET SYNERGY</b>   <color=#F5AE2E>[{pcs} / 5 EQUIPPED]</color>\n\n" +
-                    $"<color={c2}>■ <b>[2-PIECE BONUS]</b>  +10% Weapon Attack Speed {(pcs >= 2 ? "(ACTIVE)" : "(LOCKED)")}</color>\n" +
-                    $"<color={c4}>■ <b>[4-PIECE BONUS]</b>  +15% Phantom Dodge Counter Damage for 3.0s {(pcs >= 4 ? "(ACTIVE)" : "(LOCKED)")}</color>\n" +
-                    $"<color={c5}>■ <b>[5-PIECE CAPSTONE]</b>  Shadow Dash Cooldown Reset on Monster Kill {(pcs >= 5 ? "(ACTIVE)" : "(LOCKED)")}</color>\n\n" +
+                    $"<color={c2}>• <b>[2-PIECE BONUS]</b>  +10% Weapon Attack Speed {(pcs >= 2 ? "(ACTIVE)" : "(LOCKED)")}</color>\n" +
+                    $"<color={c4}>• <b>[4-PIECE BONUS]</b>  +15% Phantom Dodge Counter Damage for 3.0s {(pcs >= 4 ? "(ACTIVE)" : "(LOCKED)")}</color>\n" +
+                    $"<color={c5}>• <b>[5-PIECE CAPSTONE]</b>  Shadow Dash Cooldown Reset on Monster Kill {(pcs >= 5 ? "(ACTIVE)" : "(LOCKED)")}</color>\n\n" +
                     $"<size=11><color=#8A94A6>TIP: Click 'EQUIP NOW' on any crafted piece on the right, or drag & drop in Tab Character Sheet.</color></size>";
             }
 
@@ -1055,7 +1055,7 @@ namespace FeaturesWorkbench.UI
                     if (isEquipped)
                     {
                         bp.StatusBadgeBg.color = new Color(0.14f, 0.42f, 0.26f, 1f);
-                        bp.StatusBadgeText.text = "✓ EQUIPPED";
+                        bp.StatusBadgeText.text = "[OK] EQUIPPED";
                     }
                     else if (owned)
                     {
@@ -1084,7 +1084,7 @@ namespace FeaturesWorkbench.UI
                     {
                         bp.ActionButton.interactable = false;
                         bp.ActionButton.GetComponent<Image>().color = ColBtnDisabled;
-                        bp.ActionButtonText.text = "✓ EQUIPPED IN SLOT";
+                        bp.ActionButtonText.text = "[OK] EQUIPPED IN SLOT";
                     }
                     else if (owned)
                     {
@@ -1116,11 +1116,11 @@ namespace FeaturesWorkbench.UI
 
             if (farmlandStatusBannerText != null)
             {
-                string hmBadge = harvestMoon ? "  <color=#FFD54F>[🌙 HARVEST MOON +25% GROWTH]</color>" : "";
+                string hmBadge = harvestMoon ? "  <color=#FFD54F>[HARVEST MOON +25% GROWTH]</color>" : "";
                 farmlandStatusBannerText.text =
                     $"<size=17><color=#38C773><b>HOMESTEAD & LAND DEEDS</b></color></size>{hmBadge}\n" +
                     $"<color=#B0B8C4>Active Plots: <b>{unlocked} / 16</b></color>\n\n" +
-                    $"<color=#8A94A6>NEXT DEED:</color> {(isMax ? "Max Capacity" : $"+2 Plots ({unlocked} ➔ {nextCount})")}\n" +
+                    $"<color=#8A94A6>NEXT DEED:</color> {(isMax ? "Max Capacity" : $"+2 Plots ({unlocked} -> {nextCount})")}\n" +
                     $"<color=#8A94A6>DEED COST:</color> {(isMax ? "—" : $"<color=#FFD54F><b>{cost:N0} G</b></color>")}";
             }
 
@@ -1136,14 +1136,14 @@ namespace FeaturesWorkbench.UI
             {
                 if (isMax)
                 {
-                    expandFarmlandButtonText.text = "✓ MAX FARMLAND (16 / 16)";
+                    expandFarmlandButtonText.text = "[OK] MAX FARMLAND (16 / 16)";
                     expandFarmlandButton.interactable = false;
                     expandFarmlandButton.GetComponent<Image>().color = ColBtnDisabled;
                 }
                 else
                 {
                     expandFarmlandButtonText.text = canAfford
-                        ? $"▲ BUY LAND DEED (+2 PLOTS) [{cost:N0} G]"
+                        ? $"[+] BUY LAND DEED (+2 PLOTS) [{cost:N0} G]"
                         : $"LAND DEED [{cost:N0} G] (NEED {cost - currentGold:N0} G)";
                     expandFarmlandButton.interactable = canAfford;
                     expandFarmlandButton.GetComponent<Image>().color = canAfford ? ColBtnPrimary : ColBtnDisabled;
@@ -1256,7 +1256,7 @@ namespace FeaturesWorkbench.UI
             if (overdriveStatusBannerText != null)
             {
                 overdriveStatusBannerText.text = isOverdrive
-                    ? "<size=18><color=#FFAB40><b>🔥 BIO-CATALYST NIGHT OVERDRIVE: ARMED FOR TONIGHT</b></color></size>\n" +
+                    ? "<size=18><color=#FFAB40><b>BIO-CATALYST NIGHT OVERDRIVE: ARMED FOR TONIGHT</b></color></size>\n" +
                       "<color=#FFE0B2>Nocturnal Soil Irrigator & Mutagenic Beacon are active. Crops will grow at 50% speed tonight and auto-purify!</color>"
                     : "<size=18><color=#4FC3F7><b>REACTOR STANDBY // STANDARD NIGHT PROTOCOL</b></color></size>\n" +
                       "<color=#B0B8C4>Inject 2x Monster Bio-Materials to supercharge farm irrigation tonight in exchange for heightened monster aggression.</color>";
@@ -1266,11 +1266,11 @@ namespace FeaturesWorkbench.UI
             {
                 overdriveTelemetryText.text =
                     "<b>SYSTEMIC IMPACT COMPARISON (STANDARD NIGHT VS. OVERDRIVE NIGHT)</b>\n\n" +
-                    "• <color=#8A94A6>NOCTURNAL CROP GROWTH:</color>   0% (Paused at Night)   <color=#8A94A6>➔</color>   <color=#38C773><b>50% Daytime Growth Speed All Night</b></color>\n\n" +
-                    "• <color=#8A94A6>HARVEST PURIFICATION:</color>    Dirty Crop (Needs Sink) <color=#8A94A6>➔</color>   <color=#38C773><b>100% Clean Harvest Automatically</b></color>\n\n" +
-                    "• <color=#8A94A6>MONSTER GOLD BOUNTY:</color>     100% Base Gold         <color=#8A94A6>➔</color>   <color=#FFD54F><b>125% Gold (+25% Bonus Bounty)</b></color>\n\n" +
-                    "• <color=#8A94A6>MATERIAL DROP RATE:</color>      Base Drop Chance       <color=#8A94A6>➔</color>   <color=#FFD54F><b>+30% Flat Material Drop Chance</b></color>\n\n" +
-                    "• <color=#8A94A6>HAZARD ESCALATION:</color>       100% Monster Speed     <color=#8A94A6>➔</color>   <color=#FF8A65><b>115% Monster Move Speed (+15% Threat)</b></color>\n\n" +
+                    "• <color=#8A94A6>NOCTURNAL CROP GROWTH:</color>   0% (Paused at Night)   <color=#8A94A6>-></color>   <color=#38C773><b>50% Daytime Growth Speed All Night</b></color>\n\n" +
+                    "• <color=#8A94A6>HARVEST PURIFICATION:</color>    Dirty Crop (Needs Sink) <color=#8A94A6>-></color>   <color=#38C773><b>100% Clean Harvest Automatically</b></color>\n\n" +
+                    "• <color=#8A94A6>MONSTER GOLD BOUNTY:</color>     100% Base Gold         <color=#8A94A6>-></color>   <color=#FFD54F><b>125% Gold (+25% Bonus Bounty)</b></color>\n\n" +
+                    "• <color=#8A94A6>MATERIAL DROP RATE:</color>      Base Drop Chance       <color=#8A94A6>-></color>   <color=#FFD54F><b>+30% Flat Material Drop Chance</b></color>\n\n" +
+                    "• <color=#8A94A6>HAZARD ESCALATION:</color>       100% Monster Speed     <color=#8A94A6>-></color>   <color=#FF8A65><b>115% Monster Move Speed (+15% Threat)</b></color>\n\n" +
                     $"<color=#8A94A6>AVAILABLE MONSTER BIO-MATERIALS IN BAG:</color> <b>{totalCatalysts}</b> <color=#8A94A6>(Requires {FeaturesCombat.Core.PureLogic.NightOverdriveEvaluator.RequiredCatalystMaterialCount})</color>";
             }
 
@@ -1283,9 +1283,9 @@ namespace FeaturesWorkbench.UI
                     : (canArm ? new Color(0.85f, 0.38f, 0.12f, 1f) : ColBtnDisabled);
 
                 armOverdriveButtonText.text = isOverdrive
-                    ? "✓ BIO-CATALYST NIGHT OVERDRIVE IS ARMED"
+                    ? "[OK] BIO-CATALYST NIGHT OVERDRIVE IS ARMED"
                     : (canArm
-                        ? $"🔥 INJECT 2x MONSTER MATERIALS & ARM NIGHT OVERDRIVE   [{totalCatalysts}/2 AVAILABLE]"
+                        ? $"INJECT 2x MONSTER MATERIALS & ARM NIGHT OVERDRIVE   [{totalCatalysts}/2 AVAILABLE]"
                         : $"LOCKED: NEED 2 MONSTER MATERIALS IN BAG   [{totalCatalysts}/2 AVAILABLE]");
             }
         }

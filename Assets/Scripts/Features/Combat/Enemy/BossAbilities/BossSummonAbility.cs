@@ -132,7 +132,7 @@ namespace FeaturesCombat
                 string bossName = bossEnemy.displayName;
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 2.8f,
-                    $"📢 {bossName} Summons Reinforcements!",
+                    $"{bossName} Summons Reinforcements!",
                     new Color(0.9f, 0.2f, 0.4f));
             }
 

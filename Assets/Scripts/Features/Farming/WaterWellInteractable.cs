@@ -227,7 +227,7 @@ namespace FeaturesFarming
             PlayAudioOneShot(chimeClip, 0.7f);
 
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
-            SpawnFloatingAlert($"💧 Plant Waterer in Well is full! Ready to take [E] ({remainingRefills}/{maxRefillsPerDay:F0} refills left today).");
+            SpawnFloatingAlert($"Plant Waterer in Well is full! Ready to take [E] ({remainingRefills}/{maxRefillsPerDay:F0} refills left today).");
             UpdatePromptLabel();
             UpdateVisuals();
         }
@@ -269,7 +269,7 @@ namespace FeaturesFarming
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
             if (remainingRefills <= 0)
             {
-                SpawnFloatingAlert($"⚠️ Garden Well depleted for today! (0/{maxRefillsPerDay:F0} refills left)");
+                SpawnFloatingAlert($"Garden Well depleted for today! (0/{maxRefillsPerDay:F0} refills left)");
                 return false;
             }
 
@@ -277,14 +277,14 @@ namespace FeaturesFarming
             var watererItem = FindPlantWatererItem(pInv);
             if (watererItem == null)
             {
-                SpawnFloatingAlert("⚠️ Requires Plant Waterer to refill! (Drinking bottle is refilled at Kitchen Sink)");
+                SpawnFloatingAlert("Requires Plant Waterer to refill! (Drinking bottle is refilled at Kitchen Sink)");
                 return false;
             }
 
             var watererInstance = PlantWaterer.Instance;
             if (watererInstance != null && watererInstance.CurrentWater >= watererInstance.MaxWater)
             {
-                SpawnFloatingAlert("💧 Plant Waterer is already full (100/100 L)!");
+                SpawnFloatingAlert("Plant Waterer is already full (100/100 L)!");
                 return false;
             }
 
@@ -302,7 +302,7 @@ namespace FeaturesFarming
             UpdatePromptLabel();
             StartTrickleAudio();
 
-            SpawnFloatingAlert("💧 Plant Waterer placed in Well! Refilling (10s)...");
+            SpawnFloatingAlert("Plant Waterer placed in Well! Refilling (10s)...");
             return true;
         }
 
@@ -318,7 +318,7 @@ namespace FeaturesFarming
             int added = pInv.AddItemAmount(watererItem, 1);
             if (added <= 0)
             {
-                SpawnFloatingAlert("❌ Inventory full! Free space to retrieve Plant Waterer.");
+                SpawnFloatingAlert("Inventory full! Free space to retrieve Plant Waterer.");
                 return false;
             }
 
@@ -336,7 +336,7 @@ namespace FeaturesFarming
             UpdatePromptLabel();
 
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
-            SpawnFloatingAlert($"💧 Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/100L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
+            SpawnFloatingAlert($"Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/100L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
             return true;
         }
 
@@ -351,7 +351,7 @@ namespace FeaturesFarming
             int added = pInv.AddItemAmount(watererItem, 1);
             if (added <= 0)
             {
-                SpawnFloatingAlert("❌ Inventory full! Free space to take Plant Waterer.");
+                SpawnFloatingAlert("Inventory full! Free space to take Plant Waterer.");
                 return false;
             }
 
@@ -370,7 +370,7 @@ namespace FeaturesFarming
             OnWaterWellRefilled?.Invoke(100);
 
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
-            SpawnFloatingAlert($"💧 Taken Full Plant Waterer (100/100 L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
+            SpawnFloatingAlert($"Taken Full Plant Waterer (100/100 L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
             return true;
         }
 

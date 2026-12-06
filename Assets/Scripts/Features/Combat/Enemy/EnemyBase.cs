@@ -1510,7 +1510,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 1.5f,
-                    "⚡ Surge!",
+                    "Surge!",
                     new Color(1f, 0.45f, 0.15f, 0.9f));
             }
         }

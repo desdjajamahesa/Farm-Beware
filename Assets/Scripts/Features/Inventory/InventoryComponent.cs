@@ -646,7 +646,7 @@ public class InventoryComponent : MonoBehaviour
                         int chargesLeft = Mathf.FloorToInt(bottle.CurrentWater / 25f);
                         textService.SpawnText(
                             transform.position + Vector3.up * 1.5f,
-                            $"💧 Gulp! (+25 Hydration | {chargesLeft}/4 Charges)",
+                            $"Gulp! (+25 Hydration | {chargesLeft}/4 Charges)",
                             new Color(0.2f, 0.85f, 1f));
                     }
                     return true;
@@ -660,7 +660,7 @@ public class InventoryComponent : MonoBehaviour
             {
                 ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                     transform.position + Vector3.up * 1.5f,
-                    $"⏳ Wait {remainingCooldown:0.0}s before eating another food!",
+                    $"Wait {remainingCooldown:0.0}s before eating another food!",
                     new Color(1f, 0.7f, 0.25f));
                 return false;
             }

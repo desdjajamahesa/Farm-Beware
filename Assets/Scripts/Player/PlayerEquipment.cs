@@ -814,7 +814,7 @@ public partial class PlayerEquipment : MonoBehaviour, FarmBeware.Core.Runtime.IG
                 {
                     PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
                         transform.position + Vector3.up * 2.1f,
-                        "⚡ RIPOSTE CLEAVE!",
+                        "RIPOSTE CLEAVE!",
                         new Color(1f, 0.9f, 0.2f));
                 }
             }

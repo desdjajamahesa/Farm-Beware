@@ -121,7 +121,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 2.2f,
-                    "⚠️ GRAPPLE REACH!",
+                    "GRAPPLE REACH!",
                     new Color(1f, 0.4f, 0.1f));
             }
 
@@ -151,7 +151,7 @@ namespace FeaturesCombat
                     {
                         FloatingCombatTextManager.Instance.SpawnText(
                             playerCtrl.Transform.position + Vector3.up * 1.8f,
-                            "💥 GRAPPLED!",
+                            "GRAPPLED!",
                             new Color(1f, 0.1f, 0.1f));
                     }
 

@@ -234,7 +234,7 @@ namespace FeaturesWorkbench
                 {
                     fct.SpawnText(
                         transform.position + Vector3.up * 1.5f,
-                        $"⚔️ Weapon Upgraded to Lv.{weaponLevel}!",
+                        $"Weapon Upgraded to Lv.{weaponLevel}!",
                         new Color(0.2f, 0.95f, 0.4f));
                 }
 
@@ -407,7 +407,7 @@ namespace FeaturesWorkbench
             {
                 fct.SpawnText(
                     transform.position + Vector3.up * 1.5f,
-                    $"✨ {nodeInfo.Title} Unlocked!",
+                    $"{nodeInfo.Title} Unlocked!",
                     new Color(0.95f, 0.85f, 0.25f));
             }
 

@@ -716,9 +716,9 @@ namespace FeaturesAchievements.UI
                     bool hasColossus = (_summary.BossTrophyBitmask & 2) != 0;
                     bool hasRanger = (_summary.BossTrophyBitmask & 4) != 0;
 
-                    string c1 = hasCyclops ? "<color=#81C784>[✓ Cyclops]</color>" : "<color=#B0A590>[○ Cyclops]</color>";
-                    string c2 = hasColossus ? "<color=#81C784>[✓ Colossus]</color>" : "<color=#B0A590>[○ Colossus]</color>";
-                    string c3 = hasRanger ? "<color=#81C784>[✓ The Ranger]</color>" : "<color=#B0A590>[○ The Ranger]</color>";
+                    string c1 = hasCyclops ? "<color=#81C784>[OK Cyclops]</color>" : "<color=#B0A590>[- Cyclops]</color>";
+                    string c2 = hasColossus ? "<color=#81C784>[OK Colossus]</color>" : "<color=#B0A590>[- Colossus]</color>";
+                    string c3 = hasRanger ? "<color=#81C784>[OK The Ranger]</color>" : "<color=#B0A590>[- The Ranger]</color>";
 
                     bossTrophyStripText.text =
                         $"<color=#FFD54F><b>BOSS TROPHIES: {_summary.BossTrophiesUnlockedCount} / 3</b></color>    {c1}   {c2}   {c3}";
@@ -1078,7 +1078,7 @@ namespace FeaturesAchievements.UI
                 row.ClaimButton.gameObject.SetActive(true);
                 row.ClaimButton.interactable = false;
                 if (row.ClaimButtonBg != null) row.ClaimButtonBg.color = new Color(0.16f, 0.38f, 0.22f, 0.85f);
-                if (row.ClaimButtonText != null) row.ClaimButtonText.text = "✓ CLAIMED";
+                if (row.ClaimButtonText != null) row.ClaimButtonText.text = "[OK] CLAIMED";
             }
             else
             {

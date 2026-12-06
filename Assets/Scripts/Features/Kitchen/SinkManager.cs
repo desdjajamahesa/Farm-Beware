@@ -274,7 +274,7 @@ public class SinkManager : MonoBehaviour
         textRT.offsetMax = new Vector2(-6f, -2f);
 
         refillWaterButtonText = textGO.GetComponent<TextMeshProUGUI>();
-        refillWaterButtonText.text = "💧 Refill Water (100L)";
+        refillWaterButtonText.text = "Refill Water (100L)";
         refillWaterButtonText.fontStyle = FontStyles.Bold;
         refillWaterButtonText.alignment = TextAlignmentOptions.Center;
         refillWaterButtonText.color = Color.white;
@@ -650,10 +650,10 @@ public class SinkManager : MonoBehaviour
         // 1. Bottle is already full in sink, waiting to be picked up (Ready to Collect)
         if (processor != null && processor.IsBottleReadyToCollect)
         {
-            refillWaterButtonText.text = "💧 Take Full Water Bottle [Collect]";
+            refillWaterButtonText.text = "Take Full Water Bottle [Collect]";
             if (btnImg != null) btnImg.color = new Color(0.12f, 0.70f, 0.35f, 1f); // Vibrant Emerald Green
             if (refillWaterButton != null) refillWaterButton.interactable = true;
-            UpdateStatus("💧 Full Water Bottle is in the sink! Click button to take it.");
+            UpdateStatus("Full Water Bottle is in the sink! Click button to take it.");
             return;
         }
 
@@ -661,10 +661,10 @@ public class SinkManager : MonoBehaviour
         if (processor != null && processor.IsRefillingWater)
         {
             float remaining = Mathf.Max(0f, Mathf.Ceil(processor.RefillWaterDuration * (1f - processor.RefillWaterProgress)));
-            refillWaterButtonText.text = $"💧 Refilling in Sink... ({remaining:F0}s) [Cancel]";
+            refillWaterButtonText.text = $"Refilling in Sink... ({remaining:F0}s) [Cancel]";
             if (btnImg != null) btnImg.color = new Color(0.85f, 0.45f, 0.15f, 1f); // Amber / Orange
             if (refillWaterButton != null) refillWaterButton.interactable = true;
-            UpdateStatus($"💧 Water bottle is in the sink refilling ({remaining:F0}s remaining)...");
+            UpdateStatus($"Water bottle is in the sink refilling ({remaining:F0}s remaining)...");
             return;
         }
 
@@ -677,20 +677,20 @@ public class SinkManager : MonoBehaviour
         if (processor != null && remainingQuota <= 0)
         {
             if (btnImg != null) btnImg.color = new Color(0.35f, 0.35f, 0.40f, 1f);
-            refillWaterButtonText.text = $"💧 Daily Refill Limit Reached (0/{maxQuota})";
+            refillWaterButtonText.text = $"Daily Refill Limit Reached (0/{maxQuota})";
             if (refillWaterButton != null) refillWaterButton.interactable = false;
-            UpdateStatus($"💧 Daily water bottle refill quota used ({maxQuota}/{maxQuota}). Rest until tomorrow.");
+            UpdateStatus($"Daily water bottle refill quota used ({maxQuota}/{maxQuota}). Rest until tomorrow.");
         }
         else if (bottle != null && bottle.CurrentWater >= bottle.MaxWater)
         {
             if (btnImg != null) btnImg.color = new Color(0.12f, 0.42f, 0.65f, 1f);
-            refillWaterButtonText.text = $"💧 Bottle Full ({curCharges}/{maxCharges} Charges | {remainingQuota}/{maxQuota} Left)";
+            refillWaterButtonText.text = $"Bottle Full ({curCharges}/{maxCharges} Charges | {remainingQuota}/{maxQuota} Left)";
             if (refillWaterButton != null) refillWaterButton.interactable = true;
         }
         else
         {
             if (btnImg != null) btnImg.color = new Color(0.12f, 0.42f, 0.65f, 1f);
-            refillWaterButtonText.text = $"💧 Place Bottle in Sink (30s) ({curCharges}/{maxCharges} | {remainingQuota}/{maxQuota} Left)";
+            refillWaterButtonText.text = $"Place Bottle in Sink (30s) ({curCharges}/{maxCharges} | {remainingQuota}/{maxQuota} Left)";
             if (refillWaterButton != null) refillWaterButton.interactable = true;
         }
     }

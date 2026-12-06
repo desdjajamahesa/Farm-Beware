@@ -252,7 +252,7 @@ namespace FeaturesCombat
                 Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
                 FloatingCombatTextManager.Instance.SpawnText(
                     notifPos,
-                    "🔥 BIO-CATALYST OVERDRIVE ARMED! (+50% Night Growth & Clean Harvest)",
+                    "BIO-CATALYST OVERDRIVE ARMED! (+50% Night Growth & Clean Harvest)",
                     new Color(1f, 0.45f, 0.15f));
             }
 
@@ -667,7 +667,7 @@ namespace FeaturesCombat
                 Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
                 FloatingCombatTextManager.Instance.SpawnText(
                     notifPos,
-                    $"⚠️ WAVE {wave} / {totalWaves} INCOMING!",
+                    $"WAVE {wave} / {totalWaves} INCOMING!",
                     new Color(1f, 0.25f, 0.25f));
             }
 
@@ -720,7 +720,7 @@ namespace FeaturesCombat
                     Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
                     FloatingCombatTextManager.Instance.SpawnText(
                         notifPos,
-                        $"✨ Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(activeDelay)}s ([F] / [Enter] Skip +100G)",
+                        $"Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(activeDelay)}s ([F] / [Enter] Skip +100G)",
                         new Color(0.4f, 0.9f, 0.4f));
                 }
 
@@ -1068,7 +1068,7 @@ namespace FeaturesCombat
                 Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2.2f : arenaCenter;
                 FloatingCombatTextManager.Instance.SpawnText(
                     notifPos,
-                    "🏆 NIGHT BRAWL CLEARED! Sleep in bed to start the next day.",
+                    "NIGHT BRAWL CLEARED! Sleep in bed to start the next day.",
                     new Color(0.2f, 0.95f, 0.4f));
             }
 

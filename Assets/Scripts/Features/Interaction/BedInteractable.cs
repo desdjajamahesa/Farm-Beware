@@ -461,7 +461,7 @@ namespace FeaturesInteraction
                     var ft = ServiceLocator.Resolve<IFloatingTextService>();
                     ft?.SpawnText(
                         transform.position + Vector3.up * 1.6f,
-                        "✨ Well-Rested! (+10% Stamina Regen Wave 1)",
+                        "Well-Rested! (+10% Stamina Regen Wave 1)",
                         new Color(0.4f, 0.95f, 0.75f));
                 }
 

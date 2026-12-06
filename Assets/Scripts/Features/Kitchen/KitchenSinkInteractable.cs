@@ -401,14 +401,14 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         {
             if (isBottleReadyToCollect)
             {
-                SpawnFloatingAlert("💧 Full Water Bottle is in the sink! Take it.");
+                SpawnFloatingAlert("Full Water Bottle is in the sink! Take it.");
             }
             return false;
         }
 
         if (maxBottleRefillsPerDay > 0 && bottleRefillsUsedToday >= maxBottleRefillsPerDay)
         {
-            SpawnFloatingAlert($"⚠️ Sink bottle refill limit reached for today ({bottleRefillsUsedToday}/{maxBottleRefillsPerDay})! Rest until tomorrow.");
+            SpawnFloatingAlert($"Sink bottle refill limit reached for today ({bottleRefillsUsedToday}/{maxBottleRefillsPerDay})! Rest until tomorrow.");
             return false;
         }
 
@@ -419,7 +419,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
             ?? FeaturesKitchen.PlayerWaterBottle.Instance;
         if (bottle != null && bottle.CurrentWater >= bottle.MaxWater)
         {
-            SpawnFloatingAlert("💧 Water Bottle is already full!");
+            SpawnFloatingAlert("Water Bottle is already full!");
             return false;
         }
 
@@ -433,7 +433,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
 
         if (playerInv == null || playerInv.CountItem(bottleItem) <= 0)
         {
-            SpawnFloatingAlert("❌ No Water Bottle in inventory to place in sink!");
+            SpawnFloatingAlert("No Water Bottle in inventory to place in sink!");
             return false;
         }
 
@@ -442,7 +442,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         _refillFSM.PlaceItem();
         SyncRefillFieldsFromFSM();
 
-        SpawnFloatingAlert("💧 Water Bottle placed in Sink! Refilling (30s)...");
+        SpawnFloatingAlert("Water Bottle placed in Sink! Refilling (30s)...");
         SyncUIIfOpen();
         return true;
     }
@@ -461,7 +461,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
             int added = playerInv.AddItemAmount(bottleItem, 1);
             if (added <= 0)
             {
-                SpawnFloatingAlert("❌ Inventory full! Free space to retrieve Water Bottle.");
+                SpawnFloatingAlert("Inventory full! Free space to retrieve Water Bottle.");
                 return;
             }
         }
@@ -469,7 +469,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         _refillFSM.ResetToEmpty();
         SyncRefillFieldsFromFSM();
 
-        SpawnFloatingAlert("💧 Water refill cancelled. Bottle returned to inventory.");
+        SpawnFloatingAlert("Water refill cancelled. Bottle returned to inventory.");
         SyncUIIfOpen();
     }
 
@@ -480,7 +480,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         bottleRefillsUsedToday++;
 
         // Note: Item stays in the sink and does NOT immediately teleport to player's inventory!
-        SpawnFloatingAlert($"💧 Water Bottle in Sink is full! Ready to take ({RemainingBottleRefillsToday}/{maxBottleRefillsPerDay} refills left today).");
+        SpawnFloatingAlert($"Water Bottle in Sink is full! Ready to take ({RemainingBottleRefillsToday}/{maxBottleRefillsPerDay} refills left today).");
         SyncUIIfOpen();
     }
 
@@ -560,7 +560,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         int added = playerInv.AddItemAmount(bottleItem, 1);
         if (added <= 0)
         {
-            SpawnFloatingAlert("❌ Inventory full! Free space to take Water Bottle.");
+            SpawnFloatingAlert("Inventory full! Free space to take Water Bottle.");
             return false;
         }
 
@@ -574,7 +574,7 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
         _refillFSM.ResetToEmpty();
         SyncRefillFieldsFromFSM();
 
-        SpawnFloatingAlert("💧 Taken Full Water Bottle from Sink (4/4 Charges)!");
+        SpawnFloatingAlert("Taken Full Water Bottle from Sink (4/4 Charges)!");
         SyncUIIfOpen();
         return true;
     }

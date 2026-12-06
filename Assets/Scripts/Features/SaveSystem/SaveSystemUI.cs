@@ -339,7 +339,7 @@ namespace FeaturesSaveSystem
             var playerCtx = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
             if (playerCtx != null && playerCtx.Health <= 0)
             {
-                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>✗ Cannot save while collapsed!</color>";
+                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>[X] Cannot save while collapsed!</color>";
                 return;
             }
 
@@ -348,7 +348,7 @@ namespace FeaturesSaveSystem
 
             if (SaveSystemManager.Instance == null)
             {
-                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>✗ Save System Unavailable</color>";
+                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>[X] Save System Unavailable</color>";
                 return;
             }
             bool success = SaveSystemManager.Instance.CreateNewSave(sanitized, out string msg);
@@ -356,8 +356,8 @@ namespace FeaturesSaveSystem
             if (statusFeedbackText != null)
             {
                 statusFeedbackText.text = success
-                    ? $"<color=#4ADE80>✓ {msg}</color>"
-                    : $"<color=#F87171>✗ {msg}</color>";
+                    ? $"<color=#4ADE80>[OK] {msg}</color>"
+                    : $"<color=#F87171>[X] {msg}</color>";
             }
 
             if (success && saveNameInputField != null)
@@ -604,15 +604,15 @@ namespace FeaturesSaveSystem
 
             if (SaveSystemManager.Instance == null)
             {
-                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>✗ Save System Unavailable</color>";
+                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>[X] Save System Unavailable</color>";
                 return;
             }
             bool success = SaveSystemManager.Instance.LoadSave(saveId, out string msg);
             if (statusFeedbackText != null)
             {
                 statusFeedbackText.text = success
-                    ? $"<color=#38BDF8>✓ {msg}</color>"
-                    : $"<color=#F87171>✗ {msg}</color>";
+                    ? $"<color=#38BDF8>[OK] {msg}</color>"
+                    : $"<color=#F87171>[X] {msg}</color>";
             }
 
             if (success)
@@ -626,7 +626,7 @@ namespace FeaturesSaveSystem
             var pCtx = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
             if (pCtx != null && pCtx.Health <= 0)
             {
-                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>✗ Cannot overwrite while collapsed!</color>";
+                if (statusFeedbackText != null) statusFeedbackText.text = "<color=#F87171>[X] Cannot overwrite while collapsed!</color>";
                 return;
             }
 
@@ -641,8 +641,8 @@ namespace FeaturesSaveSystem
                     if (statusFeedbackText != null)
                     {
                         statusFeedbackText.text = success
-                            ? $"<color=#4ADE80>✓ {msg}</color>"
-                            : $"<color=#F87171>✗ {msg}</color>";
+                            ? $"<color=#4ADE80>[OK] {msg}</color>"
+                            : $"<color=#F87171>[X] {msg}</color>";
                     }
                     RefreshSlotList();
                 }
@@ -662,8 +662,8 @@ namespace FeaturesSaveSystem
                     if (statusFeedbackText != null)
                     {
                         statusFeedbackText.text = success
-                            ? $"<color=#F87171>✓ {msg}</color>"
-                            : $"<color=#F87171>✗ {msg}</color>";
+                            ? $"<color=#F87171>[OK] {msg}</color>"
+                            : $"<color=#F87171>[X] {msg}</color>";
                     }
                     RefreshSlotList();
                 }

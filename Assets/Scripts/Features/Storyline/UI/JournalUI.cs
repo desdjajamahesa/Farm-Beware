@@ -574,7 +574,7 @@ namespace FeaturesStoryline.UI
                     var cTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
                     cTxtGO.transform.SetParent(closeGO.transform, false);
                     var ct = cTxtGO.GetComponent<TextMeshProUGUI>();
-                    ct.text = "✕";
+                    ct.text = "X";
                     ct.fontSize = 18;
                     ct.alignment = TextAlignmentOptions.Center;
 

@@ -183,7 +183,7 @@ namespace FeaturesEconomy
                 walletText.text = $"Total Wallet Balance: <color=#FFD700>{totalWallet:N0} G</color>";
 
             if (continueButtonText != null)
-                continueButtonText.text = $"Begin Day {completedDay + 1} ➔";
+                continueButtonText.text = $"Begin Day {completedDay + 1} >";
 
             if (modalPanel != null)
                 modalPanel.SetActive(true);
@@ -295,10 +295,10 @@ namespace FeaturesEconomy
             subElem.preferredHeight = 18;
 
             // Card A: Combat Box
-            CreateStatBox(cardGO.transform, "⚔️ Night Brawl Performance", new Color(0.35f, 0.15f, 0.18f, 0.5f), out combatStatsText);
+            CreateStatBox(cardGO.transform, "Night Brawl Performance", new Color(0.35f, 0.15f, 0.18f, 0.5f), out combatStatsText);
 
             // Card B: Farm Box
-            CreateStatBox(cardGO.transform, "🌾 Farm & Trade Operations", new Color(0.12f, 0.30f, 0.22f, 0.5f), out farmStatsText);
+            CreateStatBox(cardGO.transform, "Farm & Trade Operations", new Color(0.12f, 0.30f, 0.22f, 0.5f), out farmStatsText);
 
             // Total Net Worth Bar
             GameObject walletGO = new GameObject("WalletText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -339,7 +339,7 @@ namespace FeaturesEconomy
             btnTextRT.sizeDelta = Vector2.zero;
 
             continueButtonText = btnTextGO.GetComponent<TextMeshProUGUI>();
-            continueButtonText.text = "Begin Next Day ➔";
+            continueButtonText.text = "Begin Next Day >";
             continueButtonText.fontSize = 16;
             continueButtonText.fontStyle = FontStyles.Bold;
             continueButtonText.alignment = TextAlignmentOptions.Center;

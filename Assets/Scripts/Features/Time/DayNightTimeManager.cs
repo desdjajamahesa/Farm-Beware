@@ -398,7 +398,7 @@ namespace FeaturesTime
                         var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
                         if (floatingText != null && player != null && player.Transform != null)
                         {
-                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "⚠️ Rest first. The harvest begins tomorrow.", new Color(1f, 0.8f, 0.4f));
+                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "Rest first. The harvest begins tomorrow.", new Color(1f, 0.8f, 0.4f));
                         }
                     }
                     else if (isDay)
@@ -411,7 +411,7 @@ namespace FeaturesTime
                         var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
                         if (floatingText != null && player != null && player.Transform != null)
                         {
-                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "⚠️ Fast-forward is only available during the day!", new Color(1f, 0.45f, 0.45f));
+                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "Fast-forward is only available during the day!", new Color(1f, 0.45f, 0.45f));
                         }
                     }
                 }
@@ -466,8 +466,8 @@ namespace FeaturesTime
 
             bool isActive = IsFastForwardActive;
             string msg = isActive
-                ? $"⏩ Time Speed: {currentSpeedMultiplier:0.##}x ({modeName})"
-                : "▶️ Time Speed: 1x (Normal 18-Minute Day)";
+                ? $">> Time Speed: {currentSpeedMultiplier:0.##}x ({modeName})"
+                : "> Time Speed: 1x (Normal 18-Minute Day)";
             Color col = isActive ? new Color(0.2f, 0.85f, 1f) : new Color(0.85f, 0.85f, 0.85f);
 
             var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();

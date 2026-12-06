@@ -775,7 +775,7 @@ public partial class PlayerControl
         {
             PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
                 transform.position + Vector3.up * 1.8f,
-                "⚡ STUNNED!",
+                "STUNNED!",
                 new Color(1f, 0.85f, 0.2f));
         }
 

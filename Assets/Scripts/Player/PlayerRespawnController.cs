@@ -246,7 +246,7 @@ public class PlayerRespawnController : MonoBehaviour
         {
             floatingText.SpawnText(
                 transform.position + Vector3.up * 1.8f,
-                "💀 YOU DIED",
+                "YOU DIED",
                 new Color(1f, 0.25f, 0.25f));
         }
 
@@ -422,7 +422,7 @@ public class PlayerRespawnController : MonoBehaviour
             int currentDayNum = TimeManager.Instance != null ? TimeManager.Instance.currentDay : 1;
             floatingText.SpawnText(
                 transform.position + Vector3.up * 1.8f,
-                $"💤 You collapsed and recovered in bed (Day {currentDayNum} Morning)...",
+                $"You collapsed and recovered in bed (Day {currentDayNum} Morning)...",
                 new Color(1f, 0.85f, 0.35f));
         }
 

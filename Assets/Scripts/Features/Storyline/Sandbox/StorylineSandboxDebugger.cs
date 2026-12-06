@@ -518,7 +518,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
             GUILayout.BeginVertical();
 
             // 1. Realtime Telemetry Section
-            GUILayout.Label("── Realtime Telemetry ──", _headerStyle);
+            GUILayout.Label("-- Realtime Telemetry --", _headerStyle);
             GUILayout.BeginVertical(GUI.skin.box);
             GUILayout.Label(_cachedFps, _metricLabelStyle);
             GUILayout.Label(_cachedGcAlloc, _metricLabelStyle);
@@ -591,7 +591,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
             if (GUILayout.Button("CS #4: Day 100", _buttonStyle)) ServiceLocator.Resolve<ICutsceneService>()?.PlayCutscene(CutsceneId.Day100RegulatorEpilogue);
             GUILayout.EndHorizontal();
 
-            if (GUILayout.Button("🔄 One-Click Day 1 State Reset", _buttonStyle))
+            if (GUILayout.Button("One-Click Day 1 State Reset", _buttonStyle))
             {
                 ResetDay1State();
             }

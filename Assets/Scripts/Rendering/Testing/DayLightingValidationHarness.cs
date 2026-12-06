@@ -212,10 +212,10 @@ namespace FeaturesRendering.Testing
             GUILayout.Space(4);
             // Indicator Checklist
             GUI.color = isCameraRelativeCullingActive ? Color.green : Color.yellow;
-            GUILayout.Label($"✔ Camera-Relative Culling: {(isCameraRelativeCullingActive ? "AKTIF (Bebas Kedip)" : "NONAKTIF")}");
+            GUILayout.Label($"[OK] Camera-Relative Culling: {(isCameraRelativeCullingActive ? "AKTIF (Bebas Kedip)" : "NONAKTIF")}");
 
             GUI.color = isPeterPanningSafe ? Color.green : Color.red;
-            GUILayout.Label($"✔ Peter-Panning Guard (NearPlane={targetSunLight?.shadowNearPlane:F2}): {(isPeterPanningSafe ? "AMAN (Bayangan Nempel)" : "BAHAYA (Floating Shadow!)")}");
+            GUILayout.Label($"[OK] Peter-Panning Guard (NearPlane={targetSunLight?.shadowNearPlane:F2}): {(isPeterPanningSafe ? "AMAN (Bayangan Nempel)" : "BAHAYA (Floating Shadow!)")}");
 
             GUI.color = Color.white;
 

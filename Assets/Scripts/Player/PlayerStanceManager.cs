@@ -202,7 +202,7 @@ public class PlayerStanceManager : MonoBehaviour
 
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 transform.position + Vector3.up * 1.6f,
-                "⚔️ Night Brawl: Weapon Ready!",
+                "Night Brawl: Weapon Ready!",
                 new Color(1f, 0.45f, 0.2f));
         }
         else
@@ -217,7 +217,7 @@ public class PlayerStanceManager : MonoBehaviour
 
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 transform.position + Vector3.up * 1.6f,
-                "🌅 Dawn: Agricultural Stance Restored",
+                "Dawn: Agricultural Stance Restored",
                 new Color(0.4f, 1f, 0.4f));
         }
     }
@@ -313,7 +313,7 @@ public class PlayerStanceManager : MonoBehaviour
         {
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 transform.position + Vector3.up * 1.4f,
-                "❌ Farming tools unavailable at night! Focus on brawl.",
+                "Farming tools unavailable at night! Focus on brawl.",
                 new Color(1f, 0.4f, 0.4f));
             return false;
         }

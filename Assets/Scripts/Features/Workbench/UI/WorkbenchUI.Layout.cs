@@ -54,7 +54,7 @@ namespace FeaturesWorkbench.UI
                 plaqueTmp.alignment = TextAlignmentOptions.Center;
             }
 
-            var closeBtnObj = CreateButton(dialog.transform, WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "<b>✕</b>", Close, ColAccentCrimson, 16f);
+            var closeBtnObj = CreateButton(dialog.transform, WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "<b>X</b>", Close, ColAccentCrimson, 16f);
             closeBtnObj.name = "CloseX";
             var closeRt = closeBtnObj.GetComponent<RectTransform>();
             closeRt.pivot = new Vector2(0.5f, 0.5f);

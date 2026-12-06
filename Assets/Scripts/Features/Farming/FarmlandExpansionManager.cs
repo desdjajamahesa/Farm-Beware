@@ -187,7 +187,7 @@ namespace FeaturesFarming
             var spawnPos = player != null ? player.transform.position + Vector3.up * 1.5f : Vector3.zero;
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 spawnPos,
-                $"🌾 Farmland Expanded! ({unlockedPlotCount}/16 Plots Active)",
+                $"Farmland Expanded! ({unlockedPlotCount}/16 Plots Active)",
                 new Color(0.25f, 0.95f, 0.45f));
 
             Debug.Log($"[FarmlandExpansionManager] Successfully expanded farmland capacity to {unlockedPlotCount}/16 plots!");

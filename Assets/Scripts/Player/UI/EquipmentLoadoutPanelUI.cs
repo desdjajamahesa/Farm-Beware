@@ -395,7 +395,7 @@ namespace PlayerUI
                 string pips = "";
                 for (int i = 0; i < 5; i++)
                 {
-                    pips += (i < count) ? "■" : "□";
+                    pips += (i < count) ? "#" : "-";
                 }
                 setHeaderCountText.text = $"SWEET POTATO SET [{count}/5]  {pips}";
                 setHeaderCountText.color = count >= 2 ? TierActiveGoldColor : new Color(0.85f, 0.76f, 0.50f, 0.9f);

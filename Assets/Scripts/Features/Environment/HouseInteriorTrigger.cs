@@ -109,7 +109,7 @@ namespace FarmBeware.Features.Environment
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportSafeZoneChanged(true);
 
             Debug.Log($"[HouseInteriorTrigger] Pemain masuk interior '{gameObject.name}'. " +
-                      $"Dither fade → {targetDitherFade:F2}");
+                      $"Dither fade -> {targetDitherFade:F2}");
         }
 
         private void OnTriggerExit(Collider other)
@@ -124,7 +124,7 @@ namespace FarmBeware.Features.Environment
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportSafeZoneChanged(false);
 
             Debug.Log($"[HouseInteriorTrigger] Pemain keluar interior '{gameObject.name}'. " +
-                      "Dither fade → 0.00");
+                      "Dither fade -> 0.00");
         }
 
         // ─────────────── Dither Interpolation ───────────────

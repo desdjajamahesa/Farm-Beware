@@ -350,7 +350,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             OnThirstChanged?.Invoke(currentThirst, maxThirst);
         }
 
-        string msg = isGodMode ? "🛡️ GOD MODE: ON (Invincible + 1-Hit Kill)" : "🛡️ GOD MODE: OFF";
+        string msg = isGodMode ? "GOD MODE: ON (Invincible + 1-Hit Kill)" : "GOD MODE: OFF";
         Color col = isGodMode ? new Color(1f, 0.85f, 0.15f) : new Color(0.7f, 0.7f, 0.7f);
 
         if (PlayerUI.FloatingCombatTextManager.Instance != null)
@@ -526,7 +526,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
                 {
                     PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
                         transform.position + Vector3.up * 2f,
-                        "⚡ PARRY! RIPOSTE READY!",
+                        "PARRY! RIPOSTE READY!",
                         new Color(1f, 0.85f, 0.1f));
                 }
                 FeaturesCombat.Adapters.TraumaCameraShake.Instance?.AddTrauma(0.38f);

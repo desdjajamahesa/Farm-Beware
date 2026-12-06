@@ -579,7 +579,7 @@ namespace FeaturesCombat
                 int healRecovered = Mathf.Max(0, retreatHealTargetHealth - currentHealth);
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 1.5f,
-                    $"💚 +{healRecovered} HP (Recovered)",
+                    $"+{healRecovered} HP (Recovered)",
                     new Color(0.2f, 1f, 0.4f)
                 );
             }
@@ -665,7 +665,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 0.5f,
-                    "⚠️ Erupting!",
+                    "Erupting!",
                     new Color(1f, 0.35f, 0.1f));
             }
 
@@ -823,7 +823,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 1.8f,
-                    "🛡️ Root Guard (+50% Armor)",
+                    "Root Guard (+50% Armor)",
                     new Color(0.4f, 0.9f, 0.4f));
             }
 
@@ -908,7 +908,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 2f,
-                    "🌽 Kernel Burst!",
+                    "Kernel Burst!",
                     new Color(1f, 0.8f, 0.2f));
             }
 
@@ -967,7 +967,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 2f,
-                    "🌽 Heavens Fall!",
+                    "Heavens Fall!",
                     new Color(1f, 0.6f, 0.2f));
             }
 

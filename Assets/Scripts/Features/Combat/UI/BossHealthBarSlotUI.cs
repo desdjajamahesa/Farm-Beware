@@ -124,25 +124,25 @@ namespace FeaturesCombat.UI
             switch (type)
             {
                 case EnemyType.CyclopsTuberMaw:
-                    if (bossNameText != null) bossNameText.text = "👁️ CYCLOPS TUBER MAW";
+                    if (bossNameText != null) bossNameText.text = "CYCLOPS TUBER MAW";
                     if (bossSubtitleText != null) bossSubtitleText.text = "— Abyssal Eye of the Deep Hollow —";
                     if (enrageMarkerImage != null) enrageMarkerImage.gameObject.SetActive(false);
                     break;
 
                 case EnemyType.TaroColossus:
-                    if (bossNameText != null) bossNameText.text = "👑 TARO COLOSSUS";
+                    if (bossNameText != null) bossNameText.text = "TARO COLOSSUS";
                     if (bossSubtitleText != null) bossSubtitleText.text = "— Titan of the Primeval Roots —";
                     if (enrageMarkerImage != null) enrageMarkerImage.gameObject.SetActive(false);
                     break;
 
                 case EnemyType.TheRanger:
-                    if (bossNameText != null) bossNameText.text = "🏹 THE RANGER";
+                    if (bossNameText != null) bossNameText.text = "THE RANGER";
                     if (bossSubtitleText != null) bossSubtitleText.text = "— Sentinel of the Cursed Harvest —";
                     if (enrageMarkerImage != null) enrageMarkerImage.gameObject.SetActive(true);
                     break;
 
                 default:
-                    if (bossNameText != null) bossNameText.text = "💀 CORRUPTED BEAST";
+                    if (bossNameText != null) bossNameText.text = "CORRUPTED BEAST";
                     if (bossSubtitleText != null) bossSubtitleText.text = "— Horror of the Night —";
                     if (enrageMarkerImage != null) enrageMarkerImage.gameObject.SetActive(false);
                     break;
@@ -240,7 +240,7 @@ namespace FeaturesCombat.UI
             if (defeatedBadgeText != null)
             {
                 defeatedBadgeText.gameObject.SetActive(true);
-                defeatedBadgeText.text = "⚔️ DEFEATED ⚔️";
+                defeatedBadgeText.text = "-- DEFEATED --";
             }
 
             if (mainFillImage != null) mainFillImage.color = new Color(0.3f, 0.3f, 0.35f, 0.8f);

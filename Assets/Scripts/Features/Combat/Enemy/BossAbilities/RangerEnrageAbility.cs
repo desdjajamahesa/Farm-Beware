@@ -95,7 +95,7 @@ namespace FeaturesCombat
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     transform.position + Vector3.up * 3.2f,
-                    "🔥 THE RANGER ENRAGES! BARRAGE!",
+                    "THE RANGER ENRAGES! BARRAGE!",
                     new Color(1f, 0.15f, 0.1f));
             }
 

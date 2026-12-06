@@ -83,7 +83,7 @@ namespace FeaturesInteraction
 
             if (titleTextTmp != null)
             {
-                titleTextTmp.text = string.IsNullOrEmpty(cropSummary) ? "SLEEP UNTIL NIGHTFALL" : "⚠️ EARLY SLEEP WARNING";
+                titleTextTmp.text = string.IsNullOrEmpty(cropSummary) ? "SLEEP UNTIL NIGHTFALL" : "EARLY SLEEP WARNING";
             }
 
             if (warningDetailsText != null)
@@ -318,7 +318,7 @@ namespace FeaturesInteraction
             titleTextTmp.color = new Color(1f, 0.78f, 0.25f);
             titleTextTmp.alignment = TextAlignmentOptions.Center;
             titleTextTmp.raycastTarget = false;
-            titleTextTmp.text = "⚠️ EARLY SLEEP WARNING";
+            titleTextTmp.text = "EARLY SLEEP WARNING";
 
             // Body Message
             var msgObj = new GameObject("MessageText", typeof(RectTransform), typeof(TextMeshProUGUI));

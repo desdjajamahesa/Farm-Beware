@@ -114,7 +114,7 @@ namespace FeaturesCombat.Core.Physics
             {
                 FloatingCombatTextManager.Instance.SpawnText(
                     wallPoint + Vector3.up * 1.4f,
-                    $"💥 WALL SPLAT! ({wallDmg})",
+                    $"WALL SPLAT! ({wallDmg})",
                     new Color(1f, 0.55f, 0.15f));
             }
 

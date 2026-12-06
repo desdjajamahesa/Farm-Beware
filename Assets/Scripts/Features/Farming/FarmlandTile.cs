@@ -433,7 +433,7 @@ namespace FeaturesFarming
                 WaterCrop();
                 ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                     transform.position + Vector3.up * 1.2f,
-                    $"💧 Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/100L)",
+                    $"Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/100L)",
                     new Color(0.35f, 0.75f, 1f));
                 return;
             }
