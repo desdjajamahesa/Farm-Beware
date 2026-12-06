@@ -68,7 +68,8 @@ namespace FeaturesTime.UI
         private int enemiesRemaining = 0;
 
         private Coroutine pulseCoroutine;
-        private bool isActivitySubscribed = false;
+        private DayActivityTimelineManager _subscribedActivityManager;
+        private DayNightTimeManager _subscribedTimeManager;
         private bool isSubscribedToLegacyDayEvent = false;
 
         private static CombatPhaseTrackerUI _instance;
@@ -146,26 +147,8 @@ namespace FeaturesTime.UI
 
         private void OnEnable()
         {
-            if (DayNightTimeManager.Instance != null)
-            {
-                DayNightTimeManager.Instance.OnDayChanged += HandleDayChanged;
-                DayNightTimeManager.Instance.OnMinuteChanged += HandleMinuteChanged;
-                DayNightTimeManager.Instance.OnHourChanged += HandleHourChanged;
-                isSubscribedToLegacyDayEvent = false;
-            }
-            else
-            {
-                TimeManager.OnAnyDayChanged += HandleDayChanged;
-                isSubscribedToLegacyDayEvent = true;
-            }
-
-            TimeManager.OnAnyPhaseChanged += HandlePhaseChanged;
-
-            if (DayActivityTimelineManager.Instance != null && !isActivitySubscribed)
-            {
-                DayActivityTimelineManager.Instance.OnActivityChanged += HandleActivityChanged;
-                isActivitySubscribed = true;
-            }
+            SubscribeTimeEvents();
+            SubscribeActivityTimeline(syncCurrentActivity: false);
 
             if (DayNightTimeManager.Instance != null || TimeManager.Instance != null)
             {
@@ -179,11 +162,50 @@ namespace FeaturesTime.UI
 
         private void OnDisable()
         {
-            if (DayNightTimeManager.Instance != null)
+            UnsubscribeTimeEvents();
+            UnsubscribeActivityTimeline();
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeTimeEvents();
+            UnsubscribeActivityTimeline();
+            if (_instance == this)
             {
-                DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
-                DayNightTimeManager.Instance.OnMinuteChanged -= HandleMinuteChanged;
-                DayNightTimeManager.Instance.OnHourChanged -= HandleHourChanged;
+                _instance = null;
+            }
+        }
+
+        private void SubscribeTimeEvents()
+        {
+            UnsubscribeTimeEvents();
+
+            DayNightTimeManager current = DayNightTimeManager.Instance;
+            if (current != null)
+            {
+                current.OnDayChanged += HandleDayChanged;
+                current.OnMinuteChanged += HandleMinuteChanged;
+                current.OnHourChanged += HandleHourChanged;
+                _subscribedTimeManager = current;
+                isSubscribedToLegacyDayEvent = false;
+            }
+            else
+            {
+                TimeManager.OnAnyDayChanged += HandleDayChanged;
+                isSubscribedToLegacyDayEvent = true;
+            }
+
+            TimeManager.OnAnyPhaseChanged += HandlePhaseChanged;
+        }
+
+        private void UnsubscribeTimeEvents()
+        {
+            if (_subscribedTimeManager != null)
+            {
+                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
+                _subscribedTimeManager.OnMinuteChanged -= HandleMinuteChanged;
+                _subscribedTimeManager.OnHourChanged -= HandleHourChanged;
+                _subscribedTimeManager = null;
             }
 
             if (isSubscribedToLegacyDayEvent)
@@ -192,12 +214,37 @@ namespace FeaturesTime.UI
                 isSubscribedToLegacyDayEvent = false;
             }
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
+        }
 
-            if (DayActivityTimelineManager.Instance != null && isActivitySubscribed)
+        private void SubscribeActivityTimeline(bool syncCurrentActivity)
+        {
+            DayActivityTimelineManager current = DayActivityTimelineManager.Instance;
+            if (_subscribedActivityManager == current && _subscribedActivityManager != null)
             {
-                DayActivityTimelineManager.Instance.OnActivityChanged -= HandleActivityChanged;
-                isActivitySubscribed = false;
+                return;
             }
+
+            UnsubscribeActivityTimeline();
+            if (current == null)
+            {
+                return;
+            }
+
+            current.OnActivityChanged += HandleActivityChanged;
+            _subscribedActivityManager = current;
+            if (syncCurrentActivity)
+            {
+                HandleActivityChanged(current.CurrentActivity);
+            }
+        }
+
+        private void UnsubscribeActivityTimeline()
+        {
+            if (_subscribedActivityManager != null)
+            {
+                _subscribedActivityManager.OnActivityChanged -= HandleActivityChanged;
+            }
+            _subscribedActivityManager = null;
         }
 
         private void GetDisplayTime(out int hour, out int minute)
@@ -268,11 +315,9 @@ namespace FeaturesTime.UI
                 }
             }
 
-            if (!isActivitySubscribed && DayActivityTimelineManager.Instance != null)
+            if (_subscribedActivityManager != DayActivityTimelineManager.Instance)
             {
-                DayActivityTimelineManager.Instance.OnActivityChanged += HandleActivityChanged;
-                HandleActivityChanged(DayActivityTimelineManager.Instance.CurrentActivity);
-                isActivitySubscribed = true;
+                SubscribeActivityTimeline(syncCurrentActivity: true);
             }
 
             if (DayNightTimeManager.Instance != null && clockText != null)

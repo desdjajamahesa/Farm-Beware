@@ -15,6 +15,7 @@ public class PlayerStanceManager : MonoBehaviour
     public static PlayerStanceManager Instance { get; private set; }
 
     private readonly PlayerStanceContext _context = new PlayerStanceContext();
+    private PlayerStanceContext _wiredContext;
     public PlayerStanceContext Context => _context;
     public PlayerStanceMode CurrentStance => _context.CurrentStance;
     public bool IsInCombatStance => _context.CurrentStance == PlayerStanceMode.CombatBrawl;
@@ -40,10 +41,29 @@ public class PlayerStanceManager : MonoBehaviour
         _playerEquipment = GetComponent<PlayerEquipment>();
         _armorState = GetComponent<PlayerArmorUpgradeState>();
 
-        _context.OnStanceChanged += (prev, next) =>
-        {
-            OnStanceChanged?.Invoke(prev, next);
-        };
+        WireContextEvents();
+    }
+
+    private void WireContextEvents()
+    {
+        UnwireContextEvents();
+        if (_context == null) return;
+
+        _context.OnStanceChanged += HandleContextStanceChanged;
+        _wiredContext = _context;
+    }
+
+    private void UnwireContextEvents()
+    {
+        if (_wiredContext == null) return;
+
+        _wiredContext.OnStanceChanged -= HandleContextStanceChanged;
+        _wiredContext = null;
+    }
+
+    private void HandleContextStanceChanged(PlayerStanceMode previous, PlayerStanceMode next)
+    {
+        OnStanceChanged?.Invoke(previous, next);
     }
 
     private void Start()
@@ -78,6 +98,16 @@ public class PlayerStanceManager : MonoBehaviour
     private void OnDisable()
     {
         UnsubscribeTimeEvents();
+    }
+
+    private void OnDestroy()
+    {
+        UnwireContextEvents();
+        UnsubscribeTimeEvents();
+        if (Instance == this)
+        {
+            Instance = null;
+        }
     }
 
     private void SubscribeTimeEvents()

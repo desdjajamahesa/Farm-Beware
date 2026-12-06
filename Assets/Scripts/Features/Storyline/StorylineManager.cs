@@ -79,6 +79,7 @@ namespace FeaturesStoryline
         private bool _isAtmosphereOverridden = false;
 
         private readonly StorylineEngine _engine = new StorylineEngine();
+        private StorylineEngine _wiredEngine;
         private readonly Queue<StoryBeatData> _pendingNonModalBeats = new Queue<StoryBeatData>();
         private INarrativeFactBoard _facts;
         private bool _isInitialized = false;
@@ -236,7 +237,9 @@ namespace FeaturesStoryline
 
         private void OnDestroy()
         {
-            if (Instance == this)
+            UnwireEngineEvents();
+
+            if (_instance == this)
             {
                 if (Application.isPlaying)
                 {
@@ -247,7 +250,7 @@ namespace FeaturesStoryline
                 ServiceLocator.Unregister<IStorylineService>();
                 ServiceLocator.Unregister<IMerchantDialogueProvider>();
                 ServiceLocator.Unregister<INarrativeFactBoard>();
-                Instance = null;
+                _instance = null;
             }
         }
 
@@ -384,12 +387,34 @@ namespace FeaturesStoryline
 
         private void WireEngineEvents()
         {
-            _engine.OnBeatTriggered += (beatId) => OnStoryBeatTriggered?.Invoke(beatId);
-            _engine.OnJournalUnlocked += (entryId) => OnJournalEntryUnlocked?.Invoke(entryId);
-            _engine.OnUnreadJournalCountChanged += (count) => OnUnreadJournalCountChanged?.Invoke(count);
-            _engine.OnChapterChanged += (chapter) => OnChapterChanged?.Invoke(chapter);
-            _engine.OnStoryCompleted += () => OnStoryCompleted?.Invoke();
+            UnwireEngineEvents();
+            if (_engine == null) return;
+
+            _engine.OnBeatTriggered += HandleEngineBeatTriggered;
+            _engine.OnJournalUnlocked += HandleEngineJournalUnlocked;
+            _engine.OnUnreadJournalCountChanged += HandleEngineUnreadJournalCountChanged;
+            _engine.OnChapterChanged += HandleEngineChapterChanged;
+            _engine.OnStoryCompleted += HandleEngineStoryCompleted;
+            _wiredEngine = _engine;
         }
+
+        private void UnwireEngineEvents()
+        {
+            if (_wiredEngine == null) return;
+
+            _wiredEngine.OnBeatTriggered -= HandleEngineBeatTriggered;
+            _wiredEngine.OnJournalUnlocked -= HandleEngineJournalUnlocked;
+            _wiredEngine.OnUnreadJournalCountChanged -= HandleEngineUnreadJournalCountChanged;
+            _wiredEngine.OnChapterChanged -= HandleEngineChapterChanged;
+            _wiredEngine.OnStoryCompleted -= HandleEngineStoryCompleted;
+            _wiredEngine = null;
+        }
+
+        private void HandleEngineBeatTriggered(string beatId) => OnStoryBeatTriggered?.Invoke(beatId);
+        private void HandleEngineJournalUnlocked(string entryId) => OnJournalEntryUnlocked?.Invoke(entryId);
+        private void HandleEngineUnreadJournalCountChanged(int count) => OnUnreadJournalCountChanged?.Invoke(count);
+        private void HandleEngineChapterChanged(int chapter) => OnChapterChanged?.Invoke(chapter);
+        private void HandleEngineStoryCompleted() => OnStoryCompleted?.Invoke();
 
         private void SubscribeToGameEvents()
         {
