@@ -651,7 +651,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
                     if (nutrition.Count > 0)
                     {
                         sb.AppendLine();
-                        sb.AppendLine($"<color=#38BDF8>● {string.Join("   ● ", nutrition)}</color>");
+                        sb.AppendLine($"<color=#38BDF8>• {string.Join("   • ", nutrition)}</color>");
                     }
 
                     if (food.buffEffects != null && food.buffEffects.Count > 0)

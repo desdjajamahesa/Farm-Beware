@@ -782,7 +782,7 @@ namespace FeaturesAchievements.UI
                         ? "241408"
                         : ColorUtility.ToHtmlStringRGB(AchievementViewAggregator.GetCategoryAccentColor(cat));
                     _categoryLabels[i + 1].text =
-                        $"<color=#{catHex}>●</color> {AchievementViewAggregator.GetCategoryLabel(cat)} ({_catUnlockedCounts[(int)cat]}/{_catTotalCounts[(int)cat]})";
+                        $"<color=#{catHex}>•</color> {AchievementViewAggregator.GetCategoryLabel(cat)} ({_catUnlockedCounts[(int)cat]}/{_catTotalCounts[(int)cat]})";
                 }
                 UpdateTabVisual(_categoryButtons[i + 1], _categoryLabels[i + 1], active);
             }
