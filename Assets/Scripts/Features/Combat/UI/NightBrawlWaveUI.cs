@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using FeaturesCombat.Wave;
+using FarmBeware.Core.Runtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -640,6 +641,61 @@ namespace FeaturesCombat.UI
             {
                 var icon = trackRootRect.Find("Track_Background/Tracker_Icon") ?? trackRootRect.Find("Tracker_Icon");
                 if (icon != null) trackerIconRect = icon.GetComponent<RectTransform>();
+            }
+
+            ApplyCohesiveWaveTrackerStyling();
+        }
+
+        private void ApplyCohesiveWaveTrackerStyling()
+        {
+            if (TryGetComponent<RectTransform>(out var rootRt))
+            {
+                rootRt.anchoredPosition = new Vector2(-376f, -20f);
+                rootRt.sizeDelta = new Vector2(330f, 66f);
+            }
+
+            if (trackRootRect != null && trackRootRect.TryGetComponent<Image>(out var panelImg))
+            {
+                panelImg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
+                panelImg.type = Image.Type.Sliced;
+                panelImg.color = new Color(0.11f, 0.05f, 0.07f, 0.94f);
+
+                var outline = panelImg.GetComponent<Outline>() ?? panelImg.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.88f, 0.30f, 0.30f, 0.85f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+                var shadow = panelImg.GetComponent<Shadow>() ?? panelImg.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
+                shadow.effectDistance = new Vector2(2f, -3f);
+            }
+
+            if (waveBadgeText != null)
+            {
+                waveBadgeText.fontSize = 13f;
+                waveBadgeText.fontStyle = FontStyles.Bold;
+            }
+
+            if (progressCounterText != null)
+            {
+                progressCounterText.fontSize = 13f;
+                progressCounterText.fontStyle = FontStyles.Bold;
+            }
+
+            if (trackRootRect != null)
+            {
+                var trackBg = trackRootRect.Find("Track_Background")?.GetComponent<Image>();
+                if (trackBg != null)
+                {
+                    trackBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+                    trackBg.type = Image.Type.Sliced;
+                    trackBg.color = new Color(0.05f, 0.04f, 0.04f, 0.95f);
+                }
+            }
+
+            if (fillProgressImage != null)
+            {
+                fillProgressImage.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+                fillProgressImage.type = Image.Type.Sliced;
             }
         }
 

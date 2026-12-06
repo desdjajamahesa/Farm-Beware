@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TMPro;
+using FarmBeware.Core.Runtime;
 
 // Singleton UI presenter for displaying item info and world-space tooltips:
 // 1) Hotbar item name popup with smooth fade when switching selected slot.
@@ -62,6 +63,8 @@ public class ItemDisplayUI : MonoBehaviour
 
         if (interactPromptText != null)
             BuildInteractPromptBackground();
+
+        ApplyCohesivePromptStyling();
 
         if (hotbarPopupText != null)
         {
@@ -403,5 +406,100 @@ public class ItemDisplayUI : MonoBehaviour
 
         interactPromptBg = bgRT;
         bgGO.SetActive(false);
+    }
+
+    private void ApplyCohesivePromptStyling()
+    {
+        Color darkOakBg = new Color(0.086f, 0.063f, 0.047f, 0.92f);
+        Color tooltipOakBg = new Color(0.071f, 0.051f, 0.039f, 0.95f);
+        Color burnishedGold = new Color(0.831f, 0.643f, 0.290f, 0.85f);
+        Color warmCream = new Color(1f, 0.957f, 0.863f, 1f);
+        Sprite beveledSprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
+
+        if (interactPromptRoot != null)
+        {
+            RectTransform rt = interactPromptRoot.GetComponent<RectTransform>();
+            if (rt != null)
+                rt.anchoredPosition = new Vector2(0f, 204f);
+
+            ApplyOakPanelChrome(interactPromptRoot, beveledSprite, darkOakBg, burnishedGold);
+
+            Transform badgeTransform = interactKeyTMP != null
+                ? interactKeyTMP.transform.parent
+                : interactPromptRoot.transform.Find("Badge_Key");
+            if (badgeTransform != null)
+            {
+                Image badgeImg = badgeTransform.GetComponent<Image>();
+                if (badgeImg != null)
+                {
+                    badgeImg.sprite = ProceduralUIAssetCache.GetSlotFrameSprite();
+                    badgeImg.type = Image.Type.Sliced;
+                    badgeImg.color = new Color(0.961f, 0.745f, 0.227f, 1f);
+                }
+            }
+
+            if (interactKeyTMP != null)
+            {
+                interactKeyTMP.color = new Color(0.102f, 0.071f, 0.043f, 1f);
+                interactKeyTMP.fontStyle = FontStyles.Bold;
+            }
+
+            if (interactPromptTMP != null)
+            {
+                interactPromptTMP.color = warmCream;
+                if (interactPromptTMP.fontSize < 16f)
+                    interactPromptTMP.fontSize = 16f;
+            }
+        }
+
+        if (hotbarPopupRoot != null)
+        {
+            RectTransform rt = hotbarPopupRoot.GetComponent<RectTransform>();
+            if (rt != null)
+                rt.anchoredPosition = new Vector2(0f, 152f);
+
+            ApplyOakPanelChrome(hotbarPopupRoot, beveledSprite, darkOakBg, burnishedGold);
+
+            if (hotbarPopupTMP != null)
+            {
+                hotbarPopupTMP.color = warmCream;
+                hotbarPopupTMP.fontStyle = FontStyles.Bold;
+                if (hotbarPopupTMP.fontSize < 17f)
+                    hotbarPopupTMP.fontSize = 17f;
+            }
+        }
+
+        if (tooltipBg != null)
+        {
+            ApplyOakPanelChrome(tooltipBg.gameObject, beveledSprite, tooltipOakBg, burnishedGold);
+        }
+    }
+
+    private static void ApplyOakPanelChrome(GameObject target, Sprite sprite, Color fillColor, Color outlineColor)
+    {
+        if (target == null) return;
+
+        Image img = target.GetComponent<Image>();
+        if (img != null)
+        {
+            if (sprite != null)
+            {
+                img.sprite = sprite;
+                img.type = Image.Type.Sliced;
+            }
+            img.color = fillColor;
+        }
+
+        Outline outline = target.GetComponent<Outline>();
+        if (outline == null)
+            outline = target.AddComponent<Outline>();
+        outline.effectColor = outlineColor;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+        Shadow shadow = target.GetComponent<Shadow>();
+        if (shadow == null)
+            shadow = target.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.65f);
+        shadow.effectDistance = new Vector2(0f, -3f);
     }
 }

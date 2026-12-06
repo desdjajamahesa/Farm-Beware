@@ -17,6 +17,9 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
 
     private InventoryManagerUI manager;
     private Color defaultColor;
+    private bool isHotbarSlot;
+    private GameObject selectionFrameGO;
+    private GameObject keyBadgeGO;
 
     // Backend inventory that owns this slot (Player or Storage).
     public InventoryComponent ownerInventory;
@@ -53,8 +56,18 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
 
         if (backgroundImage == null)
             backgroundImage = GetComponent<Image>();
+        isHotbarSlot = owner != null && owner.HasHotbar && index >= 0 && index < 4;
         if (backgroundImage != null)
-            defaultColor = backgroundImage.color;
+        {
+            Sprite frameSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
+            if (frameSprite != null)
+            {
+                backgroundImage.sprite = frameSprite;
+                backgroundImage.type = Image.Type.Sliced;
+            }
+            defaultColor = new Color(0.16f, 0.12f, 0.09f, 0.94f);
+            backgroundImage.color = defaultColor;
+        }
 
         // Resolve kitchen station if this inventory belongs to a station (Sink/Stove).
         station = owner != null ? owner.GetComponent<ISlotProgressProvider>() : null;
@@ -62,6 +75,9 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
 
         BuildProgressIndicator();
         SetProgressVisible(false);
+        BuildSelectionFrame();
+        if (isHotbarSlot)
+            BuildHotbarKeyBadge(index + 1);
 
         if (station != null)
             station.OnProcessCompleted += OnSlotProcessCompleted;
@@ -70,19 +86,30 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
     public void SetHighlight(bool isSelected)
     {
         if (backgroundImage == null) return;
-        backgroundImage.color = isSelected ? Color.yellow : defaultColor;
+        backgroundImage.color = isSelected
+            ? new Color(0.32f, 0.22f, 0.09f, 0.98f)
+            : defaultColor;
+
+        if (selectionFrameGO != null)
+            selectionFrameGO.SetActive(isSelected);
+
+        if (isHotbarSlot)
+            transform.localScale = isSelected ? new Vector3(1.06f, 1.06f, 1f) : Vector3.one;
     }
 
     public void SetSlotVisual(InventorySlot slot)
     {
         // Purely data-driven: remove all old images & texts in this slot first,
         // then respawn strictly according to array data so Icon & Quantity never desync.
-        // Note: ProgressIndicator (progress bar) is NOT destroyed.
+        // Note: ProgressIndicator, SelectionFrame, and KeyBadge are NOT destroyed.
         for (int i = transform.childCount - 1; i >= 0; i--)
         {
-            if (progressContainerGO != null && transform.GetChild(i).gameObject == progressContainerGO)
+            GameObject childGO = transform.GetChild(i).gameObject;
+            if ((progressContainerGO != null && childGO == progressContainerGO)
+                || (selectionFrameGO != null && childGO == selectionFrameGO)
+                || (keyBadgeGO != null && childGO == keyBadgeGO))
                 continue;
-            DestroyImmediate(transform.GetChild(i).gameObject);
+            DestroyImmediate(childGO);
         }
 
         iconImage = null;
@@ -152,6 +179,89 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
 
             quantityText = qText;
         }
+
+        if (selectionFrameGO != null)
+            selectionFrameGO.transform.SetAsLastSibling();
+        if (keyBadgeGO != null)
+            keyBadgeGO.transform.SetAsLastSibling();
+    }
+
+    private void BuildSelectionFrame()
+    {
+        if (selectionFrameGO != null)
+            return;
+
+        selectionFrameGO = new GameObject("SelectionFrame", typeof(RectTransform));
+        selectionFrameGO.transform.SetParent(transform, false);
+
+        RectTransform rt = selectionFrameGO.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = new Vector2(-2f, -2f);
+        rt.offsetMax = new Vector2(2f, 2f);
+
+        Image img = selectionFrameGO.AddComponent<Image>();
+        Sprite frameSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
+        if (frameSprite != null)
+        {
+            img.sprite = frameSprite;
+            img.type = Image.Type.Sliced;
+        }
+        img.color = new Color(1f, 0.835f, 0.310f, 0.16f);
+        img.raycastTarget = false;
+
+        Outline outline = selectionFrameGO.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 0.835f, 0.310f, 0.98f);
+        outline.effectDistance = new Vector2(2.5f, -2.5f);
+
+        selectionFrameGO.SetActive(false);
+    }
+
+    private void BuildHotbarKeyBadge(int keyNumber)
+    {
+        if (keyBadgeGO != null)
+            return;
+
+        keyBadgeGO = new GameObject("KeyBadge", typeof(RectTransform));
+        keyBadgeGO.transform.SetParent(transform, false);
+
+        RectTransform badgeRT = keyBadgeGO.GetComponent<RectTransform>();
+        badgeRT.anchorMin = new Vector2(0f, 1f);
+        badgeRT.anchorMax = new Vector2(0f, 1f);
+        badgeRT.pivot = new Vector2(0f, 1f);
+        badgeRT.anchoredPosition = new Vector2(4f, -4f);
+        badgeRT.sizeDelta = new Vector2(20f, 20f);
+
+        Image badgeImg = keyBadgeGO.AddComponent<Image>();
+        Sprite frameSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
+        if (frameSprite != null)
+        {
+            badgeImg.sprite = frameSprite;
+            badgeImg.type = Image.Type.Sliced;
+        }
+        badgeImg.color = new Color(0.08f, 0.055f, 0.04f, 0.92f);
+        badgeImg.raycastTarget = false;
+
+        GameObject textGO = new GameObject("KeyText", typeof(RectTransform));
+        textGO.transform.SetParent(keyBadgeGO.transform, false);
+        RectTransform textRT = textGO.GetComponent<RectTransform>();
+        textRT.anchorMin = Vector2.zero;
+        textRT.anchorMax = Vector2.one;
+        textRT.offsetMin = Vector2.zero;
+        textRT.offsetMax = Vector2.zero;
+
+        Text keyText = textGO.AddComponent<Text>();
+        keyText.font = GetFont();
+        keyText.fontSize = 12;
+        keyText.fontStyle = FontStyle.Bold;
+        keyText.color = new Color(1f, 0.910f, 0.639f, 1f);
+        keyText.alignment = TextAnchor.MiddleCenter;
+        keyText.raycastTarget = false;
+        keyText.text = keyNumber.ToString();
+
+        Shadow shadow = textGO.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
+        shadow.effectDistance = new Vector2(1f, -1f);
     }
 
     private static Font _font;

@@ -360,23 +360,56 @@ namespace FarmBeware.Features.Quest.UI
         {
             if (questCardRoot != null && questCardRoot.TryGetComponent<RectTransform>(out var cardRt))
             {
-                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, Mathf.Max(cardRt.sizeDelta.y, 98f));
+                cardRt.anchoredPosition = new Vector2(0f, -86f);
+                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, Mathf.Max(cardRt.sizeDelta.y, 124f));
+            }
+            if (questCardRoot != null && questCardRoot.TryGetComponent<Image>(out var bg))
+            {
+                bg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
+                bg.type = Image.Type.Sliced;
+                bg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
+
+                var outline = bg.GetComponent<Outline>() ?? bg.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.25f, 0.72f, 0.92f, 0.65f);
+                outline.effectDistance = new Vector2(1.2f, -1.2f);
+
+                var shadow = bg.GetComponent<Shadow>() ?? bg.gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.50f);
+                shadow.effectDistance = new Vector2(2f, -3f);
+
+                if (questCardRoot.transform.Find("QuestAccentBar") == null)
+                {
+                    var barGO = new GameObject("QuestAccentBar", typeof(RectTransform), typeof(Image));
+                    barGO.transform.SetParent(questCardRoot.transform, false);
+                    var barRt = barGO.GetComponent<RectTransform>();
+                    barRt.anchorMin = new Vector2(0f, 0.10f);
+                    barRt.anchorMax = new Vector2(0f, 0.90f);
+                    barRt.pivot = new Vector2(0f, 0.5f);
+                    barRt.anchoredPosition = new Vector2(4f, 0f);
+                    barRt.sizeDelta = new Vector2(4f, 0f);
+                    var barImg = barGO.GetComponent<Image>();
+                    barImg.color = new Color(0.22f, 0.74f, 0.97f, 1f);
+                    barImg.raycastTarget = false;
+                }
             }
             if (questHeaderBadgeText != null)
             {
                 RectTransform headerRt = questHeaderBadgeText.rectTransform;
-                headerRt.anchorMin = new Vector2(0.05f, 0.72f);
-                headerRt.anchorMax = new Vector2(0.95f, 0.96f);
+                headerRt.anchorMin = new Vector2(0.055f, 0.74f);
+                headerRt.anchorMax = new Vector2(0.96f, 0.96f);
                 headerRt.offsetMin = Vector2.zero;
                 headerRt.offsetMax = Vector2.zero;
+                questHeaderBadgeText.fontSize = 13.5f;
             }
             if (questDetailText != null)
             {
                 RectTransform detailRt = questDetailText.rectTransform;
-                detailRt.anchorMin = new Vector2(0.05f, 0.05f);
-                detailRt.anchorMax = new Vector2(0.95f, 0.71f);
+                detailRt.anchorMin = new Vector2(0.055f, 0.06f);
+                detailRt.anchorMax = new Vector2(0.96f, 0.72f);
                 detailRt.offsetMin = Vector2.zero;
                 detailRt.offsetMax = Vector2.zero;
+                questDetailText.fontSize = 13f;
+                questDetailText.lineSpacing = 4f;
             }
         }
 
@@ -414,25 +447,27 @@ namespace FarmBeware.Features.Quest.UI
             cardRt.anchorMin = new Vector2(0f, 0f);
             cardRt.anchorMax = new Vector2(1f, 0f);
             cardRt.pivot = new Vector2(0.5f, 1f);
-            // Positioned 6px below ActivityCard (ActivityCard is anchored at -8f with height 72f -> bottom is -80f)
+            // Positioned 4px below ActivityCard
             cardRt.anchoredPosition = new Vector2(0f, -86f);
-            cardRt.sizeDelta = new Vector2(0f, 98f);
+            cardRt.sizeDelta = new Vector2(0f, 124f);
 
             Image bg = questCardRoot.GetComponent<Image>();
-            bg.color = new Color(0.06f, 0.08f, 0.13f, 0.94f);
+            bg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
+            bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
             bg.raycastTarget = true;
 
             GameObject headerObj = new GameObject("QuestHeader", typeof(RectTransform), typeof(TextMeshProUGUI));
             headerObj.transform.SetParent(questCardRoot.transform, false);
             RectTransform headerRt = headerObj.GetComponent<RectTransform>();
-            headerRt.anchorMin = new Vector2(0.05f, 0.72f);
-            headerRt.anchorMax = new Vector2(0.95f, 0.96f);
+            headerRt.anchorMin = new Vector2(0.055f, 0.74f);
+            headerRt.anchorMax = new Vector2(0.96f, 0.96f);
             headerRt.offsetMin = Vector2.zero;
             headerRt.offsetMax = Vector2.zero;
             questHeaderBadgeText = headerObj.GetComponent<TextMeshProUGUI>();
-            questHeaderBadgeText.fontSize = 12f;
+            questHeaderBadgeText.fontSize = 13.5f;
             questHeaderBadgeText.fontStyle = FontStyles.Bold;
-            questHeaderBadgeText.color = new Color(0.40f, 0.85f, 1f);
+            questHeaderBadgeText.color = new Color(0.40f, 0.88f, 1f);
             questHeaderBadgeText.alignment = TextAlignmentOptions.Left;
             questHeaderBadgeText.raycastTarget = false;
             questHeaderBadgeText.text = "• SIDE QUEST • FIRST STEPS [Q]";
@@ -440,13 +475,14 @@ namespace FarmBeware.Features.Quest.UI
             GameObject detailObj = new GameObject("QuestDetail", typeof(RectTransform), typeof(TextMeshProUGUI));
             detailObj.transform.SetParent(questCardRoot.transform, false);
             RectTransform detailRt = detailObj.GetComponent<RectTransform>();
-            detailRt.anchorMin = new Vector2(0.05f, 0.05f);
-            detailRt.anchorMax = new Vector2(0.95f, 0.71f);
+            detailRt.anchorMin = new Vector2(0.055f, 0.06f);
+            detailRt.anchorMax = new Vector2(0.96f, 0.72f);
             detailRt.offsetMin = Vector2.zero;
             detailRt.offsetMax = Vector2.zero;
             questDetailText = detailObj.GetComponent<TextMeshProUGUI>();
-            questDetailText.fontSize = 11f;
-            questDetailText.color = new Color(0.92f, 0.94f, 0.96f);
+            questDetailText.fontSize = 13f;
+            questDetailText.lineSpacing = 4f;
+            questDetailText.color = new Color(0.96f, 0.94f, 0.90f);
             questDetailText.richText = true;
             questDetailText.textWrappingMode = TextWrappingModes.Normal;
             questDetailText.overflowMode = TextOverflowModes.Ellipsis;
@@ -454,6 +490,7 @@ namespace FarmBeware.Features.Quest.UI
             questDetailText.raycastTarget = false;
             questDetailText.text = "Take farming tools from Storage Chest:\n<color=#FFA0A0>[  ]</color> Hoe  <color=#FFA0A0>[  ]</color> Waterer\n<color=#FFA0A0>[  ]</color> Bottle  <color=#FFA0A0>[  ]</color> Sweet Potato Seed";
 
+            ApplyCardLayout();
             AttachQuestCardClickHandler();
         }
     }
