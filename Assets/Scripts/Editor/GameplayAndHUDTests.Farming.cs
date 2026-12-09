@@ -506,28 +506,123 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                // Starter gear farming bonus math verification (Tier-1 tools = +0% growth baseline, Straw Hat +5%, Tier-3 tools +6%/+10%, Farmer Suit +10% drops)
+                // Starter gear farming bonus math verification (Tier-1 Hoe +2%/+1%, Tier-1 Watering Can +4%, Straw Hat +5%, Tier-3 tools +6%/+10%, Farmer Suit +10% drops)
                 var gearBase = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(false, false, 1, 1);
                 var gearT1 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 1, 1);
                 var gearT3 = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(true, true, 3, 3);
-                if (Mathf.Abs(gearBase.GrowthRateBonus) > 0.001f ||
-                    Mathf.Abs(gearT1.GrowthRateBonus - 0.05f) > 0.001f ||
+                if (Mathf.Abs(gearBase.GrowthRateBonus - 0.06f) > 0.001f ||
+                    Mathf.Abs(gearBase.CropDropBonus - 0.01f) > 0.001f ||
+                    Mathf.Abs(gearT1.GrowthRateBonus - 0.11f) > 0.001f ||
                     Mathf.Abs(gearT1.CropDropBonus - 0.11f) > 0.001f ||
                     Mathf.Abs(gearT3.GrowthRateBonus - 0.21f) > 0.001f ||
                     Mathf.Abs(gearT3.CropDropBonus - 0.16f) > 0.001f)
                 {
-                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: Base=({gearBase.GrowthRateBonus}), T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
+                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: Base=({gearBase.GrowthRateBonus},{gearBase.CropDropBonus}), T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
                     return false;
                 }
-                float unboostedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearBase.GrowthRateBonus);
+                float baseDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearBase.GrowthRateBonus);
                 float reducedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearT1.GrowthRateBonus);
-                if (Mathf.Abs(unboostedDur - 360f) > 0.1f || reducedDur >= 360f || Mathf.Abs(reducedDur - (360f / 1.05f)) > 0.1f)
+                if (Mathf.Abs(baseDur - (360f / 1.06f)) > 0.1f || reducedDur >= baseDur || Mathf.Abs(reducedDur - (360f / 1.11f)) > 0.1f)
                 {
-                    Debug.LogError($"[Test 100] Effective growth duration mismatch: base={unboostedDur}, T1={reducedDur}");
+                    Debug.LogError($"[Test 100] Effective growth duration mismatch: base={baseDur}, T1={reducedDur}");
                     return false;
                 }
 
-                Debug.Log("✅ Test 100: Farmland Day 1 6-plot gating, Land Expansion (+2 plots for 8,000 G), and starter gear farming bonuses verified.");
+                // Hoe upgrade Lv.1 -> Lv.3 progression via HomesteadLogisticsEvaluator & FarmlandExpansionManager
+                if (mgr.HoeLevel != 1 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(1) != 10000 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(2) != 25000)
+                {
+                    Debug.LogError($"[Test 100] Hoe initial level or upgrade cost mismatch: lv={mgr.HoeLevel}");
+                    return false;
+                }
+                wallet.AddGold(35000);
+                if (!mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 2 || !mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 3 || mgr.TryUpgradeHoe(wallet))
+                {
+                    Debug.LogError($"[Test 100] Hoe upgrade progression failed: lv={mgr.HoeLevel}");
+                    return false;
+                }
+
+                // 6-stage crop growth visual evaluator & CropVisualController Corn hide check
+                float[] sampleProgress = { 0.05f, 0.25f, 0.45f, 0.65f, 0.85f, 1.0f };
+                for (int s = 0; s < sampleProgress.Length; s++)
+                {
+                    var stage = FeaturesFarming.Core.CropGrowthStageEvaluator.EvaluateStage(sampleProgress[s], s == 5);
+                    if ((int)stage != s)
+                    {
+                        Debug.LogError($"[Test 100] 6-stage evaluator mismatch at progress {sampleProgress[s]}: got {(int)stage}, expected {s}");
+                        return false;
+                    }
+                }
+                var visualTile = tiles[0].GetComponent<FeaturesFarming.CropVisualController>()
+                    ?? tiles[0].AddComponent<FeaturesFarming.CropVisualController>();
+                var cornSeed = ScriptableObject.CreateInstance<SeedItemData>();
+                cornSeed.itemId = "seed_corn";
+                cornSeed.itemName = "Corn Seed";
+                var cornMatGo = new GameObject("Mature_Corn_Mock");
+                var sproutGo = new GameObject("Sprout_Mock");
+                var growingGo = new GameObject("Growing_Mock");
+                visualTile.SetCropVisualObjects(sproutGo, growingGo, null, null, cornMatGo);
+                visualTile.UpdateVisuals(FeaturesFarming.TileState.ReadyToHarvest, cornSeed, 1f);
+                if (visualTile.CurrentVisualStage != 5 || !cornMatGo.activeSelf)
+                {
+                    Debug.LogError("[Test 100] CropVisualController failed to activate Mature Corn at stage 5!");
+                    return false;
+                }
+                visualTile.UpdateVisuals(FeaturesFarming.TileState.Tilled, null, 0f);
+                if (cornMatGo.activeSelf || visualTile.CurrentVisualStage != -1)
+                {
+                    Debug.LogError("[Test 100] CropVisualController.HideAllCrops failed to deactivate Mature Corn!");
+                    return false;
+                }
+                Object.DestroyImmediate(cornMatGo);
+                Object.DestroyImmediate(sproutGo);
+                Object.DestroyImmediate(growingGo);
+                Object.DestroyImmediate(cornSeed);
+
+                // Dynamic Farmer Suit gating: active when no Combat Chest Armor is equipped, disabled when Chest Armor equipped
+                var prevOutfitService = ServiceLocator.Resolve<IOutfitStateService>();
+                var prevChestProvider = ServiceLocator.Resolve<IChestArmorStateProvider>();
+                var suitTestGo = new GameObject("Test_FarmerSuit_Gating");
+                try
+                {
+                    var outfit = suitTestGo.AddComponent<FeaturesWardrobe.PlayerOutfit>();
+                    var armorState = suitTestGo.AddComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+                    if (outfit != null && FeaturesWardrobe.PlayerOutfit.Instance == outfit)
+                    {
+                        if (!outfit.IsFarmerSuitEquipped)
+                        {
+                            Debug.LogError("[Test 100] Expected Farmer Suit bonus active when no Combat Chest Armor is equipped!");
+                            return false;
+                        }
+                        var chestItem = ScriptableObject.CreateInstance<EquipmentItemData>();
+                        chestItem.itemId = "item_swift_root_armor";
+                        chestItem.slotType = EquipmentSlotType.Chest;
+                        armorState.EquipItem(EquipmentSlotType.Chest, chestItem, out _);
+                        if (outfit.IsFarmerSuitEquipped)
+                        {
+                            Object.DestroyImmediate(chestItem);
+                            Debug.LogError("[Test 100] Farmer Suit bonus stayed active while Combat Chest Armor was equipped!");
+                            return false;
+                        }
+                        armorState.UnequipItem(EquipmentSlotType.Chest, out _);
+                        if (!outfit.IsFarmerSuitEquipped)
+                        {
+                            Object.DestroyImmediate(chestItem);
+                            Debug.LogError("[Test 100] Farmer Suit bonus did not re-enable after unequipping Combat Chest Armor!");
+                            return false;
+                        }
+                        Object.DestroyImmediate(chestItem);
+                    }
+                }
+                finally
+                {
+                    Object.DestroyImmediate(suitTestGo);
+                    if (prevOutfitService != null) ServiceLocator.Register<IOutfitStateService>(prevOutfitService);
+                    else ServiceLocator.Unregister<IOutfitStateService>();
+                    if (prevChestProvider != null) ServiceLocator.Register<IChestArmorStateProvider>(prevChestProvider);
+                    else ServiceLocator.Unregister<IChestArmorStateProvider>();
+                }
+
+                Debug.Log("✅ Test 100: Farmland Day 1 6-plot gating, Land Expansion (+2 plots for 8,000 G), Hoe Lv.1-3, dynamic Farmer Suit, 6-stage crop visuals, and starter gear farming bonuses verified.");
                 return true;
             }
             catch (System.Exception ex)

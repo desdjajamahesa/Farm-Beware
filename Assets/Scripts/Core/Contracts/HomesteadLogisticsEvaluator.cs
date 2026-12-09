@@ -15,6 +15,7 @@ namespace FarmBeware.Core.Runtime
         public const int MaxKitchenStoveLevel = 3;
         public const int MaxWaterBottleLevel = 4;
         public const int MaxPlantWatererLevel = 3;
+        public const int MaxHoeLevel = 3;
 
         // Progressive Land Expansion Deed Costs (6->8, 8->10, 10->12, 12->14, 14->16)
         private static readonly int[] LandExpansionDeedCosts = { 8000, 20000, 45000, 85000, 140000 };
@@ -34,6 +35,8 @@ namespace FarmBeware.Core.Runtime
         private static readonly int[] PlantWatererUpgradeCosts = { 18000, 37000 };
         private static readonly float[] PlantWatererMaxLiters = { 100f, 200f, 350f };
         private static readonly int[] PlantWatererDailyRefills = { 2, 3, 4 };
+
+        private static readonly int[] HoeUpgradeCosts = { 10000, 25000 };
 
         public static int GetLandExpansionCost(int currentUnlockedPlots)
         {
@@ -112,6 +115,12 @@ namespace FarmBeware.Core.Runtime
         {
             int clamped = Math.Clamp(level, 1, MaxPlantWatererLevel);
             return PlantWatererDailyRefills[clamped - 1];
+        }
+
+        public static int GetHoeUpgradeCost(int currentLevel)
+        {
+            if (currentLevel < 1 || currentLevel >= MaxHoeLevel) return 0;
+            return HoeUpgradeCosts[currentLevel - 1];
         }
     }
 }

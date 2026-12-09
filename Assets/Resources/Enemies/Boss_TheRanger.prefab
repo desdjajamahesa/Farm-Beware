@@ -200,7 +200,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FeaturesCombat.BossSummonAbility
   minionType: 4
   minionCount: 3
-  maxActiveMinions: 6
+  maxActiveMinions: 3
   summonCooldown: 35
   initialDelay: 4
   channelDuration: 1.8

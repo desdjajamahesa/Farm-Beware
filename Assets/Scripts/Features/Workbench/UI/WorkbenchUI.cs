@@ -91,10 +91,10 @@ namespace FeaturesWorkbench.UI
         private Button expandFarmlandButton;
         private TextMeshProUGUI expandFarmlandButtonText;
 
-        // V0.4 Homestead & Logistics Upgrades (Kitchen Sink, Stove, Water Bottle, Plant Waterer)
-        private readonly TextMeshProUGUI[] logisticsCardTexts = new TextMeshProUGUI[4];
-        private readonly Button[] logisticsUpgradeButtons = new Button[4];
-        private readonly TextMeshProUGUI[] logisticsUpgradeButtonTexts = new TextMeshProUGUI[4];
+        // V0.4 Homestead & Logistics Upgrades (Kitchen Sink, Stove, Water Bottle, Plant Waterer, Farming Hoe)
+        private readonly TextMeshProUGUI[] logisticsCardTexts = new TextMeshProUGUI[5];
+        private readonly Button[] logisticsUpgradeButtons = new Button[5];
+        private readonly TextMeshProUGUI[] logisticsUpgradeButtonTexts = new TextMeshProUGUI[5];
 
         // Tab 01: Weapon & Arsenal Elements
         private Image weaponIconImage;
@@ -1180,11 +1180,13 @@ namespace FeaturesWorkbench.UI
             var stove = ResolveKitchenStove();
             var bottle = FeaturesKitchen.PlayerWaterBottle.Instance;
             var waterer = FeaturesFarming.PlantWaterer.Instance;
+            var expansionMgr = FeaturesFarming.FarmlandExpansionManager.Instance;
 
             int sinkLv = sink != null ? sink.SinkLevel : 1;
             int stoveLv = stove != null ? stove.StoveLevel : 1;
             int bottleLv = bottle != null ? bottle.BottleLevel : 1;
             int watererLv = waterer != null ? waterer.WatererLevel : 1;
+            int hoeLv = expansionMgr != null ? expansionMgr.HoeLevel : 1;
 
             BindLogisticsRow(0, "KITCHEN SINK (Batch Wash)", sinkLv, EquipmentUpgradeEvaluator.MaxKitchenSinkLevel,
                 $"{EquipmentUpgradeEvaluator.GetKitchenSinkBatchSize(sinkLv)} item / {EquipmentUpgradeEvaluator.GetKitchenSinkWashDuration(sinkLv):0.#}s",
@@ -1201,11 +1203,17 @@ namespace FeaturesWorkbench.UI
             BindLogisticsRow(3, "PLANT WATERER (Irrigation)", watererLv, EquipmentUpgradeEvaluator.MaxPlantWatererLevel,
                 $"{EquipmentUpgradeEvaluator.GetPlantWatererMaxLiters(watererLv):0}L | {EquipmentUpgradeEvaluator.GetPlantWatererDailyRefills(watererLv)}x Well/Day",
                 EquipmentUpgradeEvaluator.GetPlantWatererUpgradeCost(watererLv), currentGold);
+
+            int hoeGrowthPct = hoeLv * 2;
+            int hoeDropPct = hoeLv == 1 ? 1 : (hoeLv == 2 ? 3 : 6);
+            BindLogisticsRow(4, "FARMING HOE (Growth & Drops)", hoeLv, EquipmentUpgradeEvaluator.MaxHoeLevel,
+                $"+{hoeGrowthPct}% Growth | +{hoeDropPct}% Drops",
+                EquipmentUpgradeEvaluator.GetHoeUpgradeCost(hoeLv), currentGold);
         }
 
         private void BindLogisticsRow(int idx, string title, int lv, int maxLv, string specLine, int cost, int currentGold)
         {
-            if (idx < 0 || idx >= 4) return;
+            if (idx < 0 || idx >= 5) return;
             bool isMax = lv >= maxLv;
             if (logisticsCardTexts[idx] != null)
             {
@@ -1246,6 +1254,10 @@ namespace FeaturesWorkbench.UI
                 case 3:
                     var waterer = FeaturesFarming.PlantWaterer.Instance;
                     upgraded = waterer != null && waterer.TryUpgradeWaterer();
+                    break;
+                case 4:
+                    var expansionMgr = FeaturesFarming.FarmlandExpansionManager.Instance;
+                    upgraded = expansionMgr != null && expansionMgr.TryUpgradeHoe();
                     break;
             }
             if (upgraded) RefreshView();

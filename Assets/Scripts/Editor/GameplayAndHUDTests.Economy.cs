@@ -799,6 +799,39 @@ namespace FarmBeware.EditorTests
                 }
             }
 
+            // Verify Recipe_TaroCornStew & Recipe_SweetPotatoFeast description/buff parity with FoodItemData (Bab 2 REQ-COOK-011/012)
+            var taroCornRecipe = AssetDatabase.LoadAssetAtPath<KitchenRecipe>("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset");
+            var feastRecipe = AssetDatabase.LoadAssetAtPath<KitchenRecipe>("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoFeast.asset");
+            var feastFood = AssetDatabase.LoadAssetAtPath<FoodItemData>("Assets/Data/Items/Food/Food_SweetPotatoFeast.asset");
+            if (taroCornRecipe == null || !taroCornRecipe.description.Contains("+15 Hunger") || !taroCornRecipe.description.Contains("+10 Hydration"))
+            {
+                Debug.LogError($"[Test 123] Recipe_TaroCornStew description out of sync with Food_TaroCornStew: '{taroCornRecipe?.description}'");
+                return false;
+            }
+            if (feastRecipe == null || !feastRecipe.description.Contains("+20 Hydration") || !feastRecipe.description.Contains("+10% ATK Speed"))
+            {
+                Debug.LogError($"[Test 123] Recipe_SweetPotatoFeast description out of sync with Food_SweetPotatoFeast: '{feastRecipe?.description}'");
+                return false;
+            }
+            bool hasFeastAtkSpd = false;
+            if (feastFood != null && feastFood.buffEffects != null)
+            {
+                foreach (var b in feastFood.buffEffects)
+                {
+                    if (b.buffType == BuffType.AttackSpeedPercent && Mathf.Approximately(b.value, 0.1f) && Mathf.Approximately(b.duration, 120f))
+                    {
+                        hasFeastAtkSpd = true;
+                        break;
+                    }
+                }
+            }
+            if (feastFood == null || feastFood.buffEffects == null || feastFood.buffEffects.Count != 4 || !hasFeastAtkSpd ||
+                feastFood.hungerRestore != 45 || feastFood.hydrationRestore != 20)
+            {
+                Debug.LogError("[Test 123] Food_SweetPotatoFeast missing +10% AttackSpeedPercent or expected 4 buffEffects / Hunger=45 / Hydration=20!");
+                return false;
+            }
+
             Debug.Log("✅ Test 123: All 13 V0.4 KitchenRecipe durations, Water schema, Boss Core non-sellable/non-buyable, and FoodItemData pricing verified.");
             return true;
         }

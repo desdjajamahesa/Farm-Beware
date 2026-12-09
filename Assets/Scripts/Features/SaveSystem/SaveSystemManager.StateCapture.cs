@@ -181,6 +181,7 @@ namespace FeaturesSaveSystem
             if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
             {
                 data.unlockedFarmlandPlots = FeaturesFarming.FarmlandExpansionManager.Instance.UnlockedPlotCount;
+                data.hoeLevel = FeaturesFarming.FarmlandExpansionManager.Instance.HoeLevel;
                 data.isHarvestMoonNextDay = FeaturesFarming.FarmlandExpansionManager.Instance.IsHarvestMoonNextDay;
                 data.isHarvestMoonActiveToday = FeaturesFarming.FarmlandExpansionManager.Instance.IsHarvestMoonActiveToday;
             }
@@ -766,6 +767,7 @@ namespace FeaturesSaveSystem
             {
                 int targetPlots = data.unlockedFarmlandPlots >= 6 ? data.unlockedFarmlandPlots : 6;
                 FeaturesFarming.FarmlandExpansionManager.Instance.SetUnlockedPlotCount(targetPlots);
+                FeaturesFarming.FarmlandExpansionManager.Instance.SetHoeLevel(Mathf.Max(1, data.hoeLevel));
                 FeaturesFarming.FarmlandExpansionManager.Instance.SetHarvestMoonState(data.isHarvestMoonActiveToday, data.isHarvestMoonNextDay);
                 FeaturesFarming.FarmlandExpansionManager.Instance.RefreshAllPlots();
             }

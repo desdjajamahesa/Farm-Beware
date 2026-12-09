@@ -73,6 +73,7 @@ namespace FeaturesSaveSystem
         public float plantWatererAmount = -1f;
         public int waterBottleLevel = 1;
         public int plantWatererLevel = 1;
+        public int hoeLevel = 1;
         public int kitchenSinkLevel = 1;
         public int kitchenStoveLevel = 1;
         public bool hasWellRestedBuff = false;

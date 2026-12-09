@@ -27,7 +27,12 @@ namespace FeaturesFarming
         [SerializeField] private bool isHarvestMoonNextDay = false;
         [SerializeField] private bool isHarvestMoonActiveToday = false;
 
+        [Header("Farming Hoe Upgrade (Lv.1-3)")]
+        [Range(1, HomesteadLogisticsEvaluator.MaxHoeLevel)]
+        [SerializeField] private int hoeLevel = 1;
+
         public int UnlockedPlotCount => unlockedPlotCount;
+        public int HoeLevel => hoeLevel;
         public bool IsFullyExpanded => unlockedPlotCount >= MaxPlotCount;
         public int NextExpansionCost => HomesteadLogisticsEvaluator.GetLandExpansionCost(unlockedPlotCount);
         public bool IsHarvestMoonNextDay => isHarvestMoonNextDay;
@@ -202,6 +207,23 @@ namespace FeaturesFarming
             unlockedPlotCount = Mathf.Clamp(count, InitialPlotCount, MaxPlotCount);
             RefreshAllPlots();
             OnPlotsExpanded?.Invoke(unlockedPlotCount);
+        }
+
+        public void SetHoeLevel(int level)
+        {
+            hoeLevel = Mathf.Clamp(level, 1, HomesteadLogisticsEvaluator.MaxHoeLevel);
+        }
+
+        public bool TryUpgradeHoe(IWalletService wallet = null)
+        {
+            if (hoeLevel >= HomesteadLogisticsEvaluator.MaxHoeLevel) return false;
+            int cost = HomesteadLogisticsEvaluator.GetHoeUpgradeCost(hoeLevel);
+            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>();
+            if (wallet == null || cost <= 0 || !wallet.SpendGold(cost)) return false;
+
+            AchievementTelemetryHooks.ReportUpgradeGoldSpent(cost);
+            SetHoeLevel(hoeLevel + 1);
+            return true;
         }
 
         /// <summary>

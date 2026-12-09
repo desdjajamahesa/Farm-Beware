@@ -22,8 +22,9 @@ MonoBehaviour:
   - item: {fileID: 11400000, guid: 1c6c49817fca65540bf6a914b6a0b007, type: 2}
     quantity: 1
   recipeIcon: {fileID: 21300000, guid: 2a3dc52004cf0dc4995bf36c41510d87, type: 3}
-  description: 'A lavish whole roasted feast. Traveler: +20% Movement Speed & +10%
-    Stamina Regen for 2 minutes. (+45 Hunger, +10 Hydration)'
+  description: 'A lavish whole roasted feast. Traveler: +20% Movement Speed & +15%
+    Stamina Regen, Power!: +10% ATK & +10% ATK Speed for 2 minutes. (+45 Hunger, +20
+    Hydration)'
   output: {fileID: 11400000, guid: 94e04a066ceb6a949b7bbe14a0a12b2c, type: 2}
   outputCount: 1
   processTime: 280

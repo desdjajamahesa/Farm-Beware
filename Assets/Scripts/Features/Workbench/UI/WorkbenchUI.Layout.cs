@@ -298,7 +298,7 @@ namespace FeaturesWorkbench.UI
             expandFarmlandButton = expandBtnObj.GetComponent<Button>();
             expandFarmlandButtonText = expandBtnObj.GetComponentInChildren<TextMeshProUGUI>();
 
-            // Right Pane: ScrollRect containing 4 Homestead & Kitchen/Water Upgrades (zero overflow in 16:9)
+            // Right Pane: ScrollRect containing 5 Homestead & Kitchen/Water/Hoe Upgrades (zero overflow in 16:9)
             var logisticsCard = CreateCard("HomesteadLogisticsScrollCard", farmlandTabContent.transform,
                 new Vector2(WoodenBoardStyle.RightPaneMin.x + 0.004f, WoodenBoardStyle.RightPaneMin.y + 0.004f),
                 new Vector2(WoodenBoardStyle.RightPaneMax.x - 0.004f, 0.772f));
@@ -339,7 +339,7 @@ namespace FeaturesWorkbench.UI
             scrollRect.vertical = true;
             scrollRect.scrollSensitivity = 24f;
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
                 int capturedIdx = i;
                 var rowGO = new GameObject($"LogisticsUpgradeRow_{i}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));

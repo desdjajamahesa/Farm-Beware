@@ -605,7 +605,13 @@ namespace FeaturesFarming
                     if (slot == null || slot.IsEmpty || slot.item == null) continue;
                     if (slot.item is ToolItemData tool)
                     {
-                        if (tool.isHoe) hoeTier = System.Math.Max(hoeTier, 1);
+                        if (tool.isHoe)
+                        {
+                            int upgradedHoe = FarmlandExpansionManager.Instance != null
+                                ? FarmlandExpansionManager.Instance.HoeLevel
+                                : 1;
+                            hoeTier = System.Math.Max(hoeTier, upgradedHoe);
+                        }
                         if (string.Equals(tool.itemId, "tool_plant_waterer", System.StringComparison.OrdinalIgnoreCase))
                             waterCanTier = System.Math.Max(waterCanTier, 1);
                     }
@@ -614,9 +620,16 @@ namespace FeaturesFarming
 
             var outfitService = ServiceLocator.Resolve<IOutfitStateService>();
             bool hasHatEquipped = outfitService != null && outfitService.IsHatEquipped;
+            bool hasCombatChestArmor = ServiceLocator.TryResolve<IChestArmorStateProvider>(out var chestProvider)
+                && chestProvider != null
+                && chestProvider.HasCombatChestArmorEquipped;
+            bool hasFarmerSuitEquipped = outfitService != null
+                ? outfitService.IsFarmerSuitEquipped
+                : !hasCombatChestArmor;
+
             return Core.FarmingGearBonusEvaluator.Evaluate(
                 hasStrawHat: hasHatEquipped,
-                hasFarmerSuit: true,
+                hasFarmerSuit: hasFarmerSuitEquipped,
                 hoeUpgradeTier: hoeTier,
                 waterCanUpgradeTier: waterCanTier);
         }

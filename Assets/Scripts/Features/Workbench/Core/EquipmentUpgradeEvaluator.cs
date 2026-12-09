@@ -411,6 +411,7 @@ namespace FeaturesWorkbench.Core
         public const int MaxKitchenStoveLevel = FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.MaxKitchenStoveLevel;
         public const int MaxWaterBottleLevel = FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.MaxWaterBottleLevel;
         public const int MaxPlantWatererLevel = FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.MaxPlantWatererLevel;
+        public const int MaxHoeLevel = FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.MaxHoeLevel;
 
         public static int CalculateWeaponDamage(int baseDamage, int level)
         {
@@ -552,6 +553,9 @@ namespace FeaturesWorkbench.Core
 
         public static int GetPlantWatererDailyRefills(int level) =>
             FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.GetPlantWatererDailyRefills(level);
+
+        public static int GetHoeUpgradeCost(int currentLevel) =>
+            FarmBeware.Core.Runtime.HomesteadLogisticsEvaluator.GetHoeUpgradeCost(currentLevel);
 
         public static SpecializationNodeInfo GetNodeInfo(SpecializationPath path, int nodeLevel)
         {

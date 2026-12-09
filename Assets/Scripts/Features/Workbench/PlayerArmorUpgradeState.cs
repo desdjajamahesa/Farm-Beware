@@ -11,9 +11,11 @@ namespace FeaturesWorkbench
     /// and tracking equipped gear pieces for set bonus calculations.
     /// </summary>
     [DisallowMultipleComponent]
-    public class PlayerArmorUpgradeState : MonoBehaviour
+    public class PlayerArmorUpgradeState : MonoBehaviour, IChestArmorStateProvider
     {
         public static PlayerArmorUpgradeState Instance { get; private set; }
+
+        public bool HasCombatChestArmorEquipped => GetEquippedItem(EquipmentSlotType.Chest) != null;
 
         public event Action OnArmorUpgraded;
         public event Action<EquipmentSlotType, ItemData> OnEquipmentChanged;
@@ -52,7 +54,20 @@ namespace FeaturesWorkbench
                 return;
             }
             Instance = this;
+            ServiceLocator.Register<IChestArmorStateProvider>(this);
             RebuildEquippedMap();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+                if (ServiceLocator.TryResolve<IChestArmorStateProvider>(out var registered) && ReferenceEquals(registered, this))
+                {
+                    ServiceLocator.Unregister<IChestArmorStateProvider>();
+                }
+            }
         }
 
         private void RebuildEquippedMap()

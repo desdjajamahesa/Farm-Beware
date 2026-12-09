@@ -17,7 +17,7 @@ MonoBehaviour:
   category: 2
   rarity: 0
   itemIcon: {fileID: 21300000, guid: 2a3dc52004cf0dc4995bf36c41510d87, type: 3}
-  description: 'A lavish whole roasted feast. Traveler: +20% Movement Speed & +10%
+  description: 'A lavish whole roasted feast. Traveler: +20% Movement Speed & +15%
     Stamina Regen, and Power!: +10% ATK & +10% ATK SPD for 2 minutes. (+45 Hunger,
     +20 Hydration)'
   maxStack: 20
@@ -54,4 +54,10 @@ MonoBehaviour:
     duration: 120
     buffName: Agility Surge ATK
     description: +10% Attack Damage
+    buffIcon: {fileID: 0}
+  - buffType: 7
+    value: 0.1
+    duration: 120
+    buffName: Agility Surge ATK SPD
+    description: +10% Attack Speed
     buffIcon: {fileID: 0}

@@ -372,6 +372,24 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
+                // Verify The Ranger prefab enforces MAX 3 AT A TIME summon cap (Bab 3 REQ-COMB-007 / image 5.png)
+                var rangerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Enemies/Boss_TheRanger.prefab");
+                var rangerSummon = rangerPrefab != null ? rangerPrefab.GetComponent<BossSummonAbility>() : null;
+                if (rangerSummon == null)
+                {
+                    Debug.LogError("[Test 24] Missing Boss_TheRanger.prefab or BossSummonAbility component!");
+                    return false;
+                }
+                var maxMinionsField = typeof(BossSummonAbility).GetField("maxActiveMinions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var minionCountField = typeof(BossSummonAbility).GetField("minionCount", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                int rangerMaxMinions = maxMinionsField != null ? (int)maxMinionsField.GetValue(rangerSummon) : -1;
+                int rangerMinionCount = minionCountField != null ? (int)minionCountField.GetValue(rangerSummon) : -1;
+                if (rangerMaxMinions != 3 || rangerMinionCount != 3)
+                {
+                    Debug.LogError($"[Test 24] Boss_TheRanger summon cap mismatch: maxActiveMinions={rangerMaxMinions} (exp 3), minionCount={rangerMinionCount} (exp 3)!");
+                    return false;
+                }
+
                 Debug.Log("✅ Test 24: Night Brawl wave spawn leak prevention, minion quota decoupling, and boss spawn order verified.");
                 return true;
             }

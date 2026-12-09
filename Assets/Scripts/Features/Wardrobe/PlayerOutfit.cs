@@ -20,6 +20,10 @@ namespace FeaturesWardrobe
     {
         public static PlayerOutfit Instance { get; private set; }
         public bool IsHatEquipped => isHatEquipped;
+        public bool IsFarmerSuitEquipped => isFarmerSuitEquipped &&
+            !(FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IChestArmorStateProvider>(out var chestProvider)
+              && chestProvider != null
+              && chestProvider.HasCombatChestArmorEquipped);
 
         [Header("Setup")]
         [SerializeField] private GameObject characterModel;
@@ -28,8 +32,9 @@ namespace FeaturesWardrobe
         public OutfitData currentOutfit;
         public List<OutfitData> unlockedOutfits = new List<OutfitData>();
 
-        [Header("Hat")]
+        [Header("Hat & Farming Outfit")]
         public bool isHatEquipped = true;
+        public bool isFarmerSuitEquipped = true;
 
         // Preview state (legacy path, kept for backward compat with WardrobeUI.OnSaveClicked)
         private OutfitData previewOutfit;

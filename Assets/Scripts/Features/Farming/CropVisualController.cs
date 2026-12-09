@@ -1,12 +1,12 @@
 using UnityEngine;
-using FeaturesFarming;
+using FeaturesFarming.Core;
 
 namespace FeaturesFarming
 {
     /// <summary>
     /// Manages 3D visual representation of farmland tiles and crops:
     /// 1. Soil appearance (Untilled, Tilled Dry, Tilled Wet).
-    /// 2. Visual crop growth stages (Sprout, Growing, Mature Sweet Potato, Mature Taro).
+    /// 2. Visual crop growth across 6 stages (SeedMound -> Sprout -> Seedling -> Vegetative -> Flowering -> Mature).
     /// </summary>
     [ExecuteAlways]
     public class CropVisualController : MonoBehaviour
@@ -24,6 +24,11 @@ namespace FeaturesFarming
         [SerializeField] private GameObject matureSweetPotatoVisual;
         [SerializeField] private GameObject matureTaroVisual;
         [SerializeField] private GameObject matureCornVisual;
+
+        [Header("Optional 6-Stage Custom Visuals (0=SeedMound .. 5=Mature)")]
+        [SerializeField] private GameObject[] customStageVisuals = new GameObject[CropGrowthStageEvaluator.TotalStages];
+
+        public int CurrentVisualStage { get; private set; } = -1;
 
         [Header("Juice & Feedback")]
         [SerializeField] private float bounceSpeed = 3f;
@@ -64,6 +69,7 @@ namespace FeaturesFarming
             if (state == TileState.Untilled || state == TileState.Tilled || seed == null)
             {
                 HideAllCrops();
+                CurrentVisualStage = -1;
                 if (cropContainer != null)
                     cropContainer.localPosition = initialCropPos;
                 return;
@@ -72,12 +78,25 @@ namespace FeaturesFarming
             // Hide all first
             HideAllCrops();
 
+            CropGrowthStage stage = CropGrowthStageEvaluator.EvaluateStage(progress, state == TileState.ReadyToHarvest);
+            int stageIndex = (int)stage;
+            CurrentVisualStage = stageIndex;
+
+            if (customStageVisuals != null &&
+                stageIndex >= 0 &&
+                stageIndex < customStageVisuals.Length &&
+                customStageVisuals[stageIndex] != null)
+            {
+                customStageVisuals[stageIndex].SetActive(true);
+                return;
+            }
+
             bool isTaro = seed.itemName.ToLower().Contains("taro") || seed.itemId.ToLower().Contains("taro");
             bool isCorn = seed.itemName.ToLower().Contains("corn") || seed.itemId.ToLower().Contains("corn");
 
-            if (state == TileState.ReadyToHarvest || progress >= 1f)
+            if (stage == CropGrowthStage.Mature)
             {
-                // Stage 3: Mature
+                // Stage 5: Harvest-Ready Mature
                 if (isCorn)
                 {
                     if (matureCornVisual != null)
@@ -94,23 +113,29 @@ namespace FeaturesFarming
                     if (matureSweetPotatoVisual != null) matureSweetPotatoVisual.SetActive(true);
                 }
             }
-            else if (progress >= 0.4f)
+            else if (stage >= CropGrowthStage.Seedling)
             {
-                // Stage 2: Growing
+                // Stages 2-4: Seedling / Vegetative / Flowering
                 if (growingVisual != null)
                 {
                     growingVisual.SetActive(true);
-                    float scale = Mathf.Lerp(0.7f, 1.1f, (progress - 0.4f) / 0.6f);
+                    float scale = CropGrowthStageEvaluator.EvaluateFallbackScale(stage, progress);
                     growingVisual.transform.localScale = Vector3.one * scale;
+                }
+                else if (sproutVisual != null)
+                {
+                    sproutVisual.SetActive(true);
+                    float scale = CropGrowthStageEvaluator.EvaluateFallbackScale(stage, progress);
+                    sproutVisual.transform.localScale = Vector3.one * scale;
                 }
             }
             else
             {
-                // Stage 1: Sprout
+                // Stages 0-1: SeedMound / Sprout
                 if (sproutVisual != null)
                 {
                     sproutVisual.SetActive(true);
-                    float scale = Mathf.Lerp(0.5f, 1f, progress / 0.4f);
+                    float scale = CropGrowthStageEvaluator.EvaluateFallbackScale(stage, progress);
                     sproutVisual.transform.localScale = Vector3.one * scale;
                 }
             }
@@ -182,6 +207,14 @@ namespace FeaturesFarming
             if (growingVisual != null) growingVisual.SetActive(false);
             if (matureSweetPotatoVisual != null) matureSweetPotatoVisual.SetActive(false);
             if (matureTaroVisual != null) matureTaroVisual.SetActive(false);
+            if (matureCornVisual != null) matureCornVisual.SetActive(false);
+            if (customStageVisuals != null)
+            {
+                for (int i = 0; i < customStageVisuals.Length; i++)
+                {
+                    if (customStageVisuals[i] != null) customStageVisuals[i].SetActive(false);
+                }
+            }
         }
 
         /// <summary>
