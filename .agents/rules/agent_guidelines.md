@@ -28,15 +28,14 @@ Operating guidelines and Git rules for autonomous AI agents in **Farm-Beware**.
 - **NEVER** create disposable setup scripts (`Assets/Editor/*Setup*.cs` or temporary `[MenuItem]`).
 - **Use Direct MCP Tools**: Mutate scenes via `execute_code`, `manage_scene`, `manage_gameobject`, `manage_components`.
 
-### 2.4 Mandatory Verification Suite (55/55 Tests)
+### 2.4 Mandatory Verification Suite (98 EditMode + 51 PlayMode)
 - **Compilation Check**: Check console via `read_console` for 0 compilation errors and 0 script warnings.
-- **Automated Test Suite**: Verify **55/55 Passed** on BOTH:
-  - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
-  - Unity Test Runner `EditMode` (`run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])`).
+- **EditMode Suite (`98/98`)**: Verify `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67`) and `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`98` = `67` + `31` `AuditRegressionTests`).
+- **PlayMode Suite (`FarmBeware.PlayMode.Tests`)**: Verify via `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51` tests).
 - **Auto-Healing**: Fix any compilation error, warning, or test failure immediately.
 
-### 2.5 Pure Logic vs. Thin Adapter Separation
-- Decouple computation from `MonoBehaviour` into Zero-GC pure C# POCOs; keep `MonoBehaviour` classes as thin adapters.
+### 2.5 SOLID, Pure Logic & Serialization Safety
+- Decouple computation from `MonoBehaviour` into Zero-GC pure C# POCOs; keep `MonoBehaviour` classes as thin adapters. Enforce `solid_and_refactor.md` (SOLID, helper hygiene, atomic `.meta` moves, `[FormerlySerializedAs]`, JSON DTO contracts).
 
 ### 2.6 Contract & Exception Safety (Zero SendMessage / Zero Empty Catch)
 - **NEVER** call runtime `SendMessage` or write empty `catch {}` blocks.

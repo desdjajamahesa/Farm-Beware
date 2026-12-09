@@ -1,6 +1,6 @@
 # Roadmap.md
 
-Roadmap and milestone tracking for **Farm-Beware** (`Alpha 0.3.0`).
+Roadmap and milestone tracking for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 
 ---
 
@@ -8,48 +8,32 @@ Roadmap and milestone tracking for **Farm-Beware** (`Alpha 0.3.0`).
 
 - **Day Phase**: Exploration, tilling/watering/harvesting, sink washing, cooking buffs, pickup driving, Outdoor Order Board & Trading Post sales, Workbench upgrades.
 - **Sleep Transition**: Bed interaction (`BedInteractable`) advances to night brawl or morning harvest credit.
-- **Night Phase**: 100-day *Greenhollow & Heartroot* escalating wave defense (`WaveProgressionEngine`: 500 cumulative waves, bosses **Cyclops Tuber Maw** Day 40, **Taro Colossus** Day 70, **The Ranger** Day 100, plus explicit `FiveDayMvp` preset) for seeds and monster materials.
+- **Night Phase**: 100-day *Greenhollow & Heartroot* escalating wave defense (`WaveProgressionEngine`: 500 waves; bosses **Cyclops Tuber Maw** Day 40, **Taro Colossus** Day 70, **The Ranger** Day 100, plus `FiveDayMvp` preset).
 
 ---
 
-## 2. Project Milestones
+## 2. Completed Milestones (1–7 & 9–11)
 
-### Milestone 1: House, Kitchen & Foundation (COMPLETED)
-- `CameraManager` modes, `KitchenStove` escrow FSM, `KitchenSinkInteractable` washing, `ItemDatabase`, `Wardrobe` + `MirrorCamera`, 1920x1080 `ModalStackManager`.
-
-### Milestone 1.5: Graphics, Shaders & Pipeline (COMPLETED)
-- URP Deferred+ & GPU Resident Drawer (BRG), `MonsterFresnelLit.shader`, `DitheredBuildingLit.shader`, ACES + post-processing stack.
-
-### Milestone 2: Combat Engine & Hardening (COMPLETED)
-- `CombatStateEvaluator` 3-hit & heavy chain FSM, `PoiseTracker`, priority `AttackTokenDispatcher`, `DefenseEvaluator` (300ms dodge i-frames, 350ms parry lockout), pooled overhead & boss health bars, `PlayerModular` rig & action cancels.
-
-### Milestone 3: Persistence, Menus & NUnit CI (COMPLETED)
-- 3-slot `SaveSystemManager` JSON persistence, stylized fantasy Main/Pause menus, `FarmBeware.Editor.Tests` NUnit EditMode runner (`55/55` consolidated audit suite).
-
-### Milestone 4: Farming & Agriculture (COMPLETED)
-- 16–32 farmland plots, calibrated Sweet Potato / Taro / Corn cycles, `PlayerWaterBottle` (100L, well refill cap), crop growth countdown UI.
-
-### Milestone 5: Economy, Trading Post & World Map (COMPLETED)
-- 225m Western roadway, `TradingPost_Complex`, `DailyEconomyManager` calibrated pricing (`375–500G` SP, `700–900G` Taro/Corn), Outdoor `OrderBoard` (`1.2x` clean bonus), `WorldMapUI` (`M`) & `MapProjectionMath`.
-
-### Milestone 6: Weapon Forge, Quests & Storyline (COMPLETED)
-- Lv 1–10 Weapon/Armor upgrades + Sweet Potato set bonuses, Contextual Combat Stance, 100-day *Greenhollow & Heartroot* storyline (`StoryDatabase`), Opening & Night 1 cutscenes, Journal (`J`) & Quest Log (`Q`), `WoodenBoardStyle` UI theme.
-
-### Milestone 7: Architecture Hardening & QA Remediation (COMPLETED)
-- Full 22-ASMDEF DAG, typed `Core/Contracts/` replacing all runtime `SendMessage`, zero empty `catch {}`, partial `*.Layout.cs` UI split, QA HUB `BUG-009..024` fixes (`d54add2`).
+- **M1 House, Kitchen & Foundation**: `CameraManager`, `KitchenStove` escrow FSM, `KitchenSinkInteractable`, `ItemDatabase`, `Wardrobe` + `MirrorCamera`, `ModalStackManager`.
+- **M1.5 Graphics & URP**: URP Deferred+ & BRG, `MonsterFresnelLit.shader`, `DitheredBuildingLit.shader`, ACES post-processing.
+- **M2 Combat Engine**: `CombatStateEvaluator`, `PoiseTracker`, `AttackTokenDispatcher`, `DefenseEvaluator`, pooled enemy HUDs, `PlayerModular` rig.
+- **M3 Persistence & CI**: 3-slot `SaveSystemManager` JSON persistence, Main/Pause menus, `FarmBeware.Editor.Tests`.
+- **M4 Farming**: 16–32 farmland plots, Sweet Potato / Taro / Corn cycles, `PlayerWaterBottle` (100L), growth countdown UI.
+- **M5 Economy & Map**: 225m roadway, `TradingPost_Complex`, `DailyEconomyManager`, Outdoor `OrderBoard` (`1.2x`), `WorldMapUI` (`M`) & `MapProjectionMath`.
+- **M6 Forge, Quests & Storyline**: Lv 1–10 Weapon/Armor + Sweet Potato set, Contextual Stance, 100-day storyline (`StoryDatabase`), Journal (`J`), Quest Log (`Q`), `WoodenBoardStyle`.
+- **M7 Architecture Hardening**: Acyclic ASMDEF DAG, `Core/Contracts/` replacing `SendMessage`, zero empty `catch {}`, `*.Layout.cs` split, `BUG-009..024` fixes.
+- **M9 MVP Guideline V0.1 Sync**: Unlimited night food carry, `3.0s` cooldown, non-stacking buffs, all-hit `HitReact`, 74 Achievements (`[K]`), 500-wave scaling & *Greenhollow* 10-arc storyline.
+- **M10 V0.4–V0.6 Polish & QA**: V0.4 100-day balance/gastronomy, V0.5 18-encounter boss narrative & cutscene skip teardown, V0.6 manual achievement claims & pause side-panel, `MVPQATestToolkit` (`\`/`F9`), `98` EditMode (`67` + `31` RC) & `51` PlayMode tests.
 
 ---
 
-## 3. Milestones
+## 3. Active & Upcoming
 
-### Milestone 8: QA V0.3.0 Retest & Polish (IN PROGRESS)
-- [x] 60 FPS combat SSOT, trails, ground-safe spawns, 5-stat armor mitigation, `90s–420s` recipes, sip UI, water checks, scoped transition locks (consolidated in `55/55` suite).
-- [ ] Re-verify `BUG-009..024` & `BUG 025..027` in `Alpha 0.3.0` PlayMode QA pass.
-- [ ] Multi-phase boss telegraph polish & Day 100 victory soak test.
+### M8 QA Retest & Polish (IN PROGRESS)
+- [x] 60 FPS combat SSOT, trails, ground-safe spawns, 5-stat armor mitigation, `90s–420s` recipes, scoped transition locks.
+- [ ] Resolve `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` (`PlayMode` baseline failure: `StorageChest` count `0` vs `3`).
+- [ ] Re-verify `BUG-009..024` & `BUG-025..027` in `PlayMode` QA pass; Day 100 victory soak test.
 
-### Milestone 9: MVP Guideline V0.1 Sync (COMPLETED — `55/55` Consolidated Suite)
-- See `Docs/MVP_GUIDELINE_SYNC_STATUS.md` for full Task 1–7 summary:
-- [x] **Food Carry & Buffs**: Unlimited night carry, `3.0s` cooldown (`FoodConsumptionCooldown`), non-stacking replacement.
-- [x] **HitReact Parity**: All non-zero monster combat hits trigger `HitReact` w/ Super Armor/attack/death/starvation guards.
-- [x] **74 Achievements**: 8 categories, persistence, telemetry hooks, Gold/Wardrobe payouts, `[K]` modal & FIFO toast.
-- [x] **100-Day Wave & Greenhollow Storyline**: 500-wave scaling (`FiveDayMvp` preset, Days 40/70/100 bosses) + 10-arc/11-milestone *Greenhollow & Heartroot* storyline (`StoryDatabase`, `StorylineManager`).
+### M11 Forensic SOLID Refactoring (IN PROGRESS)
+- [x] Phase 1 Forensic Audit + Phase 2 `FarmBeware.Editor.Tools.asmdef` & rules sync.
+- [ ] Phase 3–4 Incremental SOLID refactor (DIP/SRP/ISP/OCP/LSP) & orphan script audit.

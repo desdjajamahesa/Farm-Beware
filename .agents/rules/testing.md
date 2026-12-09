@@ -6,30 +6,32 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 ## 1. Quality Assurance Standards
 
-1. **Official Verification Channels (55/55)**:
-   - Menu / Roslyn runner: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
-   - Unity Test Runner (`EditMode` / CI): assembly `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.cs` / `GameplayAndHUDNUnitSuite` `[TestCaseSource]`) via `run_tests`.
-   - **Target**: **55/55 Passed** (0 failures, 0 skipped).
+1. **Official Verification Channels**:
+   - **Menu / Roslyn Runner**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (**67/67** consolidated audit tests).
+   - **EditMode Suite**: `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (**98/98**: 67 `GameplayAndHUDNUnitSuite` + 31 `AuditRegressionTests.RC01..RC13`).
+   - **PlayMode Suite**: `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (**51** regression & smoke tests; note: `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` is a tracked pre-existing baseline failure on `HEAD 35c2d67`).
 2. **Clean Console Mandate**: 0 compilation errors, 0 script warnings, 0 unhandled exceptions via `read_console`.
 3. **Zero-SendMessage & Contract Discipline**: Never invoke runtime `SendMessage`; enforce typed interfaces (`Core/Contracts/`) and explicit null/lifecycle guards (no empty `catch {}` blocks).
 4. **Anti-Regression 5 Interaction Edges**: Every feature must handle *UI Interrupt* (ESC/modal lock cleanup), *Phase Jump* (Day/Night/Sleep), *Save/Reload* hydration, *Combat Interrupt*, and *Cancel Rollback*.
-5. **Single-Source-of-Truth Registry**: Register new high-signal domain tests in `GameplayAndHUDTests.TestRegistry` (avoid redundant micro-tests or duplicate bugfix grab-bags).
+5. **Single-Source-of-Truth Registry**: Register new high-signal domain tests in `GameplayAndHUDTests.TestRegistry` (avoid redundant micro-tests).
 
 ---
 
-## 2. Automated Audit Coverage (55 Consolidated Tests)
+## 2. Automated Audit Coverage (98 EditMode + 51 PlayMode)
 
-- **Core, UI, Vehicle, WorldMap & Achievements (19)**: Day/Night progression, bed gating, `PlayerWaterBottle` charges, 16-slot inventory & pickup protection, `8x` buff tick & sleep purge, multi-source input locks & `ModalStack`, `VehicleDynamicsCore`, `WorldMap` Zero-GC math, explicit state machines (`PauseLock`/`RefillFSM`), `WoodenBoardStyle` hierarchy, `90s–420s` recipes, transition pause lock, unlimited night food/`3s` cooldown/non-stacking buffs, and 74 Achievements (core, hooks, `[K]` modal & FIFO toast).
-- **Combat, Waves & Modular Player (13)**: Tactical evaluator, `AttackTokenDispatcher`, Night Brawl spawn/boss order, Contextual Stance, kinesthetics/parry/dodge, wall splat/heavy finishers, `CornCobRepeater`, melee LoS occlusion, `PlayerModular` combat overhaul, 60 FPS SSOT & tracking lock-off, attack trails, all-hit `HitReact` guards, and 100-day wave scaling (`500` cumulative waves, `FiveDayMvp` preset).
-- **Economy, Workbench & Armor (10)**: `PlayerWallet`, `DailyEconomyManager`, Lv 1–10 Weapon & Armor upgrades, 5-stat armor DR wiring, Specialization Tree exclusivity, Sweet Potato set bonus, Workbench save/load hydration, Monte Carlo solvency/Land Deed ROI, and `1.2x` `OrderBoard`.
-- **Farming (5)**: Full-inventory pickup spawn, multi-stack seed hotbar consumption, night growth lock, Bio-Catalyst night overdrive, and Day 1 capacity/Workbench expansion.
-- **Narrative, Storyline & Quests (8)**: Storyline engine & persistence, rule specificity determinism, Zero-GC invariant, Night Brawl modal safety gate, Day 0->1 sleep fade & starter kit, `FirstSteps` side quest, `QuestLogUI` filters/Zero-GC, and 100-day *Greenhollow & Heartroot* milestones & journals.
+- **Core, UI, Vehicle, WorldMap & Achievements (19)**: Day/Night, bed gating, `PlayerWaterBottle`, 16-slot inventory, `8x` buff tick, `ModalStack`, `VehicleDynamicsCore`, `WorldMap` Zero-GC, `PauseLock`/`RefillFSM`, `WoodenBoardStyle`, `90s–420s` recipes, night food carry/`3s` cooldown/non-stacking buffs, and 74 Achievements.
+- **Combat, Waves & Modular Player (13)**: Tactical evaluator, `AttackTokenDispatcher`, Night Brawl wave/boss order, Contextual Stance, parry/dodge, wall splat, `CornCobRepeater`, LoS occlusion, `PlayerModular` 60 FPS SSOT, trails, `HitReact`, and 100-day waves (`500` waves).
+- **Economy, Workbench & Armor (10)**: `PlayerWallet`, `DailyEconomyManager`, Lv 1–10 Weapon/Armor upgrades, 5-stat armor DR, Specialization Tree, Sweet Potato set, Workbench save/load, solvency/Land Deed ROI, `1.2x` `OrderBoard`.
+- **Farming (5)**: Full-inventory pickup, multi-stack seed priority, night growth lock, Bio-Catalyst overdrive, Day 1 capacity.
+- **Narrative, Storyline & Quests (8)**: Storyline engine, rule specificity, Zero-GC, Night Brawl modal gate, Day 0->1 fade/starter kit, `FirstSteps`, `QuestLogUI`, 100-day *Greenhollow & Heartroot* milestones.
+- **V0.4 / V0.5 / V0.6 Suites (12)**: 100-day balance/boss supply (`4`), 18-encounter boss narrative/cutscene director/resources parity (`5`), manual achievement claim/pause side-panel/ESC guards (`3`).
+- **RC01..RC13 EditMode (31) & PlayMode (51)**: Dependency pinning, scene/test isolation, `EnemyBase.OnDisable`, startup atmosphere, save/load & UI lifecycle regressions.
 
 ---
 
 ## 3. Manual PlayMode Verification Checklist
 
 1. **Vehicle & Opening**: `MainMenuScene` -> New Game -> truck arrives -> Ucup dismounts cleanly.
-2. **Farming & Economy**: Till (`1`), plant, water (`PlayerWaterBottle`), wash crops at sink, fulfill clean orders at Outdoor Order Board (`1.2x`) or trade at Trading Post.
-3. **UI & Modals**: Verify `Tab` (Inventory), `Q` (Quest Log), `M` (World Map), `J` (Journal), and `ESC` pause stack without input lock leaks.
+2. **Farming & Economy**: Till (`1`), plant, water (`PlayerWaterBottle`), wash crops at sink, fulfill clean orders (`OrderBoard` `1.2x`) or trade at Trading Post.
+3. **UI & Modals**: Verify `Tab` (Inventory), `Q` (Quest Log), `M` (World Map), `J` (Journal), `K` (Achievements), and `ESC` pause stack without input lock leaks.
 4. **Night Brawl**: Defend perimeter using `PlayerModular` combos, charged heavies, parries (`V`), and dodges (`C`).

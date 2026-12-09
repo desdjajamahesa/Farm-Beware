@@ -37,7 +37,7 @@ graph TD
     D -->|Sell to Merchant| E[💰 Earn Gold Currency]
     D -->|Cook at Stove| F[🍲 Craft Buff Foods & Meals]
     E --> G[🔨 Upgrade Weapons at Workbench]
-    F --> H[🎒 Pack up to 3 Night Food Slots]
+    F --> H[🎒 Pack Cooked Battle Meals]
     G --> I[🌙 Night Brawl Siege]
     H --> I
     I --> J[⚔️ Defeat Corrupted Flora & Bosses]
@@ -135,7 +135,7 @@ graph TD
 
 ## 🏗️ System Architecture
 
-The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Adapters**, wired via **Typed Contracts (`Core/Contracts/`)** and a **22-Runtime + 1-Editor ASMDEF DAG**:
+The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Adapters**, wired via **Typed Contracts (`Core/Contracts/`)** and a **26-ASMDEF DAG** (`23` Runtime + `1` Editor Tools + `1` EditMode Test + `1` PlayMode Test):
 
 ```
 [Tier 0: Core & Data]
@@ -151,16 +151,18 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 └── FarmBeware.Features.Interaction  (BedInteractable, PlayerInteractor, HoverLabelController)
          ▲
 [Tier 2: Domain Modules]
-├── Farming, Kitchen, Combat, Quest, Storyline, Camera, Environment, Trophy, Vehicles, Wardrobe, Workbench, MainMenu
+├── Achievements, Farming, Kitchen, Combat, Quest, Storyline, Camera, Environment, Trophy, Vehicles, Wardrobe, Workbench, MainMenu
          ▲
 [Tier 3: Presentation, Rendering & CI Verification]
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
-└── FarmBeware.Editor.Tests          (GameplayAndHUDTests: 55/55 Menu & NUnit EditMode CI)
+├── FarmBeware.Editor.Tools          (Assets/Editor/ Idempotent Asset Migrators)
+├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 = 98 EditMode)
+└── FarmBeware.PlayMode.Tests        (51 PlayMode Regression & Smoke Tests)
 ```
 
 - **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **55/55** consolidated audit tests passing via both `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` and Unity Test Runner `EditMode`.
+- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **98/98** `FarmBeware.Editor.Tests` (`EditMode`), and **51** `FarmBeware.PlayMode.Tests` (`PlayMode`).
 
 ---
 

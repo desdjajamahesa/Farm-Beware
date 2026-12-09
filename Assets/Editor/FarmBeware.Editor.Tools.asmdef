@@ -1,0 +1,23 @@
+{
+    "name": "FarmBeware.Editor.Tools",
+    "rootNamespace": "FarmBeware.EditorTools",
+    "references": [
+        "FarmBeware.Core.Runtime",
+        "FarmBeware.Data.Runtime",
+        "FarmBeware.Features.Combat",
+        "FarmBeware.Features.Inventory",
+        "FarmBeware.Features.Kitchen",
+        "FarmBeware.Features.Storyline"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

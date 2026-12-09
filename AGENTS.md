@@ -65,9 +65,10 @@
         - Optional terminal check: `dotnet build Assembly-CSharp.csproj --no-incremental`
      2. **Automated Test Suite:**
         - Execute project test suite via Unity MCP:
-          `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()`
-        - Or run tests via `run_tests` MCP tool.
-        - All 55 consolidated audit tests must pass (55/55 Passed) via `RunAllTests()` and Unity Test Runner (`EditMode` / `FarmBeware.Editor.Tests`).
+          `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
+        - Or run tests via `run_tests` MCP tool:
+          - `EditMode` (`FarmBeware.Editor.Tests`): `98/98` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `AuditRegressionTests.RC01..RC13`).
+          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `51` PlayMode regression & smoke tests (`50/51` baseline on `HEAD 35c2d67`; `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` tracked for remediation).
      3. **Autonomous Auto-Healing:**
         - If any compilation error or test failure occurs, autonomously diagnose and resolve it immediately before concluding the turn.
 

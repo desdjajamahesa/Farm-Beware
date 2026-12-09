@@ -1,6 +1,6 @@
 # Run.md
 
-Execution instructions, keybindings, and scene configuration for **Farm-Beware** (`Alpha 0.3.0`).
+Execution instructions, keybindings, and scene configuration for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 
 ---
 
@@ -41,6 +41,7 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 | `T` or `9` | Cycle Clock Display Mode (`60s/40m` -> `30s/20m` -> `15s/10m`) | Daytime |
 | `0` *(Debug)* | Toggle Fast-Forward (`8x` Speed) | Daytime |
 | `N` *(Debug)* | Force Trigger Night Brawl Phase | Testing combat |
+| `\` or `F9` *(Debug)* | Toggle `MVPQATestToolkit` Runtime QA Overlay | Testing gear/cloth |
 
 ---
 
@@ -49,7 +50,10 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **Domain Recompilation**: Call `refresh_unity`.
 - **In-Memory Roslyn Execution**: Execute scripts via `execute_code`.
 - **Log Monitoring**: Inspect console via `read_console` (target: 0 errors, 0 warnings).
-- **Audit Suite**: Run `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` or `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (55/55 passing).
+- **Audit Suites**:
+  - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
+  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`98/98` passing)
+  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51` PlayMode tests)
 
 ---
 

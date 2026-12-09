@@ -5,10 +5,10 @@
 - **Engine & Pipeline**: Unity `6000.3.20f1` (Unity 6), Universal Render Pipeline (URP Deferred+), GPU Resident Drawer, New Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
 - **Active Build Scenes**: `Assets/Scenes/MainMenuScene.unity`, `Assets/Scenes/MainScene.unity`.
 
-## System Architecture (22 Runtime ASMDEFs + 1 Editor Test ASMDEF)
+## System Architecture (26 ASMDEFs: 23 Runtime + 1 Editor Tools + 1 EditMode Test + 1 PlayMode Test)
 - **Pure Logic vs. Thin Adapter**: Game logic (crop pricing/growth, combat FSM, poise, wave progression, map projection math, inventory stacking, refill state machine) resides in Zero-GC pure C# POCOs; `MonoBehaviour` classes act as thin Unity adapters.
 - **Typed Interface Contracts (`Assets/Scripts/Core/Contracts/`)**:
-  - Cross-module communication uses `ServiceLocator` and explicit contracts (`ICutsceneService`, `ICutsceneSuppressibleHud`, `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`, `IFarmingService`, `IQuestService`, `INarrativeFactBoard`) with **0 runtime `SendMessage`** calls and **0 empty `catch {}`** blocks.
+  - Cross-module communication uses `ServiceLocator` and explicit contracts (`ICutsceneService`, `ICutsceneSuppressibleHud`, `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`, `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IAchievementService`) with **0 runtime `SendMessage`** calls and **0 empty `catch {}`** blocks.
 - **Procedural UI Theme & Partial Layout Split**:
   - Unified `WoodenBoardStyle` & shared `ProceduralUIAssetCache`.
   - Oversized UI managers (`MerchantShopUI`, `WorkbenchUI`, `StoveUIManager`, `StorylineUI`, `MainMenuController`) cleanly separated into behavior + `*.Layout.cs` partial files.
@@ -20,6 +20,7 @@
 - **Stats & Guideline Sync**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md) for the complete numerical reference and [Docs/MVP_GUIDELINE_SYNC_STATUS.md](Docs/MVP_GUIDELINE_SYNC_STATUS.md) — **Tasks 1–7 Complete & Verified** against `MVP Version Guideline V0.1`.
 
 ## Automated Verification & CI Status
-- **Official Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **55/55 Passed** (consolidated EditMode audit suite).
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`GameplayAndHUDTests.cs` / `GameplayAndHUDNUnitSuite` `[TestCaseSource]`) — **55/55 Passed**.
-- **Compiler & Assets**: 0 compilation errors/warnings; Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.
+- **Official Consolidated Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **67/67 Passed** (consolidated EditMode audit suite).
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `AuditRegressionTests.RC01..RC13`) — **98/98 Passed**.
+- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**51** regression & smoke tests; `50/51` baseline on `HEAD 35c2d67`, `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` tracked).
+- **Compiler & Assets**: 0 compilation errors/warnings; `FarmBeware.Editor.Tools` (`Assets/Editor/`) + Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.
