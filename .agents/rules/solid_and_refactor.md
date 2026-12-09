@@ -6,11 +6,11 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 ## 1. Pragmatic SOLID (Unity-Safe & Zero-GC)
 
-1. **SRP (Humble Object)**: Keep domain logic (math, state machines, pricing, rules) in pure C# POCOs; `MonoBehaviour` acts strictly as Unity lifecycle & presentation glue.
-2. **OCP**: Replace growing `switch`/`if-else` chains with polymorphism, Strategy objects, ScriptableObjects, or event hooks. Keep deterministic Zero-GC frame tables allocation-free.
-3. **LSP**: Fulfill base/interface contracts cleanly—never write empty overrides, `NotImplementedException`, or `if (x is ConcreteType)` branching on abstractions.
-4. **ISP**: Split fat interfaces (>10 members) into role-focused sub-interfaces (`Core/Contracts/`); keep the original interface as a backward-compatible composite inheriting them. `ServiceLocator.Register<T>` / `Unregister<T>` auto-indexes and cleans up all inherited sub-interfaces Zero-GC (`Get<TSub>()` / `TryGet<TSub>(out _)`).
-5. **DIP**: Prefer constructor injection in pure C# POCOs and `ServiceLocator` / method injection / ScriptableObject channels over concrete `.Instance` singletons.
+1. **SRP (Humble Object)**: Keep domain logic (math, state machines, pricing, rules) in pure C# POCOs (`FarmlandTileStateModel`); `MonoBehaviour` acts strictly as Unity lifecycle & presentation glue.
+2. **OCP**: Replace growing `switch`/`if-else` chains with polymorphism, Strategy objects, or `static readonly` descriptor tables (`TileStateDescriptor`) keeping hot paths Zero-GC.
+3. **LSP**: Fulfill contracts cleanly—no empty overrides, `NotImplementedException`, or `if (x is ConcreteType)` branching.
+4. **ISP**: Split fat interfaces (>10 members) into role sub-interfaces (`Core/Contracts/`) with backward-compatible composites. `ServiceLocator.Register<T>`/`Unregister<T>` auto-indexes & cleans sub-interfaces Zero-GC (`TryGet<TSub>(out _)`).
+5. **DIP**: Use constructor injection in POCOs and cached lazy `ServiceLocator.TryGet<T>()` in `MonoBehaviour` (clear caches + unsubscribe events in `OnDisable`/`OnDestroy`) over `.Instance` singletons.
 6. **Anti-Over-Engineering & Hot-Path Guard**: Do not add interfaces for single-implementation types unless mocking/swapping is needed. Zero heap allocations, boxing, LINQ, `GetComponent`, or `Camera.main` inside `Update`/`FixedUpdate`/`LateUpdate`.
 
 ---
