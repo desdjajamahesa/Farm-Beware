@@ -21,6 +21,6 @@
 
 ## Automated Verification & CI Status
 - **Official Consolidated Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **67/67 Passed** (consolidated EditMode audit suite).
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `AuditRegressionTests.RC01..RC13`) — **98/98 Passed**.
-- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**51** regression & smoke tests; `50/51` baseline on `HEAD 35c2d67`, `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` tracked).
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `9` `M01/M03/M11`) — **107/107 Passed**.
+- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**51/51 Passed**, 0 failures, 0 skipped).
 - **Compiler & Assets**: 0 compilation errors/warnings; `FarmBeware.Editor.Tools` (`Assets/Editor/`) + Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.

@@ -1069,7 +1069,7 @@ namespace FeaturesSaveSystem
             inv.OnInventoryChanged?.Invoke();
         }
 
-        private void ClearAllContainerInventories()
+        private void ClearAllContainerInventories(bool includeStorageChests = true)
         {
             var fridge = FindFirstObjectByType<RefrigeratorInteractable>(FindObjectsInactive.Include);
             if (fridge != null) ClearInventorySlots(fridge.GetComponent<InventoryComponent>());
@@ -1083,19 +1083,23 @@ namespace FeaturesSaveSystem
                 ClearInventorySlots(TrophySystemManager.Instance.RackInventory);
             }
 
-            var allStorages = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            if (allStorages != null)
+            if (includeStorageChests)
             {
-                foreach (var st in allStorages)
+                var allStorages = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                if (allStorages != null)
                 {
-                    if (st != null) ClearInventorySlots(st.GetComponent<InventoryComponent>());
+                    foreach (var st in allStorages)
+                    {
+                        if (st != null) ClearInventorySlots(st.GetComponent<InventoryComponent>());
+                    }
                 }
             }
         }
 
         private void RestoreContainerInventories(GameSaveData data)
         {
-            ClearAllContainerInventories();
+            bool preserveDefaultStorage = LegacySaveMigrationRules.ShouldPreserveDefaultStorageContainers(data.containerInventories);
+            ClearAllContainerInventories(includeStorageChests: !preserveDefaultStorage);
             if (data.containerInventories == null) return;
 
             var storageChests = FindObjectsByType<StorageInteractable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -1224,8 +1228,7 @@ namespace FeaturesSaveSystem
                         inv.OnInventoryChanged?.Invoke();
                     }
                 }
-                else if (container.containerId.StartsWith("Storage:", StringComparison.Ordinal) ||
-                         container.containerId == "StorageChest")
+                else if (LegacySaveMigrationRules.IsStorageContainerId(container.containerId))
                 {
                     StorageInteractable targetStorage = null;
                     if (storageByKey != null && !storageByKey.TryGetValue(container.containerId, out targetStorage))

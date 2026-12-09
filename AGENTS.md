@@ -67,8 +67,8 @@
         - Execute project test suite via Unity MCP:
           `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
         - Or run tests via `run_tests` MCP tool:
-          - `EditMode` (`FarmBeware.Editor.Tests`): `98/98` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `AuditRegressionTests.RC01..RC13`).
-          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `51` PlayMode regression & smoke tests (`50/51` baseline on `HEAD 35c2d67`; `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` tracked for remediation).
+          - `EditMode` (`FarmBeware.Editor.Tests`): `107/107` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `9` `M01/M03/M11`).
+          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `51/51` Passed (`0` failures, `0` skipped).
      3. **Autonomous Auto-Healing:**
         - If any compilation error or test failure occurs, autonomously diagnose and resolve it immediately before concluding the turn.
 
