@@ -29,7 +29,7 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 1. **Atomic Moves**: Move/rename `.cs` together with `.cs.meta` (`git mv` paired or `AssetDatabase.MoveAsset`). Class name MUST match filename.
 2. **Serialized Field Renames**: Always add `[FormerlySerializedAs("oldName")]` when renaming `[SerializeField]` or public serialized fields on `MonoBehaviour`/`ScriptableObject`.
-3. **Zero Blind Deletion**: Before deleting or altering signatures, scan YAML (`.unity`, `.prefab`, `.asset`, `.anim`, `.controller`) for `m_PersistentCalls`, Animation Events, `executionOrder`, `Resources.Load`, and `[RuntimeInitializeOnLoadMethod]`.
+3. **Zero Blind Deletion**: Before deleting or altering signatures, scan YAML (`.unity`, `.prefab`, `.asset`, `.anim`, `.controller`) for `m_PersistentCalls`, Animation Events, `executionOrder`, `Resources.Load`, and `[RuntimeInitializeOnLoadMethod]`. Because `MainScene.unity` and `StorylinePrototypeSandbox.unity` are binary-serialized (`m_SerializationMode: 2`), Missing Script and scene-reference audits MUST also verify via Unity APIs (`AssetDatabase.GetDependencies`, `GameObjectUtility.GetMonoBehavioursWithMissingScriptCount`), never plain-text YAML regex alone.
 4. **ASMDEF Coverage**: Every `.cs` file in `Assets/` (including `Assets/Editor/`) must live inside an explicit acyclic `.asmdef` (0 scripts in default `Assembly-CSharp*`).
 
 ---

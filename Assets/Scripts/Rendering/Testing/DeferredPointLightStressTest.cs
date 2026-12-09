@@ -13,7 +13,9 @@ namespace FeaturesRendering.Testing
     /// 2. Validate that 200 unshadowed Point Lights (shadows = None) consume <= 3.0 ms GPU ALU.
     /// 3. Provide an interactive comparison toggle proving why projectiles must not cast shadows.
     /// </summary>
+#if UNITY_EDITOR
     [ExecuteAlways]
+#endif
     public class DeferredPointLightStressTest : MonoBehaviour
     {
         [Header("Stress Test Parameters")]
@@ -40,6 +42,7 @@ namespace FeaturesRendering.Testing
         [SerializeField] private int activeLightCount = 0;
         [SerializeField] private float currentFps = 60f;
 
+#if UNITY_EDITOR
         private GameObject lightRoot;
         private List<Light> spawnedLights = new List<Light>();
         private List<Vector3> initialOffsets = new List<Vector3>();
@@ -201,5 +204,6 @@ namespace FeaturesRendering.Testing
         }
 
         #endregion
+#endif
     }
 }

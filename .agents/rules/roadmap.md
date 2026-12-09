@@ -35,5 +35,6 @@ Roadmap and milestone tracking for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 - [ ] Re-verify `BUG-009..024` & `BUG-025..027` in `PlayMode` QA pass; Day 100 victory soak test.
 
 ### M11 Forensic SOLID Refactoring (IN PROGRESS)
-- [x] Phase 1 Forensic Audit + Phase 2 `FarmBeware.Editor.Tools.asmdef` & rules sync.
-- [ ] Phase 3–4 Incremental SOLID refactor (DIP/SRP/ISP/OCP/LSP) & orphan script audit.
+- [x] Phase 1–2 Forensic Audit, `FarmBeware.Editor.Tools.asmdef`, & rules sync (`e5dfac2`).
+- [x] Wave 0 `M0.1` Hot-path & runtime LINQ cleanup (`be9bc2f`) + `M0.2` Orphan forensic audit, `FarmGridManager` removal, stress harness `#if UNITY_EDITOR` guards, & `EnemyOffscreenIndicatorUI` cache.
+- [ ] Wave 0 `M0.3` Core Contracts ISP split → Wave 1–3 incremental SOLID refactor.

@@ -16,6 +16,7 @@ namespace FarmBeware.EditorTests
         private static readonly string[] M01RefactoredFiles =
         {
             "Assets/Scripts/Features/Combat/WorldItemPickup.cs",
+            "Assets/Scripts/Features/Combat/UI/EnemyOffscreenIndicatorUI.cs",
             "Assets/Scripts/Features/Combat/Core/Physics/AirborneHazardEntity.cs",
             "Assets/Scripts/Features/Combat/Enemy/BossAbilities/ColossusGrappleAbility.cs",
             "Assets/Scripts/Features/Interaction/HoverLabelController.cs",

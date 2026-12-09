@@ -18,7 +18,9 @@ namespace FeaturesRendering.Testing
     /// 5. Verify all 5,000 cubes render in only 1 or 2 indirect draw calls
     ///    (via BatchRendererGroup / GPU Resident Drawer), rather than thousands of separate draw calls.
     /// </summary>
+#if UNITY_EDITOR
     [ExecuteAlways]
+#endif
     public class GPUResidentDrawerStressTest : MonoBehaviour
     {
         [Header("Spawn Configuration")]
@@ -43,6 +45,7 @@ namespace FeaturesRendering.Testing
         [SerializeField] private int currentSpawnedCount = 0;
         [SerializeField] private bool isGpuResidentDrawerActive = false;
 
+#if UNITY_EDITOR
         private GameObject cubeRoot;
         private List<GameObject> spawnedCubes = new List<GameObject>();
 
@@ -234,5 +237,6 @@ namespace FeaturesRendering.Testing
         }
 
         #endregion
+#endif
     }
 }

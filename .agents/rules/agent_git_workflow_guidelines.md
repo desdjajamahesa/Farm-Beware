@@ -46,11 +46,12 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
    git add <path/to/modified_file>
    ```
    *(Prefer explicit paths over blanket `git add .`)*.
-4. **Atomic Commit & Push**:
+4. **Atomic Local Commit (No Auto-Push)**:
+   Create one atomic local commit per verified module:
    ```bash
-   git commit -m "<type>(<scope>): <description>"
-   git push origin Rafi-branch
+   git commit -m "<type>(<ModuleID>): <description>"
    ```
+   *(Do **NOT** run `git push` unless explicitly instructed by the user.)*
 
 ---
 
@@ -61,3 +62,4 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
 3. **Mandatory Verification Gate**: Never commit code with compilation errors, warnings, or EditMode/PlayMode test regressions (< 98/98 EditMode).
 4. **No Bundled Fix/Feat Commits**: Commit `fix` separately from new `feat` or `refactor` changes.
 5. **No Unintended Scene Dirtying**: Never stage modified `.unity` scenes unless explicitly required and verified.
+6. **No Automatic Push**: Never run `git push` without an explicit user command.

@@ -13,7 +13,9 @@ namespace FeaturesRendering.Testing
     /// 3. Verify elimination of Shadow Acne at steep isometric angles via Shadow Pancaking.
     /// 4. Verify absence of Peter-panning by monitoring Shadow Near Plane Offset.
     /// </summary>
+#if UNITY_EDITOR
     [ExecuteAlways]
+#endif
     public class DayLightingValidationHarness : MonoBehaviour
     {
         [Header("Target References")]
@@ -51,6 +53,7 @@ namespace FeaturesRendering.Testing
         [SerializeField] private bool isPeterPanningSafe = true;
         [SerializeField] private bool isCameraRelativeCullingActive = false;
 
+#if UNITY_EDITOR
         private float sweepDirection = 1f;
 
         private void Awake()
@@ -231,5 +234,6 @@ namespace FeaturesRendering.Testing
         }
 
         #endregion
+#endif
     }
 }
