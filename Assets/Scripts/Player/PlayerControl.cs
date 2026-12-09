@@ -186,12 +186,12 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
     #region IPlayerContext Implementation
     public Transform Transform => this != null ? transform : null;
-    bool IPlayerContext.IsInputLocked { get => isInputLocked; set => SetControlLock(value); }
-    void IPlayerContext.AddInputLock(string source) => AddInputLock(source);
-    void IPlayerContext.RemoveInputLock(string source) => RemoveInputLock(source);
-    void IPlayerContext.ClearAllInputLocks() => ClearAllInputLocks();
-    bool IPlayerContext.HasInputLock(string source) => HasInputLock(source);
-    bool IPlayerContext.HasLockOtherThan(string excludedSource) => HasLockOtherThan(excludedSource);
+    bool IPlayerInputLockService.IsInputLocked { get => isInputLocked; set => SetControlLock(value); }
+    void IPlayerInputLockService.AddInputLock(string source) => AddInputLock(source);
+    void IPlayerInputLockService.RemoveInputLock(string source) => RemoveInputLock(source);
+    void IPlayerInputLockService.ClearAllInputLocks() => ClearAllInputLocks();
+    bool IPlayerInputLockService.HasInputLock(string source) => HasInputLock(source);
+    bool IPlayerInputLockService.HasLockOtherThan(string excludedSource) => HasLockOtherThan(excludedSource);
     public bool IsGodMode => playerStats != null && playerStats.isGodMode;
     public void PlayAnimation(string triggerName)
     {

@@ -56,6 +56,7 @@ namespace FeaturesTime
                     if (_instance != null)
                     {
                         FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.ITimeService>(_instance);
+                        FarmBeware.Core.Runtime.ServiceLocator.Register<IDayNightTimeService>(_instance);
                     }
                 }
                 return _instance;
@@ -66,6 +67,7 @@ namespace FeaturesTime
                 if (_instance != null)
                 {
                     FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.ITimeService>(_instance);
+                    FarmBeware.Core.Runtime.ServiceLocator.Register<IDayNightTimeService>(_instance);
                 }
             }
         }
@@ -243,6 +245,7 @@ namespace FeaturesTime
             _isApplicationQuitting = false;
             Instance = this;
             FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.ITimeService>(this);
+            FarmBeware.Core.Runtime.ServiceLocator.Register<IDayNightTimeService>(this);
 
             // Enforce daytime continuous progression & day boundaries
             useContinuousTime = true;
@@ -614,6 +617,10 @@ namespace FeaturesTime
                 if (ReferenceEquals(FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>(), this))
                 {
                     FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITimeService>();
+                }
+                if (ReferenceEquals(FarmBeware.Core.Runtime.ServiceLocator.Resolve<IDayNightTimeService>(), this))
+                {
+                    FarmBeware.Core.Runtime.ServiceLocator.Unregister<IDayNightTimeService>();
                 }
                 _instance = null;
             }

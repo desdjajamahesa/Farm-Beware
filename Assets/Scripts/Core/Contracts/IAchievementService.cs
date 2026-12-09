@@ -137,9 +137,9 @@ namespace FarmBeware.Core.Runtime
     }
 
     /// <summary>
-    /// Decoupled service contract for querying, persisting, and resetting player achievements.
+    /// Read-only query and notification event contract for player achievements.
     /// </summary>
-    public interface IAchievementService
+    public interface IAchievementQuery
     {
         int TotalCount { get; }
         int UnlockedCount { get; }
@@ -149,16 +149,41 @@ namespace FarmBeware.Core.Runtime
         bool IsRewardClaimed(string achievementId);
         int GetProgress(string achievementId);
         bool IsCosmeticUnlocked(string cosmeticId);
+        event Action<string> OnAchievementUnlocked;
+        event Action OnAchievementsChanged;
+        event Action OnNotificationCountChanged;
+    }
+
+    /// <summary>
+    /// Command contract for claiming achievement rewards, marking notifications read, and opening UI.
+    /// </summary>
+    public interface IAchievementRewardActions
+    {
         bool TryClaimReward(string achievementId);
         int TryClaimAllRewards();
         void MarkAllRead();
         void ShowAchievements();
+    }
+
+    /// <summary>
+    /// Persistence contract for exporting, importing, and resetting achievement progress.
+    /// </summary>
+    public interface IAchievementPersistence
+    {
         AchievementSavePayload ExportSavePayload();
         void ImportSavePayload(AchievementSavePayload payload);
         void ResetAchievements();
-        event Action<string> OnAchievementUnlocked;
-        event Action OnAchievementsChanged;
-        event Action OnNotificationCountChanged;
+    }
+
+    /// <summary>
+    /// Composite service contract for querying, persisting, and resetting player achievements.
+    /// Inherits role-focused ISP sub-interfaces while preserving full backward compatibility.
+    /// </summary>
+    public interface IAchievementService :
+        IAchievementQuery,
+        IAchievementRewardActions,
+        IAchievementPersistence
+    {
     }
 
     /// <summary>

@@ -11,6 +11,7 @@ namespace FarmBeware.Core.Runtime
     public static class ServiceLocator
     {
         private static readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
+        private static readonly Dictionary<Type, Type[]> _inheritedInterfaceCache = new Dictionary<Type, Type[]>();
         private static readonly object _lock = new object();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -22,12 +23,35 @@ namespace FarmBeware.Core.Runtime
             }
         }
 
+        private static Type[] GetInheritedInterfaces(Type serviceType)
+        {
+            if (!serviceType.IsInterface)
+            {
+                return Array.Empty<Type>();
+            }
+
+            if (!_inheritedInterfaceCache.TryGetValue(serviceType, out var inherited))
+            {
+                inherited = serviceType.GetInterfaces();
+                _inheritedInterfaceCache[serviceType] = inherited;
+            }
+
+            return inherited;
+        }
+
         public static void Register<T>(T service) where T : class
         {
             if (service == null) throw new ArgumentNullException(nameof(service));
             lock (_lock)
             {
-                _services[typeof(T)] = service;
+                Type key = typeof(T);
+                _services[key] = service;
+
+                Type[] subInterfaces = GetInheritedInterfaces(key);
+                for (int i = 0; i < subInterfaces.Length; i++)
+                {
+                    _services[subInterfaces[i]] = service;
+                }
             }
         }
 
@@ -50,6 +74,8 @@ namespace FarmBeware.Core.Runtime
 
         public static T Get<T>() where T : class => Resolve<T>();
 
+        public static bool TryGet<T>(out T service) where T : class => TryResolve(out service);
+
         public static bool TryResolve<T>(out T service) where T : class
         {
             service = Resolve<T>();
@@ -60,7 +86,23 @@ namespace FarmBeware.Core.Runtime
         {
             lock (_lock)
             {
-                _services.Remove(typeof(T));
+                Type key = typeof(T);
+                if (!_services.TryGetValue(key, out var existing))
+                {
+                    return;
+                }
+
+                _services.Remove(key);
+
+                Type[] subInterfaces = GetInheritedInterfaces(key);
+                for (int i = 0; i < subInterfaces.Length; i++)
+                {
+                    Type sub = subInterfaces[i];
+                    if (_services.TryGetValue(sub, out var subExisting) && ReferenceEquals(subExisting, existing))
+                    {
+                        _services.Remove(sub);
+                    }
+                }
             }
         }
     }

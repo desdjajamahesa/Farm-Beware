@@ -924,12 +924,12 @@ public partial class PlayerControl
         Physics.SyncTransforms();
     }
 
-    int IPlayerContext.Health => playerStats != null ? playerStats.currentHealth : 100;
-    float IPlayerContext.Stamina => playerStats != null ? playerStats.currentStamina : 100f;
-    float IPlayerContext.Hunger => playerStats != null ? playerStats.currentHunger : 100f;
-    float IPlayerContext.Thirst => playerStats != null ? playerStats.currentThirst : 100f;
+    int IPlayerVitalsSnapshot.Health => playerStats != null ? playerStats.currentHealth : 100;
+    float IPlayerVitalsSnapshot.Stamina => playerStats != null ? playerStats.currentStamina : 100f;
+    float IPlayerVitalsSnapshot.Hunger => playerStats != null ? playerStats.currentHunger : 100f;
+    float IPlayerVitalsSnapshot.Thirst => playerStats != null ? playerStats.currentThirst : 100f;
 
-    void IPlayerContext.RestoreStats(int health, float stamina, float hunger, float thirst)
+    void IPlayerVitalsSnapshot.RestoreStats(int health, float stamina, float hunger, float thirst)
     {
         if (playerStats != null)
         {
@@ -937,7 +937,7 @@ public partial class PlayerControl
         }
     }
 
-    void IPlayerContext.UpdateEquipmentVisual(int slotIndex)
+    void IPlayerActionFeedback.UpdateEquipmentVisual(int slotIndex)
     {
         var equip = GetComponent<PlayerEquipment>();
         if (equip != null)

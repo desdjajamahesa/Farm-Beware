@@ -4,11 +4,9 @@ using System.Collections.Generic;
 namespace FarmBeware.Core.Runtime
 {
     /// <summary>
-    /// Service contract for the storyline progression system.
-    /// Tracks story beat completion, journal entries, and narrative progression state.
-    /// Registered in ServiceLocator for decoupled feature access.
+    /// Read-only query contract for storyline chapters, triggered beats, dialogue states, and narrative facts.
     /// </summary>
-    public interface IStorylineService
+    public interface IStorylineQuery
     {
         /// <summary>Current story chapter / 10-day arc (1-10 across Days 1-100).</summary>
         int CurrentChapter { get; }
@@ -16,29 +14,8 @@ namespace FarmBeware.Core.Runtime
         /// <summary>Whether a specific story beat has been triggered.</summary>
         bool HasTriggered(string beatId);
 
-        /// <summary>Directly records a story beat as triggered without delivering its UI.</summary>
-        bool RecordBeatTriggered(string beatId);
-
-        /// <summary>Trigger a story beat by ID. Returns false if already triggered or conditions unmet.</summary>
-        bool TriggerBeat(string beatId);
-
-        /// <summary>Whether the journal has a specific entry unlocked.</summary>
-        bool HasJournalEntry(string entryId);
-
-        /// <summary>Total number of journal entries unlocked.</summary>
-        int UnlockedJournalCount { get; }
-
         /// <summary>Whether the main story has been completed (epilogue reached).</summary>
         bool IsStoryComplete { get; }
-
-        /// <summary>Opens the journal UI browser.</summary>
-        void ShowJournal();
-
-        /// <summary>Closes the journal UI browser.</summary>
-        void HideJournal();
-
-        /// <summary>Whether the journal UI is currently visible.</summary>
-        bool IsJournalOpen { get; }
 
         /// <summary>Whether a blocking modal dialogue or full-screen overlay is currently active.</summary>
         bool IsBlockingDialogueActive { get; }
@@ -51,6 +28,30 @@ namespace FarmBeware.Core.Runtime
 
         /// <summary>Returns readonly list of all triggered beat IDs.</summary>
         IReadOnlyCollection<string> TriggeredBeatIds { get; }
+
+        /// <summary>Fact blackboard associated with the narrative state.</summary>
+        INarrativeFactBoard FactBoard { get; }
+    }
+
+    /// <summary>
+    /// Contract for querying, displaying, and marking collectible journal entries.
+    /// </summary>
+    public interface IStorylineJournalService
+    {
+        /// <summary>Whether the journal has a specific entry unlocked.</summary>
+        bool HasJournalEntry(string entryId);
+
+        /// <summary>Total number of journal entries unlocked.</summary>
+        int UnlockedJournalCount { get; }
+
+        /// <summary>Opens the journal UI browser.</summary>
+        void ShowJournal();
+
+        /// <summary>Closes the journal UI browser.</summary>
+        void HideJournal();
+
+        /// <summary>Whether the journal UI is currently visible.</summary>
+        bool IsJournalOpen { get; }
 
         /// <summary>Returns readonly list of all unlocked journal entry IDs.</summary>
         IReadOnlyCollection<string> UnlockedJournalIds { get; }
@@ -67,9 +68,39 @@ namespace FarmBeware.Core.Runtime
         /// <summary>Marks an unlocked journal entry as read and updates unread counters.</summary>
         void MarkJournalRead(string entryId);
 
-        /// <summary>Fact blackboard associated with the narrative state.</summary>
-        INarrativeFactBoard FactBoard { get; }
+        /// <summary>Fired when a new journal entry is unlocked.</summary>
+        event Action<string> OnJournalEntryUnlocked;
 
+        /// <summary>Fired when the unread journal count changes.</summary>
+        event Action<int> OnUnreadJournalCountChanged;
+    }
+
+    /// <summary>
+    /// Command and event contract for triggering story beats and observing narrative progression.
+    /// </summary>
+    public interface IStorylineDispatcher
+    {
+        /// <summary>Directly records a story beat as triggered without delivering its UI.</summary>
+        bool RecordBeatTriggered(string beatId);
+
+        /// <summary>Trigger a story beat by ID. Returns false if already triggered or conditions unmet.</summary>
+        bool TriggerBeat(string beatId);
+
+        /// <summary>Fired when a story beat is triggered.</summary>
+        event Action<string> OnStoryBeatTriggered;
+
+        /// <summary>Fired when story chapter advances.</summary>
+        event Action<int> OnChapterChanged;
+
+        /// <summary>Fired when the main storyline is completed.</summary>
+        event Action OnStoryCompleted;
+    }
+
+    /// <summary>
+    /// Persistence contract for saving, restoring, and resetting storyline state across sessions.
+    /// </summary>
+    public interface IStorylinePersistence
+    {
         /// <summary>Restores story state during save game load.</summary>
         void RestoreState(int chapter, IEnumerable<string> beats, IEnumerable<string> journals, bool isComplete);
 
@@ -93,20 +124,17 @@ namespace FarmBeware.Core.Runtime
 
         /// <summary>Fully resets narrative facts and story beats for a fresh new game session.</summary>
         void ResetStorylineState();
+    }
 
-        /// <summary>Fired when a story beat is triggered.</summary>
-        event Action<string> OnStoryBeatTriggered;
-
-        /// <summary>Fired when a new journal entry is unlocked.</summary>
-        event Action<string> OnJournalEntryUnlocked;
-
-        /// <summary>Fired when the unread journal count changes.</summary>
-        event Action<int> OnUnreadJournalCountChanged;
-
-        /// <summary>Fired when story chapter advances.</summary>
-        event Action<int> OnChapterChanged;
-
-        /// <summary>Fired when the main storyline is completed.</summary>
-        event Action OnStoryCompleted;
+    /// <summary>
+    /// Composite service contract for the storyline progression system.
+    /// Inherits role-focused ISP sub-interfaces while preserving full backward compatibility.
+    /// </summary>
+    public interface IStorylineService :
+        IStorylineQuery,
+        IStorylineJournalService,
+        IStorylineDispatcher,
+        IStorylinePersistence
+    {
     }
 }

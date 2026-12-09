@@ -34,7 +34,12 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`V0.6` / `Alp
 
 - `ICutsceneService` & `ICutsceneSuppressibleHud` (`VehicleDrivingHUD`)
 - `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`
-- `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IItemCatalog`, `IPlayerContext`, `IAchievementService`
+- `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IItemCatalog`
+- **ISP Composites & Role Sub-Interfaces**:
+  - `IStorylineService`: `IStorylineQuery`, `IStorylineJournalService`, `IStorylineDispatcher`, `IStorylinePersistence`
+  - `IPlayerContext`: `IPlayerInputLockService`, `IPlayerLocomotionService`, `IPlayerVitalsSnapshot`, `IPlayerActionFeedback`
+  - `IDayNightTimeService` (`FeaturesTime`): `IDayNightClockReader`, `IDayNightClockEvents`, `IDayNightClockController`
+  - `IAchievementService`: `IAchievementQuery`, `IAchievementRewardActions`, `IAchievementPersistence`
 
 ---
 
