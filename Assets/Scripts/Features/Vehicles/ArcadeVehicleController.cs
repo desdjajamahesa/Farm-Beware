@@ -83,6 +83,10 @@ namespace FarmBeware.Features.Vehicles
         private Transform _rollPivotFR;
         private Transform _rollPivotRL;
         private Transform _rollPivotRR;
+        private GameObject _cachedOccupantForAnimator;
+        private Animator _cachedOccupantAnimator;
+        private static readonly int AnimDrivingHash = Animator.StringToHash("Driving");
+        private static readonly int AnimIdleHash = Animator.StringToHash("Idle");
         private static readonly RaycastHit[] _exitRaycastBuffer = new RaycastHit[8];
 
         public bool IsDriverOccupied => _isDriverOccupied;
@@ -136,6 +140,8 @@ namespace FarmBeware.Features.Vehicles
 
         private void OnDisable()
         {
+            _cachedOccupantForAnimator = null;
+            _cachedOccupantAnimator = null;
             TimeManager.OnAnyDayChanged -= HandleDayChanged;
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
         }
@@ -633,12 +639,32 @@ namespace FarmBeware.Features.Vehicles
 
             _isDriverOccupied = false;
             _occupantPlayer = null;
+            _cachedOccupantForAnimator = null;
+            _cachedOccupantAnimator = null;
             _playerControl = null;
             _occupantPlayerRb = null;
             _playerEquipment = null;
             _playerInteractor = null;
 
             Debug.Log("[ArcadeVehicleController] Player exited vehicle. Restored gameplay state cleanly.");
+        }
+
+        private Animator ResolveOccupantAnimator(GameObject occupant)
+        {
+            if (occupant == null)
+            {
+                _cachedOccupantForAnimator = null;
+                _cachedOccupantAnimator = null;
+                return null;
+            }
+
+            if (occupant != _cachedOccupantForAnimator || _cachedOccupantAnimator == null)
+            {
+                _cachedOccupantForAnimator = occupant;
+                _cachedOccupantAnimator = occupant.GetComponentInChildren<Animator>();
+            }
+
+            return _cachedOccupantAnimator;
         }
 
         /// <summary>
@@ -850,11 +876,11 @@ namespace FarmBeware.Features.Vehicles
 
             if (_isDriverOccupied && _occupantPlayer != null)
             {
-                var anim = _occupantPlayer.GetComponentInChildren<Animator>();
+                var anim = ResolveOccupantAnimator(_occupantPlayer);
                 if (anim != null)
                 {
-                    if (!anim.GetBool("Driving")) anim.SetBool("Driving", true);
-                    if (anim.GetBool("Idle")) anim.SetBool("Idle", false);
+                    if (!anim.GetBool(AnimDrivingHash)) anim.SetBool(AnimDrivingHash, true);
+                    if (anim.GetBool(AnimIdleHash)) anim.SetBool(AnimIdleHash, false);
                 }
             }
 

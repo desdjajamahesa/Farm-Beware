@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
-using System.Linq;
 using FarmBeware.Core.Runtime;
 
 public class InventoryManagerUI : MonoBehaviour, IModalWindow

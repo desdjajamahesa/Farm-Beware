@@ -19,6 +19,9 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 - Extract helper/extension methods only when: (a) stateless, (b) reused across clear contexts, (c) single domain responsibility, and (d) zero-GC in hot paths.
 - Never dump unrelated functions into `Helpers.cs` or `Utils.cs` God-classes.
+- **Hot-Path Caching Patterns**:
+  - Use `CameraCacheUtility.Main` (`Core/CameraCacheUtility.cs`, resets on `SubsystemRegistration`) instead of calling `Camera.main` in `Update`/`LateUpdate`.
+  - For dynamic raycast/overlap targets (`HoverLabelController`, `PlayerInteractor`), cache by last-hit collider/target with `TryGetComponent` and validate non-destroyed Unity references rather than scanning every frame.
 
 ---
 

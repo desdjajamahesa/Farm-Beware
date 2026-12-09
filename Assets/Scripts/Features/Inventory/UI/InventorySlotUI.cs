@@ -30,6 +30,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
     // Per-slot progress state (only for inventories implementing ISlotProgressProvider; otherwise null).
     private ISlotProgressProvider station;
     private bool stationChecked;
+    private RectTransform _cachedProgressContainerRect;
 
     // Single container for progress indicator (track + fill + % text).
     private GameObject progressContainerGO;
@@ -487,13 +488,28 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
         }
     }
 
+    private void ResolveStationProgressProvider()
+    {
+        if (stationChecked) return;
+        if (ownerInventory != null)
+            ownerInventory.TryGetComponent(out station);
+        else
+            station = null;
+        stationChecked = true;
+    }
+
+    private void ResolveProgressContainerHeight()
+    {
+        if (baseFillHeight > 0f || progressContainerGO == null) return;
+        if (_cachedProgressContainerRect == null)
+            progressContainerGO.TryGetComponent(out _cachedProgressContainerRect);
+        if (_cachedProgressContainerRect != null && _cachedProgressContainerRect.rect.height > 0f)
+            baseFillHeight = _cachedProgressContainerRect.rect.height * 0.88f;
+    }
+
     private void Update()
     {
-        if (!stationChecked)
-        {
-            station = ownerInventory != null ? ownerInventory.GetComponent<ISlotProgressProvider>() : null;
-            stationChecked = true;
-        }
+        ResolveStationProgressProvider();
 
         if (station == null || progressFill == null || progressContainerGO == null)
             return;
@@ -527,10 +543,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
         SetProgressVisible(true);
         float p = Mathf.Clamp01(station.GetSlotProgress(SlotIndex));
         if (fillRT != null) {
-            if (baseFillHeight <= 0 && progressContainerGO != null) {
-                RectTransform crt = progressContainerGO.GetComponent<RectTransform>();
-                if (crt != null && crt.rect.height > 0) baseFillHeight = crt.rect.height * 0.88f;
-            }
+            ResolveProgressContainerHeight();
             if (baseFillHeight > 0) {
                 fillRT.sizeDelta = new Vector2(fillWidth, baseFillHeight * p);
             }

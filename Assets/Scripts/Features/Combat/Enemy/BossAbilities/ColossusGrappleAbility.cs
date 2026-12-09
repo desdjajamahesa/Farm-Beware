@@ -25,6 +25,8 @@ namespace FeaturesCombat
         private float lastGrappleTime = 0f;
         private bool isGrappling = false;
         private IPlayerContext lockedPlayerContext;
+        private Transform _cachedPlayerTarget;
+        private IDamageable _cachedPlayerDamageable;
 
         public bool IsGrappling => isGrappling;
 
@@ -60,7 +62,7 @@ namespace FeaturesCombat
             if (Time.time - lastGrappleTime < cooldown) return;
             if (bossEnemy.PlayerTarget == null) return;
 
-            var playerDmg = bossEnemy.PlayerTarget.GetComponent<IDamageable>();
+            var playerDmg = ResolvePlayerDamageable(bossEnemy.PlayerTarget);
             if (playerDmg != null && playerDmg.IsDead) return;
 
             // Check if player is within close grapple radius
@@ -207,8 +209,31 @@ namespace FeaturesCombat
             lastGrappleTime = Time.time;
         }
 
+        private IDamageable ResolvePlayerDamageable(Transform target)
+        {
+            if (target == null)
+            {
+                _cachedPlayerTarget = null;
+                _cachedPlayerDamageable = null;
+                return null;
+            }
+
+            bool isCachedValid = target == _cachedPlayerTarget
+                && _cachedPlayerDamageable != null
+                && (!(_cachedPlayerDamageable is Object unityObj) || unityObj != null);
+            if (!isCachedValid)
+            {
+                _cachedPlayerTarget = target;
+                target.TryGetComponent(out _cachedPlayerDamageable);
+            }
+
+            return _cachedPlayerDamageable;
+        }
+
         private void OnDisable()
         {
+            _cachedPlayerTarget = null;
+            _cachedPlayerDamageable = null;
             if (bossEnemy != null)
             {
                 bossEnemy.OnActionInterrupted -= HandleBossActionInterrupted;

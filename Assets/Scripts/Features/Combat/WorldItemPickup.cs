@@ -41,7 +41,7 @@ namespace FeaturesCombat
         private void Start()
         {
             startPos = transform.position;
-            mainCam = Camera.main;
+            mainCam = CameraCacheUtility.Main;
             FindPlayer();
 
             var col = GetComponent<SphereCollider>();
@@ -192,7 +192,7 @@ namespace FeaturesCombat
             // Billboard icon facing the camera
             if (iconBillboardGO != null)
             {
-                if (mainCam == null) mainCam = Camera.main;
+                if (mainCam == null || !mainCam.isActiveAndEnabled) mainCam = CameraCacheUtility.Main;
                 if (mainCam != null)
                 {
                     iconBillboardGO.transform.rotation = mainCam.transform.rotation;

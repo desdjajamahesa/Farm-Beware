@@ -46,6 +46,8 @@ namespace FeaturesCombat.Core.Physics
         private float _scanTimer;
         private bool _isHazardActive;
         private bool _hasWallSplattedThisLaunch;
+        private Collider _lastHitCollider;
+        private IDamageable _lastHitDamageable;
 
         public bool IsHazardActive => _isHazardActive;
         public int LastWallSplatDamage { get; private set; }
@@ -200,8 +202,7 @@ namespace FeaturesCombat.Core.Physics
                 RegisterCooldown(targetId, 0.40f);
 
                 // Transmit secondary damage and micro stagger
-                var targetDamageable = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
-                if (targetDamageable != null && !targetDamageable.IsDead)
+                if (TryResolveDamageable(col, out var targetDamageable) && !targetDamageable.IsDead)
                 {
                     Vector3 impactDir = (col.transform.position - transform.position).normalized;
                     if (impactDir.sqrMagnitude < 0.01f) impactDir = transform.forward;
@@ -214,8 +215,37 @@ namespace FeaturesCombat.Core.Physics
             }
         }
 
+        private bool TryResolveDamageable(Collider col, out IDamageable damageable)
+        {
+            if (col == null)
+            {
+                damageable = null;
+                return false;
+            }
+
+            if (col == _lastHitCollider && _lastHitDamageable != null)
+            {
+                if (!(_lastHitDamageable is UnityEngine.Object unityObj) || unityObj != null)
+                {
+                    damageable = _lastHitDamageable;
+                    return true;
+                }
+            }
+
+            if (!col.TryGetComponent(out damageable))
+            {
+                damageable = col.GetComponentInParent<IDamageable>();
+            }
+
+            _lastHitCollider = col;
+            _lastHitDamageable = damageable;
+            return damageable != null;
+        }
+
         private void EndHazardState()
         {
+            _lastHitCollider = null;
+            _lastHitDamageable = null;
             if (!_isHazardActive) return;
             _isHazardActive = false;
 

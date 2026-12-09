@@ -38,6 +38,9 @@ public class ItemDisplayUI : MonoBehaviour
     private RectTransform tooltipBg;
     private RectTransform interactPromptBg;
     private CanvasGroup legacyHotbarCanvasGroup;
+    private RectTransform _cachedTooltipRect;
+    private Canvas _cachedTooltipCanvas;
+    private RectTransform _cachedTooltipCanvasRect;
 
     void Awake()
     {
@@ -91,9 +94,7 @@ public class ItemDisplayUI : MonoBehaviour
             (mouseTooltipText == hotbarPopupText || tooltipRect == hotbarPopupText.rectTransform))
             return;
 
-        Canvas canvas = tooltipRect.GetComponentInParent<Canvas>();
-        RectTransform canvasRect = canvas != null ? canvas.GetComponent<RectTransform>() : null;
-        if (canvasRect == null)
+        if (!TryGetTooltipCanvas(tooltipRect, out Canvas canvas, out RectTransform canvasRect))
             return;
 
         // Convert cursor position (screen space) to local canvas coordinates,
@@ -113,6 +114,23 @@ public class ItemDisplayUI : MonoBehaviour
         // Background box moves along behind the tooltip (same canvas).
         if (tooltipBg != null)
             tooltipBg.anchoredPosition = target;
+    }
+
+    private bool TryGetTooltipCanvas(RectTransform tooltipRect, out Canvas canvas, out RectTransform canvasRect)
+    {
+        if (tooltipRect != _cachedTooltipRect || _cachedTooltipCanvas == null || _cachedTooltipCanvasRect == null)
+        {
+            _cachedTooltipRect = tooltipRect;
+            _cachedTooltipCanvas = tooltipRect != null ? tooltipRect.GetComponentInParent<Canvas>() : null;
+            if (_cachedTooltipCanvas != null)
+                _cachedTooltipCanvas.TryGetComponent(out _cachedTooltipCanvasRect);
+            else
+                _cachedTooltipCanvasRect = null;
+        }
+
+        canvas = _cachedTooltipCanvas;
+        canvasRect = _cachedTooltipCanvasRect;
+        return canvas != null && canvasRect != null;
     }
 
     public void ShowHover(string itemName)

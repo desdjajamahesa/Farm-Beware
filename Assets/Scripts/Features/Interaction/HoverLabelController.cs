@@ -19,11 +19,16 @@ public class HoverLabelController : MonoBehaviour
 
     private GameObject lastTarget;
     private Highlightable lastHighlight;
+    private IPlayerContext _cachedPlayerContext;
+    private IDynamicLabelProvider _lastDynamicLabel;
+    private WorldLabel _lastWorldLabel;
 
     private void Awake()
     {
         if (interactor == null)
             interactor = GetComponent<PlayerInteractor>();
+        if (!TryGetComponent(out _cachedPlayerContext))
+            _cachedPlayerContext = GetComponentInParent<IPlayerContext>();
         this.enabled = true;
     }
 
@@ -33,6 +38,8 @@ public class HoverLabelController : MonoBehaviour
         isShowing = false;
         lastTarget = null;
         lastHighlight = null;
+        _lastDynamicLabel = null;
+        _lastWorldLabel = null;
     }
 
     private void OnDisable()
@@ -58,7 +65,7 @@ public class HoverLabelController : MonoBehaviour
         }
 
         // Hide when player input is locked (UI modal is open: shop, cooking, inventory, etc.)
-        var pc = GetComponent<IPlayerContext>() ?? GetComponentInParent<IPlayerContext>();
+        var pc = ResolvePlayerContext();
         if (pc != null && pc.IsInputLocked)
         {
             ClearAll();
@@ -72,24 +79,21 @@ public class HoverLabelController : MonoBehaviour
             return;
         }
 
-        // Switch highlight when target changes.
+        // Switch highlight and cached label components only when target changes.
         if (target != lastTarget)
         {
             ClearHighlight();
-            lastTarget = target;
-            lastHighlight = target.GetComponent<Highlightable>() ?? target.GetComponentInChildren<Highlightable>();
+            CacheTargetComponents(target);
             if (lastHighlight != null)
                 lastHighlight.SetHighlight(true);
         }
 
-        var dynamicLabel = target.GetComponent<IDynamicLabelProvider>() ?? target.GetComponentInChildren<IDynamicLabelProvider>();
-        if (dynamicLabel != null)
+        if (_lastDynamicLabel != null)
         {
-            dynamicLabel.UpdateDynamicLabel(interactor != null ? interactor.gameObject : null);
+            _lastDynamicLabel.UpdateDynamicLabel(interactor != null ? interactor.gameObject : null);
         }
 
-        WorldLabel label = target.GetComponent<WorldLabel>() ?? target.GetComponentInChildren<WorldLabel>();
-        string displayName = label != null ? label.GetDisplayName() : target.name;
+        string displayName = _lastWorldLabel != null ? _lastWorldLabel.GetDisplayName() : target.name;
 
         if (string.IsNullOrEmpty(displayName))
         {
@@ -121,6 +125,27 @@ public class HoverLabelController : MonoBehaviour
         HideIfShowing();
     }
 
+    private IPlayerContext ResolvePlayerContext()
+    {
+        if (_cachedPlayerContext == null || (_cachedPlayerContext is Object unityObj && unityObj == null))
+        {
+            if (!TryGetComponent(out _cachedPlayerContext))
+                _cachedPlayerContext = GetComponentInParent<IPlayerContext>();
+        }
+        return _cachedPlayerContext;
+    }
+
+    private void CacheTargetComponents(GameObject target)
+    {
+        lastTarget = target;
+        if (!target.TryGetComponent(out lastHighlight))
+            lastHighlight = target.GetComponentInChildren<Highlightable>();
+        if (!target.TryGetComponent(out _lastDynamicLabel))
+            _lastDynamicLabel = target.GetComponentInChildren<IDynamicLabelProvider>();
+        if (!target.TryGetComponent(out _lastWorldLabel))
+            _lastWorldLabel = target.GetComponentInChildren<WorldLabel>();
+    }
+
     public void ClearHighlight()
     {
         if (lastHighlight != null)
@@ -129,6 +154,8 @@ public class HoverLabelController : MonoBehaviour
             lastHighlight = null;
         }
         lastTarget = null;
+        _lastDynamicLabel = null;
+        _lastWorldLabel = null;
     }
 
     public void HideIfShowing()

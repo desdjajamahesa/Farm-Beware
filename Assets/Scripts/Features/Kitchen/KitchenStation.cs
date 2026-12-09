@@ -20,6 +20,7 @@ public abstract class KitchenStation : MonoBehaviour, FarmBeware.Core.Runtime.IS
     private readonly Dictionary<int, float> remainingTime = new Dictionary<int, float>();
     private readonly Dictionary<int, float> totalDuration = new Dictionary<int, float>();
     private readonly Dictionary<int, int> processQuantity = new Dictionary<int, int>();
+    private readonly List<int> _activeSlotIndicesBuffer = new List<int>(8);
 
     public event System.Action<int, float> OnProcessStarted;   // (slot, duration)
     public event System.Action<int, float> OnProcessProgress;  // (slot, 0..1)
@@ -136,10 +137,15 @@ public abstract class KitchenStation : MonoBehaviour, FarmBeware.Core.Runtime.IS
             : 1f;
         float dt = Mathf.Min(Time.deltaTime * timeMultiplier, 1f * timeMultiplier);
 
-        List<int> indices = new List<int>(remainingTime.Keys);
-        for (int k = 0; k < indices.Count; k++)
+        _activeSlotIndicesBuffer.Clear();
+        foreach (int key in remainingTime.Keys)
         {
-            int i = indices[k];
+            _activeSlotIndicesBuffer.Add(key);
+        }
+
+        for (int k = 0; k < _activeSlotIndicesBuffer.Count; k++)
+        {
+            int i = _activeSlotIndicesBuffer[k];
             if (!activeRecipes.ContainsKey(i) || !remainingTime.TryGetValue(i, out float remaining) ||
                 !totalDuration.TryGetValue(i, out float total) || total <= 0f)
                 continue;

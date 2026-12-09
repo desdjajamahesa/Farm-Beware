@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using FarmBeware.Core.Runtime;
 
@@ -5,6 +6,17 @@ namespace FeaturesInteraction
 {
     public class PlayerInteractor : MonoBehaviour
     {
+        private struct CachedColliderLookup
+        {
+            public Collider ColliderRef;
+            public bool IsZoneTrigger;
+            public IInteractable Interactable;
+            public UnityEngine.Object InteractableObj;
+            public Transform TargetTransform;
+            public bool IsObstructionExempt;
+            public InteractionZone TargetZone;
+        }
+
         [Header("Deteksi Interaksi")]
         // Precise, close-range interaction radius (default 2.0f).
         [SerializeField] private float interactRadius = 2.0f;
@@ -14,11 +26,19 @@ namespace FeaturesInteraction
 
         private IInteractable currentInteractable;
         private Collider playerCollider;
+        private IPlayerContext _cachedPlayerContext;
+        private readonly Dictionary<int, CachedColliderLookup> _colliderLookupCache = new Dictionary<int, CachedColliderLookup>(32);
 
         private void Awake()
         {
             this.enabled = true;
             playerCollider = GetComponent<Collider>();
+            TryGetComponent(out _cachedPlayerContext);
+        }
+
+        private void OnDisable()
+        {
+            _colliderLookupCache.Clear();
         }
 
         void Update()
@@ -28,7 +48,7 @@ namespace FeaturesInteraction
             if (cam != null && cam.CurrentMode == CameraMode.WardrobeMode) return;
 
             // Do not search for interactions while player input is locked (UI is open)
-            var pc = GetComponent<IPlayerContext>();
+            var pc = ResolvePlayerContext();
             if (pc != null && pc.IsInputLocked)
             {
                 currentInteractable = null;
@@ -36,6 +56,65 @@ namespace FeaturesInteraction
             }
 
             currentInteractable = FindClosestInteractable();
+        }
+
+        private IPlayerContext ResolvePlayerContext()
+        {
+            if (_cachedPlayerContext == null || (_cachedPlayerContext is UnityEngine.Object unityObj && unityObj == null))
+            {
+                TryGetComponent(out _cachedPlayerContext);
+            }
+            return _cachedPlayerContext;
+        }
+
+        private CachedColliderLookup GetOrCacheColliderInfo(Collider hit)
+        {
+            int key = hit.GetInstanceID();
+            if (_colliderLookupCache.TryGetValue(key, out var cached)
+                && cached.ColliderRef == hit
+                && (cached.Interactable == null || cached.InteractableObj != null))
+            {
+                return cached;
+            }
+
+            bool isZone = hit.TryGetComponent<InteractionZone>(out _);
+            IInteractable interactable = null;
+            Transform targetTransform = null;
+            bool isExempt = false;
+            InteractionZone targetZone = null;
+
+            if (!isZone)
+            {
+                if (!hit.TryGetComponent(out interactable))
+                    interactable = hit.GetComponentInParent<IInteractable>();
+
+                if (interactable != null)
+                {
+                    targetTransform = (interactable is MonoBehaviour mb) ? mb.transform : hit.transform;
+                    isExempt = (interactable is IObstructionExempt)
+                        || targetTransform.TryGetComponent<IObstructionExempt>(out _)
+                        || targetTransform.GetComponentInParent<IObstructionExempt>() != null;
+                    targetZone = targetTransform.GetComponentInParent<InteractionZone>();
+                }
+            }
+
+            var entry = new CachedColliderLookup
+            {
+                ColliderRef = hit,
+                IsZoneTrigger = isZone,
+                Interactable = interactable,
+                InteractableObj = interactable as UnityEngine.Object,
+                TargetTransform = targetTransform,
+                IsObstructionExempt = isExempt,
+                TargetZone = targetZone
+            };
+
+            if (_colliderLookupCache.Count >= 128)
+            {
+                _colliderLookupCache.Clear();
+            }
+            _colliderLookupCache[key] = entry;
+            return entry;
         }
 
         private InteractionZone currentZone;
@@ -53,27 +132,19 @@ namespace FeaturesInteraction
             {
                 Collider hit = _interactHits[h];
                 if (hit == null) continue;
-                // Ignore room zone trigger colliders (e.g., BedroomZone)
-                if (hit.GetComponent<InteractionZone>() != null)
+
+                CachedColliderLookup info = GetOrCacheColliderInfo(hit);
+                if (info.IsZoneTrigger || info.Interactable == null)
                     continue;
 
-                // Check IInteractable on the collider itself or its parents (do not search children to avoid targeting wrong objects inside containers)
-                IInteractable interactable = hit.GetComponent<IInteractable>() ?? hit.GetComponentInParent<IInteractable>();
-                if (interactable == null) continue;
-
-                // Compute representative transform of the interactive object
-                Transform targetTransform = (interactable is MonoBehaviour mb) ? mb.transform : hit.transform;
+                IInteractable interactable = info.Interactable;
+                Transform targetTransform = info.TargetTransform;
 
                 // ZONE CHECK: If interactable is in a zone, player must be in same zone
-                if (!IsInSameZone(targetTransform))
+                if (!IsInSameZone(info.TargetZone))
                     continue;
 
-                // Objects implementing IObstructionExempt are excluded from wall/furniture raycast blocking
-                bool isExempt = (interactable is IObstructionExempt)
-                    || targetTransform.GetComponent<IObstructionExempt>() != null
-                    || targetTransform.GetComponentInParent<IObstructionExempt>() != null;
-
-                if (!isExempt && IsObstructedByWall(targetTransform))
+                if (!info.IsObstructionExempt && IsObstructedByWall(targetTransform))
                     continue;
 
                 // CAN-INTERACT CHECK: Query whether the object can currently be interacted with
@@ -154,10 +225,8 @@ namespace FeaturesInteraction
             return false;
         }
 
-        private bool IsInSameZone(Transform target)
+        private bool IsInSameZone(InteractionZone targetZone)
         {
-            // Find zone of target
-            var targetZone = target.GetComponentInParent<InteractionZone>();
             if (targetZone == null) return true; // No zone = always accessible
 
             // Object is inside a specific zone (e.g., Bedroom).
