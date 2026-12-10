@@ -6,7 +6,7 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 ## 1. Pragmatic SOLID (Unity-Safe & Zero-GC)
 
-1. **SRP (Humble Object)**: Keep domain logic (math, state machines, pricing, rules) in pure C# POCOs (`FarmlandTileStateModel`); `MonoBehaviour` acts strictly as Unity lifecycle & presentation glue.
+1. **SRP (Humble Object)**: Keep domain logic (math, state machines, transactions) in pure C# POCOs (`FarmlandTileStateModel`, `SinkWashAndRefillCoordinator`); `MonoBehaviour` acts as thin Unity glue (`*.Layout.cs` for heavy UI layout).
 2. **OCP**: Replace growing `switch`/`if-else` chains with polymorphism, Strategy objects, or `static readonly` descriptor tables (`TileStateDescriptor`) keeping hot paths Zero-GC.
 3. **LSP**: Fulfill contracts cleanly—no empty overrides, `NotImplementedException`, or `if (x is ConcreteType)` branching.
 4. **ISP**: Split fat interfaces (>10 members) into role sub-interfaces (`Core/Contracts/`) with backward-compatible composites. `ServiceLocator.Register<T>`/`Unregister<T>` auto-indexes & cleans sub-interfaces Zero-GC (`TryGet<TSub>(out _)`).
@@ -17,8 +17,7 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 ## 2. Cohesive Helpers & Extensions
 
-- Extract helper/extension methods only when: (a) stateless, (b) reused across clear contexts, (c) single domain responsibility, and (d) zero-GC in hot paths.
-- Never dump unrelated functions into `Helpers.cs` or `Utils.cs` God-classes.
+- Extract helper/extension methods only when: (a) stateless, (b) reused across clear contexts, (c) single domain responsibility, and (d) zero-GC in hot paths (e.g., `CropGrowthMath`, `SinkWashTransactionHelper`). Never create `Helpers.cs` or `Utils.cs` God-classes.
 - **Hot-Path Caching Patterns**:
   - Use `CameraCacheUtility.Main` (`Core/CameraCacheUtility.cs`, resets on `SubsystemRegistration`) instead of calling `Camera.main` in `Update`/`LateUpdate`.
   - For dynamic raycast/overlap targets (`HoverLabelController`, `PlayerInteractor`), cache by last-hit collider/target with `TryGetComponent` and validate non-destroyed Unity references rather than scanning every frame.
