@@ -88,14 +88,80 @@ namespace FeaturesAchievements.UI
     }
 
     /// <summary>
-    /// Pure-C# view-model snapshot builder and filter utility for all 74 achievements.
+    /// Pure-C# view-model snapshot builder, OCP descriptor lookup, and filter/sort utility for all 74 achievements.
     /// Zero-GC when callers reuse destination buffers.
     /// </summary>
     public static class AchievementViewAggregator
     {
+        private readonly struct CategoryDisplayDescriptor
+        {
+            public readonly string Label;
+            public readonly Color AccentColor;
+            public readonly string AccentHex;
+
+            public CategoryDisplayDescriptor(string label, Color accentColor, string accentHex)
+            {
+                Label = label;
+                AccentColor = accentColor;
+                AccentHex = accentHex;
+            }
+        }
+
+        private readonly struct DifficultyDisplayDescriptor
+        {
+            public readonly string Label;
+            public readonly Color TextColor;
+
+            public DifficultyDisplayDescriptor(string label, Color textColor)
+            {
+                Label = label;
+                TextColor = textColor;
+            }
+        }
+
+        private static readonly CategoryDisplayDescriptor[] CategoryDescriptors =
+        {
+            new CategoryDisplayDescriptor("Farming",  new Color(0.45f, 0.88f, 0.42f, 1f), "73E06B"),
+            new CategoryDisplayDescriptor("Economy",  new Color(1.00f, 0.84f, 0.32f, 1f), "FFD652"),
+            new CategoryDisplayDescriptor("Cooking",  new Color(1.00f, 0.62f, 0.30f, 1f), "FF9E4C"),
+            new CategoryDisplayDescriptor("Combat",   new Color(0.95f, 0.38f, 0.38f, 1f), "F26161"),
+            new CategoryDisplayDescriptor("Bosses",   new Color(0.84f, 0.42f, 0.98f, 1f), "D66BFA"),
+            new CategoryDisplayDescriptor("Upgrades", new Color(0.40f, 0.82f, 1.00f, 1f), "66D1FF"),
+            new CategoryDisplayDescriptor("Survival", new Color(0.55f, 0.92f, 0.84f, 1f), "8CEBD6"),
+            new CategoryDisplayDescriptor("Special",  new Color(1.00f, 0.88f, 0.48f, 1f), "FFE07A")
+        };
+
+        private static readonly DifficultyDisplayDescriptor[] DifficultyDescriptors =
+        {
+            new DifficultyDisplayDescriptor("Easy",      new Color(0.50f, 0.90f, 0.52f, 1f)),
+            new DifficultyDisplayDescriptor("Medium",    new Color(0.45f, 0.80f, 1.00f, 1f)),
+            new DifficultyDisplayDescriptor("Hard",      new Color(1.00f, 0.68f, 0.25f, 1f)),
+            new DifficultyDisplayDescriptor("Very Hard", new Color(1.00f, 0.42f, 0.48f, 1f))
+        };
+
+        /// <summary>
+        /// Zero-GC static Comparison sorting Claimable (rank 0) -&gt; In-Progress (rank 1) -&gt; Claimed (rank 2),
+        /// then descending progress percentage, then ordinal achievement ID.
+        /// </summary>
+        public static readonly Comparison<AchievementEntrySnapshot> DisplayOrderComparison = CompareDisplayOrder;
+
+        private static int CompareDisplayOrder(AchievementEntrySnapshot a, AchievementEntrySnapshot b)
+        {
+            int rankA = GetDisplaySortRank(in a);
+            int rankB = GetDisplaySortRank(in b);
+            int rankCmp = rankA.CompareTo(rankB);
+            if (rankCmp != 0) return rankCmp;
+
+            int progCmp = b.ProgressPercent.CompareTo(a.ProgressPercent);
+            if (progCmp != 0) return progCmp;
+
+            return string.CompareOrdinal(a.Id, b.Id);
+        }
+
         public static AchievementSummarySnapshot BuildEntries(
-            IAchievementService service,
-            List<AchievementEntrySnapshot> destination)
+            IAchievementQuery query,
+            List<AchievementEntrySnapshot> destination,
+            INarrativeFactBoard factBoard = null)
         {
             if (destination == null)
                 return new AchievementSummarySnapshot(0, 0);
@@ -108,9 +174,9 @@ namespace FeaturesAchievements.UI
             for (int i = 0; i < all.Count; i++)
             {
                 AchievementDefinition def = all[i];
-                bool isUnlocked = service != null && service.IsUnlocked(def.Id);
-                int currentProgress = service != null ? service.GetProgress(def.Id) : 0;
-                bool rewardClaimed = service != null && service.IsRewardClaimed(def.Id);
+                bool isUnlocked = query != null && query.IsUnlocked(def.Id);
+                int currentProgress = query != null ? query.GetProgress(def.Id) : 0;
+                bool rewardClaimed = query != null && query.IsRewardClaimed(def.Id);
                 if (isUnlocked) unlockedCount++;
 
                 var entry = new AchievementEntrySnapshot(def, currentProgress, isUnlocked, rewardClaimed);
@@ -119,17 +185,21 @@ namespace FeaturesAchievements.UI
             }
 
             int bossTrophyBitmask = 0;
-            if (service != null)
+            if (query != null)
             {
-                if (service.IsUnlocked(AchievementIds.BossCyclopsSlayer)) bossTrophyBitmask |= 1;
-                if (service.IsUnlocked(AchievementIds.BossColossusSlayer)) bossTrophyBitmask |= 2;
-                if (service.IsUnlocked(AchievementIds.BossRangerSlayer)) bossTrophyBitmask |= 4;
+                if (query.IsUnlocked(AchievementIds.BossCyclopsSlayer)) bossTrophyBitmask |= 1;
+                if (query.IsUnlocked(AchievementIds.BossColossusSlayer)) bossTrophyBitmask |= 2;
+                if (query.IsUnlocked(AchievementIds.BossRangerSlayer)) bossTrophyBitmask |= 4;
             }
 
-            var facts = ServiceLocator.Resolve<INarrativeFactBoard>();
-            if (facts != null)
+            if (factBoard == null)
             {
-                bossTrophyBitmask |= facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 0x7;
+                ServiceLocator.TryGet(out factBoard);
+            }
+
+            if (factBoard != null)
+            {
+                bossTrophyBitmask |= factBoard.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 0x7;
             }
 
             return new AchievementSummarySnapshot(all.Count, unlockedCount, unclaimedCount, bossTrophyBitmask);
@@ -137,10 +207,8 @@ namespace FeaturesAchievements.UI
 
         public static int GetDisplaySortRank(in AchievementEntrySnapshot entry)
         {
-            if (entry.IsClaimable)
-                return 0;
-            if (entry.HasReward && entry.RewardClaimed)
-                return 2;
+            if (entry.IsClaimable) return 0;
+            if (entry.HasReward && entry.RewardClaimed) return 2;
             return 1;
         }
 
@@ -180,6 +248,15 @@ namespace FeaturesAchievements.UI
         }
 
         /// <summary>
+        /// Sorts a populated list using the Zero-GC static DisplayOrderComparison.
+        /// </summary>
+        public static void SortEntriesByPriority(List<AchievementEntrySnapshot> entries)
+        {
+            if (entries == null || entries.Count <= 1) return;
+            entries.Sort(DisplayOrderComparison);
+        }
+
+        /// <summary>
         /// Populates per-category unlocked and total counts into preallocated buffers of length >= 8 (Zero-GC).
         /// </summary>
         public static void ComputeCategoryCounts(
@@ -211,58 +288,42 @@ namespace FeaturesAchievements.UI
 
         public static string GetCategoryLabel(AchievementCategory category)
         {
-            switch (category)
-            {
-                case AchievementCategory.Farming: return "Farming";
-                case AchievementCategory.Economy: return "Economy";
-                case AchievementCategory.Cooking: return "Cooking";
-                case AchievementCategory.Combat: return "Combat";
-                case AchievementCategory.Boss: return "Bosses";
-                case AchievementCategory.WeaponUpgrade: return "Upgrades";
-                case AchievementCategory.Survival: return "Survival";
-                case AchievementCategory.Special: return "Special";
-                default: return category.ToString();
-            }
-        }
-
-        public static string GetDifficultyLabel(AchievementDifficulty difficulty)
-        {
-            switch (difficulty)
-            {
-                case AchievementDifficulty.Easy: return "Easy";
-                case AchievementDifficulty.Medium: return "Medium";
-                case AchievementDifficulty.Hard: return "Hard";
-                case AchievementDifficulty.VeryHard: return "Very Hard";
-                default: return difficulty.ToString();
-            }
-        }
-
-        public static Color GetDifficultyColor(AchievementDifficulty difficulty)
-        {
-            switch (difficulty)
-            {
-                case AchievementDifficulty.Easy: return new Color(0.50f, 0.90f, 0.52f, 1f);
-                case AchievementDifficulty.Medium: return new Color(0.45f, 0.80f, 1.00f, 1f);
-                case AchievementDifficulty.Hard: return new Color(1.00f, 0.68f, 0.25f, 1f);
-                case AchievementDifficulty.VeryHard: return new Color(1.00f, 0.42f, 0.48f, 1f);
-                default: return Color.white;
-            }
+            int idx = (int)category;
+            return (uint)idx < (uint)CategoryDescriptors.Length
+                ? CategoryDescriptors[idx].Label
+                : category.ToString();
         }
 
         public static Color GetCategoryAccentColor(AchievementCategory category)
         {
-            switch (category)
-            {
-                case AchievementCategory.Farming: return new Color(0.45f, 0.88f, 0.42f, 1f);
-                case AchievementCategory.Economy: return new Color(1.00f, 0.84f, 0.32f, 1f);
-                case AchievementCategory.Cooking: return new Color(1.00f, 0.62f, 0.30f, 1f);
-                case AchievementCategory.Combat: return new Color(0.95f, 0.38f, 0.38f, 1f);
-                case AchievementCategory.Boss: return new Color(0.84f, 0.42f, 0.98f, 1f);
-                case AchievementCategory.WeaponUpgrade: return new Color(0.40f, 0.82f, 1.00f, 1f);
-                case AchievementCategory.Survival: return new Color(0.55f, 0.92f, 0.84f, 1f);
-                case AchievementCategory.Special: return new Color(1.00f, 0.88f, 0.48f, 1f);
-                default: return Color.white;
-            }
+            int idx = (int)category;
+            return (uint)idx < (uint)CategoryDescriptors.Length
+                ? CategoryDescriptors[idx].AccentColor
+                : Color.white;
+        }
+
+        public static string GetCategoryAccentHex(AchievementCategory category)
+        {
+            int idx = (int)category;
+            return (uint)idx < (uint)CategoryDescriptors.Length
+                ? CategoryDescriptors[idx].AccentHex
+                : "FFFFFF";
+        }
+
+        public static string GetDifficultyLabel(AchievementDifficulty difficulty)
+        {
+            int idx = (int)difficulty;
+            return (uint)idx < (uint)DifficultyDescriptors.Length
+                ? DifficultyDescriptors[idx].Label
+                : difficulty.ToString();
+        }
+
+        public static Color GetDifficultyColor(AchievementDifficulty difficulty)
+        {
+            int idx = (int)difficulty;
+            return (uint)idx < (uint)DifficultyDescriptors.Length
+                ? DifficultyDescriptors[idx].TextColor
+                : Color.white;
         }
     }
 }
