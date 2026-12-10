@@ -14,9 +14,8 @@ using FeaturesStoryline.Cutscenes;
 namespace FeaturesStoryline
 {
     /// <summary>
-    /// Thin MonoBehaviour Adapter bridging Unity engine events to the pure StorylineEngine.
-    /// Manages the Zero-GC Narrative Fact Blackboard, subscribes to domain telemetry events,
-    /// evaluates salience-based QBN rules, and enforces input locking safety invariants.
+    /// Thin MonoBehaviour Adapter bridging Unity engine events to pure C# Storyline collaborators
+    /// (StorylineCoordinatorCore, StorylineEngine, StoryObjectiveCatalog).
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-800)]
@@ -80,8 +79,9 @@ namespace FeaturesStoryline
         private bool _pendingBaselineAtmosphereCapture = false;
 
         private readonly StorylineEngine _engine = new StorylineEngine();
+        private StorylineCoordinatorCore _coordinator;
         private StorylineEngine _wiredEngine;
-        private readonly Queue<StoryBeatData> _pendingNonModalBeats = new Queue<StoryBeatData>();
+        private readonly List<DailyObjectiveSpec> _dailyObjectiveBuffer = new List<DailyObjectiveSpec>(8);
         private INarrativeFactBoard _facts;
         private bool _isInitialized = false;
         private bool _pendingDay100EpilogueCutscene = false;
@@ -89,36 +89,68 @@ namespace FeaturesStoryline
         private bool _isSyncingAfterSaveLoad = false;
         private bool _hasExplicitDaySync = false;
 
+        // Cached DIP service / MonoBehaviour references (invalidated automatically when destroyed & cleared on teardown)
+        private CachedServiceRef<IDayNightClockEvents> _dayNightEventsRef;
+        private CachedServiceRef<IDayNightClockReader> _dayNightClockRef;
+        private CachedServiceRef<TimeManager> _timeManagerRef;
+        private CachedServiceRef<NightBrawlManager> _nightBrawlRef;
+        private CachedServiceRef<DayTransitionUI> _dayTransitionUIRef;
+        private CachedServiceRef<StorylineUI> _storylineUIRef;
+        private CachedServiceRef<JournalUI> _journalUIRef;
+        private CachedServiceRef<OpeningCutsceneController> _openingCutsceneRef;
+        private CachedServiceRef<Night1CutsceneController> _night1CutsceneRef;
+        private CachedServiceRef<FarmingManager> _farmingManagerRef;
+        private CachedServiceRef<Features.Time.Atmosphere.LightingAndAtmosphereDirector> _atmosphereDirectorRef;
+        private CachedServiceRef<BossIntroSequence> _bossIntroRef;
+
+        private StorylineCoordinatorCore Coordinator => _coordinator ?? (_coordinator = new StorylineCoordinatorCore(_engine));
+
         /// <summary>Raised when a story beat is actually dispatched to UI or BossIntro presentation.</summary>
         public event Action<string> OnBeatDispatched;
 
         // IStorylineService implementation
-        public int CurrentChapter => _engine.CurrentChapter;
-        public bool IsStoryComplete => _engine.IsStoryComplete;
-        public bool HasCompletedDay100Ending => _engine.HasCompletedDay100Ending;
-        public int UnlockedJournalCount => _engine.UnlockedJournalCount;
-        public int UnreadJournalCount => _engine.UnreadJournalCount;
-        public bool HasUnreadJournals => _engine.HasUnreadJournals;
-        public bool IsJournalOpen => JournalUI.Instance != null && JournalUI.Instance.IsOpen;
-        public bool IsBlockingDialogueActive =>
-            StorylineUI.HasInstance &&
-            StorylineUI.Instance != null &&
-            (StorylineUI.Instance.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalTyping ||
-             StorylineUI.Instance.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalWaitingContinue ||
-             StorylineUI.Instance.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalWaitingChoice);
-        public bool IsDreamPlaying =>
-            StorylineUI.HasInstance &&
-            StorylineUI.Instance != null &&
-            StorylineUI.Instance.IsDreamPlaying;
+        public int CurrentChapter => Coordinator.CurrentChapter;
+        public bool IsStoryComplete => Coordinator.IsStoryComplete;
+        public bool HasCompletedDay100Ending => Coordinator.HasCompletedDay100Ending;
+        public int UnlockedJournalCount => Coordinator.UnlockedJournalCount;
+        public int UnreadJournalCount => Coordinator.UnreadJournalCount;
+        public bool HasUnreadJournals => Coordinator.HasUnreadJournals;
+        public bool IsJournalOpen
+        {
+            get
+            {
+                var jUI = ResolveJournalUI(includeFindFallback: false);
+                return jUI != null && jUI.IsOpen;
+            }
+        }
+        public bool IsBlockingDialogueActive
+        {
+            get
+            {
+                var ui = ResolveStorylineUI(checkHasInstance: true);
+                return ui != null &&
+                       (ui.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalTyping ||
+                        ui.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalWaitingContinue ||
+                        ui.CurrentDisplayState == StorylineUI.DialogueDisplayState.ModalWaitingChoice);
+            }
+        }
+        public bool IsDreamPlaying
+        {
+            get
+            {
+                var ui = ResolveStorylineUI(checkHasInstance: true);
+                return ui != null && ui.IsDreamPlaying;
+            }
+        }
 
         public string GetMerchantGreeting(int day, int arcChapter, bool isBossDay, bool isPostEnding)
         {
             return MerchantDialogueCatalog.ResolveGreeting(day, arcChapter, isBossDay, isPostEnding);
         }
-        public IReadOnlyCollection<string> TriggeredBeatIds => _engine.TriggeredBeatIds;
-        public IReadOnlyCollection<string> UnlockedJournalIds => _engine.UnlockedJournalIds;
-        public IReadOnlyCollection<string> ReadJournalIds => _engine.ReadJournalIds;
-        public int PendingNonModalBeatsCount => _pendingNonModalBeats.Count;
+        public IReadOnlyCollection<string> TriggeredBeatIds => Coordinator.TriggeredBeatIds;
+        public IReadOnlyCollection<string> UnlockedJournalIds => Coordinator.UnlockedJournalIds;
+        public IReadOnlyCollection<string> ReadJournalIds => Coordinator.ReadJournalIds;
+        public int PendingNonModalBeatsCount => Coordinator.PendingNonModalBeatsCount;
 
         public IReadOnlyList<StoryBeatData> AllStoryBeats => storyBeats;
         public IReadOnlyList<JournalEntryData> AllJournalEntries => journalEntries;
@@ -130,6 +162,90 @@ namespace FeaturesStoryline
         public event Action<int> OnUnreadJournalCountChanged;
         public event Action<int> OnChapterChanged;
         public event Action OnStoryCompleted;
+
+        #region DIP Resolvers
+
+        private IDayNightClockEvents ResolveDayNightEvents() =>
+            ServiceLocator.TryResolve<IDayNightClockEvents>(out var svc) && svc != null
+                ? svc
+                : _dayNightEventsRef.ResolveOrFallback(() => DayNightTimeManager.Instance);
+
+        private IDayNightClockReader ResolveDayNightClock() =>
+            ServiceLocator.TryResolve<IDayNightClockReader>(out var svc) && svc != null
+                ? svc
+                : _dayNightClockRef.ResolveOrFallback(() => ResolveDayNightEvents() as IDayNightClockReader);
+
+        private TimeManager ResolveTimeManager() =>
+            _timeManagerRef.ResolveOrFallback(() => TimeManager.Instance);
+
+        private NightBrawlManager ResolveNightBrawl() =>
+            _nightBrawlRef.ResolveOrFallback(() => NightBrawlManager.Instance);
+
+        private DayTransitionUI ResolveDayTransitionUI(bool checkHasInstance = false) =>
+            checkHasInstance && !DayTransitionUI.HasInstance
+                ? null
+                : _dayTransitionUIRef.ResolveOrFallback(() => DayTransitionUI.Instance);
+
+        private StorylineUI ResolveStorylineUI(bool checkHasInstance = true) =>
+            checkHasInstance && !StorylineUI.HasInstance
+                ? null
+                : _storylineUIRef.ResolveOrFallback(() => StorylineUI.Instance);
+
+        private JournalUI ResolveJournalUI(bool includeFindFallback = true)
+        {
+            var resolved = _journalUIRef.ResolveOrFallback(() => JournalUI.Instance);
+            if (resolved == null && includeFindFallback)
+            {
+                resolved = FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
+                if (resolved != null) _journalUIRef.Set(resolved);
+            }
+            return resolved;
+        }
+
+        private OpeningCutsceneController ResolveOpeningCutscene() =>
+            OpeningCutsceneController.HasInstance
+                ? _openingCutsceneRef.ResolveOrFallback(() => OpeningCutsceneController.Instance)
+                : null;
+
+        private Night1CutsceneController ResolveNight1Cutscene() =>
+            Night1CutsceneController.HasInstance
+                ? _night1CutsceneRef.ResolveOrFallback(() => Night1CutsceneController.Instance)
+                : null;
+
+        private FarmingManager ResolveFarmingManager()
+        {
+            if (ServiceLocator.TryResolve<IFarmingService>(out var svc) && svc is FarmingManager fm && fm != null)
+            {
+                _farmingManagerRef.Set(fm);
+                return fm;
+            }
+            return _farmingManagerRef.ResolveOrFallback(() => FarmingManager.Instance);
+        }
+
+        private Features.Time.Atmosphere.LightingAndAtmosphereDirector ResolveAtmosphereDirector() =>
+            _atmosphereDirectorRef.ResolveOrFallback(
+                () => Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance);
+
+        private BossIntroSequence ResolveBossIntroSequence() =>
+            _bossIntroRef.ResolveOrFallback(() => BossIntroSequence.Instance);
+
+        private void ClearCachedServices()
+        {
+            _dayNightEventsRef.Clear();
+            _dayNightClockRef.Clear();
+            _timeManagerRef.Clear();
+            _nightBrawlRef.Clear();
+            _dayTransitionUIRef.Clear();
+            _storylineUIRef.Clear();
+            _journalUIRef.Clear();
+            _openingCutsceneRef.Clear();
+            _night1CutsceneRef.Clear();
+            _farmingManagerRef.Clear();
+            _atmosphereDirectorRef.Clear();
+            _bossIntroRef.Clear();
+        }
+
+        #endregion
 
         private void Awake()
         {
@@ -208,7 +324,7 @@ namespace FeaturesStoryline
                 return false;
             }
 
-            var director = Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance;
+            var director = ResolveAtmosphereDirector();
             if (director != null && director.isActiveAndEnabled)
             {
                 director.ForceSyncCurrentAtmosphere();
@@ -249,6 +365,7 @@ namespace FeaturesStoryline
                 ServiceLocator.Register<INarrativeFactBoard>(_facts);
             }
 
+            _coordinator = new StorylineCoordinatorCore(_engine);
             InitializeContent();
             WireEngineEvents();
         }
@@ -273,6 +390,7 @@ namespace FeaturesStoryline
                 }
                 RestoreAtmosphere();
                 UnsubscribeFromGameEvents();
+                ClearCachedServices();
             }
         }
 
@@ -288,6 +406,7 @@ namespace FeaturesStoryline
                 }
                 RestoreAtmosphere();
                 UnsubscribeFromGameEvents();
+                ClearCachedServices();
                 ServiceLocator.Unregister<IStorylineService>();
                 ServiceLocator.Unregister<IMerchantDialogueProvider>();
                 ServiceLocator.Unregister<INarrativeFactBoard>();
@@ -308,6 +427,7 @@ namespace FeaturesStoryline
             _baselineAtmosphereCached = false;
             _isAtmosphereOverridden = false;
             _pendingBaselineAtmosphereCapture = true;
+            ClearCachedServices();
 
             SubscribeToGameEvents();
 
@@ -337,7 +457,7 @@ namespace FeaturesStoryline
             AssignDailyStoryObjectives(currentDay);
 
             bool isCutsceneRunningOrPending = currentDay == 0 ||
-                                              FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene ||
+                                              GameSessionState.IsPendingNewGameIntroCutscene ||
                                               IsCutsceneActive();
 
             if (!isCutsceneRunningOrPending)
@@ -370,7 +490,7 @@ namespace FeaturesStoryline
             }
 
             int currentDay = GetCurrentGameDay();
-            if (currentDay >= 91 && !_engine.HasCompletedDay100Ending)
+            if (currentDay >= 91 && !Coordinator.HasCompletedDay100Ending)
             {
                 ApplyAtmosphericEffects(currentDay);
             }
@@ -382,24 +502,18 @@ namespace FeaturesStoryline
         /// </summary>
         public void ResetStorylineState()
         {
-            _engine.Reset();
-            if (_facts != null)
-            {
-                _facts.ResetFacts();
-            }
-            _pendingNonModalBeats.Clear();
+            Coordinator.ResetSession(_facts, resetFacts: true);
             _pendingDay100EpilogueCutscene = false;
             _pendingBossFocusPosition = null;
             RestoreAtmosphere();
             _isAtmosphereOverridden = false;
-            Debug.Log("[StorylineManager] 🔄 Narrative state and FactBoard fully reset for fresh session.");
+            Debug.Log("[StorylineManager] Narrative state and FactBoard fully reset for fresh session.");
         }
 
         private void InitializeContent()
         {
             if (_isInitialized) return;
 
-            // 1. Check Resources if Inspector lists are empty
             if (journalEntries == null || journalEntries.Count == 0)
             {
                 var resJournals = Resources.LoadAll<JournalEntryData>("Storyline/Journals");
@@ -482,85 +596,72 @@ namespace FeaturesStoryline
         {
             UnsubscribeFromGameEvents();
 
-            // 1. Time Progression
-            if (DayNightTimeManager.Instance != null)
+            var clockEvents = ResolveDayNightEvents();
+            if (clockEvents != null)
             {
-                DayNightTimeManager.Instance.OnTimePhaseChanged += HandleTimePhaseChanged;
-                DayNightTimeManager.Instance.OnDayChanged += HandleDayChanged;
-                DayNightTimeManager.Instance.OnDuskWarning += HandleDuskWarning;
+                clockEvents.OnTimePhaseChanged += HandleTimePhaseChanged;
+                clockEvents.OnDayChanged += HandleDayChanged;
+                clockEvents.OnDuskWarning += HandleDuskWarning;
             }
 
-            // 2. Boss Deaths
             EnemyBase.OnAnyEnemyDied += HandleAnyEnemyDied;
 
-            // 3. Combat Waves & Spawns
-            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.WaveEngine != null)
+            var nightBrawl = ResolveNightBrawl();
+            if (nightBrawl != null && nightBrawl.WaveEngine != null)
             {
-                NightBrawlManager.Instance.WaveEngine.OnWaveStarted += HandleWaveStarted;
-                NightBrawlManager.Instance.WaveEngine.OnAllWavesCleared += HandleAllWavesCleared;
+                nightBrawl.WaveEngine.OnWaveStarted += HandleWaveStarted;
+                nightBrawl.WaveEngine.OnAllWavesCleared += HandleAllWavesCleared;
             }
-            if (NightBrawlManager.Instance != null)
+            if (nightBrawl != null)
             {
-                NightBrawlManager.Instance.OnEnemySpawned += HandleEnemySpawned;
+                nightBrawl.OnEnemySpawned += HandleEnemySpawned;
             }
 
-            // 4. Sleep Hook
             FeaturesInteraction.BedInteractable.OnBedSleepExecuted += HandleBedSleep;
-
-            // 5. Farmland Hooks
             FarmlandTile.OnAnySoilTilled += HandleSoilTilled;
             FarmlandTile.OnAnyCropPlanted += HandleCropPlanted;
             FarmlandTile.OnAnyCropHarvested += HandleCropHarvested;
-
-            // 6. Well Refill Telemetry
             WaterWellInteractable.OnWaterWellRefilled += HandleWellWaterRefilled;
-
-            // 7. Kitchen Sink Telemetry (via Core Telemetry)
             NarrativeTelemetry.OnCropWashed += HandleCropWashed;
-
-            // 8. Interior Safe House State (via Core Telemetry)
             NarrativeTelemetry.OnPlayerSafeZoneChanged += HandleInteriorStateChanged;
-
-            // 9. Weapon Upgrades (via Core Telemetry)
             NarrativeTelemetry.OnWeaponUpgraded += HandleWeaponUpgradesChanged;
             NarrativeTelemetry.OnWeaponProgressChanged += HandleWeaponProgressChanged;
-
-            // 10. Cross-subsystem Narrative Telemetry Hooks
             NarrativeTelemetryHooks.OnMerchantOpened += HandleMerchantOpened;
             NarrativeTelemetryHooks.OnTrophyInspected += HandleTrophyInspected;
             NarrativeTelemetryHooks.OnCookingCompleted += HandleCookingCompleted;
             NarrativeTelemetryHooks.OnCropWithered += HandleCropWithered;
 
-            // 11. Day/Night Environmental Transition Gating
-            if (DayTransitionUI.Instance != null)
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: false);
+            if (dayTransition != null)
             {
-                DayTransitionUI.Instance.OnTransitionCompleted -= HandleDayTransitionCompleted;
-                DayTransitionUI.Instance.OnTransitionCompleted += HandleDayTransitionCompleted;
+                dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
+                dayTransition.OnTransitionCompleted += HandleDayTransitionCompleted;
             }
 
-            // 12. Cutscene Service Hook
             SubscribeCutsceneEnded();
         }
 
         private void UnsubscribeFromGameEvents()
         {
-            if (DayNightTimeManager.Instance != null)
+            var clockEvents = ResolveDayNightEvents();
+            if (clockEvents != null)
             {
-                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
-                DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
-                DayNightTimeManager.Instance.OnDuskWarning -= HandleDuskWarning;
+                clockEvents.OnTimePhaseChanged -= HandleTimePhaseChanged;
+                clockEvents.OnDayChanged -= HandleDayChanged;
+                clockEvents.OnDuskWarning -= HandleDuskWarning;
             }
 
             EnemyBase.OnAnyEnemyDied -= HandleAnyEnemyDied;
 
-            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.WaveEngine != null)
+            var nightBrawl = ResolveNightBrawl();
+            if (nightBrawl != null && nightBrawl.WaveEngine != null)
             {
-                NightBrawlManager.Instance.WaveEngine.OnWaveStarted -= HandleWaveStarted;
-                NightBrawlManager.Instance.WaveEngine.OnAllWavesCleared -= HandleAllWavesCleared;
+                nightBrawl.WaveEngine.OnWaveStarted -= HandleWaveStarted;
+                nightBrawl.WaveEngine.OnAllWavesCleared -= HandleAllWavesCleared;
             }
-            if (NightBrawlManager.Instance != null)
+            if (nightBrawl != null)
             {
-                NightBrawlManager.Instance.OnEnemySpawned -= HandleEnemySpawned;
+                nightBrawl.OnEnemySpawned -= HandleEnemySpawned;
             }
 
             FeaturesInteraction.BedInteractable.OnBedSleepExecuted -= HandleBedSleep;
@@ -577,9 +678,10 @@ namespace FeaturesStoryline
             NarrativeTelemetryHooks.OnCookingCompleted -= HandleCookingCompleted;
             NarrativeTelemetryHooks.OnCropWithered -= HandleCropWithered;
 
-            if (DayTransitionUI.Instance != null)
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: true);
+            if (dayTransition != null)
             {
-                DayTransitionUI.Instance.OnTransitionCompleted -= HandleDayTransitionCompleted;
+                dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
             }
 
             UnsubscribeCutsceneEnded();
@@ -589,8 +691,7 @@ namespace FeaturesStoryline
 
         private void HandleDuskWarning()
         {
-            int currentDay = GetCurrentGameDay();
-            EvaluateTrigger(StoryTriggerType.DuskApproaching, currentDay);
+            EvaluateTrigger(StoryTriggerType.DuskApproaching, GetCurrentGameDay());
         }
 
         private void HandleTimePhaseChanged(EnvironmentPhase phase)
@@ -601,7 +702,7 @@ namespace FeaturesStoryline
 
             if (phase == EnvironmentPhase.Dawn)
             {
-                if (!IsCutsceneActive() && !FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene)
+                if (!IsCutsceneActive() && !GameSessionState.IsPendingNewGameIntroCutscene)
                 {
                     EvaluateTrigger(StoryTriggerType.Dawn, currentDay);
                 }
@@ -618,7 +719,7 @@ namespace FeaturesStoryline
         /// </summary>
         public void SetChapter(int chapter)
         {
-            _engine?.SetChapter(chapter);
+            Coordinator.SetChapter(chapter);
         }
 
         /// <summary>
@@ -629,7 +730,7 @@ namespace FeaturesStoryline
             int sanitizedDay = Mathf.Max(0, day);
             _hasExplicitDaySync = true;
             _facts?.SetFact(NarrativeFactKey.CurrentDay, sanitizedDay);
-            _engine?.SyncChapterForDay(sanitizedDay);
+            Coordinator.SyncChapterForDay(sanitizedDay);
         }
 
         private void HandleDayChanged(int newDay)
@@ -638,31 +739,28 @@ namespace FeaturesStoryline
             ApplyAtmosphericEffects(newDay);
             AssignDailyStoryObjectives(newDay);
 
-            if (newDay >= 1)
+            if (newDay >= 1 && !IsCutsceneActive() && !GameSessionState.IsPendingNewGameIntroCutscene)
             {
-                if (!IsCutsceneActive() && !FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene)
+                if (newDay == 50 &&
+                    Application.isPlaying &&
+                    (_facts == null || _facts.GetFact(NarrativeFactKey.Day50CutsceneCompleted) == 0) &&
+                    ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
+                    cutscene != null)
                 {
-                    if (newDay == 50 &&
-                        Application.isPlaying &&
-                        (_facts == null || _facts.GetFact(NarrativeFactKey.Day50CutsceneCompleted) == 0) &&
-                        ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
-                        cutscene != null)
+                    cutscene.PlayCutscene(CutsceneId.Day50HeartrootDiscovery, () =>
                     {
-                        cutscene.PlayCutscene(CutsceneId.Day50HeartrootDiscovery, () =>
-                        {
-                            _facts?.SetFact(NarrativeFactKey.Day50CutsceneCompleted, 1);
-                            EvaluateTrigger(StoryTriggerType.Dawn, 50);
-                        });
-                        return;
-                    }
+                        _facts?.SetFact(NarrativeFactKey.Day50CutsceneCompleted, 1);
+                        EvaluateTrigger(StoryTriggerType.Dawn, 50);
+                    });
+                    return;
+                }
 
-                    EvaluateTrigger(StoryTriggerType.Dawn, newDay);
+                EvaluateTrigger(StoryTriggerType.Dawn, newDay);
 
-                    int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
-                    if (threats == 0 && _engine.HasPendingModalBeats)
-                    {
-                        FlushPendingModalBeats();
-                    }
+                int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
+                if (threats == 0 && Coordinator.HasPendingModalBeats)
+                {
+                    FlushPendingModalBeats();
                 }
             }
         }
@@ -675,214 +773,72 @@ namespace FeaturesStoryline
             var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
             if (objService == null || day < 1) return;
 
-            if (day >= 4 && day <= 5)
+            StoryObjectiveCatalog.CollectObjectivesForDay(day, _dailyObjectiveBuffer);
+            for (int i = 0; i < _dailyObjectiveBuffer.Count; i++)
             {
-                objService.AssignStoryObjective(
-                    "OBJ_D4_WORKBENCH_UPGRADE",
-                    NarrativeObjectiveCategory.MainStory,
-                    "Workbench: Harden Weapon",
-                    "Upgrade weapon to Level 2 at the Workbench before Dusk",
-                    2,
-                    NarrativeFactKey.WeaponBaseLevel);
-                if (_facts != null)
+                DailyObjectiveSpec spec = _dailyObjectiveBuffer[i];
+                if (spec.RefreshPlantedCropCounts)
                 {
-                    int wLvl = _facts.GetFact(NarrativeFactKey.WeaponBaseLevel);
-                    if (wLvl >= 2) objService.CompleteStoryObjective("OBJ_D4_WORKBENCH_UPGRADE");
-                    else if (wLvl > 0) objService.UpdateObjectiveProgress("OBJ_D4_WORKBENCH_UPGRADE", wLvl);
-                }
-            }
-            else if (day >= 11 && day <= 12)
-            {
-                objService.AssignStoryObjective(
-                    "OBJ_D11_WASH_TARO",
-                    NarrativeObjectiveCategory.MainStory,
-                    "Armored Harvest: Clean Taro",
-                    "Harvest Taro and wash 3 roots at the Kitchen Sink",
-                    3,
-                    NarrativeFactKey.WashedCount_Taro);
-                if (_facts != null)
-                {
-                    int washed = _facts.GetFact(NarrativeFactKey.WashedCount_Taro);
-                    if (washed >= 3) objService.CompleteStoryObjective("OBJ_D11_WASH_TARO");
-                    else if (washed > 0) objService.UpdateObjectiveProgress("OBJ_D11_WASH_TARO", washed);
-                }
-            }
-            else if (day >= 35 && day <= 39)
-            {
-                objService.AssignStoryObjective(
-                    "OBJ_D35_SIEGE_COOKING",
-                    NarrativeObjectiveCategory.MainStory,
-                    "Siege Prep: Cook Battle Food",
-                    "Cook 3 combat buff dishes at the Kitchen Stove before Day 40",
-                    3,
-                    NarrativeFactKey.MealsCookedCount);
-                if (_facts != null)
-                {
-                    int meals = _facts.GetFact(NarrativeFactKey.MealsCookedCount);
-                    if (meals >= 3) objService.CompleteStoryObjective("OBJ_D35_SIEGE_COOKING");
-                    else if (meals > 0) objService.UpdateObjectiveProgress("OBJ_D35_SIEGE_COOKING", meals);
-                }
-            }
-
-            switch (day)
-            {
-                case 1:
                     UpdatePlantedCropCounts();
-                    objService.AssignStoryObjective(
-                        "OBJ_D1_FIRST_STEPS",
-                        NarrativeObjectiveCategory.MainStory,
-                        "First Steps: Till & Plant",
-                        "Till 1 plot, draw well water, and plant Sweet Potato",
-                        1,
-                        NarrativeFactKey.PlantedCount_SweetPotato);
-                    if (_facts != null)
+                }
+
+                objService.AssignStoryObjective(
+                    spec.ObjectiveId,
+                    NarrativeObjectiveCategory.MainStory,
+                    spec.Title,
+                    spec.Description,
+                    spec.TargetCount,
+                    spec.FactKey);
+
+                if (_facts == null || !spec.SyncFactProgress)
+                {
+                    continue;
+                }
+
+                int factVal = _facts.GetFact(spec.FactKey);
+                if (spec.UseBitmaskCheck)
+                {
+                    if ((factVal & spec.CompletionBitmask) != 0)
                     {
-                        int sp = _facts.GetFact(NarrativeFactKey.PlantedCount_SweetPotato);
-                        if (sp > 0) objService.UpdateObjectiveProgress("OBJ_D1_FIRST_STEPS", sp);
+                        objService.CompleteStoryObjective(spec.ObjectiveId);
                     }
-                    break;
-
-                case 10:
-                    objService.AssignStoryObjective(
-                        "OBJ_D10_THE_RETURN",
-                        NarrativeObjectiveCategory.MainStory,
-                        "The Return: Hold Ten Nights",
-                        "Endure the tenth night in Greenhollow as surface anomalies intensify",
-                        1,
-                        NarrativeFactKey.CurrentDay);
-                    break;
-
-                case 20:
-                    objService.AssignStoryObjective(
-                        "OBJ_D20_CORRUPTED_SOIL",
-                        NarrativeObjectiveCategory.MainStory,
-                        "Corrupted Soil: Grandfather's Research",
-                        "Uncover subterranean soil telemetry and cleanse Taro harvests",
-                        1,
-                        NarrativeFactKey.DirtyCropsWashedCount);
-                    break;
-
-                case 30:
-                    UpdatePlantedCropCounts();
-                    objService.AssignStoryObjective(
-                        "OBJ_D30_THREE_SEEDS",
-                        NarrativeObjectiveCategory.MainStory,
-                        "The Three Seeds: Balanced Harvest",
-                        "Grow Sweet Potato, Taro, and Corn on Greenhollow terraces",
-                        3,
-                        NarrativeFactKey.PlantedCount_Corn);
-                    break;
-
-                case 50:
-                    objService.AssignStoryObjective(
-                        "OBJ_D50_THE_UNDERGROUND",
-                        NarrativeObjectiveCategory.MainStory,
-                        "The Underground: Trace the Heartroot",
-                        "Follow the south sinkhole passage to the living Heartroot",
-                        1,
-                        NarrativeFactKey.NexaPhytoTruthLevel);
-                    break;
-
-                case 60:
-                    objService.AssignStoryObjective(
-                        "OBJ_D60_BROKEN_REGULATOR",
-                        NarrativeObjectiveCategory.MainStory,
-                        "The Broken Regulator: Inspect Core",
-                        "Examine Grandfather's schematics for the cracked Heartroot Regulator",
-                        1,
-                        NarrativeFactKey.NexaPhytoTruthLevel);
-                    break;
-
-                case 80:
-                    objService.AssignStoryObjective(
-                        "OBJ_D80_DEEPENING_CORRUPTION",
-                        NarrativeObjectiveCategory.MainStory,
-                        "Deepening Corruption: Stabilize Terraces",
-                        "Weather escalating Heartroot surges and stockpile rations",
-                        1,
-                        NarrativeFactKey.NexaPhytoCorruptionLevel);
-                    break;
-
-                case 90:
-                    objService.AssignStoryObjective(
-                        "OBJ_D90_FINAL_PREPARATION",
-                        NarrativeObjectiveCategory.MainStory,
-                        "Final Preparation: Forge Regulator Seals",
-                        "Prepare workbench gear and supplies before Arc 10 begins",
-                        1,
-                        NarrativeFactKey.CurrentDay);
-                    break;
-            }
-
-            if (day >= 31 && day <= 40)
-            {
-                objService.AssignStoryObjective(
-                    "OBJ_D40_FIRST_GUARDIAN",
-                    NarrativeObjectiveCategory.MainStory,
-                    "The First Guardian: Cyclops Tuber Maw",
-                    "Defeat Cyclops Tuber Maw on Day 40 to breach the underground cavern",
-                    1,
-                    NarrativeFactKey.TrophyUnlockedBitmask);
-                if (_facts != null && (_facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 1) != 0)
-                {
-                    objService.CompleteStoryObjective("OBJ_D40_FIRST_GUARDIAN");
+                    continue;
                 }
-            }
-            else if (day >= 61 && day <= 70)
-            {
-                objService.AssignStoryObjective(
-                    "OBJ_D70_TARO_COLOSSUS",
-                    NarrativeObjectiveCategory.MainStory,
-                    "The Colossus: Shatter the Warden",
-                    "Defeat Taro Colossus on Day 70 to clear the Regulator chamber",
-                    1,
-                    NarrativeFactKey.TrophyUnlockedBitmask);
-                if (_facts != null && (_facts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask) & 2) != 0)
+
+                if (spec.CompleteWhenTargetReached && factVal >= spec.TargetCount)
                 {
-                    objService.CompleteStoryObjective("OBJ_D70_TARO_COLOSSUS");
+                    objService.CompleteStoryObjective(spec.ObjectiveId);
                 }
-            }
-            else if (day >= 91)
-            {
-                objService.AssignStoryObjective(
-                    "OBJ_D100_HEARTROOT_REGULATOR",
-                    NarrativeObjectiveCategory.MainStory,
-                    "The Last Harvest: Repair Heartroot Regulator",
-                    "Defeat The Ranger on Day 100 and stabilize the Heartroot Regulator",
-                    1,
-                    NarrativeFactKey.TheRangerSlayed);
-                if (_facts != null && _facts.GetFact(NarrativeFactKey.TheRangerSlayed) > 0)
+                else if (factVal > 0)
                 {
-                    objService.CompleteStoryObjective("OBJ_D100_HEARTROOT_REGULATOR");
+                    objService.UpdateObjectiveProgress(spec.ObjectiveId, factVal);
                 }
             }
         }
 
         private void HandleMerchantOpened()
         {
-            int currentDay = GetCurrentGameDay();
-            EvaluateTrigger(StoryTriggerType.MerchantOpen, currentDay);
+            EvaluateTrigger(StoryTriggerType.MerchantOpen, GetCurrentGameDay());
         }
 
         private void HandleTrophyInspected()
         {
-            int currentDay = GetCurrentGameDay();
-            EvaluateTrigger(StoryTriggerType.TrophyInspected, currentDay);
+            EvaluateTrigger(StoryTriggerType.TrophyInspected, GetCurrentGameDay());
         }
 
         private void HandleCookingCompleted()
         {
-            if (_facts != null)
-            {
-                int meals = _facts.GetFact(NarrativeFactKey.MealsCookedCount);
-                ServiceLocator.Resolve<INarrativeObjectiveService>()?.UpdateObjectiveProgress("OBJ_D35_SIEGE_COOKING", meals);
-            }
+            if (_facts == null) return;
+            int meals = _facts.GetFact(NarrativeFactKey.MealsCookedCount);
+            var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
+            if (objSvc != null) objSvc.UpdateObjectiveProgress("OBJ_D35_SIEGE_COOKING", meals);
         }
 
         private void HandleCropWithered()
         {
             _facts?.AddFact(NarrativeFactKey.DeadCropsCount, 1);
-            ServiceLocator.Resolve<INarrativeObjectiveService>()?.ReportProgress(NarrativeFactKey.DeadCropsCount, 1);
+            var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
+            if (objSvc != null) objSvc.ReportProgress(NarrativeFactKey.DeadCropsCount, 1);
         }
 
         private void HandleWellWaterRefilled(int liters)
@@ -895,11 +851,12 @@ namespace FeaturesStoryline
         private void HandleCropWashed(string cropName, int count)
         {
             _facts?.AddFact(NarrativeFactKey.DirtyCropsWashedCount, count);
-            if (!string.IsNullOrEmpty(cropName) && cropName.IndexOf("Taro", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (StoryObjectiveCatalog.ClassifyCropName(cropName) == StoryCropKind.Taro)
             {
                 _facts?.AddFact(NarrativeFactKey.WashedCount_Taro, count);
                 int washed = _facts != null ? _facts.GetFact(NarrativeFactKey.WashedCount_Taro) : 0;
-                ServiceLocator.Resolve<INarrativeObjectiveService>()?.UpdateObjectiveProgress("OBJ_D11_WASH_TARO", washed);
+                var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
+                if (objSvc != null) objSvc.UpdateObjectiveProgress("OBJ_D11_WASH_TARO", washed);
             }
             EvaluateTrigger(StoryTriggerType.CropWashedInSink, GetCurrentGameDay());
         }
@@ -913,15 +870,21 @@ namespace FeaturesStoryline
             }
         }
 
+        private void SyncWeaponUpgradeObjective(int weaponLevel)
+        {
+            var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
+            if (objSvc == null) return;
+            if (weaponLevel >= 2) objSvc.CompleteStoryObjective("OBJ_D4_WORKBENCH_UPGRADE");
+            else if (weaponLevel > 0) objSvc.UpdateObjectiveProgress("OBJ_D4_WORKBENCH_UPGRADE", weaponLevel);
+        }
+
         private void HandleWeaponUpgradesChanged(int level, bool sweetPotato, bool taro, bool corn)
         {
             _facts?.SetFact(NarrativeFactKey.WeaponBaseLevel, level);
             _facts?.SetFact(NarrativeFactKey.WeaponUpgradeTier_Speed, sweetPotato ? 1 : 0);
             _facts?.SetFact(NarrativeFactKey.WeaponUpgradeTier_Power, taro ? 1 : 0);
             _facts?.SetFact(NarrativeFactKey.WeaponUpgradeTier_Ballistic, corn ? 1 : 0);
-            var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
-            if (level >= 2) objSvc?.CompleteStoryObjective("OBJ_D4_WORKBENCH_UPGRADE");
-            else if (level > 0) objSvc?.UpdateObjectiveProgress("OBJ_D4_WORKBENCH_UPGRADE", level);
+            SyncWeaponUpgradeObjective(level);
             EvaluateTrigger(StoryTriggerType.WeaponUpgradedAtBench, GetCurrentGameDay());
         }
 
@@ -930,17 +893,16 @@ namespace FeaturesStoryline
             _facts?.SetFact(NarrativeFactKey.WeaponBaseLevel, weaponLevel);
             _facts?.SetFact(NarrativeFactKey.ActiveSpecPath, specializationPath);
             _facts?.SetFact(NarrativeFactKey.ActiveSpecNodeLevel, specNodeLevel);
-            var objSvc = ServiceLocator.Resolve<INarrativeObjectiveService>();
-            if (weaponLevel >= 2) objSvc?.CompleteStoryObjective("OBJ_D4_WORKBENCH_UPGRADE");
-            else if (weaponLevel > 0) objSvc?.UpdateObjectiveProgress("OBJ_D4_WORKBENCH_UPGRADE", weaponLevel);
+            SyncWeaponUpgradeObjective(weaponLevel);
             EvaluateTrigger(StoryTriggerType.WeaponUpgradedAtBench, GetCurrentGameDay());
         }
 
         private void HandleWaveStarted(int day, int waveIndex)
         {
-            if (NightBrawlManager.Instance != null)
+            var nightBrawl = ResolveNightBrawl();
+            if (nightBrawl != null)
             {
-                _facts?.SetFact(NarrativeFactKey.ActiveCombatThreatCount, NightBrawlManager.Instance.ActiveEnemiesCount);
+                _facts?.SetFact(NarrativeFactKey.ActiveCombatThreatCount, nightBrawl.ActiveEnemiesCount);
             }
             EvaluateTrigger(StoryTriggerType.WaveStart, day, waveIndex);
         }
@@ -988,7 +950,8 @@ namespace FeaturesStoryline
             if (enemy.isBoss || FeaturesCombat.Wave.WaveProgressionEngine.IsBossType(enemy.enemyType))
             {
                 int currentDay = GetCurrentGameDay();
-                int currentWave = NightBrawlManager.Instance != null ? NightBrawlManager.Instance.CurrentWave : 1;
+                var nightBrawl = ResolveNightBrawl();
+                int currentWave = nightBrawl != null ? nightBrawl.CurrentWave : 1;
                 _pendingBossFocusPosition = enemy.transform.position;
                 try
                 {
@@ -1017,26 +980,28 @@ namespace FeaturesStoryline
             if (enemy.isBoss || FeaturesCombat.Wave.WaveProgressionEngine.IsBossType(enemy.enemyType))
             {
                 int currentDay = GetCurrentGameDay();
-                int currentWave = NightBrawlManager.Instance != null ? NightBrawlManager.Instance.CurrentWave : 1;
+                var nightBrawl = ResolveNightBrawl();
+                int currentWave = nightBrawl != null ? nightBrawl.CurrentWave : 1;
                 EvaluateTrigger(StoryTriggerType.BossDeath, currentDay, currentWave, enemy.enemyType);
 
+                BossKillDirective directive = StoryObjectiveCatalog.ResolveBossKill(currentDay, enemy.enemyType);
+                if (!directive.Matched) return;
+
                 var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
-                if (enemy.enemyType == EnemyType.CyclopsTuberMaw)
-                {
-                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 1));
-                    objService?.CompleteStoryObjective("OBJ_D40_FIRST_GUARDIAN");
-                }
-                else if (enemy.enemyType == EnemyType.TaroColossus)
-                {
-                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 2));
-                    objService?.CompleteStoryObjective("OBJ_D70_TARO_COLOSSUS");
-                }
-                else if (BossNarrativeEvaluator.IsFinalEndingBossKill(currentDay, enemy.enemyType))
+                if (directive.IsFinalEndingKill)
                 {
                     _facts?.SetFact(NarrativeFactKey.TheRangerSlayed, 1);
-                    _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, 4));
-                    objService?.CompleteStoryObjective("OBJ_D100_HEARTROOT_REGULATOR");
-                    _engine.MarkDay100EndingCompleted();
+                }
+
+                _facts?.ApplyMutation(new NarrativeFactMutation(NarrativeFactKey.TrophyUnlockedBitmask, FactMutationOp.BitwiseOr, directive.TrophyBit));
+                if (objService != null && !string.IsNullOrEmpty(directive.ObjectiveId))
+                {
+                    objService.CompleteStoryObjective(directive.ObjectiveId);
+                }
+
+                if (directive.IsFinalEndingKill)
+                {
+                    Coordinator.MarkDay100EndingCompleted();
                     _pendingDay100EpilogueCutscene = true;
                     ApplyAtmosphericEffects(currentDay);
                 }
@@ -1045,14 +1010,12 @@ namespace FeaturesStoryline
 
         private void HandleBedSleep()
         {
-            int currentDay = GetCurrentGameDay();
-            EvaluateTrigger(StoryTriggerType.Sleep, currentDay);
+            EvaluateTrigger(StoryTriggerType.Sleep, GetCurrentGameDay());
         }
 
         private void HandleSoilTilled(FarmlandTile tile)
         {
-            int currentDay = GetCurrentGameDay();
-            EvaluateTrigger(StoryTriggerType.FirstTill, currentDay);
+            EvaluateTrigger(StoryTriggerType.FirstTill, GetCurrentGameDay());
         }
 
         public void HandleCropPlanted(SeedItemData seed)
@@ -1064,29 +1027,20 @@ namespace FeaturesStoryline
         {
             int currentDay = GetCurrentGameDay();
 
-            if (tile != null)
+            if (tile == null && _facts != null && seed != null)
             {
-                UpdatePlantedCropCounts();
-            }
-            else if (_facts != null && seed != null)
-            {
-                string name = seed.itemName;
-                if (!string.IsNullOrEmpty(name))
+                StoryCropKind kind = StoryObjectiveCatalog.ClassifyCropName(seed.itemName);
+                if (kind == StoryCropKind.SweetPotato)
                 {
-                    if (name.IndexOf("SweetPotato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        name.IndexOf("Sweet Potato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        name.IndexOf("sweet_potato", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        _facts.SetFact(NarrativeFactKey.PlantedCount_SweetPotato, _facts.GetFact(NarrativeFactKey.PlantedCount_SweetPotato) + 1);
-                    }
-                    else if (name.IndexOf("Taro", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        _facts.SetFact(NarrativeFactKey.PlantedCount_Taro, _facts.GetFact(NarrativeFactKey.PlantedCount_Taro) + 1);
-                    }
-                    else if (name.IndexOf("Corn", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        _facts.SetFact(NarrativeFactKey.PlantedCount_Corn, _facts.GetFact(NarrativeFactKey.PlantedCount_Corn) + 1);
-                    }
+                    _facts.SetFact(NarrativeFactKey.PlantedCount_SweetPotato, _facts.GetFact(NarrativeFactKey.PlantedCount_SweetPotato) + 1);
+                }
+                else if (kind == StoryCropKind.Taro)
+                {
+                    _facts.SetFact(NarrativeFactKey.PlantedCount_Taro, _facts.GetFact(NarrativeFactKey.PlantedCount_Taro) + 1);
+                }
+                else if (kind == StoryCropKind.Corn)
+                {
+                    _facts.SetFact(NarrativeFactKey.PlantedCount_Corn, _facts.GetFact(NarrativeFactKey.PlantedCount_Corn) + 1);
                 }
             }
             else
@@ -1096,16 +1050,24 @@ namespace FeaturesStoryline
 
             int sp = _facts != null ? _facts.GetFact(NarrativeFactKey.PlantedCount_SweetPotato) : 0;
             var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
-            objService?.UpdateObjectiveProgress("OBJ_D1_FIRST_STEPS", sp);
+            if (objService != null) objService.UpdateObjectiveProgress("OBJ_D1_FIRST_STEPS", sp);
 
             EvaluateTrigger(StoryTriggerType.FirstPlant, currentDay);
         }
 
         private void HandleCropHarvested(FarmlandTile tile, ItemData crop, int count)
         {
-            int currentDay = GetCurrentGameDay();
             UpdatePlantedCropCounts();
-            EvaluateTrigger(StoryTriggerType.FirstHarvest, currentDay);
+            EvaluateTrigger(StoryTriggerType.FirstHarvest, GetCurrentGameDay());
+        }
+
+        private static void CountCropTile(FarmlandTile tile, ref int sp, ref int taro, ref int corn)
+        {
+            if (tile == null || tile.PlantedSeed == null) return;
+            StoryCropKind kind = StoryObjectiveCatalog.ClassifyCropName(tile.PlantedSeed.itemName);
+            if (kind == StoryCropKind.SweetPotato) sp++;
+            else if (kind == StoryCropKind.Taro) taro++;
+            else if (kind == StoryCropKind.Corn) corn++;
         }
 
         private void UpdatePlantedCropCounts()
@@ -1113,31 +1075,13 @@ namespace FeaturesStoryline
             if (_facts == null) return;
 
             int sp = 0, taro = 0, corn = 0;
-
-            if (FarmingManager.Instance != null && FarmingManager.Instance.FarmTiles != null && FarmingManager.Instance.FarmTiles.Count > 0)
+            var farming = ResolveFarmingManager();
+            if (farming != null && farming.FarmTiles != null && farming.FarmTiles.Count > 0)
             {
-                var tiles = FarmingManager.Instance.FarmTiles;
+                var tiles = farming.FarmTiles;
                 for (int i = 0; i < tiles.Count; i++)
                 {
-                    var t = tiles[i];
-                    if (t == null || t.PlantedSeed == null) continue;
-                    string name = t.PlantedSeed.itemName;
-                    if (string.IsNullOrEmpty(name)) continue;
-
-                    if (name.IndexOf("SweetPotato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        name.IndexOf("Sweet Potato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        name.IndexOf("sweet_potato", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        sp++;
-                    }
-                    else if (name.IndexOf("Taro", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        taro++;
-                    }
-                    else if (name.IndexOf("Corn", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        corn++;
-                    }
+                    CountCropTile(tiles[i], ref sp, ref taro, ref corn);
                 }
             }
             else
@@ -1147,25 +1091,7 @@ namespace FeaturesStoryline
                 {
                     for (int i = 0; i < tiles.Length; i++)
                     {
-                        var t = tiles[i];
-                        if (t == null || t.PlantedSeed == null) continue;
-                        string name = t.PlantedSeed.itemName;
-                        if (string.IsNullOrEmpty(name)) continue;
-
-                        if (name.IndexOf("SweetPotato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            name.IndexOf("Sweet Potato", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            name.IndexOf("sweet_potato", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            sp++;
-                        }
-                        else if (name.IndexOf("Taro", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            taro++;
-                        }
-                        else if (name.IndexOf("Corn", StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            corn++;
-                        }
+                        CountCropTile(tiles[i], ref sp, ref taro, ref corn);
                     }
                 }
             }
@@ -1203,22 +1129,9 @@ namespace FeaturesStoryline
 
         private static void SyncMilestoneObjectiveOnBeat(string beatId)
         {
-            if (string.IsNullOrEmpty(beatId)) return;
+            if (!StoryObjectiveCatalog.TryGetMilestoneObjective(beatId, out string targetObjectiveId)) return;
             var objService = ServiceLocator.Resolve<INarrativeObjectiveService>();
-            if (objService == null) return;
-
-            string targetObjectiveId = beatId switch
-            {
-                "D10_ARC1_MILESTONE" => "OBJ_D10_THE_RETURN",
-                "D20_ARC2_MILESTONE" => "OBJ_D20_CORRUPTED_SOIL",
-                "D50_HEARTROOT_DISCOVERY" => "OBJ_D50_THE_UNDERGROUND",
-                "D60_REGULATOR_TRUTH" => "OBJ_D60_BROKEN_REGULATOR",
-                "D80_CORRUPTION_PEAK" => "OBJ_D80_DEEPENING_CORRUPTION",
-                "D90_FINAL_PREP_MILESTONE" => "OBJ_D90_FINAL_PREPARATION",
-                _ => null
-            };
-
-            if (!string.IsNullOrEmpty(targetObjectiveId))
+            if (objService != null)
             {
                 objService.CompleteStoryObjective(targetObjectiveId);
             }
@@ -1228,75 +1141,60 @@ namespace FeaturesStoryline
         {
             if (beat == null) return;
 
-            if (beat.triggerType == StoryTriggerType.Dawn && IsNightPhase())
+            bool isNight = IsNightPhase();
+            if (beat.triggerType == StoryTriggerType.Dawn && isNight)
             {
                 Debug.Log($"[StorylineManager] Suppressed Dawn story beat '{beat.beatId}' during Night phase.");
                 return;
             }
 
-            _engine.RecordBeatTriggered(beat.beatId);
+            Coordinator.RecordBeatTriggered(beat.beatId);
             if (beat.unlocksJournalEntry && beat.journalEntry != null)
             {
-                _engine.UnlockJournal(beat.journalEntry.entryId);
+                Coordinator.UnlockJournal(beat.journalEntry.entryId);
             }
 
-            // Gating Invariant 1: Day/Night Environmental Transition & Cutscene Gating
-            // When DayTransitionUI is actively playing its cinematic day/night transition,
-            // or when an in-engine/timeline cutscene is active, all story deliveries (modal and non-modal)
-            // must be safely deferred to avoid visual clipping, text overlapping, and player input locking contention.
-            bool isTransitioning = DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition;
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: false);
+            bool isTransitioning = dayTransition != null && dayTransition.IsPlayingTransition;
             bool isCutscene = IsCutsceneActive();
-            if (isTransitioning || isCutscene)
-            {
-                // Invariant: If a cutscene is already running or intro cutscene completed,
-                // do not enqueue redundant timeline cutscene beats into the modal queue.
-                if (beat.deliveryType == StoryDeliveryType.TimelineCutscene)
-                {
-                    Debug.LogWarning($"[StorylineManager] Suppressed redundant cutscene beat '{beat.beatId}' while another cutscene or transition is active.");
-                    return;
-                }
+            int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
 
-                if (isTransitioning && DayTransitionUI.Instance != null)
+            BeatDeliveryAction action = StorylineCoordinatorCore.EvaluateDeliveryAction(
+                beat,
+                isNight,
+                isTransitioning || isCutscene,
+                threats);
+
+            if (action == BeatDeliveryAction.Suppress)
+            {
+                Debug.LogWarning($"[StorylineManager] Suppressed redundant cutscene beat '{beat.beatId}' while another cutscene or transition is active.");
+                return;
+            }
+
+            if (action == BeatDeliveryAction.DeferDuringBlock)
+            {
+                if (isTransitioning && dayTransition != null)
                 {
-                    DayTransitionUI.Instance.OnTransitionCompleted -= HandleDayTransitionCompleted;
-                    DayTransitionUI.Instance.OnTransitionCompleted += HandleDayTransitionCompleted;
+                    dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
+                    dayTransition.OnTransitionCompleted += HandleDayTransitionCompleted;
                 }
                 if (isCutscene)
                 {
                     SubscribeCutsceneEnded();
                 }
 
-                bool isNonModalItem = beat.IsNonBlockingDelivery;
-
-                if (isNonModalItem)
-                {
-                    _pendingNonModalBeats.Enqueue(beat);
-                    Debug.Log($"[StorylineManager] ⏳ Gating Invariant: Deferred non-modal story beat '{beat.beatId}' ({beat.title}) until transition/cutscene finishes.");
-                }
-                else
-                {
-                    _engine.EnqueuePendingModalBeat(beat);
-                    Debug.Log($"[StorylineManager] ⏳ Gating Invariant: Deferred modal story beat '{beat.beatId}' ({beat.title}) until transition/cutscene finishes.");
-                }
+                Coordinator.EnqueueDeferredBeat(beat);
+                string channelLabel = beat.IsNonBlockingDelivery ? "non-modal" : "modal";
+                Debug.Log($"[StorylineManager] Gating Invariant: Deferred {channelLabel} story beat '{beat.beatId}' ({beat.title}) until transition/cutscene finishes.");
                 return;
             }
 
-            // Non-modal channel (0.0s input lock, completely uninhibited movement)
-            if (beat.IsNonBlockingDelivery)
+            if (action == BeatDeliveryAction.DeferCombatModal)
             {
-                DispatchToUI(beat);
-                return;
-            }
+                Coordinator.EnqueueDeferredBeat(beat);
+                Debug.Log($"[StorylineManager] Hard Safety Invariant: Deferred modal beat '{beat.beatId}' to safe zone queue (Threats: {threats}).");
 
-            // Modal channel: enforce Hard Safety Invariant (exempt BossIntro so climax bosses always pan & announce immediately)
-            int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
-
-            if (threats > 0 && beat.deliveryType != StoryDeliveryType.BossIntro)
-            {
-                _engine.EnqueuePendingModalBeat(beat);
-                Debug.Log($"[StorylineManager] 🛡️ Hard Safety Invariant: Deferred modal beat '{beat.beatId}' to safe zone queue (Threats: {threats}).");
-
-                var ui = StorylineUI.Instance;
+                var ui = ResolveStorylineUI(checkHasInstance: false);
                 if (ui == null) ui = FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
                 if (ui != null)
                 {
@@ -1305,7 +1203,6 @@ namespace FeaturesStoryline
                 return;
             }
 
-            // Safe state: deliver immediately
             DispatchToUI(beat);
         }
 
@@ -1319,11 +1216,13 @@ namespace FeaturesStoryline
             {
                 return true;
             }
-            if (OpeningCutsceneController.HasInstance && OpeningCutsceneController.Instance.IsCutscenePlaying)
+            var opening = ResolveOpeningCutscene();
+            if (opening != null && opening.IsCutscenePlaying)
             {
                 return true;
             }
-            if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsCutscenePlaying)
+            var night1 = ResolveNight1Cutscene();
+            if (night1 != null && night1.IsCutscenePlaying)
             {
                 return true;
             }
@@ -1337,15 +1236,17 @@ namespace FeaturesStoryline
                 cutsceneService.OnCutsceneEnded -= HandleCutsceneEnded;
                 cutsceneService.OnCutsceneEnded += HandleCutsceneEnded;
             }
-            if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance != null)
+            var night1 = ResolveNight1Cutscene();
+            if (night1 != null)
             {
-                Night1CutsceneController.Instance.OnCutsceneEnded -= HandleCutsceneEnded;
-                Night1CutsceneController.Instance.OnCutsceneEnded += HandleCutsceneEnded;
+                night1.OnCutsceneEnded -= HandleCutsceneEnded;
+                night1.OnCutsceneEnded += HandleCutsceneEnded;
             }
-            if (OpeningCutsceneController.HasInstance && OpeningCutsceneController.Instance != null)
+            var opening = ResolveOpeningCutscene();
+            if (opening != null)
             {
-                OpeningCutsceneController.Instance.OnCutsceneEnded -= HandleCutsceneEnded;
-                OpeningCutsceneController.Instance.OnCutsceneEnded += HandleCutsceneEnded;
+                opening.OnCutsceneEnded -= HandleCutsceneEnded;
+                opening.OnCutsceneEnded += HandleCutsceneEnded;
             }
         }
 
@@ -1355,36 +1256,40 @@ namespace FeaturesStoryline
             {
                 cutsceneService.OnCutsceneEnded -= HandleCutsceneEnded;
             }
-            if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance != null)
+            var night1 = ResolveNight1Cutscene();
+            if (night1 != null)
             {
-                Night1CutsceneController.Instance.OnCutsceneEnded -= HandleCutsceneEnded;
+                night1.OnCutsceneEnded -= HandleCutsceneEnded;
             }
-            if (OpeningCutsceneController.HasInstance && OpeningCutsceneController.Instance != null)
+            var opening = ResolveOpeningCutscene();
+            if (opening != null)
             {
-                OpeningCutsceneController.Instance.OnCutsceneEnded -= HandleCutsceneEnded;
+                opening.OnCutsceneEnded -= HandleCutsceneEnded;
             }
         }
 
-        private void HandleCutsceneEnded()
+        private void FlushDeferredNonModalBeats()
         {
-            // 1. Flush non-modal beats deferred during cutscene
-            while (_pendingNonModalBeats.Count > 0)
+            while (Coordinator.PendingNonModalBeatsCount > 0)
             {
-                var nonModalBeat = _pendingNonModalBeats.Dequeue();
+                var nonModalBeat = Coordinator.DequeuePendingNonModalBeat();
                 if (nonModalBeat != null)
                 {
                     DispatchToUI(nonModalBeat);
                 }
             }
+        }
 
-            // 2. Evaluate Dawn beat ONLY on Day 1+ during daytime when narrative facts indicate cutscene completed
+        private void HandleCutsceneEnded()
+        {
+            FlushDeferredNonModalBeats();
+
             int currentDay = GetCurrentGameDay();
             if (currentDay >= 1 && !IsNightPhase() && !HasTriggered("D1_MANIFEST_FOUND") && _facts != null && _facts.GetFact(NarrativeFactKey.IntroCutsceneCompleted) == 1)
             {
                 EvaluateTrigger(StoryTriggerType.Dawn, currentDay);
             }
 
-            // 3. Flush pending modal beats if combat state is safe and no cutscene is active
             int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
             if (threats == 0 && !IsCutsceneActive())
             {
@@ -1394,13 +1299,13 @@ namespace FeaturesStoryline
 
         public void FlushPendingModalBeats()
         {
-            // Cannot flush if environmental transition is currently running
-            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: true);
+            if (dayTransition != null && dayTransition.IsPlayingTransition)
             {
                 return;
             }
 
-            if (IsCutsceneActive() || FarmBeware.Core.Runtime.GameSessionState.IsPendingNewGameIntroCutscene)
+            if (IsCutsceneActive() || GameSessionState.IsPendingNewGameIntroCutscene)
             {
                 return;
             }
@@ -1411,30 +1316,25 @@ namespace FeaturesStoryline
             }
 
             int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
-
-            // Cannot flush if still in combat
             if (threats > 0) return;
 
             int currentDay = GetCurrentGameDay();
+            bool isNight = IsNightPhase();
 
-            while (_engine.HasPendingModalBeats)
+            while (Coordinator.HasPendingModalBeats)
             {
-                var nextBeat = _engine.PeekPendingModalBeat();
-                if (nextBeat != null && nextBeat.triggerDay > 0 && currentDay < nextBeat.triggerDay)
+                FlushModalResult step = Coordinator.TryStepFlushModalBeat(currentDay, isNight);
+                if (step.DiscardedStaleBeat != null)
+                {
+                    Debug.Log($"[StorylineManager] Discarded stale Dawn beat '{step.DiscardedStaleBeat.beatId}' because it is now Night.");
+                }
+                if (step.BeatToDispatch != null)
+                {
+                    DispatchToUI(step.BeatToDispatch);
+                }
+                if (step.ShouldStop)
                 {
                     break;
-                }
-
-                var beat = _engine.DequeuePendingModalBeat();
-                if (beat != null)
-                {
-                    if (beat.triggerType == StoryTriggerType.Dawn && IsNightPhase())
-                    {
-                        Debug.Log($"[StorylineManager] Discarded stale Dawn beat '{beat.beatId}' because it is now Night.");
-                        continue;
-                    }
-                    DispatchToUI(beat);
-                    break; // Deliver one modal window at a time to prevent modal stacking collisions
                 }
             }
         }
@@ -1442,33 +1342,25 @@ namespace FeaturesStoryline
         private void HandleDayTransitionCompleted()
         {
             int currentDay = GetCurrentGameDay();
-            bool isNightTransition = IsNightPhase() || (DayTransitionUI.Instance != null && DayTransitionUI.Instance.LastPlayedPhase == TimeManager.DayPhase.Night);
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: true);
+            bool isNightTransition = IsNightPhase() || (dayTransition != null && dayTransition.LastPlayedPhase == TimeManager.DayPhase.Night);
             bool isNight1Pending = isNightTransition && currentDay == 1 && (_facts == null || _facts.GetFact(NarrativeFactKey.Night1CutsceneCompleted) == 0);
 
-            // 1. Flush non-modal beats deferred during environmental transition (if no cutscene running or pending)
             if (!IsCutsceneActive() && !isNight1Pending)
             {
-                while (_pendingNonModalBeats.Count > 0)
-                {
-                    var nonModalBeat = _pendingNonModalBeats.Dequeue();
-                    if (nonModalBeat != null)
-                    {
-                        DispatchToUI(nonModalBeat);
-                    }
-                }
-            }
+                FlushDeferredNonModalBeats();
 
-            // 2. Flush pending modal beats if combat state is safe, no cutscene is active, and Night 1 cutscene is not pending
-            int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
-            if (threats == 0 && !IsCutsceneActive() && !isNight1Pending)
-            {
-                FlushPendingModalBeats();
+                int threats = _facts != null ? _facts.GetFact(NarrativeFactKey.ActiveCombatThreatCount) : 0;
+                if (threats == 0)
+                {
+                    FlushPendingModalBeats();
+                }
             }
         }
 
         private void DispatchToUI(StoryBeatData beat)
         {
-            Debug.Log($"[StorylineManager] 🎭 Delivering Story Beat: '{beat.beatId}' ({beat.title}) - Delivery: {beat.deliveryType}");
+            Debug.Log($"[StorylineManager] Delivering Story Beat: '{beat.beatId}' ({beat.title}) - Delivery: {beat.deliveryType}");
 
             if (beat.deliveryType == StoryDeliveryType.TimelineCutscene)
             {
@@ -1486,7 +1378,7 @@ namespace FeaturesStoryline
                     cutscene.PlayOpeningCutscene();
                     return;
                 }
-                var cutsceneMb = FindFirstObjectByType<FeaturesStoryline.Cutscenes.OpeningCutsceneController>(FindObjectsInactive.Include);
+                var cutsceneMb = FindFirstObjectByType<OpeningCutsceneController>(FindObjectsInactive.Include);
                 if (cutsceneMb != null)
                 {
                     if (!cutsceneMb.gameObject.activeInHierarchy) cutsceneMb.gameObject.SetActive(true);
@@ -1499,7 +1391,7 @@ namespace FeaturesStoryline
 
             Action chainedBeatComplete = () =>
             {
-                if (!_isSyncingAfterSaveLoad && _engine != null && _engine.HasPendingModalBeats)
+                if (!_isSyncingAfterSaveLoad && Coordinator.HasPendingModalBeats)
                 {
                     FlushPendingModalBeats();
                 }
@@ -1509,7 +1401,7 @@ namespace FeaturesStoryline
 
             if (beat.deliveryType == StoryDeliveryType.BossIntro)
             {
-                var bossIntro = BossIntroSequence.Instance;
+                var bossIntro = ResolveBossIntroSequence();
                 if (bossIntro == null)
                 {
                     bossIntro = FindFirstObjectByType<BossIntroSequence>(FindObjectsInactive.Include);
@@ -1529,7 +1421,7 @@ namespace FeaturesStoryline
                 }
             }
 
-            var targetUI = StorylineUI.Instance;
+            var targetUI = ResolveStorylineUI(checkHasInstance: false);
             if (targetUI == null)
             {
                 targetUI = FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
@@ -1554,6 +1446,7 @@ namespace FeaturesStoryline
                     uiGO.hideFlags = HideFlags.DontSave;
                 }
                 var ui = uiGO.GetComponent<StorylineUI>();
+                _storylineUIRef.Set(ui);
                 ui.DisplayBeat(beat, chainedBeatComplete);
             }
         }
@@ -1561,24 +1454,18 @@ namespace FeaturesStoryline
         /// <summary>
         /// Applies Arc 10 endgame crimson corruption atmosphere (Days 91-100).
         /// </summary>
-        public void ApplyEndgameAtmosphere()
-        {
-            ApplyAtmosphericEffects(100);
-        }
+        public void ApplyEndgameAtmosphere() => ApplyAtmosphericEffects(100);
 
         /// <summary>
         /// Backwards-compatible alias forwarding to endgame crimson corruption atmosphere.
         /// </summary>
-        public void ApplyDay5Atmosphere()
-        {
-            ApplyAtmosphericEffects(91);
-        }
+        public void ApplyDay5Atmosphere() => ApplyAtmosphericEffects(91);
 
         private void ApplyAtmosphericEffects(int day)
         {
             if (!overrideDay5Atmosphere) return;
 
-            if (day >= 91 && !_engine.HasCompletedDay100Ending)
+            if (day >= 91 && !Coordinator.HasCompletedDay100Ending)
             {
                 _pendingBaselineAtmosphereCapture = false;
                 if (!_baselineAtmosphereCached)
@@ -1602,13 +1489,15 @@ namespace FeaturesStoryline
             {
                 return timeService.IsNight || timeService.CurrentPhase == DayPhase.Night;
             }
-            if (DayNightTimeManager.Instance != null)
+            var clockReader = ResolveDayNightClock();
+            if (clockReader != null)
             {
-                return DayNightTimeManager.Instance.IsNight;
+                return clockReader.CurrentPhase == EnvironmentPhase.Night;
             }
-            if (TimeManager.Instance != null)
+            var legacyTime = ResolveTimeManager();
+            if (legacyTime != null)
             {
-                return TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night;
+                return legacyTime.currentPhase == TimeManager.DayPhase.Night;
             }
             if (_facts != null)
             {
@@ -1620,28 +1509,36 @@ namespace FeaturesStoryline
         private int GetCurrentGameDay()
         {
             if (ServiceLocator.TryResolve<ITimeService>(out var timeService) && timeService != null)
+            {
                 return timeService.CurrentDay;
-            if (DayNightTimeManager.Instance != null)
-                return DayNightTimeManager.Instance.CurrentDay;
-            if (TimeManager.Instance != null)
-                return TimeManager.Instance.currentDay;
+            }
+            var clockReader = ResolveDayNightClock();
+            if (clockReader != null)
+            {
+                return clockReader.CurrentDay;
+            }
+            var legacyTime = ResolveTimeManager();
+            if (legacyTime != null)
+            {
+                return legacyTime.currentDay;
+            }
             if (_facts != null)
             {
                 int factDay = _facts.GetFact(NarrativeFactKey.CurrentDay);
                 if (factDay > 0 || _hasExplicitDaySync) return factDay;
             }
-            return _engine.CurrentChapter;
+            return Coordinator.CurrentChapter;
         }
 
         #endregion
 
         #region IStorylineService Implementation
 
-        public bool HasTriggered(string beatId) => _engine.HasTriggered(beatId);
+        public bool HasTriggered(string beatId) => Coordinator.HasTriggered(beatId);
 
-        public bool HasJournalEntry(string entryId) => _engine.HasJournalEntry(entryId);
+        public bool HasJournalEntry(string entryId) => Coordinator.HasJournalEntry(entryId);
 
-        public void MarkJournalRead(string entryId) => _engine.MarkJournalRead(entryId);
+        public void MarkJournalRead(string entryId) => Coordinator.MarkJournalRead(entryId);
 
         public bool TriggerBeat(string beatId)
         {
@@ -1663,51 +1560,35 @@ namespace FeaturesStoryline
                 }
             }
 
-            return _engine.RecordBeatTriggered(beatId);
+            return Coordinator.RecordBeatTriggered(beatId);
         }
 
-        public bool RecordBeatTriggered(string beatId)
-        {
-            if (_engine == null) return false;
-            return _engine.RecordBeatTriggered(beatId);
-        }
+        public bool RecordBeatTriggered(string beatId) => Coordinator.RecordBeatTriggered(beatId);
 
         public void ShowJournal()
         {
-            var jUI = JournalUI.Instance;
-            if (jUI == null)
-            {
-                jUI = FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
-            }
-
+            var jUI = ResolveJournalUI(includeFindFallback: true);
             if (jUI != null)
             {
                 if (!jUI.gameObject.activeInHierarchy) jUI.gameObject.SetActive(true);
                 jUI.OpenJournal();
+                return;
             }
-            else
-            {
-                var canvas = GameObject.Find("UI_Canvas");
-                var jGO = new GameObject("JournalUI", typeof(JournalUI));
-                if (canvas != null)
-                {
-                    jGO.transform.SetParent(canvas.transform, false);
-                }
-                var j = jGO.GetComponent<JournalUI>();
-                j.OpenJournal();
-            }
-        }
 
-        private static JournalUI ResolveJournalUI()
-        {
-            var jUI = JournalUI.Instance;
-            if (jUI == null) jUI = FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
-            return jUI;
+            var canvas = GameObject.Find("UI_Canvas");
+            var jGO = new GameObject("JournalUI", typeof(JournalUI));
+            if (canvas != null)
+            {
+                jGO.transform.SetParent(canvas.transform, false);
+            }
+            var j = jGO.GetComponent<JournalUI>();
+            _journalUIRef.Set(j);
+            j.OpenJournal();
         }
 
         public void HideJournal()
         {
-            var jUI = ResolveJournalUI();
+            var jUI = ResolveJournalUI(includeFindFallback: true);
             if (jUI != null)
             {
                 jUI.CloseJournal();
@@ -1772,12 +1653,12 @@ namespace FeaturesStoryline
                 payload.lastPlayedBeatKeys = new List<string>(lastPlayedKeys);
                 payload.lastPlayedDays = new List<int>(lastPlayedDays);
             }
-            _engine.RestoreState(payload, _facts, storyBeats);
+            Coordinator.RestoreFromPayload(payload, _facts, storyBeats);
 
-            var jUI = ResolveJournalUI();
+            var jUI = ResolveJournalUI(includeFindFallback: true);
             if (jUI != null)
             {
-                jUI.SetEntries(journalEntries, _engine.UnlockedJournalIds);
+                jUI.SetEntries(journalEntries, Coordinator.UnlockedJournalIds);
             }
         }
 
@@ -1793,14 +1674,15 @@ namespace FeaturesStoryline
                 _facts.SetFact(NarrativeFactKey.CurrentDayPhase, IsNightPhase() ? (int)EnvironmentPhase.Night : (int)EnvironmentPhase.Dawn);
             }
 
-            _pendingNonModalBeats.Clear();
+            Coordinator.ClearPendingNonModalBeats();
             _isSyncingAfterSaveLoad = true;
             try
             {
-                if (StorylineUI.HasInstance && StorylineUI.Instance != null)
+                var ui = ResolveStorylineUI(checkHasInstance: true);
+                if (ui != null)
                 {
-                    StorylineUI.Instance.DismissDialogue();
-                    StorylineUI.Instance.DismissOverlay();
+                    ui.DismissDialogue();
+                    ui.DismissOverlay();
                 }
             }
             finally
@@ -1810,13 +1692,13 @@ namespace FeaturesStoryline
 
             ApplyAtmosphericEffects(currentDay);
 
-            var jUI = ResolveJournalUI();
+            var jUI = ResolveJournalUI(includeFindFallback: true);
             if (jUI != null)
             {
-                jUI.SetEntries(journalEntries, _engine.UnlockedJournalIds);
+                jUI.SetEntries(journalEntries, Coordinator.UnlockedJournalIds);
             }
 
-            if (sanitizedThreats == 0 && _engine.HasPendingModalBeats)
+            if (sanitizedThreats == 0 && Coordinator.HasPendingModalBeats)
             {
                 FlushPendingModalBeats();
             }
@@ -1824,15 +1706,12 @@ namespace FeaturesStoryline
 
         public void ExportCooldowns(out List<string> keys, out List<int> days)
         {
-            var payload = _engine.CreateSavePayload(_facts);
-            keys = new List<string>(payload.lastPlayedBeatKeys);
-            days = new List<int>(payload.lastPlayedDays);
+            Coordinator.ExportCooldowns(_facts, out keys, out days);
         }
 
         public void ExportPendingModals(out List<string> pendingBeats)
         {
-            var payload = _engine.CreateSavePayload(_facts);
-            pendingBeats = new List<string>(payload.pendingModalBeatIds);
+            Coordinator.ExportPendingModals(_facts, out pendingBeats);
         }
 
         public void RegisterStoryBeat(StoryBeatData beat)
@@ -1855,16 +1734,15 @@ namespace FeaturesStoryline
         {
             _hasExplicitDaySync = false;
             _isSyncingAfterSaveLoad = false;
-            _engine?.Reset();
-            _facts?.ResetFacts();
+            Coordinator.ResetSession(_facts, resetFacts: true);
             _facts?.SetFact(NarrativeFactKey.CurrentDay, 1);
             _facts?.SetFact(NarrativeFactKey.CurrentDayPhase, 0);
             _pendingDay100EpilogueCutscene = false;
             _pendingBossFocusPosition = null;
-            var jUI = ResolveJournalUI();
+            var jUI = ResolveJournalUI(includeFindFallback: true);
             if (jUI != null)
             {
-                jUI.SetEntries(journalEntries, _engine != null ? _engine.UnlockedJournalIds : null);
+                jUI.SetEntries(journalEntries, Coordinator.UnlockedJournalIds);
             }
         }
 
