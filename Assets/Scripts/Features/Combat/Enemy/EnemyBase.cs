@@ -3,12 +3,14 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 using FarmBeware.Core.Runtime;
+using FeaturesCombat.Core.PureLogic;
 
 namespace FeaturesCombat
 {
     /// <summary>
     /// Base controller for all enemy types in Farm-Beware.
-    /// Manages HP, armor, navigation movement, AI state machine, contact attacks, unique skills, and loot drops.
+    /// Thin MonoBehaviour adapter coordinating physics intents, NavMesh pathing, animator/telegraphs,
+    /// pooling, and IDamageable contract over EnemyHealthAndPoiseController + EnemyArchetypeCatalog.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     [RequireComponent(typeof(Collider))]
@@ -53,7 +55,7 @@ namespace FeaturesCombat
         public int armor = 20;
         public float moveSpeed = 3f;
         public int contactDamage = 15;
-        public float attackRate = 0.4f; // Attacks per second
+        public float attackRate = 0.4f;
         public float attackRange = 1.5f;
         public float aggroRange = 6f;
         [Range(0f, 1f)] public float knockbackResistance = 0.2f;
@@ -70,10 +72,12 @@ namespace FeaturesCombat
         [Header("V0.4 Modifiers")]
         public bool IsEliteSurge { get; private set; }
         public int BossCoreDropCount { get; private set; } = 1;
+        public int CurrentPhase => _combatController.CurrentPhase;
 
         public void SetBossCoreDropCount(int count)
         {
             BossCoreDropCount = Mathf.Max(1, count);
+            _combatController.SyncTimersAndFlags(skillCooldownTimer, lastAttackTime, lastRetreatHealTime, IsEliteSurge, BossCoreDropCount, _dayDamageScale);
         }
 
         /// <summary>
@@ -82,19 +86,18 @@ namespace FeaturesCombat
         /// </summary>
         public void ApplyEliteSurgeModifier()
         {
-            if (isBoss || IsEliteSurge) return;
-            IsEliteSurge = true;
-            maxHealth = Mathf.Max(1, Mathf.RoundToInt(maxHealth * 1.8f));
-            currentHealth = maxHealth;
+            SyncControllerFromFields();
+            if (!_combatController.TryApplyEliteSurge(isBoss)) return;
+            SyncFieldsFromController();
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
             SetRendererColor(new Color(0.95f, 0.35f, 1.0f));
         }
 
-        // Internal state
         public bool IsDead => currentHealth <= 0;
         public bool IsPerformingSkill { get => isPerformingSkill; set => isPerformingSkill = value; }
         public bool IsBurrowed => isBurrowed;
         public bool IsRetreatingAndHealing => isRetreatingAndHealing;
+
         public EnemyActionState CurrentActionState
         {
             get
@@ -107,6 +110,7 @@ namespace FeaturesCombat
                 return EnemyActionState.Locomotion;
             }
         }
+
         public Transform PlayerTarget => playerTarget;
         public bool IsUnstaggerable { get; set; } = false;
         public bool IsRootGuarded => isRootGuarded;
@@ -114,28 +118,18 @@ namespace FeaturesCombat
         public Vector3 LockedStrikeDirection { get; private set; } = Vector3.forward;
         public float CurrentWindupProgress { get; private set; }
         public bool IsInRecoveryPunishWindow { get; private set; }
+
         private bool _wasStaggerTinted = false;
         private bool _pendingSpecEffectDamage = false;
         private bool _killedBySpecEffect = false;
-        private bool _hasCapturedBaseStats = false;
-        private EnemyType _baseCapturedType = EnemyType.TuberMaw;
-        private int _baseMaxHealth = 100;
-        private int _baseArmor = 20;
-        private int _baseContactDamage = 15;
-        private int _baseMinGold = 200;
-        private int _baseMaxGold = 500;
         protected float _dayDamageScale = 1.0f;
         public float DayDamageScale => _dayDamageScale;
         private Transform playerTarget;
 
-        /// <summary>
-        /// Marks the immediate next damage hit on this enemy as triggered by a weapon specialization effect.
-        /// </summary>
-        public void MarkNextHitAsSpecEffect()
-        {
-            _pendingSpecEffectDamage = true;
-        }
+        public void MarkNextHitAsSpecEffect() => _pendingSpecEffectDamage = true;
+
         private Rigidbody rb;
+        private Collider _cachedCollider;
         private Renderer meshRenderer;
         private Color originalColor;
         private MaterialPropertyBlock mpb;
@@ -156,22 +150,33 @@ namespace FeaturesCombat
         private bool _hasPendingImpulse = false;
         private float _knockbackLocomotionSuppressTimer = 0f;
 
-        /// <summary>
-        /// Queues a velocity stop intent to execute inside the next FixedUpdate physics step.
-        /// </summary>
+        private readonly EnemyHealthAndPoiseController _combatController = new EnemyHealthAndPoiseController();
+
+        private CachedServiceRef<ICutsceneService> _cutsceneRef;
+        private CachedServiceRef<IPlayerLocomotionService> _playerLocomotionRef;
+        private CachedServiceRef<ITimeService> _timeServiceRef;
+        private CachedServiceRef<IFloatingTextService> _floatingTextRef;
+        private CachedServiceRef<IDailyEconomyService> _dailyEconomyRef;
+        private CachedServiceRef<NightBrawlManager> _nightBrawlRef;
+        private CachedServiceRef<FeaturesCombat.Adapters.HitstopCoordinator> _hitstopRef;
+        private CachedServiceRef<FeaturesCombat.Adapters.CombatHitVfxEngine> _hitVfxRef;
+        private CachedServiceRef<EnemyObjectPool> _poolRef;
+        private CachedServiceRef<FeaturesCombat.UI.EnemyHealthBarManager> _enemyHpBarRef;
+        private CachedServiceRef<FeaturesCombat.UI.BossHealthBarManager> _bossHpBarRef;
+        private CachedServiceRef<ItemDatabase> _itemDbRef;
+
+        private Transform _cachedPlayerTargetTransform;
+        private Collider _cachedPlayerCollider;
+        private IDamageable _cachedPlayerDamageable;
+        private ColossusAirborneAbility _cachedAirborneAbility;
+
         public void RequestStopMovement(bool preserveVerticalVelocity = false)
         {
             _desiredHorizontalVelocity = Vector3.zero;
             _applyHorizontalVelocityInstant = false;
-            _physicsIntentMode = preserveVerticalVelocity
-                ? EnemyPhysicsIntentMode.StopHorizontal
-                : EnemyPhysicsIntentMode.StopAll;
+            _physicsIntentMode = preserveVerticalVelocity ? EnemyPhysicsIntentMode.StopHorizontal : EnemyPhysicsIntentMode.StopAll;
         }
 
-        /// <summary>
-        /// Queues a horizontal target velocity to be applied inside the next FixedUpdate physics step
-        /// while preserving existing vertical gravity velocity.
-        /// </summary>
         public void RequestHorizontalVelocity(Vector3 targetHorizontalVelocity, float acceleration, bool instant = false)
         {
             _desiredHorizontalVelocity = new Vector3(targetHorizontalVelocity.x, 0f, targetHorizontalVelocity.z);
@@ -180,9 +185,6 @@ namespace FeaturesCombat
             _physicsIntentMode = EnemyPhysicsIntentMode.MoveHorizontal;
         }
 
-        /// <summary>
-        /// Queues a physics impulse to apply inside FixedUpdate while momentarily suppressing locomotion overwrite.
-        /// </summary>
         public void RequestImpulse(Vector3 impulse, float suppressLocomotionDuration = 0.15f)
         {
             if (impulse.sqrMagnitude <= 0.0001f) return;
@@ -204,24 +206,15 @@ namespace FeaturesCombat
 
         private void SetLinearVelocity(Vector3 velocity)
         {
-            if (rb != null && !rb.isKinematic)
-            {
-                rb.linearVelocity = velocity;
-            }
+            if (rb != null && !rb.isKinematic) rb.linearVelocity = velocity;
         }
 
         private void SetAngularVelocity(Vector3 velocity)
         {
-            if (rb != null && !rb.isKinematic)
-            {
-                rb.angularVelocity = velocity;
-            }
+            if (rb != null && !rb.isKinematic) rb.angularVelocity = velocity;
         }
 
-        private float GetLinearVelocityY()
-        {
-            return (rb != null && !rb.isKinematic) ? rb.linearVelocity.y : 0f;
-        }
+        private float GetLinearVelocityY() => (rb != null && !rb.isKinematic) ? rb.linearVelocity.y : 0f;
 
         private void FixedUpdate()
         {
@@ -250,47 +243,43 @@ namespace FeaturesCombat
                 return;
             }
 
-            var hitstop = FeaturesCombat.Adapters.HitstopCoordinator.HasInstance
-                ? FeaturesCombat.Adapters.HitstopCoordinator.Instance
-                : null;
+            FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop(requireActiveInstance: true);
             bool suppressLocomotion =
                 _knockbackLocomotionSuppressTimer > 0f ||
                 (airborneHazard != null && airborneHazard.IsHazardActive) ||
                 (hitstop != null && hitstop.IsEntityInHitstop(gameObject));
 
-            switch (_physicsIntentMode)
+            if (_physicsIntentMode == EnemyPhysicsIntentMode.StopAll)
             {
-                case EnemyPhysicsIntentMode.StopAll:
-                    SetLinearVelocity(Vector3.zero);
-                    SetAngularVelocity(Vector3.zero);
-                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
-                    break;
-
-                case EnemyPhysicsIntentMode.StopHorizontal:
-                    SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
-                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
-                    break;
-
-                case EnemyPhysicsIntentMode.MoveHorizontal:
-                    if (!suppressLocomotion)
+                SetLinearVelocity(Vector3.zero);
+                SetAngularVelocity(Vector3.zero);
+                _physicsIntentMode = EnemyPhysicsIntentMode.None;
+            }
+            else if (_physicsIntentMode == EnemyPhysicsIntentMode.StopHorizontal)
+            {
+                SetLinearVelocity(new Vector3(0f, GetLinearVelocityY(), 0f));
+                _physicsIntentMode = EnemyPhysicsIntentMode.None;
+            }
+            else if (_physicsIntentMode == EnemyPhysicsIntentMode.MoveHorizontal)
+            {
+                if (!suppressLocomotion)
+                {
+                    Vector3 nextHoriz;
+                    if (_applyHorizontalVelocityInstant || _desiredMoveAcceleration <= 0f)
                     {
-                        Vector3 nextHoriz;
-                        if (_applyHorizontalVelocityInstant || _desiredMoveAcceleration <= 0f)
-                        {
-                            nextHoriz = _desiredHorizontalVelocity;
-                        }
-                        else
-                        {
-                            Vector3 currentHoriz = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-                            nextHoriz = Vector3.MoveTowards(currentHoriz, _desiredHorizontalVelocity, _desiredMoveAcceleration * Time.fixedDeltaTime);
-                        }
-
-                        SetLinearVelocity(new Vector3(nextHoriz.x, GetLinearVelocityY(), nextHoriz.z));
+                        nextHoriz = _desiredHorizontalVelocity;
                     }
-                    _physicsIntentMode = EnemyPhysicsIntentMode.None;
-                    break;
+                    else
+                    {
+                        Vector3 currentHoriz = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                        nextHoriz = Vector3.MoveTowards(currentHoriz, _desiredHorizontalVelocity, _desiredMoveAcceleration * Time.fixedDeltaTime);
+                    }
+                    SetLinearVelocity(new Vector3(nextHoriz.x, GetLinearVelocityY(), nextHoriz.z));
+                }
+                _physicsIntentMode = EnemyPhysicsIntentMode.None;
             }
         }
+
         private float lastAttackTime = 0f;
         private float skillCooldownTimer = 0f;
         private bool isPerformingSkill = false;
@@ -298,37 +287,18 @@ namespace FeaturesCombat
         private bool isRootGuarded = false;
         private int originalArmor;
 
-        private FeaturesCombat.Core.PureLogic.PoiseTracker poiseTracker;
-        public FeaturesCombat.Core.PureLogic.PoiseTracker PoiseTracker
-        {
-            get
-            {
-                if (poiseTracker == null)
-                {
-                    InitializePoise();
-                }
-                return poiseTracker;
-            }
-        }
+        public PoiseTracker PoiseTracker => _combatController.Poise;
         private FeaturesCombat.Adapters.HitFeedbackRenderer hitFeedback;
         private FeaturesCombat.Core.Physics.AirborneHazardEntity airborneHazard;
 
         public void InitializePoise()
         {
-            var profile = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(enemyType);
+            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
             float maxP = enemyData != null ? enemyData.maxPoise : profile.MaxPoise;
             float regenR = enemyData != null ? enemyData.poiseRegenRate : profile.PoiseRegenRate;
             float regenD = enemyData != null ? enemyData.poiseRegenDelay : profile.PoiseRegenDelay;
             bool hasSA = enemyData != null ? enemyData.hasSuperArmor : profile.InnateSuperArmor;
-
-            if (poiseTracker == null)
-            {
-                poiseTracker = new FeaturesCombat.Core.PureLogic.PoiseTracker(maxP, regenR, regenD, hasSA);
-            }
-            else
-            {
-                poiseTracker.Initialize(maxP, regenR, regenD, hasSA);
-            }
+            _combatController.InitializePoise(maxP, regenR, regenD, hasSA);
         }
 
         [Header("Low HP Retreat & Heal Mechanic")]
@@ -362,10 +332,10 @@ namespace FeaturesCombat
         private Vector3 unstuckEvasionVector = Vector3.zero;
 
         [Header("Tactical AI & Pack Dynamics")]
-        private FeaturesCombat.Core.PureLogic.MonsterTacticalEvaluator tacticalEvaluator;
-        public FeaturesCombat.Core.PureLogic.MonsterTacticalEvaluator TacticalEvaluator => tacticalEvaluator;
-        private FeaturesCombat.Core.PureLogic.MonsterTacticalState currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.IdlePatrol;
-        public FeaturesCombat.Core.PureLogic.MonsterTacticalState CurrentTacticalState => currentTacticalState;
+        private MonsterTacticalEvaluator tacticalEvaluator;
+        public MonsterTacticalEvaluator TacticalEvaluator => tacticalEvaluator;
+        private MonsterTacticalState currentTacticalState = MonsterTacticalState.IdlePatrol;
+        public MonsterTacticalState CurrentTacticalState => currentTacticalState;
         private float moraleSurgeTimer = 0f;
         private float moraleSurgeSpeedMult = 1.0f;
         private Vector3 spawnAnchorPosition;
@@ -380,6 +350,8 @@ namespace FeaturesCombat
         private void Awake()
         {
             rb = GetComponent<Rigidbody>();
+            _cachedCollider = GetComponent<Collider>();
+            _cachedAirborneAbility = GetComponent<ColossusAirborneAbility>();
             if (rb != null)
             {
                 rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
@@ -399,14 +371,16 @@ namespace FeaturesCombat
             InitializeStatsByType();
             InitializePoise();
             currentHealth = maxHealth;
+            SyncControllerFromFields();
 
-            hitFeedback = GetComponent<FeaturesCombat.Adapters.HitFeedbackRenderer>() ?? gameObject.AddComponent<FeaturesCombat.Adapters.HitFeedbackRenderer>();
-            airborneHazard = GetComponent<FeaturesCombat.Core.Physics.AirborneHazardEntity>() ?? gameObject.AddComponent<FeaturesCombat.Core.Physics.AirborneHazardEntity>();
+            hitFeedback = GetComponent<FeaturesCombat.Adapters.HitFeedbackRenderer>();
+            if (hitFeedback == null) hitFeedback = gameObject.AddComponent<FeaturesCombat.Adapters.HitFeedbackRenderer>();
+            airborneHazard = GetComponent<FeaturesCombat.Core.Physics.AirborneHazardEntity>();
+            if (airborneHazard == null) airborneHazard = gameObject.AddComponent<FeaturesCombat.Core.Physics.AirborneHazardEntity>();
 
-            tacticalEvaluator = new FeaturesCombat.Core.PureLogic.MonsterTacticalEvaluator();
+            tacticalEvaluator = new MonsterTacticalEvaluator();
             spawnAnchorPosition = transform.position;
             currentAmbientWanderTarget = transform.position;
-
             navMeshPath = new NavMeshPath();
             nextRepathTime = 0f;
         }
@@ -434,6 +408,7 @@ namespace FeaturesCombat
             currentAmbientWanderTarget = transform.position;
             moraleSurgeTimer = 0f;
             moraleSurgeSpeedMult = 1.0f;
+            OnAnyEnemyDied -= HandlePackMemberDied;
             OnAnyEnemyDied += HandlePackMemberDied;
         }
 
@@ -447,27 +422,165 @@ namespace FeaturesCombat
             moraleSurgeTimer = 0f;
             moraleSurgeSpeedMult = 1.0f;
 
-            // Audit Hardening: Release from HitstopCoordinator to prevent dangling slot references in object pools
-            if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance)
-            {
-                var hitstop = FeaturesCombat.Adapters.HitstopCoordinator.Instance;
-                if (hitstop != null)
-                {
-                    hitstop.Unregister(gameObject, false);
-                }
-            }
+            FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop(requireActiveInstance: true);
+            if (hitstop != null) hitstop.Unregister(gameObject, false);
 
-            // Audit Hardening: Release all tokens held by this entity across melee and ranged pools
-            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
-            {
-                NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
-            }
+            ReleaseAllEntityTokens();
 
-            // Audit Hardening: Deactivate airborne hazard state if disabled/pooled mid-air
-            if (airborneHazard != null)
+            if (airborneHazard != null) airborneHazard.DeactivateHazard();
+            ClearCachedServices();
+        }
+
+        private void OnDestroy()
+        {
+            OnAnyEnemyDied -= HandlePackMemberDied;
+            var enemyHpBar = ResolveEnemyHealthBarManager();
+            if (enemyHpBar != null) enemyHpBar.HandleEnemyDied(this);
+            if (isBoss)
             {
-                airborneHazard.DeactivateHazard();
+                var bossHpBar = ResolveBossHealthBarManager();
+                if (bossHpBar != null) bossHpBar.HandleEnemyDied(this);
             }
+            ClearCachedServices();
+        }
+
+        private void ClearCachedServices()
+        {
+            _cutsceneRef.Clear();
+            _playerLocomotionRef.Clear();
+            _timeServiceRef.Clear();
+            _floatingTextRef.Clear();
+            _dailyEconomyRef.Clear();
+            _nightBrawlRef.Clear();
+            _hitstopRef.Clear();
+            _hitVfxRef.Clear();
+            _poolRef.Clear();
+            _enemyHpBarRef.Clear();
+            _bossHpBarRef.Clear();
+            _itemDbRef.Clear();
+            _cachedPlayerTargetTransform = null;
+            _cachedPlayerCollider = null;
+            _cachedPlayerDamageable = null;
+        }
+
+        private void SyncControllerFromFields()
+        {
+            _combatController.ConfigureRuntimeStats(maxHealth, currentHealth, armor, originalArmor);
+            _combatController.SyncTimersAndFlags(skillCooldownTimer, lastAttackTime, lastRetreatHealTime, IsEliteSurge, BossCoreDropCount, _dayDamageScale);
+        }
+
+        private void SyncFieldsFromController()
+        {
+            maxHealth = _combatController.MaxHealth;
+            currentHealth = _combatController.CurrentHealth;
+            armor = _combatController.Armor;
+            originalArmor = _combatController.OriginalArmor;
+            IsEliteSurge = _combatController.IsEliteSurge;
+            BossCoreDropCount = _combatController.BossCoreDropCount;
+            skillCooldownTimer = _combatController.SkillCooldownTimer;
+            lastAttackTime = _combatController.LastAttackTime;
+            lastRetreatHealTime = _combatController.LastRetreatHealTime;
+            _dayDamageScale = _combatController.DayDamageScale;
+        }
+
+        private NightBrawlManager ResolveNightBrawlManager() =>
+            _nightBrawlRef.ResolveOrFallback(() => NightBrawlManager.Instance);
+
+        private AttackTokenDispatcher ResolveTokenDispatcher()
+        {
+            NightBrawlManager brawl = ResolveNightBrawlManager();
+            return brawl != null ? brawl.TokenDispatcher : null;
+        }
+
+        private void ReleaseEntityToken(bool isRanged)
+        {
+            AttackTokenDispatcher dispatcher = ResolveTokenDispatcher();
+            if (dispatcher != null) dispatcher.ReleaseToken(gameObject.GetInstanceID(), isRanged);
+        }
+
+        private void ReleaseAllEntityTokens()
+        {
+            AttackTokenDispatcher dispatcher = ResolveTokenDispatcher();
+            if (dispatcher != null) dispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
+        }
+
+        private FeaturesCombat.Adapters.HitstopCoordinator ResolveHitstop(bool requireActiveInstance = false)
+        {
+            return _hitstopRef.ResolveOrFallback(() =>
+            {
+                if (requireActiveInstance && !FeaturesCombat.Adapters.HitstopCoordinator.HasInstance) return null;
+                return FeaturesCombat.Adapters.HitstopCoordinator.Instance;
+            });
+        }
+
+        private FeaturesCombat.Adapters.CombatHitVfxEngine ResolveHitVfx() =>
+            _hitVfxRef.ResolveOrFallback(() => FeaturesCombat.Adapters.CombatHitVfxEngine.Instance);
+
+        private EnemyObjectPool ResolveEnemyPool() =>
+            _poolRef.ResolveOrFallback(() => EnemyObjectPool.Instance);
+
+        private FeaturesCombat.UI.EnemyHealthBarManager ResolveEnemyHealthBarManager() =>
+            _enemyHpBarRef.ResolveOrFallback(() => FeaturesCombat.UI.EnemyHealthBarManager.Instance);
+
+        private FeaturesCombat.UI.BossHealthBarManager ResolveBossHealthBarManager() =>
+            _bossHpBarRef.ResolveOrFallback(() => FeaturesCombat.UI.BossHealthBarManager.Instance);
+
+        private ItemDatabase ResolveItemDatabase() =>
+            _itemDbRef.ResolveOrFallback(() => ItemDatabase.Instance);
+
+        private void SpawnFloatingText(Vector3 position, string message, Color color)
+        {
+            if (_floatingTextRef.TryResolve(out IFloatingTextService svc))
+            {
+                svc.SpawnText(position, message, color);
+            }
+        }
+
+        private bool ResolveIsNightActive()
+        {
+            if (_timeServiceRef.TryResolve(out ITimeService timeService) && timeService.IsNight) return true;
+            NightBrawlManager brawl = ResolveNightBrawlManager();
+            return brawl != null && brawl.IsNightBrawlActive;
+        }
+
+        private Collider ResolveMyCollider()
+        {
+            if (_cachedCollider == null) _cachedCollider = GetComponent<Collider>();
+            return _cachedCollider;
+        }
+
+        private Collider ResolvePlayerCollider()
+        {
+            if (playerTarget == null) return null;
+            if (_cachedPlayerTargetTransform != playerTarget)
+            {
+                _cachedPlayerTargetTransform = playerTarget;
+                _cachedPlayerCollider = null;
+                _cachedPlayerDamageable = null;
+            }
+            if (_cachedPlayerCollider == null)
+            {
+                _cachedPlayerCollider = playerTarget.GetComponent<Collider>();
+                if (_cachedPlayerCollider == null) _cachedPlayerCollider = playerTarget.GetComponentInChildren<Collider>();
+            }
+            return _cachedPlayerCollider;
+        }
+
+        private IDamageable ResolvePlayerDamageable()
+        {
+            if (playerTarget == null) return null;
+            if (_cachedPlayerTargetTransform != playerTarget)
+            {
+                _cachedPlayerTargetTransform = playerTarget;
+                _cachedPlayerCollider = null;
+                _cachedPlayerDamageable = null;
+            }
+            if (_cachedPlayerDamageable == null)
+            {
+                _cachedPlayerDamageable = playerTarget.GetComponent<IDamageable>();
+                if (_cachedPlayerDamageable == null) _cachedPlayerDamageable = playerTarget.GetComponentInParent<IDamageable>();
+            }
+            return _cachedPlayerDamageable;
         }
 
         private void EnsureTelegraphElements()
@@ -480,7 +593,7 @@ namespace FeaturesCombat
                 combatTelegraph.Initialize(Mathf.Max(1.2f, attackRange));
             }
 
-            if ((enemyType == EnemyType.CornMusketeer || enemyType == EnemyType.TheRanger || enemyType == EnemyType.CyclopsTuberMaw) && laserSightLine == null)
+            if (EnemyArchetypeCatalog.NeedsLaserSight(enemyType) && laserSightLine == null)
             {
                 var laserObj = new GameObject("LaserSight");
                 laserObj.transform.SetParent(transform, false);
@@ -505,23 +618,21 @@ namespace FeaturesCombat
 
         private void FindPlayerTarget()
         {
-            if (ServiceLocator.TryResolve<IPlayerContext>(out var playerCtx) && playerCtx != null && playerCtx.Transform != null)
+            if (_playerLocomotionRef.TryResolve(out IPlayerLocomotionService playerLoc) && playerLoc.Transform != null)
             {
-                playerTarget = playerCtx.Transform;
+                playerTarget = playerLoc.Transform;
                 return;
             }
 
-            var p = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            GameObject p = GameObject.FindWithTag("Player");
+            if (p == null) p = GameObject.Find("Player");
             if (p != null) playerTarget = p.transform;
         }
 
         public void InitializeStatsByType()
         {
             int enemyLayer = LayerMask.NameToLayer("Enemy");
-            if (enemyLayer >= 0 && gameObject.layer == 0)
-            {
-                gameObject.layer = enemyLayer;
-            }
+            if (enemyLayer >= 0 && gameObject.layer == 0) gameObject.layer = enemyLayer;
 
             if (enemyData != null)
             {
@@ -533,135 +644,41 @@ namespace FeaturesCombat
                 moveSpeed = enemyData.moveSpeed;
                 contactDamage = enemyData.contactDamage;
                 attackRate = enemyData.attackRate;
-                attackRange = enemyData.attackRange;
+                attackRange = EnemyArchetypeCatalog.SanitizeAttackRange(enemyType, enemyData.attackRange);
                 aggroRange = enemyData.aggroRange;
                 knockbackResistance = enemyData.knockbackResistance;
                 minGold = enemyData.minGold;
                 maxGold = enemyData.maxGold;
                 goldChance = enemyData.goldChance;
-
-                // Sanitize attack range for melee vs ranged
-                if (enemyType == EnemyType.TheRanger) attackRange = Mathf.Max(10f, attackRange);
-                else if (enemyType == EnemyType.CyclopsTuberMaw) attackRange = Mathf.Min(2.4f, attackRange);
-                else if (enemyType == EnemyType.TaroBrute) attackRange = Mathf.Min(1.8f, attackRange);
-                else if (enemyType == EnemyType.TaroColossus) attackRange = Mathf.Min(2.4f, attackRange);
-                else if (enemyType == EnemyType.TuberMaw) attackRange = Mathf.Min(1.5f, attackRange);
-
-                originalArmor = armor;
-                currentHealth = maxHealth;
-                CaptureUnscaledBaseStats();
-                if (tacticalEvaluator != null)
-                {
-                    tacticalEvaluator.OrbitMinRadius = Mathf.Max(1.4f, attackRange + 0.4f);
-                    tacticalEvaluator.OrbitMaxRadius = Mathf.Max(2.4f, attackRange + 1.4f);
-                }
-                return;
             }
-
-            var db = ItemDatabase.Instance;
-
-            switch (enemyType)
+            else
             {
-                case EnemyType.TuberMaw:
-                    displayName = "Tuber Maw";
-                    maxHealth = 100;
-                    armor = 20;
-                    moveSpeed = 3f;
-                    contactDamage = 15;
-                    attackRate = 0.4f;
-                    attackRange = 1.4f;
-                    aggroRange = 6f;
-                    knockbackResistance = 0.20f;
-                    isBoss = false;
-                    dropMaterial = db?.GetItem("mat_mutated_root");
-                    minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 120; maxGold = 260; goldChance = 0.5f;
-                    break;
-
-                case EnemyType.CyclopsTuberMaw:
-                    displayName = "Cyclops Tuber Maw";
-                    maxHealth = 600;
-                    armor = 40;
-                    moveSpeed = 3f;
-                    contactDamage = 30;
-                    attackRate = 0.4f;
-                    attackRange = 2.4f;
-                    aggroRange = 12f;
-                    knockbackResistance = 0.35f;
-                    isBoss = true;
-                    dropMaterial = db?.GetItem("mat_cyclops_eye");
-                    minDropCount = 1; maxDropCount = 2; dropChance = 1.0f;
-                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
-                    break;
-
-                case EnemyType.TaroBrute:
-                    displayName = "Taro Brute";
-                    maxHealth = 150;
-                    armor = 15;
-                    moveSpeed = 1.5f;
-                    contactDamage = 25;
-                    attackRate = 0.5f;
-                    attackRange = 1.8f;
-                    aggroRange = 6f;
-                    knockbackResistance = 0.80f;
-                    isBoss = false;
-                    dropMaterial = db?.GetItem("mat_hardened_root");
-                    minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 120; maxGold = 260; goldChance = 0.5f;
-                    break;
-
-                case EnemyType.TaroColossus:
-                    displayName = "Taro Colossus";
-                    maxHealth = 900;
-                    armor = 55;
-                    moveSpeed = 2f;
-                    contactDamage = 45;
-                    attackRate = 0.5f;
-                    attackRange = 2.4f;
-                    aggroRange = 10f;
-                    knockbackResistance = 1.0f; // Immune to knockback
-                    isBoss = true;
-                    dropMaterial = db?.GetItem("mat_colossus_core");
-                    minDropCount = 1; maxDropCount = 1; dropChance = 1.0f;
-                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
-                    break;
-
-                case EnemyType.CornMusketeer:
-                    displayName = "Corn Musketeer";
-                    maxHealth = 85;
-                    armor = 0;
-                    moveSpeed = 2.8f;
-                    contactDamage = 15; // MVP projectile shot damage (15 DMG)
-                    attackRate = 0.5f; // 1 shot every 2 seconds
-                    attackRange = 12f; // Ranged attack range
-                    aggroRange = 16f;
-                    knockbackResistance = 0.15f;
-                    isBoss = false;
-                    dropMaterial = db?.GetItem("mat_kernel_shrapnel");
-                    minDropCount = 1; maxDropCount = 3; dropChance = 0.5f;
-                    minGold = 120; maxGold = 260; goldChance = 0.5f;
-                    break;
-
-                case EnemyType.TheRanger:
-                    displayName = "The Ranger";
-                    maxHealth = 750;
-                    armor = 30;
-                    moveSpeed = 0f; // Stationary turret
-                    contactDamage = 60;
-                    attackRate = 0.5f;
-                    attackRange = 10f;
-                    aggroRange = 15f;
-                    knockbackResistance = 1.0f; // Immune
-                    isBoss = true;
-                    dropMaterial = db?.GetItem("mat_cob_core");
-                    minDropCount = 1; maxDropCount = 2; dropChance = 1.0f;
-                    minGold = 700; maxGold = 1000; goldChance = 1.0f;
-                    break;
+                EnemyArchetypeSpec spec = EnemyArchetypeCatalog.GetSpec(enemyType);
+                displayName = spec.DisplayName;
+                maxHealth = spec.MaxHealth;
+                armor = spec.Armor;
+                moveSpeed = spec.MoveSpeed;
+                contactDamage = spec.ContactDamage;
+                attackRate = spec.AttackRate;
+                attackRange = spec.AttackRange;
+                aggroRange = spec.AggroRange;
+                knockbackResistance = spec.KnockbackResistance;
+                isBoss = spec.IsBoss;
+                ItemDatabase db = ResolveItemDatabase();
+                dropMaterial = db != null ? db.GetItem(spec.DropMaterialId) : null;
+                minDropCount = spec.MinDropCount;
+                maxDropCount = spec.MaxDropCount;
+                dropChance = spec.DropChance;
+                minGold = spec.MinGold;
+                maxGold = spec.MaxGold;
+                goldChance = spec.GoldChance;
             }
 
             originalArmor = armor;
             currentHealth = maxHealth;
-            CaptureUnscaledBaseStats();
+            _combatController.CaptureBaseStats(enemyType, maxHealth, armor, contactDamage, minGold, maxGold);
+            SyncControllerFromFields();
+
             if (tacticalEvaluator != null)
             {
                 tacticalEvaluator.OrbitMinRadius = Mathf.Max(1.4f, attackRange + 0.4f);
@@ -673,46 +690,38 @@ namespace FeaturesCombat
         {
             if (IsDead) return;
 
-            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) &&
-                cutscene != null &&
+            if (_cutsceneRef.TryResolve(out ICutsceneService cutscene) &&
                 (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
             {
                 RequestStopMovement(preserveVerticalVelocity: false);
                 return;
             }
 
-            if (poiseTracker != null)
+            _combatController.TickTimers(Time.deltaTime);
+            skillCooldownTimer = _combatController.SkillCooldownTimer;
+
+            PoiseTracker poise = _combatController.Poise;
+            if (poise.IsStaggered)
             {
-                poiseTracker.Tick(Time.deltaTime);
-                if (poiseTracker.IsStaggered)
+                if (!_wasStaggerTinted && meshRenderer != null)
                 {
-                    if (!_wasStaggerTinted && meshRenderer != null)
-                    {
-                        SetRendererColor(new Color(1f, 0.78f, 0.22f));
-                        _wasStaggerTinted = true;
-                    }
-                    return;
+                    SetRendererColor(new Color(1f, 0.78f, 0.22f));
+                    _wasStaggerTinted = true;
                 }
-                else if (_wasStaggerTinted)
-                {
-                    _wasStaggerTinted = false;
-                    if (!isPerformingSkill && !isRetreatingAndHealing && meshRenderer != null)
-                    {
-                        SetRendererColor(originalColor);
-                    }
-                }
+                return;
+            }
+            if (_wasStaggerTinted)
+            {
+                _wasStaggerTinted = false;
+                if (!isPerformingSkill && !isRetreatingAndHealing && meshRenderer != null) SetRendererColor(originalColor);
             }
 
             if (isPerformingSkill) return;
 
-            // 1. Safe Zone Anti-Penetration Bounds: Prevent monsters from entering or clipping inside the modular house interior
             if (NightBrawlManager.IsInsideHouse(transform.position))
             {
                 Vector3 safeOutdoor = NightBrawlManager.GetNearestOutdoorPosition(transform.position, 1.5f);
-                if (rb != null)
-                {
-                    rb.position = safeOutdoor;
-                }
+                if (rb != null) rb.position = safeOutdoor;
                 transform.position = safeOutdoor;
                 RequestStopMovement(preserveVerticalVelocity: false);
                 Physics.SyncTransforms();
@@ -724,157 +733,83 @@ namespace FeaturesCombat
                 return;
             }
 
-            skillCooldownTimer += Time.deltaTime;
-
             if (moraleSurgeTimer > 0f)
             {
                 moraleSurgeTimer -= Time.deltaTime;
-                if (moraleSurgeTimer <= 0f)
-                {
-                    moraleSurgeSpeedMult = 1.0f;
-                }
+                if (moraleSurgeTimer <= 0f) moraleSurgeSpeedMult = 1.0f;
             }
 
             bool isPlayerInsideHouse = NightBrawlManager.IsInsideHouse(playerTarget.position);
-            Vector3 effectiveTargetPos = isPlayerInsideHouse 
-                ? NightBrawlManager.GetNearestOutdoorPosition(playerTarget.position, 2.5f) 
+            Vector3 effectiveTargetPos = isPlayerInsideHouse
+                ? NightBrawlManager.GetNearestOutdoorPosition(playerTarget.position, 2.5f)
                 : playerTarget.position;
-
-            // Compute planar horizontal distance (Delta XZ) so large-scale bosses aren't skewed by pivot height differences (Delta Y)
-            Vector3 diffTarget = effectiveTargetPos - transform.position;
-            diffTarget.y = 0f;
-            float distToTarget = diffTarget.magnitude;
 
             Vector3 diffPlayer = playerTarget.position - transform.position;
             diffPlayer.y = 0f;
             float distToPlayer = diffPlayer.magnitude;
 
-            // During Night Brawl, monsters are always aggroed and actively pursue the player regardless of aggro range
-            bool isNightActive = (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
-                                 (NightBrawlManager.Instance != null && NightBrawlManager.Instance.IsNightBrawlActive);
-
-            bool isAggroed = isNightActive || (distToPlayer <= aggroRange && !isPlayerInsideHouse);
-
-            // Evaluate AI behavior
+            bool isAggroed = ResolveIsNightActive() || (distToPlayer <= aggroRange && !isPlayerInsideHouse);
             if (isAggroed)
             {
-                // Check low-HP retreat and heal behavior for TuberMaw
-                if (enemyType == EnemyType.TuberMaw && currentHealth <= Mathf.RoundToInt(maxHealth * 0.25f) && !isRetreatingAndHealing && Time.time >= lastRetreatHealTime + retreatHealCooldown)
+                SyncControllerFromFields();
+                if (_combatController.CanTriggerLowHealthRetreat(enemyType, isRetreatingAndHealing, Time.time, retreatHealCooldown))
                 {
-                    currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.RetreatHeal;
+                    currentTacticalState = MonsterTacticalState.RetreatHeal;
                     StartCoroutine(RoutineRetreatAndHeal());
                     return;
                 }
 
-                bool isDirectPathBlocked = !isPlayerInsideHouse && NavMesh.Raycast(transform.position, effectiveTargetPos, out NavMeshHit navHit, NavMesh.AllAreas);
-                if (!isDirectPathBlocked)
-                {
-                    LookAtTarget(effectiveTargetPos);
-                }
+                bool isDirectPathBlocked = !isPlayerInsideHouse && NavMesh.Raycast(transform.position, effectiveTargetPos, out _, NavMesh.AllAreas);
+                if (!isDirectPathBlocked) LookAtTarget(effectiveTargetPos);
 
-                // Check special skill execution when cooldown is ready (only if player is not safely indoors)
-                bool canExecuteSkill = false;
-                switch (enemyType)
+                if (EnemyArchetypeCatalog.CanExecuteSkillAtDistance(enemyType, distToPlayer) &&
+                    _combatController.IsSkillReady(GetSkillCooldown()))
                 {
-                    case EnemyType.TuberMaw:
-                        canExecuteSkill = distToPlayer >= 2.5f && distToPlayer <= 10.0f; // Gap closer
-                        break;
-                    case EnemyType.CyclopsTuberMaw:
-                        canExecuteSkill = distToPlayer <= 14.0f; // Tracking beam
-                        break;
-                    case EnemyType.TaroBrute:
-                        canExecuteSkill = distToPlayer <= 5.0f; // Root guard defensive
-                        break;
-                    case EnemyType.TaroColossus:
-                        canExecuteSkill = distToPlayer <= 7.0f; // Airborne slam
-                        break;
-                    case EnemyType.CornMusketeer:
-                        canExecuteSkill = distToPlayer >= 2.5f && distToPlayer <= 11.5f; // Kernel shot (on-screen frustum range)
-                        break;
-                    case EnemyType.TheRanger:
-                        canExecuteSkill = distToPlayer <= 16.0f; // Heavens fall
-                        break;
-                    default:
-                        canExecuteSkill = distToPlayer <= 10.0f;
-                        break;
-                }
-
-                if (canExecuteSkill && skillCooldownTimer >= GetSkillCooldown())
-                {
-                    currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.TelegraphAttack;
+                    currentTacticalState = MonsterTacticalState.TelegraphAttack;
                     TryExecuteSkill(distToPlayer);
                 }
                 else
                 {
-                    bool isRanged = (enemyType == EnemyType.CornMusketeer || enemyType == EnemyType.TheRanger);
-
-                    // Check if entity already holds an active unexpired attack token
-                    bool hasToken = (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
-                        ? NightBrawlManager.Instance.TokenDispatcher.HasToken(gameObject.GetInstanceID(), isRanged, Time.time)
+                    bool isRanged = EnemyArchetypeCatalog.IsRangedArchetype(enemyType);
+                    AttackTokenDispatcher dispatcher = ResolveTokenDispatcher();
+                    bool hasToken = dispatcher != null
+                        ? dispatcher.HasToken(gameObject.GetInstanceID(), isRanged, Time.time)
                         : true;
 
                     bool isAttackReady = (Time.time - lastAttackTime >= (1f / Mathf.Max(0.1f, attackRate))) && !isPerformingSkill && !isPlayerInsideHouse;
-
-                    // Anticipatory Token Acquisition:
-                    // If monster does not hold a token, its attack cooldown is ready, and it is within immediate combat approach (attackRange + 1.4m),
-                    // attempt to acquire an attack token so it charges directly into melee range rather than freezing in orbit!
                     float approachThreshold = Mathf.Max(2.4f, attackRange + 1.4f);
-                    if (!hasToken && isAttackReady)
+                    if (!hasToken && isAttackReady && distToPlayer <= approachThreshold && dispatcher != null)
                     {
-                        if (distToPlayer <= approachThreshold &&
-                            NightBrawlManager.Instance != null &&
-                            NightBrawlManager.Instance.TokenDispatcher != null)
-                        {
-                            var priority = isBoss ? FeaturesCombat.Core.PureLogic.AttackTokenPriority.Boss : FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion;
-                            hasToken = NightBrawlManager.Instance.TokenDispatcher.TryAcquireToken(
-                                gameObject.GetInstanceID(), isRanged, Time.time, 1.8f, priority, distToPlayer, isCommitted: false);
-                        }
+                        AttackTokenPriority priority = isBoss ? AttackTokenPriority.Boss : AttackTokenPriority.Minion;
+                        hasToken = dispatcher.TryAcquireToken(gameObject.GetInstanceID(), isRanged, Time.time, 1.8f, priority, distToPlayer, isCommitted: false);
                     }
 
-                    if (tacticalEvaluator == null)
-                    {
-                        tacticalEvaluator = new FeaturesCombat.Core.PureLogic.MonsterTacticalEvaluator();
-                    }
+                    if (tacticalEvaluator == null) tacticalEvaluator = new MonsterTacticalEvaluator();
 
                     Vector3 tacticalDir = tacticalEvaluator.EvaluateMovement(
-                        transform.position,
-                        effectiveTargetPos,
-                        distToPlayer,
-                        hasToken,
-                        isRanged,
-                        gameObject.GetInstanceID(),
-                        attackRange,
-                        isAttackReady,
-                        out currentTacticalState);
+                        transform.position, effectiveTargetPos, distToPlayer, hasToken, isRanged,
+                        gameObject.GetInstanceID(), attackRange, isAttackReady, out currentTacticalState);
 
-                    // Obstacle Gating: If an obstacle (fence, wall, closed door) blocks the direct line
-                    // to the target on the NavMesh, do not orbit against the barrier. Pathfind directly around it!
-                    if (isDirectPathBlocked && currentTacticalState == FeaturesCombat.Core.PureLogic.MonsterTacticalState.FlankOrbit)
+                    if (isDirectPathBlocked && currentTacticalState == MonsterTacticalState.FlankOrbit)
                     {
-                        currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.EngageDirect;
+                        currentTacticalState = MonsterTacticalState.EngageDirect;
                     }
 
-                    if (currentTacticalState == FeaturesCombat.Core.PureLogic.MonsterTacticalState.TangentialKite)
+                    if (currentTacticalState == MonsterTacticalState.TangentialKite)
                     {
-                        // Ranged unit evasive kiting: move along tangential evasive vector
-                        Vector3 retreatPos = transform.position + tacticalDir * 4.2f;
-                        ChaseTarget(retreatPos, 1.15f * moraleSurgeSpeedMult);
+                        ChaseTarget(transform.position + tacticalDir * 4.2f, 1.15f * moraleSurgeSpeedMult);
                     }
                     else if (!isPlayerInsideHouse && !isDirectPathBlocked && distToPlayer <= attackRange)
                     {
                         TryPerformAttack(distToPlayer);
-                        if (currentTacticalState == FeaturesCombat.Core.PureLogic.MonsterTacticalState.FlankOrbit && moveSpeed > 0f && !isBurrowed)
+                        if (currentTacticalState == MonsterTacticalState.FlankOrbit && moveSpeed > 0f && !isBurrowed)
                         {
-                            // Awaiting attack token in combat ring: actively orbit and flank instead of standing still
-                            Vector3 orbitTarget = transform.position + tacticalDir * 3.0f;
-                            ChaseTarget(orbitTarget, tacticalEvaluator.DefaultOrbitSpeedFactor * moraleSurgeSpeedMult);
+                            ChaseTarget(transform.position + tacticalDir * 3.0f, tacticalEvaluator.DefaultOrbitSpeedFactor * moraleSurgeSpeedMult);
                         }
                     }
-                    else if (currentTacticalState == FeaturesCombat.Core.PureLogic.MonsterTacticalState.FlankOrbit && moveSpeed > 0f && !isBurrowed)
+                    else if (currentTacticalState == MonsterTacticalState.FlankOrbit && moveSpeed > 0f && !isBurrowed)
                     {
-                        // Flank and circle around player in combat ring awaiting attack opportunity
-                        Vector3 orbitTarget = transform.position + tacticalDir * 3.0f;
-                        ChaseTarget(orbitTarget, tacticalEvaluator.DefaultOrbitSpeedFactor * moraleSurgeSpeedMult);
+                        ChaseTarget(transform.position + tacticalDir * 3.0f, tacticalEvaluator.DefaultOrbitSpeedFactor * moraleSurgeSpeedMult);
                     }
                     else if (moveSpeed > 0f && !isBurrowed)
                     {
@@ -884,29 +819,19 @@ namespace FeaturesCombat
             }
             else
             {
-                // Ambient Idle Wander: patrol within anchor radius instead of freezing
-                currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.IdlePatrol;
+                currentTacticalState = MonsterTacticalState.IdlePatrol;
                 if (moveSpeed > 0f)
                 {
                     if (Time.time >= nextAmbientWanderTime)
                     {
                         nextAmbientWanderTime = Time.time + UnityEngine.Random.Range(4f, 7.5f);
-                        float randomAngle = UnityEngine.Random.Range(0f, 360f);
-                        float randomDist = UnityEngine.Random.Range(0.2f, 1f);
                         if (spawnAnchorPosition == Vector3.zero) spawnAnchorPosition = transform.position;
-                        currentAmbientWanderTarget = FeaturesCombat.Core.PureLogic.MonsterTacticalEvaluator.CalculateAmbientWanderTarget(
-                            spawnAnchorPosition, 3.5f, randomAngle, randomDist);
+                        currentAmbientWanderTarget = MonsterTacticalEvaluator.CalculateAmbientWanderTarget(
+                            spawnAnchorPosition, 3.5f, UnityEngine.Random.Range(0f, 360f), UnityEngine.Random.Range(0.2f, 1f));
                     }
 
-                    float distToWander = (currentAmbientWanderTarget - transform.position).magnitude;
-                    if (distToWander > 0.6f)
-                    {
-                        ChaseTarget(currentAmbientWanderTarget, 0.35f);
-                    }
-                    else
-                    {
-                        RequestStopMovement(preserveVerticalVelocity: true);
-                    }
+                    if ((currentAmbientWanderTarget - transform.position).magnitude > 0.6f) ChaseTarget(currentAmbientWanderTarget, 0.35f);
+                    else RequestStopMovement(preserveVerticalVelocity: true);
                 }
                 else
                 {
@@ -919,72 +844,39 @@ namespace FeaturesCombat
         {
             if (rb == null || rb.isKinematic) return;
 
-            Vector3 desiredDir;
-
-            // 1. Periodically compute smart NavMesh path (repath interval)
             if (Time.time >= nextRepathTime)
             {
                 nextRepathTime = Time.time + repathInterval;
-
-                Vector3 sampleStart = transform.position;
-                if (NavMesh.SamplePosition(transform.position, out NavMeshHit hitStart, 2.0f, NavMesh.AllAreas))
-                {
-                    sampleStart = hitStart.position;
-                }
-
-                Vector3 sampleTarget = targetPos;
-                if (NavMesh.SamplePosition(targetPos, out NavMeshHit hitTarget, 3.0f, NavMesh.AllAreas))
-                {
-                    sampleTarget = hitTarget.position;
-                }
-
+                Vector3 sampleStart = NavMesh.SamplePosition(transform.position, out NavMeshHit hitStart, 2.0f, NavMesh.AllAreas) ? hitStart.position : transform.position;
+                Vector3 sampleTarget = NavMesh.SamplePosition(targetPos, out NavMeshHit hitTarget, 3.0f, NavMesh.AllAreas) ? hitTarget.position : targetPos;
                 hasValidNavPath = NavMesh.CalculatePath(sampleStart, sampleTarget, NavMesh.AllAreas, navMeshPath);
                 _pathCornerCount = (hasValidNavPath && navMeshPath != null) ? navMeshPath.GetCornersNonAlloc(_pathCornersBuffer) : 0;
-                currentPathIndex = 1; // Index 0 is the monster's current start position
+                currentPathIndex = 1;
             }
 
-            // 2. Traverse path corner waypoints if valid (Zero-GC non-alloc buffer)
+            Vector3 desiredDir;
             if (hasValidNavPath && navMeshPath != null && _pathCornerCount > 1 && navMeshPath.status != NavMeshPathStatus.PathInvalid)
             {
                 while (currentPathIndex < _pathCornerCount - 1)
                 {
                     Vector3 toCorner = _pathCornersBuffer[currentPathIndex] - transform.position;
                     toCorner.y = 0f;
-                    if (toCorner.sqrMagnitude <= cornerReachThreshold * cornerReachThreshold)
-                    {
-                        currentPathIndex++;
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    if (toCorner.sqrMagnitude <= cornerReachThreshold * cornerReachThreshold) currentPathIndex++;
+                    else break;
                 }
 
                 int targetIndex = Mathf.Min(currentPathIndex, _pathCornerCount - 1);
-                Vector3 nextCorner = _pathCornersBuffer[targetIndex];
-                desiredDir = (nextCorner - transform.position);
+                desiredDir = _pathCornersBuffer[targetIndex] - transform.position;
                 desiredDir.y = 0f;
-                if (desiredDir.sqrMagnitude > 0.01f)
-                {
-                    desiredDir.Normalize();
-                }
-                else
-                {
-                    desiredDir = (targetPos - transform.position).normalized;
-                }
+                desiredDir = desiredDir.sqrMagnitude > 0.01f ? desiredDir.normalized : (targetPos - transform.position).normalized;
             }
             else
             {
-                // Fallback: direct direction if NavMesh is unavailable or recalculating
                 desiredDir = (targetPos - transform.position).normalized;
             }
-
             desiredDir.y = 0f;
 
-            // 3. Apply Dynamic Obstacle Avoidance (Whisker Sensors) to steer around obstacles and other monsters
             Vector3 finalMoveDir = ApplyObstacleAvoidance(desiredDir);
-
-            // 4. Anti-Stuck & Physical Collider Obstacle Auto-Recovery
             float effectiveSpeed = moveSpeed * speedMultiplier;
             float deltaPos = Vector3.Distance(transform.position, lastUnstuckPosition);
             if (deltaPos < 0.08f && effectiveSpeed > 0.5f)
@@ -1018,12 +910,10 @@ namespace FeaturesCombat
                 lastUnstuckPosition = transform.position;
             }
 
-            var profile = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(enemyType);
-            Vector3 targetHorizVel = new Vector3(finalMoveDir.x * effectiveSpeed, 0f, finalMoveDir.z * effectiveSpeed);
+            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
             float accel = profile.MoveAcceleration > 0.1f ? profile.MoveAcceleration : 16f;
-            RequestHorizontalVelocity(targetHorizVel, accel, instant: false);
+            RequestHorizontalVelocity(new Vector3(finalMoveDir.x * effectiveSpeed, 0f, finalMoveDir.z * effectiveSpeed), accel, instant: false);
 
-            // Smoothly rotate monster to face its navigation movement direction at archetype turn rate
             if (finalMoveDir.sqrMagnitude > 0.01f)
             {
                 Quaternion targetRot = Quaternion.LookRotation(finalMoveDir);
@@ -1032,21 +922,15 @@ namespace FeaturesCombat
             }
         }
 
-        /// <summary>
-        /// Dynamic obstacle avoidance sensor (Whisker Raycast Avoidance).
-        /// Detects solid obstacles or nearby monsters ahead and steers movement direction
-        /// so pack movement feels organic and avoids getting stuck in tight corners.
-        /// </summary>
         private Vector3 ApplyObstacleAvoidance(Vector3 forwardMoveDir)
         {
             if (forwardMoveDir.sqrMagnitude < 0.001f) return forwardMoveDir;
 
             Vector3 origin = transform.position + Vector3.up * 0.5f;
             float checkDist = obstacleAvoidanceDistance;
-
-            // Check if a solid obstacle is directly ahead (ignore the target player character)
+            int avoidanceMask = NonAllocPhysics.GetGameplayRaycastMask();
             bool blockedForward = false;
-            int avoidanceMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask();
+
             if (Physics.SphereCast(origin, 0.35f, forwardMoveDir, out RaycastHit forwardHit, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore))
             {
                 if (playerTarget == null || (forwardHit.collider.gameObject != playerTarget.gameObject && !forwardHit.collider.transform.IsChildOf(playerTarget)))
@@ -1061,36 +945,19 @@ namespace FeaturesCombat
                 return forwardMoveDir;
             }
 
-            // Left & right whisker sensors
             Vector3 leftWhisker = Quaternion.Euler(0f, -whiskerAngle, 0f) * forwardMoveDir;
             Vector3 rightWhisker = Quaternion.Euler(0f, whiskerAngle, 0f) * forwardMoveDir;
-
             bool leftBlocked = Physics.Raycast(origin, leftWhisker, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore);
             bool rightBlocked = Physics.Raycast(origin, rightWhisker, checkDist, avoidanceMask, QueryTriggerInteraction.Ignore);
 
             Vector3 steerDir = forwardMoveDir;
-            if (!leftBlocked && rightBlocked)
-            {
-                steerDir = leftWhisker;
-            }
-            else if (leftBlocked && !rightBlocked)
-            {
-                steerDir = rightWhisker;
-            }
-            else if (!leftBlocked && !rightBlocked)
-            {
-                // Deterministic tie-breaker per instance eliminates frame-to-frame whisker zig-zagging
-                steerDir = ((gameObject.GetInstanceID() & 1) == 0) ? leftWhisker : rightWhisker;
-            }
-            else
-            {
-                // Both sensors blocked: turn more sharply (70 degrees)
-                steerDir = Quaternion.Euler(0f, 70f, 0f) * forwardMoveDir;
-            }
+            if (!leftBlocked && rightBlocked) steerDir = leftWhisker;
+            else if (leftBlocked && !rightBlocked) steerDir = rightWhisker;
+            else if (!leftBlocked && !rightBlocked) steerDir = ((gameObject.GetInstanceID() & 1) == 0) ? leftWhisker : rightWhisker;
+            else steerDir = Quaternion.Euler(0f, 70f, 0f) * forwardMoveDir;
 
             steerDir.y = 0f;
             steerDir.Normalize();
-
             smoothedAvoidanceDir = Vector3.Slerp(smoothedAvoidanceDir, steerDir, Time.deltaTime * 12f);
             return smoothedAvoidanceDir;
         }
@@ -1105,31 +972,13 @@ namespace FeaturesCombat
             }
         }
 
-        // --- IDAMAGEABLE IMPLEMENTATION ---
-
-        public void TakeDamage(int damage, Vector3 hitPoint, Vector3 hitDirection)
-        {
+        public void TakeDamage(int damage, Vector3 hitPoint, Vector3 hitDirection) =>
             TakeDamageInternal(damage, hitPoint, hitDirection, -1f, -1f, -1f);
-        }
 
-        public void TakeDamage(
-            int damage,
-            Vector3 hitPoint,
-            Vector3 hitDirection,
-            float explicitPoiseDamage,
-            float explicitKnockbackForce,
-            float explicitImpulse)
-        {
+        public void TakeDamage(int damage, Vector3 hitPoint, Vector3 hitDirection, float explicitPoiseDamage, float explicitKnockbackForce, float explicitImpulse) =>
             TakeDamageInternal(damage, hitPoint, hitDirection, explicitPoiseDamage, explicitKnockbackForce, explicitImpulse);
-        }
 
-        private void TakeDamageInternal(
-            int damage,
-            Vector3 hitPoint,
-            Vector3 hitDirection,
-            float explicitPoiseDamage,
-            float explicitKnockbackForce,
-            float explicitImpulse)
+        private void TakeDamageInternal(int damage, Vector3 hitPoint, Vector3 hitDirection, float explicitPoiseDamage, float explicitKnockbackForce, float explicitImpulse)
         {
             if (IsDead)
             {
@@ -1140,150 +989,104 @@ namespace FeaturesCombat
             bool isSpecHit = _pendingSpecEffectDamage;
             _pendingSpecEffectDamage = false;
 
-            // GodMode one-hit kill bypass
+            SyncControllerFromFields();
+            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
+            EnemyDamageResult dmgResult = _combatController.ApplyDamage(
+                damage, explicitPoiseDamage, explicitImpulse, hitDirection.magnitude,
+                IsUnstaggerable, isPerformingSkill, isBurrowed, profile.EvictTokenOnStagger, isBoss);
+            SyncFieldsFromController();
+            OnHealthChanged?.Invoke(currentHealth, maxHealth);
+
             if (damage >= 9999)
             {
-                currentHealth = 0;
-                OnHealthChanged?.Invoke(currentHealth, maxHealth);
                 _killedBySpecEffect = isSpecHit;
                 Die();
                 return;
             }
 
-            // Armor-based damage reduction
-            int effectiveDmg = Mathf.Max(1, damage - Mathf.RoundToInt(armor * 0.25f));
-            currentHealth -= effectiveDmg;
-            OnHealthChanged?.Invoke(currentHealth, maxHealth);
-
-            // Visual hit flash (Zero-GC via MaterialPropertyBlock)
             if (hitFeedback != null) hitFeedback.TriggerFlash();
 
+            if ((dmgResult.PoiseBroken || dmgResult.StaggerTier != StaggerTier.None) && !IsUnstaggerable)
+            {
+                if (isBoss) AchievementTelemetryHooks.ReportBossStaggered(enemyType.ToString());
+                if (dmgResult.ShouldEvictToken) ReleaseAllEntityTokens();
+                if (dmgResult.ShouldInterruptSkill)
+                {
+                    StopAllCoroutines();
+                    isPerformingSkill = false;
+                    isRetreatingAndHealing = false;
+                    IsTrackingLocked = false;
+                    CurrentWindupProgress = 0f;
+                    IsInRecoveryPunishWindow = false;
+                    if (isRootGuarded)
+                    {
+                        armor = originalArmor;
+                        isRootGuarded = false;
+                        SyncControllerFromFields();
+                    }
+                    if (meshRenderer != null) SetRendererColor(originalColor);
+                    if (combatTelegraph != null) combatTelegraph.Hide();
+                    if (laserSightLine != null) laserSightLine.enabled = false;
+                    OnActionInterrupted?.Invoke();
+                }
+            }
+
             Vector3 pushDir = hitDirection.sqrMagnitude > 0.001f ? hitDirection.normalized : -transform.forward;
-            var profile = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(enemyType);
             float kbRes = Mathf.Max(knockbackResistance, profile.KnockbackResistance * 0.5f);
             if (knockbackResistance >= 0.99f) kbRes = 1.0f;
 
-            // Apply tiered poise, stagger interruption, token eviction, and single-source knockback
-            if (poiseTracker != null)
+            if (rb != null && !IsUnstaggerable && kbRes < 1f)
             {
-                float poiseDmg = explicitPoiseDamage >= 0f ? explicitPoiseDamage : Mathf.Max(10f, damage * 0.75f);
-                float derivedImpulse = effectiveDmg >= 45 ? 2.1f : (effectiveDmg >= 30 ? 1.4f : 1.0f);
-                float impulse = explicitImpulse >= 0f
-                    ? Mathf.Max(explicitImpulse, derivedImpulse)
-                    : Mathf.Max(hitDirection.magnitude, derivedImpulse);
-                var staggerTier = poiseTracker.ApplyPoiseDamage(poiseDmg, impulse, out bool poiseBroken);
-
-                if ((poiseBroken || staggerTier != FeaturesCombat.Core.PureLogic.StaggerTier.None) && !IsUnstaggerable)
+                if (dmgResult.StaggerTier == StaggerTier.Knockdown)
                 {
-                    if (isBoss)
+                    float launchMag = (explicitKnockbackForce > 0f ? Mathf.Clamp(explicitKnockbackForce * 1.8f, 6f, 12f) : 10f) * (1f - kbRes);
+                    if (launchMag > 0.25f)
                     {
-                        FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportBossStaggered(enemyType.ToString());
-                    }
-                    if (profile.EvictTokenOnStagger)
-                    {
-                        if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
-                        {
-                            NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
-                        }
-                    }
-
-                    if (staggerTier >= FeaturesCombat.Core.PureLogic.StaggerTier.HeavyStagger && isPerformingSkill && !isBurrowed)
-                    {
-                        StopAllCoroutines();
-                        isPerformingSkill = false;
-                        isRetreatingAndHealing = false;
-                        IsTrackingLocked = false;
-                        CurrentWindupProgress = 0f;
-                        IsInRecoveryPunishWindow = false;
-                        if (isRootGuarded)
-                        {
-                            armor = originalArmor;
-                            isRootGuarded = false;
-                        }
-                        if (meshRenderer != null) SetRendererColor(originalColor);
-                        if (combatTelegraph != null) combatTelegraph.Hide();
-                        if (laserSightLine != null) laserSightLine.enabled = false;
-                        OnActionInterrupted?.Invoke();
+                        if (airborneHazard != null) airborneHazard.LaunchAsHazard(pushDir * launchMag + Vector3.up * 3.5f);
+                        else RequestImpulse(pushDir * launchMag + Vector3.up * 3f);
                     }
                 }
-
-                if (rb != null && !IsUnstaggerable && kbRes < 1f)
+                else
                 {
-                    if (staggerTier == FeaturesCombat.Core.PureLogic.StaggerTier.Knockdown)
+                    float baseKb = explicitKnockbackForce >= 0f
+                        ? explicitKnockbackForce
+                        : (dmgResult.StaggerTier == StaggerTier.HeavyStagger ? 6f :
+                           (dmgResult.StaggerTier == StaggerTier.MicroStagger ? 2.5f : 0f));
+                    float finalKb = baseKb * (1f - kbRes);
+                    if (finalKb > 0.05f)
                     {
-                        float launchMag = (explicitKnockbackForce > 0f ? Mathf.Clamp(explicitKnockbackForce * 1.8f, 6f, 12f) : 10f) * (1f - kbRes);
-                        if (launchMag > 0.25f)
+                        Vector3 kbImpulse = (pushDir + Vector3.up * 0.15f).normalized * finalKb;
+                        FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop();
+                        if (hitstop != null)
                         {
-                            if (airborneHazard != null)
-                            {
-                                airborneHazard.LaunchAsHazard(pushDir * launchMag + Vector3.up * 3.5f);
-                            }
-                            else
-                            {
-                                RequestImpulse(pushDir * launchMag + Vector3.up * 3f);
-                            }
+                            hitstop.QueueKnockbackOrApply(gameObject, kbImpulse);
+                            _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, 0.15f);
                         }
-                    }
-                    else
-                    {
-                        float baseKb = explicitKnockbackForce >= 0f
-                            ? explicitKnockbackForce
-                            : (staggerTier == FeaturesCombat.Core.PureLogic.StaggerTier.HeavyStagger ? 6f :
-                               (staggerTier == FeaturesCombat.Core.PureLogic.StaggerTier.MicroStagger ? 2.5f : 0f));
-                        float finalKb = baseKb * (1f - kbRes);
-                        if (finalKb > 0.05f)
+                        else if (!rb.isKinematic)
                         {
-                            Vector3 kbImpulse = (pushDir + Vector3.up * 0.15f).normalized * finalKb;
-                            if (FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
-                            {
-                                FeaturesCombat.Adapters.HitstopCoordinator.Instance.QueueKnockbackOrApply(gameObject, kbImpulse);
-                                _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, 0.15f);
-                            }
-                            else if (!rb.isKinematic)
-                            {
-                                RequestImpulse(kbImpulse);
-                            }
+                            RequestImpulse(kbImpulse);
                         }
                     }
                 }
             }
-            else if (rb != null && kbRes < 1f && !IsUnstaggerable)
-            {
-                float actualKb = (explicitKnockbackForce >= 0f ? explicitKnockbackForce : 6f) * (1f - kbRes);
-                if (actualKb > 0.05f)
-                {
-                    Vector3 kbImpulse = (pushDir + Vector3.up * 0.15f).normalized * actualKb;
-                    if (FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
-                    {
-                        FeaturesCombat.Adapters.HitstopCoordinator.Instance.QueueKnockbackOrApply(gameObject, kbImpulse);
-                        _knockbackLocomotionSuppressTimer = Mathf.Max(_knockbackLocomotionSuppressTimer, 0.15f);
-                    }
-                    else if (!rb.isKinematic)
-                    {
-                        RequestImpulse(kbImpulse);
-                    }
-                }
-            }
 
-            if (currentHealth <= 0)
+            if (dmgResult.Killed)
             {
                 _killedBySpecEffect = isSpecHit;
                 Die();
             }
         }
 
-
-
         private void Die()
         {
             currentHealth = 0;
+            SyncControllerFromFields();
             ClearPhysicsIntents();
 
             StopAllCoroutines();
             OnActionInterrupted?.Invoke();
 
-            // Immediately disable collider so dead monster doesn't block player or absorb subsequent attacks
-            var col = GetComponent<Collider>();
+            Collider col = ResolveMyCollider();
             if (col != null) col.enabled = false;
 
             if (rb != null)
@@ -1296,39 +1099,25 @@ namespace FeaturesCombat
             if (combatTelegraph != null) combatTelegraph.Hide();
             if (laserSightLine != null) laserSightLine.enabled = false;
 
-            // Trigger visceral monster defeat sound & burst VFX
-            if (FeaturesCombat.Adapters.CombatHitVfxEngine.Instance != null)
-            {
-                FeaturesCombat.Adapters.CombatHitVfxEngine.Instance.TriggerMonsterDefeated(transform.position, Vector3.up);
-            }
+            FeaturesCombat.Adapters.CombatHitVfxEngine hitVfx = ResolveHitVfx();
+            if (hitVfx != null) hitVfx.TriggerMonsterDefeated(transform.position, Vector3.up);
 
-            if (FeaturesCombat.Adapters.HitstopCoordinator.HasInstance && FeaturesCombat.Adapters.HitstopCoordinator.Instance != null)
-            {
-                FeaturesCombat.Adapters.HitstopCoordinator.Instance.Unregister(gameObject);
-            }
+            FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop(requireActiveInstance: true);
+            if (hitstop != null) hitstop.Unregister(gameObject);
+
             if (airborneHazard != null) airborneHazard.DeactivateHazard();
-            if (NightBrawlManager.Instance != null && NightBrawlManager.Instance.TokenDispatcher != null)
-            {
-                NightBrawlManager.Instance.TokenDispatcher.ReleaseAllForEntity(gameObject.GetInstanceID());
-            }
+            ReleaseAllEntityTokens();
 
-            // Process Loot Drops (Task 4.1 Refactor: Delegated to modular handler)
             EnemyLootDropHandler.ProcessDeathDrops(this);
 
             OnAnyEnemyDied?.Invoke(this);
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportEnemyDefeated(enemyType.ToString(), isBoss, _killedBySpecEffect);
-            ServiceLocator.Resolve<IDailyEconomyService>()?.RecordMonsterSlain();
+            AchievementTelemetryHooks.ReportEnemyDefeated(enemyType.ToString(), isBoss, _killedBySpecEffect);
+            if (_dailyEconomyRef.TryResolve(out IDailyEconomyService econ)) econ.RecordMonsterSlain();
 
             if (Application.isPlaying)
             {
-                if (EnemyObjectPool.Instance != null)
-                {
-                    StartCoroutine(RoutineReturnToPool(0.04f));
-                }
-                else
-                {
-                    Destroy(gameObject, 0.04f);
-                }
+                if (ResolveEnemyPool() != null) StartCoroutine(RoutineReturnToPool(0.04f));
+                else Destroy(gameObject, 0.04f);
             }
             else
             {
@@ -1339,20 +1128,18 @@ namespace FeaturesCombat
         private IEnumerator RoutineReturnToPool(float delay)
         {
             yield return new WaitForSeconds(delay);
-            if (EnemyObjectPool.Instance != null)
+            EnemyObjectPool pool = ResolveEnemyPool();
+            if (pool != null)
             {
-                EnemyObjectPool.Instance.ReturnToPool(this);
+                pool.ReturnToPool(this);
+            }
+            else if (Application.isPlaying)
+            {
+                Destroy(gameObject);
             }
             else
             {
-                if (Application.isPlaying)
-                {
-                    Destroy(gameObject);
-                }
-                else
-                {
-                    DestroyImmediate(gameObject);
-                }
+                DestroyImmediate(gameObject);
             }
         }
 
@@ -1361,30 +1148,24 @@ namespace FeaturesCombat
         /// </summary>
         public void ResetEnemyState()
         {
-            currentHealth = maxHealth;
+            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
+            float maxP = enemyData != null ? enemyData.maxPoise : profile.MaxPoise;
+            float regenR = enemyData != null ? enemyData.poiseRegenRate : profile.PoiseRegenRate;
+            float regenD = enemyData != null ? enemyData.poiseRegenDelay : profile.PoiseRegenDelay;
+            bool hasSA = enemyData != null ? enemyData.hasSuperArmor : profile.InnateSuperArmor;
+
+            EnemyDayScaleResult resetStats = _combatController.ResetForPool(enemyType, maxP, regenR, regenD, hasSA);
+            SyncFieldsFromController();
+            contactDamage = resetStats.ScaledContactDamage;
+            minGold = resetStats.ScaledMinGold;
+            maxGold = resetStats.ScaledMaxGold;
+
             isPerformingSkill = false;
             IsUnstaggerable = false;
             isBurrowed = false;
             isRootGuarded = false;
             isSummonedMinion = false;
-            IsEliteSurge = false;
-            BossCoreDropCount = 1;
-            armor = originalArmor;
-            if (_hasCapturedBaseStats && _baseCapturedType == enemyType)
-            {
-                maxHealth = _baseMaxHealth;
-                armor = _baseArmor;
-                originalArmor = _baseArmor;
-                contactDamage = _baseContactDamage;
-                minGold = _baseMinGold;
-                maxGold = _baseMaxGold;
-                currentHealth = maxHealth;
-            }
-            _dayDamageScale = 1.0f;
-            skillCooldownTimer = 0f;
-            lastAttackTime = 0f;
             isRetreatingAndHealing = false;
-            lastRetreatHealTime = -99f;
             IsTrackingLocked = false;
             LockedStrikeDirection = transform.forward;
             CurrentWindupProgress = 0f;
@@ -1400,16 +1181,14 @@ namespace FeaturesCombat
             currentAmbientWanderTarget = transform.position;
             moraleSurgeTimer = 0f;
             moraleSurgeSpeedMult = 1.0f;
-            currentTacticalState = FeaturesCombat.Core.PureLogic.MonsterTacticalState.IdlePatrol;
-            if (navMeshPath != null)
-            {
-                navMeshPath.ClearCorners();
-            }
+            currentTacticalState = MonsterTacticalState.IdlePatrol;
+            if (navMeshPath != null) navMeshPath.ClearCorners();
+
             StopAllCoroutines();
             OnActionInterrupted?.Invoke();
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
-            var col = GetComponent<Collider>();
+            Collider col = ResolveMyCollider();
             if (col != null) col.enabled = true;
 
             if (rb != null)
@@ -1423,37 +1202,13 @@ namespace FeaturesCombat
             }
             Physics.SyncTransforms();
 
-            if (meshRenderer != null)
-            {
-                SetRendererColor(originalColor);
-            }
+            if (meshRenderer != null) SetRendererColor(originalColor);
 
             EnsureTelegraphElements();
             if (combatTelegraph != null) combatTelegraph.Hide();
             if (laserSightLine != null) laserSightLine.enabled = false;
 
-            transform.localScale = enemyType switch
-            {
-                EnemyType.TuberMaw => new Vector3(0.9f, 0.9f, 0.9f),
-                EnemyType.CyclopsTuberMaw => new Vector3(2.2f, 2.4f, 2.2f),
-                EnemyType.TaroBrute => new Vector3(1.2f, 1.5f, 1.2f),
-                EnemyType.TaroColossus => new Vector3(2.6f, 3.2f, 2.6f),
-                EnemyType.CornMusketeer => new Vector3(0.7f, 1.4f, 0.7f),
-                EnemyType.TheRanger => new Vector3(1.8f, 3.5f, 1.8f),
-                _ => Vector3.one
-            };
-        }
-
-        private void CaptureUnscaledBaseStats()
-        {
-            _baseCapturedType = enemyType;
-            _baseMaxHealth = maxHealth;
-            _baseArmor = armor;
-            _baseContactDamage = contactDamage;
-            _baseMinGold = minGold;
-            _baseMaxGold = maxGold;
-            _dayDamageScale = 1.0f;
-            _hasCapturedBaseStats = true;
+            transform.localScale = EnemyArchetypeCatalog.GetDefaultScale(enemyType);
         }
 
         /// <summary>
@@ -1462,79 +1217,46 @@ namespace FeaturesCombat
         /// </summary>
         public void ApplyDayScaling(int day)
         {
-            if (!_hasCapturedBaseStats || _baseCapturedType != enemyType)
+            if (!_combatController.HasCapturedBaseFor(enemyType))
             {
                 InitializeStatsByType();
             }
 
             var profile = Wave.EnemyDayScalingEvaluator.Evaluate(day);
-            maxHealth = Mathf.Max(1, Mathf.RoundToInt(_baseMaxHealth * profile.HealthMultiplier));
-            armor = Mathf.Max(0, Mathf.RoundToInt(_baseArmor * profile.ArmorMultiplier));
-            originalArmor = armor;
-            contactDamage = Mathf.Max(1, Mathf.RoundToInt(_baseContactDamage * profile.DamageMultiplier));
-            minGold = Mathf.Max(0, Mathf.RoundToInt(_baseMinGold * profile.GoldMultiplier));
-            maxGold = Mathf.Max(minGold, Mathf.RoundToInt(_baseMaxGold * profile.GoldMultiplier));
-            _dayDamageScale = profile.DamageMultiplier;
-            currentHealth = maxHealth;
+            EnemyDayScaleResult scaled = _combatController.ApplyDayScaling(
+                profile.HealthMultiplier, profile.ArmorMultiplier, profile.DamageMultiplier, profile.GoldMultiplier);
+            SyncFieldsFromController();
+            contactDamage = scaled.ScaledContactDamage;
+            minGold = scaled.ScaledMinGold;
+            maxGold = scaled.ScaledMaxGold;
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 
-        /// <summary>
-        /// Sets the renderer color using MaterialPropertyBlock without duplicating materials.
-        /// Preserves SRP Batcher compatibility and prevents pink/magenta rendering.
-        /// </summary>
         private void SetRendererColor(Color color)
         {
             if (meshRenderer == null || mpb == null) return;
             meshRenderer.GetPropertyBlock(mpb);
             mpb.SetColor("_BaseColor", color);
-            mpb.SetColor("_Color", color); // Fallback for standard shaders
+            mpb.SetColor("_Color", color);
             meshRenderer.SetPropertyBlock(mpb);
         }
 
-        private void OnDestroy()
-        {
-            OnAnyEnemyDied -= HandlePackMemberDied;
-            if (FeaturesCombat.UI.EnemyHealthBarManager.Instance != null)
-            {
-                FeaturesCombat.UI.EnemyHealthBarManager.Instance.HandleEnemyDied(this);
-            }
-            if (isBoss && FeaturesCombat.UI.BossHealthBarManager.Instance != null)
-            {
-                FeaturesCombat.UI.BossHealthBarManager.Instance.HandleEnemyDied(this);
-            }
-        }
-
-        /// <summary>
-        /// Responds to the demise of a nearby pack member, triggering a brief adrenaline surge.
-        /// </summary>
         private void HandlePackMemberDied(EnemyBase fallen)
         {
             if (fallen == null || fallen == this || IsDead) return;
-
-            float distSq = (fallen.transform.position - transform.position).sqrMagnitude;
-            if (distSq <= 64f) // Within 8.0m radius
-            {
-                TriggerMoraleSurge(2.5f, 1.15f);
-            }
+            if ((fallen.transform.position - transform.position).sqrMagnitude <= 64f) TriggerMoraleSurge(2.5f, 1.15f);
         }
 
-        /// <summary>
-        /// Activates a pack morale surge granting a temporary movement and reaction boost.
-        /// </summary>
         public void TriggerMoraleSurge(float duration = 2.5f, float speedMultiplier = 1.15f)
         {
             if (IsDead) return;
             moraleSurgeTimer = duration;
             moraleSurgeSpeedMult = Mathf.Max(moraleSurgeSpeedMult, speedMultiplier);
-            nextRepathTime = 0f; // Immediate repath to re-engage aggressively
+            nextRepathTime = 0f;
 
-            if (FloatingCombatTextManager.Instance != null && !isBoss)
+            if (!isBoss)
             {
-                FloatingCombatTextManager.Instance.SpawnText(
-                    transform.position + Vector3.up * 1.5f,
-                    "Surge!",
-                    new Color(1f, 0.45f, 0.15f, 0.9f));
+                SpawnFloatingText(transform.position + Vector3.up * 1.5f, "Surge!", new Color(1f, 0.45f, 0.15f, 0.9f));
             }
         }
     }
