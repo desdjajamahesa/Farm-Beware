@@ -1,14 +1,18 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using FarmBeware.Core.Runtime;
+using FeaturesCombat.Core.PureLogic;
+using FeaturesCombat.Wave;
 using FeaturesTime.UI;
 
 namespace FeaturesCombat
 {
     /// <summary>
     /// Manager pengontrol gelombang pertempuran malam hari (Night Brawl) untuk kampanye 100-Day Greenhollow & Heartroot (V0.4).
+    /// Thin MonoBehaviour adapter delegating wave pacing, quotas, and state reset to NightBrawlWaveOrchestrator.
     /// </summary>
     public class NightBrawlManager : MonoBehaviour
     {
@@ -36,8 +40,8 @@ namespace FeaturesCombat
             set => _instance = value;
         }
 
-        public FeaturesCombat.Core.PureLogic.AttackTokenDispatcher TokenDispatcher { get; private set; } =
-            new FeaturesCombat.Core.PureLogic.AttackTokenDispatcher() { MinCommitStaggerSec = 0.28f };
+        public AttackTokenDispatcher TokenDispatcher { get; private set; } =
+            new AttackTokenDispatcher() { MinCommitStaggerSec = 0.28f };
 
         [Header("Arena Center & Spawn Bounds")]
         [SerializeField] private Vector3 arenaCenter = new Vector3(21f, 0.5f, 36f);
@@ -46,9 +50,9 @@ namespace FeaturesCombat
         [Tooltip("Spawn points located at the front entrance gate area.")]
         [SerializeField] private Vector3[] frontGateSpawnPoints = new Vector3[3]
         {
-            new Vector3(37.4f, 0.08f, 64.2f), // Point 1: Left
-            new Vector3(21.9f, 0.08f, 64.6f), // Point 2: Center
-            new Vector3(14.5f, 0.08f, 64.5f)  // Point 3: Right (clear of Roadside_Tree_01_Pine)
+            new Vector3(37.4f, 0.08f, 64.2f),
+            new Vector3(21.9f, 0.08f, 64.6f),
+            new Vector3(14.5f, 0.08f, 64.5f)
         };
 
         [Tooltip("Optional transform anchors in the scene. If assigned or found under MonsterSpawnPoints, their positions will override frontGateSpawnPoints.")]
@@ -62,84 +66,7 @@ namespace FeaturesCombat
         public float SpawnScatterRadius => spawnScatterRadius;
 
         private Transform _cachedMonsterSpawnPointsRoot;
-
-        /// <summary>
-        /// Collects all active spawn points from MonsterSpawnPoints (and its children) or frontGateSpawnTransforms.
-        /// Respects 100% of scene-configured spawn positions.
-        /// </summary>
-        public List<Vector3> GetAllActiveSpawnPoints()
-        {
-            var points = new List<Vector3>();
-
-            // 1. Resolve and cache MonsterSpawnPoints root transform in the scene hierarchy
-            if (_cachedMonsterSpawnPointsRoot == null)
-            {
-                var mspObj = GameObject.Find("MonsterSpawnPoints");
-                if (mspObj != null)
-                {
-                    _cachedMonsterSpawnPointsRoot = mspObj.transform;
-                }
-            }
-
-            if (_cachedMonsterSpawnPointsRoot != null && _cachedMonsterSpawnPointsRoot.gameObject.activeInHierarchy)
-            {
-                if (_cachedMonsterSpawnPointsRoot.childCount > 0)
-                {
-                    for (int i = 0; i < _cachedMonsterSpawnPointsRoot.childCount; i++)
-                    {
-                        var child = _cachedMonsterSpawnPointsRoot.GetChild(i);
-                        if (child != null && child.gameObject.activeInHierarchy)
-                        {
-                            points.Add(child.position);
-                        }
-                    }
-                }
-                else
-                {
-                    points.Add(_cachedMonsterSpawnPointsRoot.position);
-                }
-            }
-
-            // 2. Fallback to Inspector-assigned frontGateSpawnTransforms if none were found
-            if (points.Count == 0 && frontGateSpawnTransforms != null && frontGateSpawnTransforms.Length > 0)
-            {
-                for (int i = 0; i < frontGateSpawnTransforms.Length; i++)
-                {
-                    if (frontGateSpawnTransforms[i] != null)
-                    {
-                        points.Add(frontGateSpawnTransforms[i].position);
-                    }
-                }
-            }
-
-            // 3. Fallback default jika masih kosong
-            if (points.Count == 0)
-            {
-                if (frontGateSpawnPoints != null && frontGateSpawnPoints.Length > 0)
-                {
-                    points.AddRange(frontGateSpawnPoints);
-                }
-                else
-                {
-                    points.Add(new Vector3(37.4f, 0.08f, 64.2f));
-                    points.Add(new Vector3(21.9f, 0.08f, 64.6f));
-                    points.Add(new Vector3(14.5f, 0.08f, 64.5f));
-                }
-            }
-
-            return points;
-        }
-
-        public Vector3 GetSpawnPoint(int index)
-        {
-            var points = GetAllActiveSpawnPoints();
-            if (points != null && points.Count > 0)
-            {
-                int safeIndex = Mathf.Clamp(index, 0, points.Count - 1);
-                return points[safeIndex];
-            }
-            return new Vector3(21.9f, 0.08f, 64.6f);
-        }
+        private readonly List<Vector3> _spawnPointsBuffer = new List<Vector3>(8);
 
         [Header("Wave Progress")]
         [SerializeField] private int currentDay = 1;
@@ -158,190 +85,63 @@ namespace FeaturesCombat
         public float SpawnIntervalMax => spawnIntervalMax;
         public float WaveIntermissionDelay => waveIntermissionDelay;
 
-        private readonly List<EnemyBase> activeEnemies = new List<EnemyBase>();
-        private readonly List<EnemyType> _pendingWaveSpawns = new List<EnemyType>();
-        private readonly Wave.WaveProgressionEngine waveEngine = new Wave.WaveProgressionEngine();
-        private bool isWaveInProgress = false;
-        private bool isSpawningWave = false;
-        private bool _hasNight1CutscenePlayed = false;
+        private readonly List<EnemyBase> activeEnemies = new List<EnemyBase>(16);
+        private readonly NightBrawlWaveOrchestrator _orchestrator = new NightBrawlWaveOrchestrator();
         private Coroutine intermissionCoroutine;
         private Coroutine spawnCoroutine;
         private Coroutine _night1CutsceneWaitingRoutine;
 
-        public bool HasNight1CutscenePlayed => _hasNight1CutscenePlayed;
-        public bool IsOverdriveNightActive { get; private set; }
+        private CachedServiceRef<ITimeService> _timeServiceRef;
+        private CachedServiceRef<TimeManager> _timeManagerRef;
+        private CachedServiceRef<IStorylineQuery> _storylineQueryRef;
+        private CachedServiceRef<ICutsceneService> _cutsceneRef;
+        private CachedServiceRef<INarrativeFactBoard> _narrativeFactsRef;
+        private CachedServiceRef<IPlayerLocomotionService> _playerLocomotionRef;
+        private CachedServiceRef<IFloatingTextService> _floatingTextRef;
+        private CachedServiceRef<IFarmingService> _farmingRef;
+        private CachedServiceRef<IWalletService> _walletRef;
+        private CachedServiceRef<IModalStackService> _modalStackRef;
+        private CachedServiceRef<CombatPhaseTrackerUI> _trackerUiRef;
+        private CachedServiceRef<EnemyObjectPool> _enemyPoolRef;
+        private CachedServiceRef<Projectiles.CombatProjectilePool> _projPoolRef;
+        private CachedServiceRef<UI.EnemyHealthBarManager> _enemyHpBarRef;
+        private CachedServiceRef<UI.BossHealthBarManager> _bossHpBarRef;
+        private CachedServiceRef<InventoryManagerUI> _inventoryUiRef;
+
+        private static readonly RaycastHit[] _spawnRayHits = new RaycastHit[16];
+        private static readonly Collider[] _spawnObstacleHits = new Collider[16];
+
+        public const float IntermissionSkipGraceDelay = 0.6f;
+
+        public event Action<EnemyBase> OnEnemySpawned;
+        public event Action<EnemyBase> OnEnemyDied;
+
+        public IReadOnlyList<EnemyBase> ActiveEnemies => activeEnemies;
+        public IReadOnlyList<EnemyType> PendingWaveSpawns => _orchestrator.PendingSpawns;
+        public int ActiveEnemiesCount => activeEnemies.Count;
+        public bool IsNightBrawlActive => _orchestrator.IsWaveInProgress;
+        public bool IsSpawningWave => _orchestrator.IsSpawningWave;
+        public WaveProgressionEngine WaveEngine => _orchestrator.WaveEngine;
+        public int CurrentWave => currentWave;
+        public int TotalWaves => totalWaves;
+        public bool HasNight1CutscenePlayed => _orchestrator.HasNight1CutscenePlayed;
+        public bool IsOverdriveNightActive
+        {
+            get => _orchestrator.IsOverdriveNightActive;
+            private set => _orchestrator.IsOverdriveNightActive = value;
+        }
 
         public NightEncounterPhase CurrentEncounterPhase
         {
             get
             {
                 if (_night1CutsceneWaitingRoutine != null) return NightEncounterPhase.WaitingForCutscene;
-                if (isSpawningWave) return NightEncounterPhase.SpawningWave;
-                if (intermissionCoroutine != null || _isIntermissionActive) return NightEncounterPhase.InterWaveRest;
-                if (isWaveInProgress || activeEnemies.Count > 0) return NightEncounterPhase.WaveCombatActive;
+                if (_orchestrator.IsSpawningWave) return NightEncounterPhase.SpawningWave;
+                if (intermissionCoroutine != null || _orchestrator.IsIntermissionActive) return NightEncounterPhase.InterWaveRest;
+                if (_orchestrator.IsWaveInProgress || activeEnemies.Count > 0) return NightEncounterPhase.WaveCombatActive;
                 if (currentWave >= totalWaves && totalWaves > 0 && currentWave > 0) return NightEncounterPhase.EncounterCleared;
                 return NightEncounterPhase.DaytimeDormant;
             }
-        }
-
-        public void SetOverdriveNightActive(bool active)
-        {
-            IsOverdriveNightActive = active;
-        }
-
-        /// <summary>
-        /// Attempts to arm Bio-Catalyst Night Overdrive by consuming 2 monster materials.
-        /// Enables 50% nocturnal crop growth, automatic Clean Harvest purification, +25% gold, and +30% material drops.
-        /// </summary>
-        public bool TryActivateNightOverdrive(InventoryComponent playerInv = null)
-        {
-            if (playerInv == null)
-            {
-                var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
-                if (player != null) playerInv = player.GetComponent<InventoryComponent>();
-            }
-
-            int availableCatalysts = 0;
-            if (playerInv != null && playerInv.slots != null)
-            {
-                for (int i = 0; i < playerInv.slots.Count; i++)
-                {
-                    var slot = playerInv.slots[i];
-                    if (slot != null && !slot.IsEmpty && slot.item != null)
-                    {
-                        if (slot.item.category == ItemCategory.Material ||
-                            (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", System.StringComparison.OrdinalIgnoreCase)))
-                        {
-                            availableCatalysts += slot.quantity;
-                        }
-                    }
-                }
-            }
-
-            if (!Core.PureLogic.NightOverdriveEvaluator.CanActivateOverdrive(IsOverdriveNightActive, availableCatalysts))
-            {
-                return false;
-            }
-
-            int remainingToConsume = Core.PureLogic.NightOverdriveEvaluator.RequiredCatalystMaterialCount;
-            if (playerInv != null && playerInv.slots != null)
-            {
-                for (int i = 0; i < playerInv.slots.Count && remainingToConsume > 0; i++)
-                {
-                    var slot = playerInv.slots[i];
-                    if (slot != null && !slot.IsEmpty && slot.item != null)
-                    {
-                        if (slot.item.category == ItemCategory.Material ||
-                            (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", System.StringComparison.OrdinalIgnoreCase)))
-                        {
-                            int take = Mathf.Min(slot.quantity, remainingToConsume);
-                            slot.quantity -= take;
-                            if (slot.quantity <= 0) { slot.item = null; slot.quantity = 0; }
-                            remainingToConsume -= take;
-                        }
-                    }
-                }
-                playerInv.OnInventoryChanged?.Invoke();
-            }
-
-            IsOverdriveNightActive = true;
-
-            if (FloatingCombatTextManager.Instance != null)
-            {
-                var player = GameObject.FindWithTag("Player");
-                Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
-                FloatingCombatTextManager.Instance.SpawnText(
-                    notifPos,
-                    "BIO-CATALYST OVERDRIVE ARMED! (+50% Night Growth & Clean Harvest)",
-                    new Color(1f, 0.45f, 0.15f));
-            }
-
-            return true;
-        }
-
-        public void ResetNight1CutsceneState()
-        {
-            _hasNight1CutscenePlayed = false;
-        }
-
-        /// <summary>
-        /// Configures the staggered spawn interval bounds with strict [6f, 10f] design envelope enforcement.
-        /// </summary>
-        public void SetSpawnIntervals(float min, float max)
-        {
-            spawnIntervalMin = Mathf.Clamp(min, 1.0f, 5.0f);
-            spawnIntervalMax = Mathf.Clamp(max, spawnIntervalMin, 5.0f);
-        }
-
-        private float _intermissionElapsedTime = 0f;
-        private bool _isIntermissionActive = false;
-        private bool _intermissionSkipAwarded = false;
-        private int _elitesSpawnedTonight = 0;
-        public const float IntermissionSkipGraceDelay = 0.6f;
-
-        public bool CanAcceptIntermissionSkipInput()
-        {
-            return CurrentEncounterPhase == NightEncounterPhase.InterWaveRest &&
-                   _intermissionElapsedTime >= IntermissionSkipGraceDelay;
-        }
-
-        public bool TryConsumeIntermissionSkipBonus(FarmBeware.Core.Runtime.IWalletService wallet = null)
-        {
-            if (_intermissionSkipAwarded || !CanAcceptIntermissionSkipInput()) return false;
-            _intermissionSkipAwarded = true;
-            wallet ??= FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IWalletService>();
-            wallet?.AddGold(Wave.WaveProgressionEngine.SkipIntermissionGoldBonus);
-            return true;
-        }
-
-        public void SetIntermissionStateForTest(bool active, float elapsedSeconds, bool resetAwardFlag = true)
-        {
-            _isIntermissionActive = active;
-            _intermissionElapsedTime = Mathf.Max(0f, elapsedSeconds);
-            if (resetAwardFlag) _intermissionSkipAwarded = false;
-        }
-
-        private void ValidateSpawnIntervals()
-        {
-            if (waveIntermissionDelay < Wave.WaveProgressionEngine.NormalIntermissionSeconds)
-            {
-                waveIntermissionDelay = Wave.WaveProgressionEngine.NormalIntermissionSeconds;
-            }
-            // Auto-migrate legacy 15s-20s serialized scene values to the 6-10s specification
-            if (spawnIntervalMin > 4.0f || spawnIntervalMin < 1.0f)
-            {
-                spawnIntervalMin = 2.0f;
-            }
-            if (spawnIntervalMax > 5.0f || spawnIntervalMax < 1.0f)
-            {
-                spawnIntervalMax = 3.5f;
-            }
-            if (spawnIntervalMin > spawnIntervalMax)
-            {
-                spawnIntervalMin = spawnIntervalMax;
-            }
-        }
-
-        public event System.Action<EnemyBase> OnEnemySpawned;
-        public event System.Action<EnemyBase> OnEnemyDied;
-        public IReadOnlyList<EnemyBase> ActiveEnemies => activeEnemies;
-        public IReadOnlyList<EnemyType> PendingWaveSpawns => _pendingWaveSpawns;
-        public int ActiveEnemiesCount => activeEnemies.Count;
-        public bool IsNightBrawlActive => isWaveInProgress;
-        public bool IsSpawningWave => isSpawningWave;
-        public Wave.WaveProgressionEngine WaveEngine => waveEngine;
-        public int CurrentWave => currentWave;
-        public int TotalWaves => totalWaves;
-
-        private void StopSpawnCoroutine()
-        {
-            if (spawnCoroutine != null)
-            {
-                StopCoroutine(spawnCoroutine);
-                spawnCoroutine = null;
-            }
-            isSpawningWave = false;
-            _pendingWaveSpawns.Clear();
         }
 
         private void Awake()
@@ -356,114 +156,362 @@ namespace FeaturesCombat
             ValidateSpawnIntervals();
         }
 
-        private void OnValidate()
-        {
-            ValidateSpawnIntervals();
-        }
+        private void OnValidate() => ValidateSpawnIntervals();
 
         private void OnEnable()
         {
-            if (TimeManager.Instance != null)
+            TimeManager tm = ResolveTimeManager();
+            if (tm != null)
             {
-                TimeManager.Instance.OnPhaseChanged += HandlePhaseChanged;
-                TimeManager.Instance.OnDayChanged += HandleDayChanged;
+                tm.OnPhaseChanged -= HandlePhaseChanged;
+                tm.OnPhaseChanged += HandlePhaseChanged;
+                tm.OnDayChanged -= HandleDayChanged;
+                tm.OnDayChanged += HandleDayChanged;
             }
+            EnemyBase.OnAnyEnemyDied -= HandleEnemyDied;
             EnemyBase.OnAnyEnemyDied += HandleEnemyDied;
 
-            waveEngine.OnWaveStarted += HandleWaveStarted;
-            waveEngine.OnWaveCompleted += HandleWaveCompleted;
-            waveEngine.OnAllWavesCleared += HandleAllWavesCleared;
-            waveEngine.OnEnemiesRemainingChanged += HandleEnemiesRemainingChanged;
+            WaveProgressionEngine engine = _orchestrator.WaveEngine;
+            engine.OnWaveStarted -= HandleWaveStarted;
+            engine.OnWaveStarted += HandleWaveStarted;
+            engine.OnWaveCompleted -= HandleWaveCompleted;
+            engine.OnWaveCompleted += HandleWaveCompleted;
+            engine.OnAllWavesCleared -= HandleAllWavesCleared;
+            engine.OnAllWavesCleared += HandleAllWavesCleared;
+            engine.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
+            engine.OnEnemiesRemainingChanged += HandleEnemiesRemainingChanged;
         }
 
         private void OnDisable()
         {
-            if (TimeManager.Instance != null)
+            if (_timeManagerRef.HasLiveValue)
             {
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
+                TimeManager tm = _timeManagerRef.Resolve();
+                if (tm != null)
+                {
+                    tm.OnPhaseChanged -= HandlePhaseChanged;
+                    tm.OnDayChanged -= HandleDayChanged;
+                }
             }
             EnemyBase.OnAnyEnemyDied -= HandleEnemyDied;
 
-            waveEngine.OnWaveStarted -= HandleWaveStarted;
-            waveEngine.OnWaveCompleted -= HandleWaveCompleted;
-            waveEngine.OnAllWavesCleared -= HandleAllWavesCleared;
-            waveEngine.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
+            WaveProgressionEngine engine = _orchestrator.WaveEngine;
+            engine.OnWaveStarted -= HandleWaveStarted;
+            engine.OnWaveCompleted -= HandleWaveCompleted;
+            engine.OnAllWavesCleared -= HandleAllWavesCleared;
+            engine.OnEnemiesRemainingChanged -= HandleEnemiesRemainingChanged;
 
             StopSpawnCoroutine();
+            StopIntermissionCoroutine();
+            StopCutsceneWaitingRoutine();
+            _orchestrator.EndIntermission();
+            ClearCachedServices();
+        }
 
-            if (_night1CutsceneWaitingRoutine != null)
-            {
-                StopCoroutine(_night1CutsceneWaitingRoutine);
-                _night1CutsceneWaitingRoutine = null;
-            }
+        private void OnDestroy()
+        {
+            ClearCachedServices();
+            if (_instance == this) _instance = null;
+        }
 
-            if (intermissionCoroutine != null)
+        private void ClearCachedServices()
+        {
+            _timeServiceRef.Clear();
+            _timeManagerRef.Clear();
+            _storylineQueryRef.Clear();
+            _cutsceneRef.Clear();
+            _narrativeFactsRef.Clear();
+            _playerLocomotionRef.Clear();
+            _floatingTextRef.Clear();
+            _farmingRef.Clear();
+            _walletRef.Clear();
+            _modalStackRef.Clear();
+            _trackerUiRef.Clear();
+            _enemyPoolRef.Clear();
+            _projPoolRef.Clear();
+            _enemyHpBarRef.Clear();
+            _bossHpBarRef.Clear();
+            _inventoryUiRef.Clear();
+        }
+
+        private TimeManager ResolveTimeManager() =>
+            _timeManagerRef.ResolveOrFallback(() => TimeManager.Instance);
+
+        private CombatPhaseTrackerUI ResolveTrackerUI() =>
+            _trackerUiRef.ResolveOrFallback(() => CombatPhaseTrackerUI.Instance);
+
+        private EnemyObjectPool ResolveEnemyPool() =>
+            _enemyPoolRef.ResolveOrFallback(() => EnemyObjectPool.Instance);
+
+        private Projectiles.CombatProjectilePool ResolveProjectilePool() =>
+            _projPoolRef.ResolveOrFallback(() => Projectiles.CombatProjectilePool.Instance);
+
+        private UI.EnemyHealthBarManager ResolveEnemyHealthBarManager() =>
+            _enemyHpBarRef.ResolveOrFallback(() => UI.EnemyHealthBarManager.Instance);
+
+        private UI.BossHealthBarManager ResolveBossHealthBarManager() =>
+            _bossHpBarRef.ResolveOrFallback(() => UI.BossHealthBarManager.Instance);
+
+        private InventoryManagerUI ResolveInventoryUI() =>
+            _inventoryUiRef.ResolveOrFallback(() => InventoryManagerUI.Instance);
+
+        private bool ResolveHasActiveModal()
+        {
+            IModalStackService stack = _modalStackRef.ResolveOrFallback(
+                () => ModalStackManager.HasInstance ? ModalStackManager.Instance : null);
+            return stack != null && stack.HasActiveModal;
+        }
+
+        private GameObject ResolvePlayerGameObject()
+        {
+            if (_playerLocomotionRef.TryResolve(out IPlayerLocomotionService loc) && loc.Transform != null)
             {
-                StopCoroutine(intermissionCoroutine);
-                intermissionCoroutine = null;
+                return loc.Transform.gameObject;
             }
-            _isIntermissionActive = false;
-            _intermissionSkipAwarded = false;
+            GameObject tagged = GameObject.FindWithTag("Player");
+            if (tagged != null) return tagged;
+            return GameObject.Find("Player");
+        }
+
+        private void SpawnFloatingNotice(Vector3 fallbackOffset, string message, Color color)
+        {
+            if (!_floatingTextRef.TryResolve(out IFloatingTextService textService)) return;
+            GameObject player = ResolvePlayerGameObject();
+            Vector3 pos = player != null ? player.transform.position + fallbackOffset : arenaCenter;
+            textService.SpawnText(pos, message, color);
+        }
+
+        private void SyncWaveFieldsFromOrchestrator()
+        {
+            currentDay = _orchestrator.CurrentDay;
+            currentWave = _orchestrator.CurrentWave;
+            totalWaves = _orchestrator.TotalWaves;
+        }
+
+        private void ValidateSpawnIntervals()
+        {
+            NightBrawlWaveOrchestrator.ValidateSpawnIntervalBounds(ref waveIntermissionDelay, ref spawnIntervalMin, ref spawnIntervalMax);
         }
 
         private void Start()
         {
             EnsureHealthBarManagers();
 
-            if (TimeManager.Instance != null)
+            TimeManager tm = ResolveTimeManager();
+            if (tm != null)
             {
-                currentDay = TimeManager.Instance.currentDay;
-                if (TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night)
+                currentDay = tm.currentDay;
+                if (tm.currentPhase == TimeManager.DayPhase.Night) StartNightBrawl();
+            }
+        }
+
+        private void CollectActiveSpawnPoints(List<Vector3> targetBuffer)
+        {
+            targetBuffer.Clear();
+
+            if (_cachedMonsterSpawnPointsRoot == null)
+            {
+                GameObject mspObj = GameObject.Find("MonsterSpawnPoints");
+                if (mspObj != null) _cachedMonsterSpawnPointsRoot = mspObj.transform;
+            }
+
+            if (_cachedMonsterSpawnPointsRoot != null && _cachedMonsterSpawnPointsRoot.gameObject.activeInHierarchy)
+            {
+                if (_cachedMonsterSpawnPointsRoot.childCount > 0)
                 {
-                    StartNightBrawl();
+                    for (int i = 0; i < _cachedMonsterSpawnPointsRoot.childCount; i++)
+                    {
+                        Transform child = _cachedMonsterSpawnPointsRoot.GetChild(i);
+                        if (child != null && child.gameObject.activeInHierarchy) targetBuffer.Add(child.position);
+                    }
+                }
+                else
+                {
+                    targetBuffer.Add(_cachedMonsterSpawnPointsRoot.position);
+                }
+            }
+
+            if (targetBuffer.Count == 0 && frontGateSpawnTransforms != null && frontGateSpawnTransforms.Length > 0)
+            {
+                for (int i = 0; i < frontGateSpawnTransforms.Length; i++)
+                {
+                    if (frontGateSpawnTransforms[i] != null) targetBuffer.Add(frontGateSpawnTransforms[i].position);
+                }
+            }
+
+            if (targetBuffer.Count == 0)
+            {
+                if (frontGateSpawnPoints != null && frontGateSpawnPoints.Length > 0)
+                {
+                    targetBuffer.AddRange(frontGateSpawnPoints);
+                }
+                else
+                {
+                    targetBuffer.Add(new Vector3(37.4f, 0.08f, 64.2f));
+                    targetBuffer.Add(new Vector3(21.9f, 0.08f, 64.6f));
+                    targetBuffer.Add(new Vector3(14.5f, 0.08f, 64.5f));
                 }
             }
         }
 
-        private void HandleDayChanged(int day)
+        public List<Vector3> GetAllActiveSpawnPoints()
         {
-            currentDay = day;
+            var points = new List<Vector3>(8);
+            CollectActiveSpawnPoints(points);
+            return points;
         }
+
+        public Vector3 GetSpawnPoint(int index)
+        {
+            CollectActiveSpawnPoints(_spawnPointsBuffer);
+            if (_spawnPointsBuffer.Count > 0)
+            {
+                int safeIndex = Mathf.Clamp(index, 0, _spawnPointsBuffer.Count - 1);
+                return _spawnPointsBuffer[safeIndex];
+            }
+            return new Vector3(21.9f, 0.08f, 64.6f);
+        }
+
+        public void SetOverdriveNightActive(bool active) => _orchestrator.IsOverdriveNightActive = active;
+
+        public bool TryActivateNightOverdrive(InventoryComponent playerInv = null)
+        {
+            if (playerInv == null)
+            {
+                GameObject player = ResolvePlayerGameObject();
+                if (player != null) playerInv = player.GetComponent<InventoryComponent>();
+            }
+
+            int availableCatalysts = 0;
+            if (playerInv != null && playerInv.slots != null)
+            {
+                for (int i = 0; i < playerInv.slots.Count; i++)
+                {
+                    InventorySlot slot = playerInv.slots[i];
+                    if (slot != null && !slot.IsEmpty && slot.item != null &&
+                        (slot.item.category == ItemCategory.Material ||
+                         (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", StringComparison.OrdinalIgnoreCase))))
+                    {
+                        availableCatalysts += slot.quantity;
+                    }
+                }
+            }
+
+            if (!NightOverdriveEvaluator.CanActivateOverdrive(IsOverdriveNightActive, availableCatalysts))
+            {
+                return false;
+            }
+
+            int remainingToConsume = NightOverdriveEvaluator.RequiredCatalystMaterialCount;
+            if (playerInv != null && playerInv.slots != null)
+            {
+                for (int i = 0; i < playerInv.slots.Count && remainingToConsume > 0; i++)
+                {
+                    InventorySlot slot = playerInv.slots[i];
+                    if (slot != null && !slot.IsEmpty && slot.item != null &&
+                        (slot.item.category == ItemCategory.Material ||
+                         (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", StringComparison.OrdinalIgnoreCase))))
+                    {
+                        int take = Mathf.Min(slot.quantity, remainingToConsume);
+                        slot.quantity -= take;
+                        if (slot.quantity <= 0) { slot.item = null; slot.quantity = 0; }
+                        remainingToConsume -= take;
+                    }
+                }
+                playerInv.OnInventoryChanged?.Invoke();
+            }
+
+            _orchestrator.IsOverdriveNightActive = true;
+            SpawnFloatingNotice(Vector3.up * 2f, "BIO-CATALYST OVERDRIVE ARMED! (+50% Night Growth & Clean Harvest)", new Color(1f, 0.45f, 0.15f));
+            return true;
+        }
+
+        public void ResetNight1CutsceneState() => _orchestrator.HasNight1CutscenePlayed = false;
+
+        public void SetSpawnIntervals(float min, float max)
+        {
+            spawnIntervalMin = Mathf.Clamp(min, 1.0f, 5.0f);
+            spawnIntervalMax = Mathf.Clamp(max, spawnIntervalMin, 5.0f);
+        }
+
+        public bool CanAcceptIntermissionSkipInput() =>
+            _orchestrator.CanAcceptIntermissionSkip(_night1CutsceneWaitingRoutine != null, intermissionCoroutine != null, IntermissionSkipGraceDelay);
+
+        public bool TryConsumeIntermissionSkipBonus(IWalletService wallet = null)
+        {
+            if (!_orchestrator.TryConsumeIntermissionSkip(_night1CutsceneWaitingRoutine != null, intermissionCoroutine != null, IntermissionSkipGraceDelay))
+            {
+                return false;
+            }
+
+            if (wallet == null) _walletRef.TryResolve(out wallet);
+            if (wallet != null) wallet.AddGold(WaveProgressionEngine.SkipIntermissionGoldBonus);
+            return true;
+        }
+
+        public void SetIntermissionStateForTest(bool active, float elapsedSeconds, bool resetAwardFlag = true) =>
+            _orchestrator.SetIntermissionForTest(active, elapsedSeconds, resetAwardFlag);
+
+        private void StopSpawnCoroutine()
+        {
+            if (spawnCoroutine != null)
+            {
+                StopCoroutine(spawnCoroutine);
+                spawnCoroutine = null;
+            }
+            _orchestrator.ClearPendingSpawns();
+        }
+
+        private void StopIntermissionCoroutine()
+        {
+            if (intermissionCoroutine != null)
+            {
+                StopCoroutine(intermissionCoroutine);
+                intermissionCoroutine = null;
+            }
+        }
+
+        private void StopCutsceneWaitingRoutine()
+        {
+            if (_night1CutsceneWaitingRoutine != null)
+            {
+                StopCoroutine(_night1CutsceneWaitingRoutine);
+                _night1CutsceneWaitingRoutine = null;
+            }
+        }
+
+        private void HandleDayChanged(int day) => currentDay = day;
 
         private void HandlePhaseChanged(TimeManager.DayPhase phase)
         {
-            if (phase == TimeManager.DayPhase.Night)
-            {
-                StartNightBrawl();
-            }
-            else
-            {
-                EndNightBrawl(cleanupRemaining: true);
-            }
+            if (phase == TimeManager.DayPhase.Night) StartNightBrawl();
+            else EndNightBrawl(cleanupRemaining: true);
         }
 
         private bool ShouldPlayNight1Cutscene()
         {
-            if (currentDay != 1 || _hasNight1CutscenePlayed) return false;
-
-            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.INarrativeFactBoard>(out var facts) && facts != null)
+            if (currentDay != 1 || _orchestrator.HasNight1CutscenePlayed) return false;
+            if (_narrativeFactsRef.TryResolve(out INarrativeFactBoard facts) &&
+                facts.GetFact(NarrativeFactKey.Night1CutsceneCompleted) > 0)
             {
-                if (facts.GetFact(FarmBeware.Core.Runtime.NarrativeFactKey.Night1CutsceneCompleted) > 0)
-                {
-                    _hasNight1CutscenePlayed = true;
-                    return false;
-                }
+                _orchestrator.HasNight1CutscenePlayed = true;
+                return false;
             }
             return true;
         }
 
         public void StartNightBrawl()
         {
-            if (isWaveInProgress) return;
+            if (_orchestrator.IsWaveInProgress) return;
 
-            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ITimeService>(out var timeService) && timeService != null)
+            if (_timeServiceRef.TryResolve(out ITimeService timeService))
             {
                 currentDay = timeService.CurrentDay;
             }
-            else if (TimeManager.Instance != null)
+            else
             {
-                currentDay = TimeManager.Instance.currentDay;
+                TimeManager tm = ResolveTimeManager();
+                if (tm != null) currentDay = tm.currentDay;
             }
 
             if (currentDay <= 0)
@@ -474,11 +522,8 @@ namespace FeaturesCombat
 
             if (ShouldPlayNight1Cutscene())
             {
-                _hasNight1CutscenePlayed = true;
-                if (_night1CutsceneWaitingRoutine != null)
-                {
-                    StopCoroutine(_night1CutsceneWaitingRoutine);
-                }
+                _orchestrator.HasNight1CutscenePlayed = true;
+                StopCutsceneWaitingRoutine();
                 _night1CutsceneWaitingRoutine = StartCoroutine(RoutinePlayNight1CutsceneThenStartBrawl());
                 return;
             }
@@ -488,34 +533,21 @@ namespace FeaturesCombat
 
         private IEnumerator RoutinePlayNight1CutsceneThenStartBrawl()
         {
-            // 1. Await DayTransitionUI if currently displaying day/night transition card
-            while (DayTransitionUI.IsAnyTransitionActive)
-            {
-                yield return null;
-            }
-
+            while (DayTransitionUI.IsAnyTransitionActive) yield return null;
             yield return new WaitForEndOfFrame();
 
-            // 2. Play Night 1 in-engine cutscene via ICutsceneService
             bool cutsceneFinished = false;
-            if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ICutsceneService>(out var cutsceneService) && cutsceneService != null)
+            if (_cutsceneRef.TryResolve(out ICutsceneService cutsceneService))
             {
-                cutsceneService.PlayNight1Cutscene(() =>
-                {
-                    cutsceneFinished = true;
-                });
+                cutsceneService.PlayNight1Cutscene(() => cutsceneFinished = true);
             }
             else
             {
                 cutsceneFinished = true;
             }
 
-            while (!cutsceneFinished)
-            {
-                yield return null;
-            }
+            while (!cutsceneFinished) yield return null;
 
-            // 3. Clean handoff into Wave 1 active brawl
             _night1CutsceneWaitingRoutine = null;
             BeginNightBrawlActive();
         }
@@ -525,40 +557,27 @@ namespace FeaturesCombat
             EnsureHealthBarManagers();
             EnsureWaveTrackerActive();
 
-            // Explicitly ensure player hotbar HUD is visible for quick access to food/drinks during combat
-            var invUI = UnityEngine.Object.FindFirstObjectByType<InventoryManagerUI>();
+            InventoryManagerUI invUI = ResolveInventoryUI();
             if (invUI != null && invUI.playerHotbarContainer != null)
             {
                 invUI.playerHotbarContainer.gameObject.SetActive(true);
             }
 
-            isWaveInProgress = true;
-            _elitesSpawnedTonight = 0;
-            waveEngine.StartNight(currentDay);
-            totalWaves = waveEngine.TotalWavesForDay;
-            currentWave = 0;
+            _orchestrator.TryStartNight(currentDay);
+            SyncWaveFieldsFromOrchestrator();
 
-            var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
-            var playerInv = playerObj != null ? playerObj.GetComponent<InventoryComponent>() : null;
+            GameObject playerObj = ResolvePlayerGameObject();
+            InventoryComponent playerInv = playerObj != null ? playerObj.GetComponent<InventoryComponent>() : null;
             FoodAchievementClassifier.CountCarriedFoods(playerInv, out int distinctFoodTypes, out int totalFoods);
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportNightStarted(currentDay, -1f, distinctFoodTypes, totalFoods);
+            AchievementTelemetryHooks.ReportNightStarted(currentDay, -1f, distinctFoodTypes, totalFoods);
 
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.isNightEncounterCleared = false;
-            }
+            TimeManager tm = ResolveTimeManager();
+            if (tm != null) tm.isNightEncounterCleared = false;
 
-            if (CombatPhaseTrackerUI.Instance != null)
-            {
-                CombatPhaseTrackerUI.Instance.SetWaveInfo(1, totalWaves);
-            }
+            CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+            if (tracker != null) tracker.SetWaveInfo(1, totalWaves);
 
-            if (intermissionCoroutine != null)
-            {
-                StopCoroutine(intermissionCoroutine);
-                intermissionCoroutine = null;
-            }
-
+            StopIntermissionCoroutine();
             intermissionCoroutine = StartCoroutine(RoutineInitialSuspenseDelay());
         }
 
@@ -572,216 +591,165 @@ namespace FeaturesCombat
         private void SpawnNextWave()
         {
             activeEnemies.Clear();
-            List<EnemyType> toSpawn = waveEngine.PrepareNextWave();
-            currentWave = waveEngine.CurrentWaveIndex;
-
             StopSpawnCoroutine();
-            _pendingWaveSpawns.Clear();
-            if (toSpawn != null)
-                _pendingWaveSpawns.AddRange(toSpawn);
-
-            spawnCoroutine = StartCoroutine(RoutineSpawnWaveStaggered(toSpawn));
+            _orchestrator.BeginNextWave();
+            SyncWaveFieldsFromOrchestrator();
+            spawnCoroutine = StartCoroutine(RoutineSpawnWaveStaggered());
         }
 
-        private IEnumerator RoutineSpawnWaveStaggered(List<EnemyType> toSpawn, bool hasLeadingDelay = false)
+        private IEnumerator RoutineSpawnWaveStaggered(bool hasLeadingDelay = false)
         {
-            if (toSpawn == null || toSpawn.Count == 0)
+            if (_orchestrator.PendingSpawnCount == 0)
             {
-                isSpawningWave = false;
+                _orchestrator.ClearPendingSpawns();
                 spawnCoroutine = null;
                 yield break;
             }
 
-            isSpawningWave = true;
             if (hasLeadingDelay)
             {
-                float initialWait = UnityEngine.Random.Range(spawnIntervalMin, spawnIntervalMax);
-                yield return new WaitForSeconds(initialWait);
+                yield return new WaitForSeconds(UnityEngine.Random.Range(spawnIntervalMin, spawnIntervalMax));
             }
 
-            int totalCount = toSpawn.Count;
-            for (int i = 0; i < totalCount; i++)
+            while (_orchestrator.PendingSpawnCount > 0)
             {
-                if (!isWaveInProgress)
+                if (!_orchestrator.IsWaveInProgress)
                 {
-                    isSpawningWave = false;
+                    _orchestrator.ClearPendingSpawns();
                     spawnCoroutine = null;
                     yield break;
                 }
 
-                EnemyType type = toSpawn[i];
-                _pendingWaveSpawns.Remove(type);
-                Vector3 spawnPos = CalculateRandomSpawnPoint();
-                EnemyBase enemy = EnemyObjectPool.Instance != null
-                    ? EnemyObjectPool.Instance.Spawn(type, spawnPos)
-                    : EnemyPrefabFactory.CreateEnemy(type, spawnPos).GetComponent<EnemyBase>();
-
-                if (enemy != null)
+                if (_orchestrator.TickSpawnPacing(1f, 0.1f, out EnemyType type))
                 {
-                    enemy.isSummonedMinion = false;
-                    enemy.ApplyDayScaling(currentDay);
-                    if (enemy.isBoss)
+                    Vector3 spawnPos = CalculateRandomSpawnPoint();
+                    EnemyObjectPool pool = ResolveEnemyPool();
+                    EnemyBase enemy = pool != null
+                        ? pool.Spawn(type, spawnPos)
+                        : EnemyPrefabFactory.CreateEnemy(type, spawnPos).GetComponent<EnemyBase>();
+
+                    if (enemy != null)
                     {
-                        enemy.SetBossCoreDropCount(Wave.WaveProgressionEngine.GetBossCoreDropCount(currentDay, type));
-                    }
-                    else if (Wave.EnemyDayScalingEvaluator.IsEliteSurgeDay(currentDay) && _elitesSpawnedTonight < 2)
-                    {
-                        enemy.ApplyEliteSurgeModifier();
-                        _elitesSpawnedTonight++;
-                    }
-                    if (IsOverdriveNightActive)
-                    {
-                        float speedMult = Core.PureLogic.NightOverdriveEvaluator.GetEnemySpeedMultiplier(true);
-                        enemy.moveSpeed *= speedMult;
-                        if (enemy.TryGetComponent<NavMeshAgent>(out var navAgent) && navAgent != null)
+                        enemy.isSummonedMinion = false;
+                        enemy.ApplyDayScaling(currentDay);
+                        if (enemy.isBoss)
                         {
-                            navAgent.speed = enemy.moveSpeed;
+                            enemy.SetBossCoreDropCount(WaveProgressionEngine.GetBossCoreDropCount(currentDay, type));
                         }
+                        else if (_orchestrator.TryConsumeEliteSurgeQuota(currentDay, isBoss: false))
+                        {
+                            enemy.ApplyEliteSurgeModifier();
+                        }
+
+                        if (IsOverdriveNightActive)
+                        {
+                            float speedMult = NightOverdriveEvaluator.GetEnemySpeedMultiplier(true);
+                            enemy.moveSpeed *= speedMult;
+                            if (enemy.TryGetComponent<NavMeshAgent>(out NavMeshAgent navAgent) && navAgent != null)
+                            {
+                                navAgent.speed = enemy.moveSpeed;
+                            }
+                        }
+
+                        activeEnemies.Add(enemy);
+                        _orchestrator.RecordEnemySpawned(isSummonedMinion: false);
+                        OnEnemySpawned?.Invoke(enemy);
+                        if (enemy.isBoss) AchievementTelemetryHooks.ReportBossSpawned(enemy.enemyType.ToString());
                     }
-                    activeEnemies.Add(enemy);
-                    OnEnemySpawned?.Invoke(enemy);
-                    if (enemy.isBoss)
+
+                    if (_orchestrator.PendingSpawnCount > 0)
                     {
-                        FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportBossSpawned(enemy.enemyType.ToString());
+                        yield return new WaitForSeconds(UnityEngine.Random.Range(spawnIntervalMin, spawnIntervalMax));
                     }
                 }
-
-                // If not the last enemy in wave, wait 6-10 seconds before spawning the next monster
-                if (i < totalCount - 1)
+                else
                 {
-                    float interval = UnityEngine.Random.Range(spawnIntervalMin, spawnIntervalMax);
-                    yield return new WaitForSeconds(interval);
+                    yield return null;
                 }
             }
 
             Debug.Log($"[NightBrawlManager] Day {currentDay} Wave {currentWave} completed staggered spawn: {activeEnemies.Count} enemies.");
-            isSpawningWave = false;
+            _orchestrator.ClearPendingSpawns();
             spawnCoroutine = null;
         }
 
         private void HandleWaveStarted(int day, int wave)
         {
-            if (FloatingCombatTextManager.Instance != null)
-            {
-                var player = GameObject.FindWithTag("Player");
-                Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
-                FloatingCombatTextManager.Instance.SpawnText(
-                    notifPos,
-                    $"WAVE {wave} / {totalWaves} INCOMING!",
-                    new Color(1f, 0.25f, 0.25f));
-            }
-
-            if (CombatPhaseTrackerUI.Instance != null)
-            {
-                CombatPhaseTrackerUI.Instance.SetWaveInfo(wave, totalWaves);
-            }
+            SpawnFloatingNotice(Vector3.up * 2f, $"WAVE {wave} / {totalWaves} INCOMING!", new Color(1f, 0.25f, 0.25f));
+            CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+            if (tracker != null) tracker.SetWaveInfo(wave, totalWaves);
         }
 
         private void HandleEnemiesRemainingChanged(int count)
         {
-            if (CombatPhaseTrackerUI.Instance != null)
-            {
-                CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(count);
-            }
+            CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+            if (tracker != null) tracker.SetEnemiesRemaining(count);
         }
 
         private void HandleWaveCompleted(int day, int wave)
         {
             StopSpawnCoroutine();
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportWaveCompleted(wave, totalWaves, -1f);
+            AchievementTelemetryHooks.ReportWaveCompleted(wave, totalWaves, -1f);
 
             if (wave == 1)
             {
-                var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
-                var vitals = playerObj != null ? playerObj.GetComponent<FarmBeware.Core.Runtime.IPlayerVitalsAction>() : null;
-                vitals?.SetWellRestedActive(false);
+                GameObject playerObj = ResolvePlayerGameObject();
+                IPlayerVitalsAction vitals = playerObj != null ? playerObj.GetComponent<IPlayerVitalsAction>() : null;
+                if (vitals != null) vitals.SetWellRestedActive(false);
             }
 
-            if (waveEngine.HasMoreWaves)
+            if (_orchestrator.WaveEngine.HasMoreWaves)
             {
-                bool nextIsBoss = false;
-                var nextSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(day, wave + 1);
-                if (nextSchedule != null)
-                {
-                    for (int i = 0; i < nextSchedule.Count; i++)
-                    {
-                        if (Wave.WaveProgressionEngine.IsBossType(nextSchedule[i]))
-                        {
-                            nextIsBoss = true;
-                            break;
-                        }
-                    }
-                }
-                float activeDelay = Wave.WaveProgressionEngine.GetIntermissionDelay(nextIsBoss);
+                float activeDelay = NightBrawlWaveOrchestrator.EvaluateNextWaveIntermissionDelay(day, wave + 1);
+                SpawnFloatingNotice(
+                    Vector3.up * 2f,
+                    $"Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(activeDelay)}s ([F] / [Enter] Skip +100G)",
+                    new Color(0.4f, 0.9f, 0.4f));
 
-                if (FloatingCombatTextManager.Instance != null)
-                {
-                    var player = GameObject.FindWithTag("Player");
-                    Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
-                    FloatingCombatTextManager.Instance.SpawnText(
-                        notifPos,
-                        $"Wave {wave} Cleared! Next wave in {Mathf.RoundToInt(activeDelay)}s ([F] / [Enter] Skip +100G)",
-                        new Color(0.4f, 0.9f, 0.4f));
-                }
-
-                if (intermissionCoroutine != null)
-                    StopCoroutine(intermissionCoroutine);
-
+                StopIntermissionCoroutine();
                 intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown(activeDelay));
             }
         }
 
         private IEnumerator RoutineIntermissionCountdown(float initialDelay = -1f)
         {
-            float countdown = initialDelay > 0f ? initialDelay : Wave.WaveProgressionEngine.NormalIntermissionSeconds;
-            _isIntermissionActive = true;
-            _intermissionSkipAwarded = false;
-            _intermissionElapsedTime = 0f;
+            float countdown = initialDelay > 0f ? initialDelay : WaveProgressionEngine.NormalIntermissionSeconds;
+            _orchestrator.BeginIntermission();
             int lastUpdatedSecond = -1;
+
             while (countdown > 0f)
             {
                 int currentSecond = Mathf.CeilToInt(countdown);
                 if (currentSecond != lastUpdatedSecond)
                 {
                     lastUpdatedSecond = currentSecond;
-                    if (CombatPhaseTrackerUI.Instance != null)
-                    {
-                        CombatPhaseTrackerUI.Instance.SetIntermissionCountdown(currentSecond, currentWave + 1, totalWaves);
-                    }
+                    CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+                    if (tracker != null) tracker.SetIntermissionCountdown(currentSecond, currentWave + 1, totalWaves);
                 }
 
-                // Check for instant skip input ([F], [Enter], or [N]) after 0.6s grace delay.
-                // Guard strictly by modal state / UI consumption — NEVER IsPointerOverGameObject() for keyboard [F].
                 float elapsed = 0f;
                 bool skipped = false;
                 while (elapsed < 1f)
                 {
-                    bool storyDialogueBlocking = FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IStorylineService>(out var storySvc) &&
-                                                 storySvc != null &&
-                                                 storySvc.IsBlockingDialogueActive;
-                    bool cutsceneBlocking = FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.ICutsceneService>(out var cutsceneSvc) &&
-                                            cutsceneSvc != null &&
+                    bool storyDialogueBlocking = _storylineQueryRef.TryResolve(out IStorylineQuery storyQuery) &&
+                                                 storyQuery.IsBlockingDialogueActive;
+                    bool cutsceneBlocking = _cutsceneRef.TryResolve(out ICutsceneService cutsceneSvc) &&
                                             (cutsceneSvc.IsCutscenePlaying || cutsceneSvc.IsBossFocusActive);
-                    bool isModalOpen = FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen ||
-                                       FarmBeware.Core.Runtime.UIModalHelper.WasUIInputConsumedThisFrame ||
+                    InventoryManagerUI invUi = ResolveInventoryUI();
+                    bool isModalOpen = UIModalHelper.IsSaveUIOpen ||
+                                       UIModalHelper.WasUIInputConsumedThisFrame ||
                                        storyDialogueBlocking ||
                                        cutsceneBlocking ||
-                                       (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance.HasActiveModal) ||
-                                       (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.IsAnyInventoryUIRelatedOpen());
+                                       ResolveHasActiveModal() ||
+                                       (invUi != null && invUi.IsAnyInventoryUIRelatedOpen());
 
-                    if (!isModalOpen && _intermissionElapsedTime >= IntermissionSkipGraceDelay)
+                    if (!isModalOpen && _orchestrator.IntermissionElapsedTime >= IntermissionSkipGraceDelay)
                     {
-                        bool skipPressed = false;
-                        if (UnityEngine.InputSystem.Keyboard.current != null)
-                        {
-                            var kb = UnityEngine.InputSystem.Keyboard.current;
-                            skipPressed = kb.fKey.wasPressedThisFrame ||
-                                          kb.enterKey.wasPressedThisFrame ||
-                                          kb.numpadEnterKey.wasPressedThisFrame ||
-                                          kb.nKey.wasPressedThisFrame;
-                        }
-
-                        if (skipPressed)
+                        UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+                        if (kb != null && (kb.fKey.wasPressedThisFrame ||
+                                           kb.enterKey.wasPressedThisFrame ||
+                                           kb.numpadEnterKey.wasPressedThisFrame ||
+                                           kb.nKey.wasPressedThisFrame))
                         {
                             skipped = true;
                             break;
@@ -789,17 +757,18 @@ namespace FeaturesCombat
                     }
 
                     elapsed += Time.deltaTime;
-                    _intermissionElapsedTime += Time.deltaTime;
+                    _orchestrator.TickIntermission(Time.deltaTime);
                     yield return null;
                 }
 
                 if (skipped)
                 {
-                    if (TryConsumeIntermissionSkipBonus() && FloatingCombatTextManager.Instance != null)
+                    if (TryConsumeIntermissionSkipBonus())
                     {
-                        var player = GameObject.FindWithTag("Player");
-                        Vector3 pos = player != null ? player.transform.position + Vector3.up * 2f : arenaCenter;
-                        FloatingCombatTextManager.Instance.SpawnText(pos, $"+{Wave.WaveProgressionEngine.SkipIntermissionGoldBonus} G (Wave Skip!)", new Color(1f, 0.85f, 0.2f));
+                        SpawnFloatingNotice(
+                            Vector3.up * 2f,
+                            $"+{WaveProgressionEngine.SkipIntermissionGoldBonus} G (Wave Skip!)",
+                            new Color(1f, 0.85f, 0.2f));
                     }
                     break;
                 }
@@ -807,91 +776,34 @@ namespace FeaturesCombat
                 countdown -= 1f;
             }
 
-            _isIntermissionActive = false;
-            _intermissionElapsedTime = 0f;
-            if (CombatPhaseTrackerUI.Instance != null)
-            {
-                CombatPhaseTrackerUI.Instance.ClearIntermissionCountdown();
-            }
+            _orchestrator.EndIntermission();
+            CombatPhaseTrackerUI trackerAfter = ResolveTrackerUI();
+            if (trackerAfter != null) trackerAfter.ClearIntermissionCountdown();
 
             SpawnNextWave();
             intermissionCoroutine = null;
         }
 
-        /// <summary>
-        /// Mendaftarkan musuh baru hasil pemanggilan (summon) bos ke dalam daftar musuh aktif wave saat ini.
-        /// Minion tidak menambah kuota waveEngine dan ditandai sebagai isSummonedMinion = true.
-        /// </summary>
         public void RegisterDynamicEnemy(EnemyBase enemy)
         {
             if (enemy == null || activeEnemies.Contains(enemy)) return;
             enemy.isSummonedMinion = true;
             activeEnemies.Add(enemy);
+            _orchestrator.RecordEnemySpawned(isSummonedMinion: true);
             OnEnemySpawned?.Invoke(enemy);
         }
 
-        private List<EnemyType> GetEnemiesListForDayAndWave(int day, int wave)
-        {
-            return Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(day, wave);
-        }
+        public static bool IsInsideHouse(Vector3 pos) => NonAllocPhysics.IsInsideHouseBounds(pos);
 
-        /// <summary>
-        /// Mengecek apakah sebuah koordinat dunia berada di dalam interior rumah.
-        /// Batas rumah: X: [9.5, 31.5], Z: [4.5, 26.5].
-        /// </summary>
-        public static bool IsInsideHouse(Vector3 pos)
-        {
-            return FarmBeware.Core.Runtime.NonAllocPhysics.IsInsideHouseBounds(pos);
-        }
+        public static Vector3 GetNearestOutdoorPosition(Vector3 pos, float margin = 1.5f) =>
+            NightBrawlWaveOrchestrator.ComputeNearestOutdoorPosition(pos, margin);
 
-        /// <summary>
-        /// Menghasilkan titik outdoor terdekat di luar perimeter rumah dengan margin aman.
-        /// Digunakan untuk mengusir monster keluar atau membatasi pergerakan skill agar tidak menembus rumah.
-        /// </summary>
-        public static Vector3 GetNearestOutdoorPosition(Vector3 pos, float margin = 1.5f)
-        {
-            float minX = 9.5f - margin;
-            float maxX = 31.5f + margin;
-            float minZ = 4.5f - margin;
-            float maxZ = 26.5f + margin;
+        public static bool IsInsideCompound(Vector3 pos) =>
+            NightBrawlWaveOrchestrator.IsInsideCompoundBounds(pos);
 
-            float distNorth = Mathf.Abs(maxZ - pos.z);
-            float distSouth = Mathf.Abs(pos.z - minZ);
-            float distWest = Mathf.Abs(pos.x - minX);
-            float distEast = Mathf.Abs(maxX - pos.x);
-
-            float minDist = Mathf.Min(distNorth, Mathf.Min(distSouth, Mathf.Min(distWest, distEast)));
-
-            Vector3 outdoor = pos;
-            if (Mathf.Approximately(minDist, distNorth)) outdoor.z = maxZ;
-            else if (Mathf.Approximately(minDist, distSouth)) outdoor.z = minZ;
-            else if (Mathf.Approximately(minDist, distWest)) outdoor.x = minX;
-            else outdoor.x = maxX;
-
-            outdoor.y = Mathf.Max(0.1f, pos.y);
-            return outdoor;
-        }
-
-        /// <summary>
-        /// Mengecek apakah sebuah koordinat dunia berada di dalam batas kompleks pekarangan (Homestead Perimeter).
-        /// Batas pagar baru (42m x 65m): X: [0.0, 42.0], Z: [-17.0, 48.0].
-        /// </summary>
-        public static bool IsInsideCompound(Vector3 pos)
-        {
-            return pos.x >= 0.0f && pos.x <= 42.0f && pos.z >= -17.0f && pos.z <= 48.0f;
-        }
-
-        private static readonly RaycastHit[] _spawnRayHits = new RaycastHit[16];
-        private static readonly Collider[] _spawnObstacleHits = new Collider[16];
-
-        /// <summary>
-        /// Resolves a ground-level spawn position near candidate using NavMesh-first sampling anchored
-        /// at referenceGroundY, falling back to non-alloc raycasts that ignore tree/wall colliders.
-        /// </summary>
         public static Vector3 ResolveGroundSafeSpawnPoint(Vector3 candidate, float referenceGroundY, float maxElevationDelta = 1.25f)
         {
             Vector3 groundQuery = new Vector3(candidate.x, referenceGroundY, candidate.z);
-
             if (NavMesh.SamplePosition(groundQuery, out NavMeshHit navHit, 3.5f, NavMesh.AllAreas) &&
                 Mathf.Abs(navHit.position.y - referenceGroundY) <= maxElevationDelta)
             {
@@ -914,13 +826,12 @@ namespace FeaturesCombat
             Vector3 bestOtherPoint = Vector3.zero;
             bool foundTerrain = false;
             bool foundOther = false;
-
             float minAllowedY = referenceGroundY - 2.0f;
             float maxAllowedY = referenceGroundY + maxElevationDelta;
 
             for (int i = 0; i < hitCount; i++)
             {
-                var hit = _spawnRayHits[i];
+                RaycastHit hit = _spawnRayHits[i];
                 if (hit.collider == null) continue;
                 float hitY = hit.point.y;
                 if (hitY < minAllowedY || hitY > maxAllowedY) continue;
@@ -928,12 +839,7 @@ namespace FeaturesCombat
                 float score = Mathf.Abs(hitY - referenceGroundY);
                 if (hit.collider is TerrainCollider)
                 {
-                    if (score < bestTerrainScore)
-                    {
-                        bestTerrainScore = score;
-                        bestTerrainPoint = hit.point;
-                        foundTerrain = true;
-                    }
+                    if (score < bestTerrainScore) { bestTerrainScore = score; bestTerrainPoint = hit.point; foundTerrain = true; }
                 }
                 else if (score < bestOtherScore)
                 {
@@ -945,13 +851,9 @@ namespace FeaturesCombat
 
             if (foundTerrain) return bestTerrainPoint + Vector3.up * 0.05f;
             if (foundOther) return bestOtherPoint + Vector3.up * 0.05f;
-
             return new Vector3(candidate.x, referenceGroundY + 0.05f, candidate.z);
         }
 
-        /// <summary>
-        /// Checks that pos has capsule clearance against Wall colliders (tree trunks/fences) and no overhead tree canopies.
-        /// </summary>
         public static bool IsSpawnPositionClearOfTreesAndWalls(Vector3 pos)
         {
             int wallLayer = LayerMask.NameToLayer("Wall");
@@ -959,23 +861,18 @@ namespace FeaturesCombat
             int wallMask = 1 << wallLayer;
 
             int overlapCount = Physics.OverlapCapsuleNonAlloc(
-                pos + Vector3.up * 0.45f,
-                pos + Vector3.up * 1.85f,
-                0.65f,
-                _spawnObstacleHits,
-                wallMask,
-                QueryTriggerInteraction.Ignore);
+                pos + Vector3.up * 0.45f, pos + Vector3.up * 1.85f, 0.65f, _spawnObstacleHits, wallMask, QueryTriggerInteraction.Ignore);
             if (overlapCount > 0) return false;
 
             int upHits = Physics.RaycastNonAlloc(pos + Vector3.up * 0.5f, Vector3.up, _spawnRayHits, 8.5f, wallMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < upHits; i++)
             {
-                var col = _spawnRayHits[i].collider;
+                Collider col = _spawnRayHits[i].collider;
                 if (col == null) continue;
                 string colName = col.name;
-                if (colName.IndexOf("Canopy", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    colName.IndexOf("Tree", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    colName.IndexOf("Trunk", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                if (colName.IndexOf("Canopy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    colName.IndexOf("Tree", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    colName.IndexOf("Trunk", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     return false;
                 }
@@ -984,50 +881,32 @@ namespace FeaturesCombat
             return true;
         }
 
-        /// <summary>
-        /// Selects a randomized ground-safe spawn position from active scene spawn points, avoiding trees and walls.
-        /// </summary>
         public Vector3 CalculateRandomSpawnPoint()
         {
-            var points = GetAllActiveSpawnPoints();
-            if (points == null || points.Count == 0)
-            {
-                return new Vector3(21.9f, 0.08f, 64.6f);
-            }
+            CollectActiveSpawnPoints(_spawnPointsBuffer);
+            if (_spawnPointsBuffer.Count == 0) return new Vector3(21.9f, 0.08f, 64.6f);
 
-            int startIndex = UnityEngine.Random.Range(0, points.Count);
-            Vector3 primaryBase = points[startIndex];
+            int startIndex = UnityEngine.Random.Range(0, _spawnPointsBuffer.Count);
+            Vector3 primaryBase = _spawnPointsBuffer[startIndex];
             Vector3 bestGroundFallback = ResolveGroundSafeSpawnPoint(primaryBase, primaryBase.y);
 
-            for (int offset = 0; offset < points.Count; offset++)
+            for (int offset = 0; offset < _spawnPointsBuffer.Count; offset++)
             {
-                Vector3 basePoint = points[(startIndex + offset) % points.Count];
-
+                Vector3 basePoint = _spawnPointsBuffer[(startIndex + offset) % _spawnPointsBuffer.Count];
                 for (int attempt = 0; attempt < 9; attempt++)
                 {
-                    Vector2 scatter = attempt < 8
-                        ? UnityEngine.Random.insideUnitCircle * spawnScatterRadius
-                        : Vector2.zero;
+                    Vector2 scatter = attempt < 8 ? UnityEngine.Random.insideUnitCircle * spawnScatterRadius : Vector2.zero;
                     Vector3 candidate = basePoint + new Vector3(scatter.x, 0f, scatter.y);
                     Vector3 resolved = ResolveGroundSafeSpawnPoint(candidate, basePoint.y);
 
-                    // Keep scatter/NavMesh snapping within 2.5m horizontally of the configured spawn point
-                    float distFromBase = Vector2.Distance(new Vector2(resolved.x, resolved.z), new Vector2(basePoint.x, basePoint.z));
-                    if (distFromBase > 2.5f)
+                    if (Vector2.Distance(new Vector2(resolved.x, resolved.z), new Vector2(basePoint.x, basePoint.z)) > 2.5f)
                     {
                         Vector3 clamped = new Vector3(basePoint.x + scatter.x, basePoint.y, basePoint.z + scatter.y);
                         resolved = ResolveGroundSafeSpawnPoint(clamped, basePoint.y);
                     }
 
-                    if (offset == 0 && attempt == 0)
-                    {
-                        bestGroundFallback = resolved;
-                    }
-
-                    if (IsSpawnPositionClearOfTreesAndWalls(resolved))
-                    {
-                        return resolved;
-                    }
+                    if (offset == 0 && attempt == 0) bestGroundFallback = resolved;
+                    if (IsSpawnPositionClearOfTreesAndWalls(resolved)) return resolved;
                 }
             }
 
@@ -1038,51 +917,32 @@ namespace FeaturesCombat
         {
             activeEnemies.Remove(enemy);
             OnEnemyDied?.Invoke(enemy);
-
-            // Minion hasil summon bos tidak boleh memajukan kuota atau progres waveEngine
-            if (enemy == null || !enemy.isSummonedMinion)
-            {
-                waveEngine.RecordEnemyDefeated();
-            }
+            _orchestrator.RecordEnemyDefeated(enemy != null && enemy.isSummonedMinion);
         }
 
         private void HandleAllWavesCleared(int day)
         {
             StopSpawnCoroutine();
-            isWaveInProgress = false;
-            FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportNightSurvived(day, totalWaves);
+            _orchestrator.CompleteAllWavesForNight();
+            AchievementTelemetryHooks.ReportNightSurvived(day, totalWaves);
 
-            if (Wave.EnemyDayScalingEvaluator.IsHarvestMoonDay(day))
+            if (EnemyDayScalingEvaluator.IsHarvestMoonDay(day) &&
+                _farmingRef.TryResolve(out IFarmingService farming))
             {
-                FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFarmingService>()?.SetHarvestMoonNextDay(true);
+                farming.SetHarvestMoonNextDay(true);
             }
 
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.isNightEncounterCleared = true;
-            }
+            TimeManager tm = ResolveTimeManager();
+            if (tm != null) tm.isNightEncounterCleared = true;
 
-            if (FloatingCombatTextManager.Instance != null)
-            {
-                var player = GameObject.FindWithTag("Player");
-                Vector3 notifPos = player != null ? player.transform.position + Vector3.up * 2.2f : arenaCenter;
-                FloatingCombatTextManager.Instance.SpawnText(
-                    notifPos,
-                    "NIGHT BRAWL CLEARED! Sleep in bed to start the next day.",
-                    new Color(0.2f, 0.95f, 0.4f));
-            }
+            SpawnFloatingNotice(Vector3.up * 2.2f, "NIGHT BRAWL CLEARED! Sleep in bed to start the next day.", new Color(0.2f, 0.95f, 0.4f));
 
-            if (CombatPhaseTrackerUI.Instance != null)
-            {
-                CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(0);
-            }
+            CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+            if (tracker != null) tracker.SetEnemiesRemaining(0);
 
             Debug.Log("[NightBrawlManager] All night brawl waves cleared! Next day transition ready.");
         }
 
-        /// <summary>
-        /// Restores complete night brawl state from save data.
-        /// </summary>
         private static void SafeDestroyObject(GameObject go)
         {
             if (go == null) return;
@@ -1090,122 +950,103 @@ namespace FeaturesCombat
             else DestroyImmediate(go);
         }
 
-        public void RestoreNightBrawlState(int day, int wave, int total, bool isCleared, bool isBrawlActive, List<FeaturesSaveSystem.SavedEnemyData> savedEnemies, List<int> pendingEnemyTypes = null)
+        private void RefreshAllBedLabels()
         {
-            if (intermissionCoroutine != null)
+            MonoBehaviour[] allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allBehaviours.Length; i++)
             {
-                StopCoroutine(intermissionCoroutine);
-                intermissionCoroutine = null;
+                if (allBehaviours[i] is IBedInteractable bed) bed.UpdateLabel();
             }
+        }
 
+        public void RestoreNightBrawlState(
+            int day,
+            int wave,
+            int total,
+            bool isCleared,
+            bool isBrawlActive,
+            List<FeaturesSaveSystem.SavedEnemyData> savedEnemies,
+            List<int> pendingEnemyTypes = null)
+        {
+            StopIntermissionCoroutine();
             StopSpawnCoroutine();
 
-            // Cleanup any existing active enemies
-            foreach (var enemy in activeEnemies)
+            EnemyObjectPool pool = ResolveEnemyPool();
+            for (int i = 0; i < activeEnemies.Count; i++)
             {
-                if (enemy != null)
-                {
-                    if (EnemyObjectPool.Instance != null) EnemyObjectPool.Instance.ReturnToPool(enemy);
-                    else SafeDestroyObject(enemy.gameObject);
-                }
+                EnemyBase enemy = activeEnemies[i];
+                if (enemy == null) continue;
+                if (pool != null) pool.ReturnToPool(enemy);
+                else SafeDestroyObject(enemy.gameObject);
             }
             activeEnemies.Clear();
 
-            // Also clean up any orphan EnemyBase in scene
-            var allEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var enemy in allEnemies)
+            EnemyBase[] allEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allEnemies.Length; i++)
             {
-                if (enemy != null) SafeDestroyObject(enemy.gameObject);
+                if (allEnemies[i] != null) SafeDestroyObject(allEnemies[i].gameObject);
             }
 
-            // Also clean up stray projectiles and dropped item pickups from previous sessions
-            if (Projectiles.CombatProjectilePool.Instance != null)
+            Projectiles.CombatProjectilePool projPool = ResolveProjectilePool();
+            if (projPool != null) projPool.ReturnAll();
+
+            Projectiles.CombatProjectile[] projectiles = FindObjectsByType<Projectiles.CombatProjectile>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < projectiles.Length; i++)
             {
-                Projectiles.CombatProjectilePool.Instance.ReturnAll();
-            }
-            var projectiles = FindObjectsByType<Projectiles.CombatProjectile>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            foreach (var p in projectiles)
-            {
-                if (p != null) p.Despawn();
+                if (projectiles[i] != null) projectiles[i].Despawn();
             }
 
-            var pickups = FindObjectsByType<WorldItemPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var pi in pickups)
+            WorldItemPickup[] pickups = FindObjectsByType<WorldItemPickup>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < pickups.Length; i++)
             {
-                if (pi != null) SafeDestroyObject(pi.gameObject);
+                if (pickups[i] != null) SafeDestroyObject(pickups[i].gameObject);
             }
 
-            // Also clean up UI overhead health bars
-            if (UI.EnemyHealthBarManager.Instance != null) UI.EnemyHealthBarManager.Instance.ReleaseAllBars();
-            if (UI.BossHealthBarManager.Instance != null) UI.BossHealthBarManager.Instance.ClearAllBosses();
+            UI.EnemyHealthBarManager enemyHpBar = ResolveEnemyHealthBarManager();
+            if (enemyHpBar != null) enemyHpBar.ReleaseAllBars();
+            UI.BossHealthBarManager bossHpBar = ResolveBossHealthBarManager();
+            if (bossHpBar != null) bossHpBar.ClearAllBosses();
 
+            totalWaves = total > 0 ? total : WaveProgressionEngine.GetTotalWavesForDay(day);
             currentDay = day;
-            totalWaves = total > 0 ? total : Wave.WaveProgressionEngine.GetTotalWavesForDay(currentDay);
             currentWave = wave;
 
-            bool isDay = TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Day;
-            bool hasSavedEnemies = (savedEnemies != null && savedEnemies.Count > 0);
-
-            // Check if night encounter is cleared: explicitly cleared, or final wave completed with no enemies
+            TimeManager tm = ResolveTimeManager();
+            bool isDay = tm != null && tm.currentPhase == TimeManager.DayPhase.Day;
+            bool hasSavedEnemies = savedEnemies != null && savedEnemies.Count > 0;
             bool isEncounterDone = isCleared || (currentWave >= totalWaves && !hasSavedEnemies && currentWave > 0);
 
-            // Scenario 1: Night is cleared OR day phase
             if (isDay || isEncounterDone)
             {
-                isWaveInProgress = false;
-                waveEngine.EndNight();
+                _orchestrator.RestoreState(day, wave, totalWaves, 0, markWaveActive: false);
+                SyncWaveFieldsFromOrchestrator();
+                if (tm != null) tm.isNightEncounterCleared = isEncounterDone;
 
-                if (TimeManager.Instance != null)
+                CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+                if (tracker != null)
                 {
-                    TimeManager.Instance.isNightEncounterCleared = isEncounterDone;
+                    tracker.SetEnemiesRemaining(0);
+                    if (isEncounterDone) tracker.SetWaveInfo(totalWaves, totalWaves);
                 }
 
-                if (CombatPhaseTrackerUI.Instance != null)
-                {
-                    CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(0);
-                    if (isEncounterDone)
-                    {
-                        CombatPhaseTrackerUI.Instance.SetWaveInfo(totalWaves, totalWaves);
-                    }
-                }
-
-                var allBehaviours = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                foreach (var b in allBehaviours)
-                {
-                    if (b is FarmBeware.Core.Runtime.IBedInteractable bed)
-                    {
-                        bed.UpdateLabel();
-                    }
-                }
+                RefreshAllBedLabels();
                 return;
             }
 
-            // Scenario 2: It is Night and encounter is active/not cleared
-            isWaveInProgress = false; // Reset lock so wave spawning is never blocked
             EnsureHealthBarManagers();
+            if (tm != null) tm.isNightEncounterCleared = false;
 
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.isNightEncounterCleared = false;
-            }
-
-            // Are there specific active saved enemies?
             if (hasSavedEnemies)
             {
-                isWaveInProgress = true;
                 currentWave = Mathf.Max(1, wave);
-
-                var remainingToSpawn = new List<EnemyType>();
+                var remainingToSpawn = new List<EnemyType>(8);
                 if (pendingEnemyTypes != null && pendingEnemyTypes.Count > 0)
                 {
-                    for (int i = 0; i < pendingEnemyTypes.Count; i++)
-                    {
-                        remainingToSpawn.Add((EnemyType)pendingEnemyTypes[i]);
-                    }
+                    for (int i = 0; i < pendingEnemyTypes.Count; i++) remainingToSpawn.Add((EnemyType)pendingEnemyTypes[i]);
                 }
-                else if (pendingEnemyTypes == null && savedEnemies.Count == 1 && !Wave.WaveProgressionEngine.IsBossType((EnemyType)savedEnemies[0].enemyType))
+                else if (pendingEnemyTypes == null && savedEnemies.Count == 1 && !WaveProgressionEngine.IsBossType((EnemyType)savedEnemies[0].enemyType))
                 {
-                    var fullSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave);
+                    List<EnemyType> fullSchedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave);
                     if (fullSchedule != null && fullSchedule.Count > 1)
                     {
                         fullSchedule.Remove((EnemyType)savedEnemies[0].enemyType);
@@ -1214,14 +1055,13 @@ namespace FeaturesCombat
                 }
 
                 int totalRemainingInWave = savedEnemies.Count + remainingToSpawn.Count;
-                waveEngine.RestoreNightState(currentDay, currentWave, totalRemainingInWave);
+                _orchestrator.RestoreState(currentDay, currentWave, totalWaves, totalRemainingInWave, markWaveActive: true);
 
-                foreach (var se in savedEnemies)
+                for (int i = 0; i < savedEnemies.Count; i++)
                 {
-                    Vector3 pos = new Vector3(se.posX, se.posY, se.posZ);
-                    GameObject go = EnemyPrefabFactory.CreateEnemy((EnemyType)se.enemyType, pos);
+                    FeaturesSaveSystem.SavedEnemyData se = savedEnemies[i];
+                    GameObject go = EnemyPrefabFactory.CreateEnemy((EnemyType)se.enemyType, new Vector3(se.posX, se.posY, se.posZ));
                     go.transform.rotation = Quaternion.Euler(0f, se.rotY, 0f);
-
                     EnemyBase enemy = go.GetComponent<EnemyBase>();
                     if (enemy != null)
                     {
@@ -1232,171 +1072,112 @@ namespace FeaturesCombat
                     }
                 }
 
-                _pendingWaveSpawns.Clear();
                 if (remainingToSpawn.Count > 0)
                 {
-                    _pendingWaveSpawns.AddRange(remainingToSpawn);
-                    spawnCoroutine = StartCoroutine(RoutineSpawnWaveStaggered(remainingToSpawn, hasLeadingDelay: true));
+                    _orchestrator.LoadPendingSpawns(remainingToSpawn);
+                    spawnCoroutine = StartCoroutine(RoutineSpawnWaveStaggered(hasLeadingDelay: true));
                 }
 
-                if (CombatPhaseTrackerUI.Instance != null)
+                CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+                if (tracker != null)
                 {
-                    CombatPhaseTrackerUI.Instance.SetWaveInfo(currentWave, totalWaves);
-                    CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(totalRemainingInWave);
+                    tracker.SetWaveInfo(currentWave, totalWaves);
+                    tracker.SetEnemiesRemaining(totalRemainingInWave);
                 }
             }
             else if (isBrawlActive && currentWave > 0 && currentWave < totalWaves)
             {
-                // Intermission between waves: resume countdown to next wave
-                isWaveInProgress = true;
-                waveEngine.RestoreNightState(currentDay, currentWave, 0);
-
-                if (CombatPhaseTrackerUI.Instance != null)
+                _orchestrator.RestoreState(currentDay, currentWave, totalWaves, 0, markWaveActive: true);
+                CombatPhaseTrackerUI tracker = ResolveTrackerUI();
+                if (tracker != null)
                 {
-                    CombatPhaseTrackerUI.Instance.SetWaveInfo(currentWave, totalWaves);
-                    CombatPhaseTrackerUI.Instance.SetEnemiesRemaining(0);
+                    tracker.SetWaveInfo(currentWave, totalWaves);
+                    tracker.SetEnemiesRemaining(0);
                 }
-
-                bool nextIsBoss = false;
-                var nextSchedule = Wave.WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(currentDay, currentWave + 1);
-                if (nextSchedule != null)
-                {
-                    for (int i = 0; i < nextSchedule.Count; i++)
-                    {
-                        if (Wave.WaveProgressionEngine.IsBossType(nextSchedule[i]))
-                        {
-                            nextIsBoss = true;
-                            break;
-                        }
-                    }
-                }
-                float activeDelay = Wave.WaveProgressionEngine.GetIntermissionDelay(nextIsBoss);
-                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown(activeDelay));
+                intermissionCoroutine = StartCoroutine(RoutineIntermissionCountdown(
+                    NightBrawlWaveOrchestrator.EvaluateNextWaveIntermissionDelay(currentDay, currentWave + 1)));
             }
             else
             {
-                // Night just started from beginning
+                _orchestrator.RestoreState(currentDay, 0, totalWaves, 0, markWaveActive: false);
                 StartNightBrawl();
             }
 
-            var allBehavioursAfter = FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var b in allBehavioursAfter)
-            {
-                if (b is FarmBeware.Core.Runtime.IBedInteractable bed)
-                {
-                    bed.UpdateLabel();
-                }
-            }
+            RefreshAllBedLabels();
         }
 
-        /// <summary>
-        /// Explicit abort routine terminating the active brawl, clearing all remaining enemies,
-        /// and resetting wave progress immediately upon player defeat.
-        /// </summary>
-        public void AbortBrawl()
-        {
-            EndNightBrawl(cleanupRemaining: true);
-        }
+        public void AbortBrawl() => EndNightBrawl(cleanupRemaining: true);
 
         public void EndNightBrawl(bool cleanupRemaining)
         {
-            if (_night1CutsceneWaitingRoutine != null)
-            {
-                StopCoroutine(_night1CutsceneWaitingRoutine);
-                _night1CutsceneWaitingRoutine = null;
-            }
-
-            if (intermissionCoroutine != null)
-            {
-                StopCoroutine(intermissionCoroutine);
-                intermissionCoroutine = null;
-            }
-
+            StopCutsceneWaitingRoutine();
+            StopIntermissionCoroutine();
             StopSpawnCoroutine();
+            _orchestrator.ResetForDawnOrAbort();
 
-            isWaveInProgress = false;
-            IsOverdriveNightActive = false;
-            waveEngine.EndNight();
+            if (!cleanupRemaining) return;
 
-            if (cleanupRemaining)
+            EnemyObjectPool pool = ResolveEnemyPool();
+            for (int i = 0; i < activeEnemies.Count; i++)
             {
-                foreach (var enemy in activeEnemies)
-                {
-                    if (enemy != null)
-                    {
-                        if (EnemyObjectPool.Instance != null)
-                        {
-                            EnemyObjectPool.Instance.ReturnToPool(enemy);
-                        }
-                        else
-                        {
-                            Destroy(enemy.gameObject);
-                        }
-                    }
-                }
-                activeEnemies.Clear();
+                EnemyBase enemy = activeEnemies[i];
+                if (enemy == null) continue;
+                if (pool != null) pool.ReturnToPool(enemy);
+                else Destroy(enemy.gameObject);
+            }
+            activeEnemies.Clear();
 
-                var allEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                foreach (var enemy in allEnemies)
-                {
-                    if (enemy != null)
-                    {
-                        Destroy(enemy.gameObject);
-                    }
-                }
+            EnemyBase[] allEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allEnemies.Length; i++)
+            {
+                if (allEnemies[i] != null) Destroy(allEnemies[i].gameObject);
             }
         }
 
         private void EnsureHealthBarManagers()
         {
-            var targetCanvas = FarmBeware.Core.Runtime.CanvasHelper.ResolveMainUICanvas();
+            Canvas targetCanvas = CanvasHelper.ResolveMainUICanvas();
             if (targetCanvas == null) return;
 
-            if (FeaturesCombat.UI.EnemyHealthBarManager.Instance == null)
+            UI.EnemyHealthBarManager enemyHpBar = ResolveEnemyHealthBarManager();
+            if (enemyHpBar == null)
             {
-                var mgrObj = new GameObject("EnemyHealthBarManager", typeof(FeaturesCombat.UI.EnemyHealthBarManager));
+                var mgrObj = new GameObject("EnemyHealthBarManager", typeof(UI.EnemyHealthBarManager));
                 mgrObj.transform.SetParent(targetCanvas.transform, false);
             }
-            else if (FeaturesCombat.UI.EnemyHealthBarManager.Instance.transform.parent != targetCanvas.transform)
+            else if (enemyHpBar.transform.parent != targetCanvas.transform)
             {
-                FeaturesCombat.UI.EnemyHealthBarManager.Instance.transform.SetParent(targetCanvas.transform, false);
+                enemyHpBar.transform.SetParent(targetCanvas.transform, false);
             }
 
-            if (FeaturesCombat.UI.BossHealthBarManager.Instance == null)
+            UI.BossHealthBarManager bossHpBar = ResolveBossHealthBarManager();
+            if (bossHpBar == null)
             {
-                var bossMgrObj = new GameObject("BossHealthBarManager", typeof(FeaturesCombat.UI.BossHealthBarManager));
+                var bossMgrObj = new GameObject("BossHealthBarManager", typeof(UI.BossHealthBarManager));
                 bossMgrObj.transform.SetParent(targetCanvas.transform, false);
             }
-            else if (FeaturesCombat.UI.BossHealthBarManager.Instance.transform.parent != targetCanvas.transform)
+            else if (bossHpBar.transform.parent != targetCanvas.transform)
             {
-                FeaturesCombat.UI.BossHealthBarManager.Instance.transform.SetParent(targetCanvas.transform, false);
+                bossHpBar.transform.SetParent(targetCanvas.transform, false);
             }
         }
 
         private void EnsureWaveTrackerActive()
         {
-            var targetCanvas = FarmBeware.Core.Runtime.CanvasHelper.ResolveMainUICanvas();
-            if (targetCanvas != null)
-            {
-                var tracker = targetCanvas.transform.Find("HUD_NightBrawlWaveTracker");
-                if (tracker != null && !tracker.gameObject.activeSelf)
-                {
-                    tracker.gameObject.SetActive(true);
-                }
-            }
+            Canvas targetCanvas = CanvasHelper.ResolveMainUICanvas();
+            if (targetCanvas == null) return;
+            Transform tracker = targetCanvas.transform.Find("HUD_NightBrawlWaveTracker");
+            if (tracker != null && !tracker.gameObject.activeSelf) tracker.gameObject.SetActive(true);
         }
 
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = new Color(1f, 0.35f, 0.1f, 0.85f);
-            var points = GetAllActiveSpawnPoints();
-            if (points != null)
+            CollectActiveSpawnPoints(_spawnPointsBuffer);
+            for (int i = 0; i < _spawnPointsBuffer.Count; i++)
             {
-                for (int i = 0; i < points.Count; i++)
-                {
-                    Gizmos.DrawWireSphere(points[i], spawnScatterRadius);
-                    Gizmos.DrawSphere(points[i], 0.35f);
-                }
+                Gizmos.DrawWireSphere(_spawnPointsBuffer[i], spawnScatterRadius);
+                Gizmos.DrawSphere(_spawnPointsBuffer[i], 0.35f);
             }
         }
     }
