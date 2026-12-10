@@ -37,4 +37,4 @@ Roadmap and milestone tracking for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 ### M11 Forensic SOLID Refactoring (IN PROGRESS)
 - [x] Phase 1–2 Forensic Audit, `FarmBeware.Editor.Tools.asmdef`, & rules sync (`e5dfac2`).
 - [x] Wave 0 (`M0.1` `be9bc2f`, `M0.2` `bdc7139`, `M0.3` `5cc4c61`), Wave 1 `M1.1` (`708fc6e`, **51/51**), & Wave 2 complete (`M2.1` `c61874d`, `M2.2` `d646286`, `M2.3` `4b5cfa0`, `M2.4a` `81ca44a`, `M2.4b` `a84bd51`).
-- [ ] Wave 3 (`M3.1a` `e1035e3` & `M3.1b` `PlayerStats` done; next `M3.1c` `PlayerControl` → Combat → Storyline → SaveSystem).
+- [ ] Wave 3 (`M3.1a` `e1035e3`, `M3.1b` `a529005`, `M3.1c` `PlayerControl` Trio done; next `M3.2a` `EnemyBase` → `NightBrawl` → Storyline → SaveSystem).

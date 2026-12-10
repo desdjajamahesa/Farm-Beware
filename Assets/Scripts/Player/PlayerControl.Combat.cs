@@ -29,7 +29,7 @@ public partial class PlayerControl
     // Right Mouse: Heavy Attack (4-hit chain 1-2-3-4 & branching Heavy Finisher L->H / L->L->H / L->L->L->H)
     private void HandleAttackInput()
     {
-        bool hasActiveModal = ModalStackManager.HasInstance && ModalStackManager.Instance.HasActiveModal;
+        bool hasActiveModal = ResolveHasActiveModal();
         if (isInputLocked || isPlanting || hasActiveModal || UIModalHelper.WasUIInputConsumedThisFrame)
         {
             isChargingAttack = false;
@@ -44,15 +44,18 @@ public partial class PlayerControl
 
         // 1. Light Attack (Left Click / F) & Heavy Attack (Right Click)
         bool leftPressed = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !isPointerOverUI;
-        bool fSkipActive = FeaturesCombat.NightBrawlManager.Instance != null &&
-                           FeaturesCombat.NightBrawlManager.Instance.CanAcceptIntermissionSkipInput();
+        FeaturesCombat.NightBrawlManager brawlMgr = ResolveNightBrawlManager();
+        bool fSkipActive = brawlMgr != null && brawlMgr.CanAcceptIntermissionSkipInput();
         bool fPressed = !fSkipActive && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame;
         bool lightPressed = leftPressed || fPressed;
 
         bool heavyPressed = Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame && !isPointerOverUI;
 
         if (playerEquipment == null)
-            playerEquipment = GetComponent<PlayerEquipment>() ?? gameObject.AddComponent<PlayerEquipment>();
+        {
+            playerEquipment = GetComponent<PlayerEquipment>();
+            if (playerEquipment == null) playerEquipment = gameObject.AddComponent<PlayerEquipment>();
+        }
 
         if (playerEquipment != null && playerEquipment.IsRangedWeaponEquipped)
         {

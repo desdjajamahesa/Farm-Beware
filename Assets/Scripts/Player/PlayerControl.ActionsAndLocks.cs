@@ -3,6 +3,7 @@ using FeaturesInteraction;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using FarmBeware.Core.Runtime;
+using FarmBeware.Player.Core;
 
 public partial class PlayerControl
 {
@@ -109,7 +110,8 @@ public partial class PlayerControl
     public void TriggerWaterAnimation()
     {
         if (isPlanting || isAttacking) return;
-        if (FeaturesFarming.PlantWaterer.Instance != null && FeaturesFarming.PlantWaterer.Instance.CurrentWater < 10f)
+        FeaturesFarming.PlantWaterer waterer = ResolvePlantWaterer();
+        if (waterer != null && waterer.CurrentWater < 10f)
         {
             return;
         }
@@ -180,7 +182,8 @@ public partial class PlayerControl
         if (keyboard == null) return;
 
         // Guard: do not open inventory while in Trophy Mode
-        if (TrophySystemManager.Instance != null && TrophySystemManager.Instance.IsInTrophyMode)
+        TrophySystemManager trophyMgr = ResolveTrophyManager();
+        if (trophyMgr != null && trophyMgr.IsInTrophyMode)
             return;
 
         if (keyboard.tabKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame)
@@ -188,12 +191,13 @@ public partial class PlayerControl
             if (Time.frameCount == FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed)
                 return;
 
-            if (InventoryManagerUI.Instance != null)
+            InventoryManagerUI invUi = ResolveInventoryUI();
+            if (invUi != null)
             {
-                if (InventoryManagerUI.Instance.IsAnyInventoryUIRelatedOpen())
-                    InventoryManagerUI.Instance.CloseAllUI();
+                if (invUi.IsAnyInventoryUIRelatedOpen())
+                    invUi.CloseAllUI();
                 else
-                    InventoryManagerUI.Instance.TogglePlayerInventory();
+                    invUi.TogglePlayerInventory();
             }
         }
     }
@@ -203,12 +207,7 @@ public partial class PlayerControl
     {
         if (playerInventory == null) return;
 
-        var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-        bool isNight = (timeService != null && timeService.IsNight) ||
-                       (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
-                       (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
-
-        if (isNight)
+        if (ResolveIsNight())
         {
             // At night, held item is locked to active equipped combat weapon (Root Cleaver / Slingshot).
             // Consumables can still be used via double-click directly in hotbar or inventory.
@@ -286,31 +285,14 @@ public partial class PlayerControl
     /// </summary>
     public static Vector3 GetCameraRelativeDirection(Vector3 rawInput)
     {
-        float inputMag = Mathf.Clamp01(rawInput.magnitude);
-        if (inputMag < 0.001f) return Vector3.zero;
-
-        Vector3 rawDir = rawInput / inputMag;
-
-        if (Camera.main != null)
+        Camera cam = CameraCacheUtility.Main;
+        if (cam != null)
         {
-            Vector3 camFwd = Camera.main.transform.forward;
-            camFwd.y = 0f;
-            camFwd.Normalize();
-
-            Vector3 camRight = Camera.main.transform.right;
-            camRight.y = 0f;
-            camRight.Normalize();
-
-            Vector3 worldDir = camFwd * rawDir.z + camRight * rawDir.x;
-            if (worldDir.sqrMagnitude > 0.001f)
-            {
-                return worldDir.normalized * inputMag;
-            }
-            return Vector3.zero;
+            Transform camTransform = cam.transform;
+            return PlayerLocomotionMath.ProjectCameraRelativeInput(rawInput, true, camTransform.forward, camTransform.right);
         }
 
-        // Standard 45-degree isometric projection fallback
-        return (Quaternion.Euler(0f, 45f, 0f) * rawDir).normalized * inputMag;
+        return PlayerLocomotionMath.ProjectCameraRelativeInput(rawInput, false, Vector3.forward, Vector3.right);
     }
 
     private void CancelDodgeForCombatTransition()
@@ -411,12 +393,9 @@ public partial class PlayerControl
             }
         }
 
-        float dodgeCost = dodgeStaminaCost;
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
-        if (armorState != null)
-        {
-            dodgeCost *= (1f - armorState.GetAggregatedArmorStats().BonusDodgeStaminaReduction);
-        }
+        var armorState = ResolveArmorUpgradeState();
+        float bonusDodgeReduction = armorState != null ? armorState.GetAggregatedArmorStats().BonusDodgeStaminaReduction : 0f;
+        float dodgeCost = PlayerLocomotionMath.ComputeEffectiveDodgeStaminaCost(dodgeStaminaCost, bonusDodgeReduction);
 
         if (playerStats != null && !playerStats.UseStamina(dodgeCost))
         {
@@ -567,13 +546,7 @@ public partial class PlayerControl
             animator.SetTrigger("Parry");
         }
 
-        if (PlayerUI.FloatingCombatTextManager.Instance != null)
-        {
-            PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
-                transform.position + Vector3.up * 1.5f,
-                "GUARD",
-                new Color(0.8f, 0.8f, 1f));
-        }
+        SpawnFloatingText(transform.position + Vector3.up * 1.5f, "GUARD", new Color(0.8f, 0.8f, 1f));
 
         return true;
     }
@@ -771,13 +744,7 @@ public partial class PlayerControl
     {
         AddInputLock("Stun");
 
-        if (PlayerUI.FloatingCombatTextManager.Instance != null)
-        {
-            PlayerUI.FloatingCombatTextManager.Instance.SpawnText(
-                transform.position + Vector3.up * 1.8f,
-                "STUNNED!",
-                new Color(1f, 0.85f, 0.2f));
-        }
+        SpawnFloatingText(transform.position + Vector3.up * 1.8f, "STUNNED!", new Color(1f, 0.85f, 0.2f));
 
         yield return new WaitForSeconds(duration);
 
@@ -808,41 +775,28 @@ public partial class PlayerControl
     /// </summary>
     public void SetControlLock(bool locked)
     {
-        if (locked)
+        bool anyLock = _inputLockModel.SetControlLock(locked);
+        ApplyLockState(anyLock);
+        if (!anyLock && stunCoroutine != null)
         {
-            if (!_inputLockSources.Contains("LegacyGeneric"))
-                _inputLockSources.Add("LegacyGeneric");
-            ApplyLockState(true);
-        }
-        else
-        {
-            _inputLockSources.Remove("LegacyGeneric");
-            ApplyLockState(_inputLockSources.Count > 0);
-            if (_inputLockSources.Count == 0 && stunCoroutine != null)
-            {
-                StopCoroutine(stunCoroutine);
-                stunCoroutine = null;
-            }
+            StopCoroutine(stunCoroutine);
+            stunCoroutine = null;
         }
     }
 
     public void AddInputLock(string source)
     {
-        if (string.IsNullOrEmpty(source)) source = "Generic";
-        _inputLockSources.Add(source);
-        ApplyLockState(true);
+        ApplyLockState(_inputLockModel.AddLock(source));
     }
 
     public void RemoveInputLock(string source)
     {
-        if (string.IsNullOrEmpty(source)) source = "Generic";
-        _inputLockSources.Remove(source);
-        ApplyLockState(_inputLockSources.Count > 0);
+        ApplyLockState(_inputLockModel.RemoveLock(source));
     }
 
     public void ClearAllInputLocks()
     {
-        _inputLockSources.Clear();
+        _inputLockModel.ClearAll();
         ApplyLockState(false);
         if (stunCoroutine != null)
         {
@@ -851,20 +805,9 @@ public partial class PlayerControl
         }
     }
 
-    public bool HasInputLock(string source)
-    {
-        if (string.IsNullOrEmpty(source)) return _inputLockSources.Count > 0;
-        return _inputLockSources.Contains(source);
-    }
+    public bool HasInputLock(string source) => _inputLockModel.HasLock(source);
 
-    public bool HasLockOtherThan(string excludedSource)
-    {
-        foreach (var src in _inputLockSources)
-        {
-            if (src != excludedSource) return true;
-        }
-        return false;
-    }
+    public bool HasLockOtherThan(string excludedSource) => _inputLockModel.HasLockOtherThan(excludedSource);
 
     private void ApplyLockState(bool locked)
     {
@@ -939,10 +882,10 @@ public partial class PlayerControl
 
     void IPlayerActionFeedback.UpdateEquipmentVisual(int slotIndex)
     {
-        var equip = GetComponent<PlayerEquipment>();
-        if (equip != null)
+        if (playerEquipment == null) playerEquipment = GetComponent<PlayerEquipment>();
+        if (playerEquipment != null)
         {
-            equip.UpdateEquipmentVisual(slotIndex);
+            playerEquipment.UpdateEquipmentVisual(slotIndex);
         }
     }
 }

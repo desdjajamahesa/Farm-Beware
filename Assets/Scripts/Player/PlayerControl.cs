@@ -3,6 +3,8 @@ using FeaturesInteraction;
 using UnityEngine;
 using UnityEngine.InputSystem; // Keep this import
 using FarmBeware.Core.Runtime;
+using FarmBeware.Player.Core;
+using FeaturesRendering.Lighting;
 
 [RequireComponent(typeof(Rigidbody))]
 public partial class PlayerControl : MonoBehaviour, IPlayerContext
@@ -14,7 +16,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
     public float GetArmorMoveSpeedMultiplier()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         return armorState != null ? (1f + armorState.GetAggregatedArmorStats().BonusMoveSpeed) : 1f;
     }
 
@@ -109,7 +111,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     private Vector3 dodgeRollDirection = Vector3.forward;
     private float dodgeElapsed = 0f;
     public bool IsDodging => isDodging;
-    public float DodgeProgress => (isDodging && dodgeDuration > 0.01f) ? Mathf.Clamp01(dodgeElapsed / dodgeDuration) : 0f;
+    public float DodgeProgress => PlayerLocomotionMath.ComputeDodgeProgress(isDodging, dodgeElapsed, dodgeDuration);
 
     // Attack micro-lunge kinematics state driven deterministically in FixedUpdate
     private Vector3 _lungeDirection = Vector3.forward;
@@ -174,15 +176,28 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     private float lastWallContactTime = -10f;
     private float sprintDuration = 0f;
 
+    private CachedServiceRef<IModalStackService> _modalStackRef;
+    private CachedServiceRef<ITimeService> _timeServiceRef;
+    private CachedServiceRef<FeaturesTime.IDayNightClockReader> _dayNightClockRef;
+    private CachedServiceRef<IFloatingTextService> _floatingTextRef;
+    private CachedServiceRef<InventoryManagerUI> _inventoryUiRef;
+    private CachedServiceRef<TrophySystemManager> _trophyRef;
+    private CachedServiceRef<FeaturesCombat.NightBrawlManager> _nightBrawlRef;
+
+    private FeaturesWorkbench.PlayerArmorUpgradeState _cachedArmorState;
+    private FeaturesWorkbench.PlayerWeaponUpgradeState _cachedWeaponState;
+    private FeaturesFarming.PlantWaterer _cachedPlantWaterer;
+    private int _wallSlideMask;
+
     // Global input lock: when true, player cannot move, open inventory, jump, dash, or attack.
     // Centrally queries ModalStackManager so that any open modal window halts player input automatically.
     private bool _isInputLocked = false;
+    private readonly PlayerInputLockModel _inputLockModel = new PlayerInputLockModel();
     public bool isInputLocked
     {
-        get => _isInputLocked || (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance.HasActiveModal);
+        get => _inputLockModel.IsEffectivelyLocked(ResolveHasActiveModal()) || _isInputLocked;
         set => SetControlLock(value);
     }
-    private readonly System.Collections.Generic.HashSet<string> _inputLockSources = new System.Collections.Generic.HashSet<string>();
 
     #region IPlayerContext Implementation
     public Transform Transform => this != null ? transform : null;
@@ -263,6 +278,75 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         playerEquipment = GetComponent<PlayerEquipment>();
         if (playerEquipment == null)
             playerEquipment = gameObject.AddComponent<PlayerEquipment>();
+
+        _cachedArmorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+        _cachedWeaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        _cachedPlantWaterer = GetComponent<FeaturesFarming.PlantWaterer>();
+        _wallSlideMask = (1 << LayerMask.NameToLayer("Wall")) | (1 << LayerMask.NameToLayer("Default"));
+    }
+
+    private void ClearCachedServices()
+    {
+        _modalStackRef.Clear();
+        _timeServiceRef.Clear();
+        _dayNightClockRef.Clear();
+        _floatingTextRef.Clear();
+        _inventoryUiRef.Clear();
+        _trophyRef.Clear();
+        _nightBrawlRef.Clear();
+        _cachedArmorState = null;
+        _cachedWeaponState = null;
+        _cachedPlantWaterer = null;
+    }
+
+    private bool ResolveHasActiveModal()
+    {
+        IModalStackService stack = _modalStackRef.ResolveOrFallback(
+            () => ModalStackManager.HasInstance ? ModalStackManager.Instance : null);
+        return stack != null && stack.HasActiveModal;
+    }
+
+    private InventoryManagerUI ResolveInventoryUI() =>
+        _inventoryUiRef.ResolveOrFallback(() => InventoryManagerUI.Instance);
+
+    private TrophySystemManager ResolveTrophyManager() =>
+        _trophyRef.ResolveOrFallback(() => TrophySystemManager.Instance);
+
+    private FeaturesCombat.NightBrawlManager ResolveNightBrawlManager() =>
+        _nightBrawlRef.ResolveOrFallback(() => FeaturesCombat.NightBrawlManager.Instance);
+
+    private FeaturesWorkbench.PlayerArmorUpgradeState ResolveArmorUpgradeState()
+    {
+        if (_cachedArmorState != null) return _cachedArmorState;
+        _cachedArmorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+        return _cachedArmorState != null ? _cachedArmorState : FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+    }
+
+    private FeaturesWorkbench.PlayerWeaponUpgradeState ResolveWeaponUpgradeState()
+    {
+        if (_cachedWeaponState != null) return _cachedWeaponState;
+        _cachedWeaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
+        return _cachedWeaponState != null ? _cachedWeaponState : FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+    }
+
+    private FeaturesFarming.PlantWaterer ResolvePlantWaterer()
+    {
+        if (_cachedPlantWaterer != null) return _cachedPlantWaterer;
+        _cachedPlantWaterer = GetComponent<FeaturesFarming.PlantWaterer>();
+        return _cachedPlantWaterer != null ? _cachedPlantWaterer : FeaturesFarming.PlantWaterer.Instance;
+    }
+
+    private bool ResolveIsNight()
+    {
+        if (_timeServiceRef.TryResolve(out ITimeService timeService)) return timeService.IsNight;
+        return _dayNightClockRef.TryResolve(out FeaturesTime.IDayNightClockReader clockReader) &&
+               clockReader.CurrentPhase == EnvironmentPhase.Night;
+    }
+
+    private void SpawnFloatingText(Vector3 position, string message, Color color)
+    {
+        IFloatingTextService textService = _floatingTextRef.ResolveOrFallback(() => PlayerUI.FloatingCombatTextManager.Instance);
+        if (textService != null) textService.SpawnText(position, message, color);
     }
 
     void OnEnable()
@@ -289,10 +373,12 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         inputActions.Player.Interact.performed -= OnInteractPressed;
 
         inputActions.Player.Disable();
+        ClearCachedServices();
     }
 
     private void OnDestroy()
     {
+        ClearCachedServices();
         ServiceLocator.Unregister<IPlayerContext>();
     }
 
@@ -309,14 +395,15 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             }
 
             // Allow Tab / I to close the inventory UI while it is open
-            if (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.IsAnyInventoryUIRelatedOpen())
+            InventoryManagerUI invUi = ResolveInventoryUI();
+            if (invUi != null && invUi.IsAnyInventoryUIRelatedOpen())
             {
                 Keyboard kb = Keyboard.current;
                 if (kb != null && (kb.tabKey.wasPressedThisFrame || kb.iKey.wasPressedThisFrame))
                 {
                     if (Time.frameCount != FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed)
                     {
-                        InventoryManagerUI.Instance.CloseAllUI();
+                        invUi.CloseAllUI();
                     }
                 }
             }
@@ -374,18 +461,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
         // 2. Read movement input (deadzone check prevents micro-drift from normalizing random angles)
         Vector2 moveInput = inputActions.Player.Move.ReadValue<Vector2>();
-        float inputMag = moveInput.magnitude;
-        if (inputMag > 0.05f)
-        {
-            // Preserve analog stick sensitivity (clamped to 1.0) instead of blanket normalization
-            Vector2 dir = moveInput / inputMag;
-            float clampedMag = Mathf.Clamp01(inputMag);
-            inputVector = new Vector3(dir.x, 0f, dir.y) * clampedMag;
-        }
-        else
-        {
-            inputVector = Vector3.zero;
-        }
+        inputVector = PlayerLocomotionMath.NormalizeMoveInput(moveInput);
 
         // 3. Defensive actions (Dodge Roll & Parry) - usable while moving, idle, or canceling attacks
         HandleDefensiveInput();
@@ -407,21 +483,21 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
         // 3. Check Shift key for sprinting
         bool isMoving = inputVector.magnitude >= 0.1f;
-        bool wantsToRun = !isAttacking && Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
+        bool wantsToRun = Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
 
         // Sprint only when moving, holding Shift, having stamina, and grounded (grace buffer prevents slope stutter)
         bool hasStamina = playerStats == null || (!playerStats.IsExhausted && playerStats.currentStamina > 0.5f);
-        isRunning = isMoving && wantsToRun && hasStamina && isGroundedRecently;
+        isRunning = PlayerLocomotionMath.CanSprint(isMoving, wantsToRun, isAttacking, hasStamina, isGroundedRecently);
 
         // 4. Drain stamina ONLY while sprinting and physically moving
         if (isRunning)
         {
             sprintDuration += Time.deltaTime;
-            bool hasPhysicalMovement = rb != null && Vector3.ProjectOnPlane(rb.linearVelocity, Vector3.up).sqrMagnitude > 0.04f;
+            float horizontalVelSqr = rb != null ? Vector3.ProjectOnPlane(rb.linearVelocity, Vector3.up).sqrMagnitude : 0f;
 
             // ~0.15s sprint grace period keeps initial takeoff from standstill responsive;
             // after 0.15s, require physical movement so stamina does not drain when blocked by walls/colliders.
-            if ((sprintDuration <= 0.15f || hasPhysicalMovement) && playerStats != null)
+            if (PlayerLocomotionMath.ShouldDrainSprintStamina(isRunning, sprintDuration, horizontalVelSqr) && playerStats != null)
             {
                 playerStats.UseStamina(playerStats.staminaDrainRate * Time.deltaTime);
             }
@@ -450,19 +526,8 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 // Use actual horizontal speed so footsteps stay synchronized without sliding
                 Vector3 horizVel = rb != null ? new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z) : Vector3.zero;
                 float currentSpeed = horizVel.magnitude;
-
-                float targetSpeed = 0f;
-                if (isMoving && currentSpeed > 0.1f)
-                {
-                    if (isRunning)
-                    {
-                        targetSpeed = Mathf.Clamp(currentSpeed / runSpeed, 0.5f, 1.0f);
-                    }
-                    else
-                    {
-                        targetSpeed = Mathf.Clamp((currentSpeed / walkSpeed) * 0.5f, 0.1f, 0.5f);
-                    }
-                }
+                float targetSpeed = PlayerLocomotionMath.ComputeAnimatorNormalizedSpeed(
+                    isMoving, isRunning, currentSpeed, walkSpeed, runSpeed);
 
                 // Use 0.12f dampTime for smooth speed and footstep transitions
                 animator.SetFloat("Vel", targetSpeed, 0.12f, Time.deltaTime);
@@ -552,8 +617,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         {
             if (rb != null)
             {
-                float progress = dodgeDuration > 0.01f ? Mathf.Clamp01(dodgeElapsed / dodgeDuration) : 1f;
-                float speedScale = progress < 0.70f ? 1f : Mathf.Lerp(1f, 0.25f, (progress - 0.70f) / 0.30f);
+                float speedScale = PlayerLocomotionMath.ComputeDodgeVelocityScale(dodgeElapsed, dodgeDuration);
                 rb.linearVelocity = new Vector3(dodgeRollDirection.x * dodgeSpeed * speedScale, rb.linearVelocity.y, dodgeRollDirection.z * dodgeSpeed * speedScale);
             }
             return;
@@ -576,8 +640,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         if (_lungeTimer > 0f && rb != null)
         {
             _lungeTimer = Mathf.Max(0f, _lungeTimer - Time.fixedDeltaTime);
-            float ratio = (_lungeDuration > 0.005f) ? (_lungeTimer / _lungeDuration) : 0f;
-            float speedScale = Mathf.Lerp(0.25f, 1.0f, ratio);
+            float speedScale = PlayerLocomotionMath.ComputeLungeVelocityScale(_lungeTimer, _lungeDuration);
             Vector3 lungeVel = _lungeDirection * (_lungeSpeed * speedScale);
             rb.linearVelocity = new Vector3(lungeVel.x, rb.linearVelocity.y, lungeVel.z);
             rb.angularVelocity = Vector3.zero;
@@ -593,7 +656,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             Vector3 moveDirection = GetCameraRelativeDirection(inputVector);
             float speedMultiplier = buffManager != null ? buffManager.GetSpeedMultiplier() : 1f;
             speedMultiplier *= GetArmorMoveSpeedMultiplier();
-            var weaponUpgrade = FeaturesWorkbench.PlayerWeaponUpgradeState.Instance;
+            var weaponUpgrade = ResolveWeaponUpgradeState();
             if (weaponUpgrade != null)
             {
                 var specMods = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(
@@ -605,25 +668,14 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 }
             }
 
-            float baseSpeed = isRunning ? runSpeed : walkSpeed;
-            if (isAttacking)
-            {
-                baseSpeed = walkSpeed * attackMoveSpeedMultiplier;
-            }
-            float maxSpeed = baseSpeed * speedMultiplier;
+            float maxSpeed = PlayerLocomotionMath.ComputeEffectiveMoveSpeed(
+                walkSpeed, runSpeed, isRunning, isAttacking, attackMoveSpeedMultiplier, speedMultiplier);
             Vector3 desiredMove = moveDirection;
 
             // 1. Wall sliding via active physics contact
-            if (isTouchingWall && contactWallNormal.sqrMagnitude > 0.01f)
+            if (isTouchingWall)
             {
-                float dot = Vector3.Dot(desiredMove, contactWallNormal);
-                if (dot < -0.01f) // Moving into a wall
-                {
-                    Vector3 slide = Vector3.ProjectOnPlane(desiredMove, contactWallNormal);
-                    slide.y = 0f;
-                    if (slide.sqrMagnitude > 0.001f)
-                        desiredMove = slide.normalized;
-                }
+                desiredMove = PlayerLocomotionMath.ProjectWallSlideDirection(desiredMove, contactWallNormal, zeroOnPerpendicular: false);
             }
 
             // 2. Predictive wall sliding via forward CapsuleCast (prevents snagging before static wall contact)
@@ -634,48 +686,30 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 Vector3 p2 = transform.position + playerCollider.center - Vector3.up * Mathf.Max(halfHeight - 0.1f, 0f);
                 float radius = playerCollider.radius;
                 float castDist = maxSpeed * Time.fixedDeltaTime + 0.15f;
-                int wallLayerMask = (1 << LayerMask.NameToLayer("Wall")) | (1 << LayerMask.NameToLayer("Default"));
+                if (_wallSlideMask == 0)
+                {
+                    _wallSlideMask = (1 << LayerMask.NameToLayer("Wall")) | (1 << LayerMask.NameToLayer("Default"));
+                }
 
                 // Pass 1: Detect and deflect movement along the first wall
-                if (Physics.CapsuleCast(p1, p2, radius * 0.90f, desiredMove, out RaycastHit hit, castDist, wallLayerMask, QueryTriggerInteraction.Ignore))
+                if (Physics.CapsuleCast(p1, p2, radius * 0.90f, desiredMove, out RaycastHit hit, castDist, _wallSlideMask, QueryTriggerInteraction.Ignore))
                 {
                     if (hit.collider != playerCollider && !hit.transform.IsChildOf(transform) && (hit.rigidbody == null || hit.rigidbody.isKinematic) && hit.distance > 0.01f)
                     {
                         float wallAngle = Vector3.Angle(hit.normal, Vector3.up);
                         if (wallAngle > 50f && wallAngle < 130f)
                         {
-                            Vector3 hitNormal = hit.normal;
-                            hitNormal.y = 0f;
-                            hitNormal.Normalize();
+                            desiredMove = PlayerLocomotionMath.ProjectWallSlideDirection(desiredMove, hit.normal, zeroOnPerpendicular: false);
 
-                            float dot = Vector3.Dot(desiredMove, hitNormal);
-                            if (dot < -0.01f)
+                            // Pass 2: Check for a second wall when wedged in a corner
+                            if (Physics.CapsuleCast(p1, p2, radius * 0.90f, desiredMove, out RaycastHit hitCorner, castDist * 0.5f, _wallSlideMask, QueryTriggerInteraction.Ignore))
                             {
-                                Vector3 slide = Vector3.ProjectOnPlane(desiredMove, hitNormal);
-                                slide.y = 0f;
-                                if (slide.sqrMagnitude > 0.001f)
-                                    desiredMove = slide.normalized;
-
-                                // Pass 2: Check for a second wall when wedged in a corner
-                                if (Physics.CapsuleCast(p1, p2, radius * 0.90f, desiredMove, out RaycastHit hitCorner, castDist * 0.5f, wallLayerMask, QueryTriggerInteraction.Ignore))
+                                if (hitCorner.collider != playerCollider && !hitCorner.transform.IsChildOf(transform) && (hitCorner.rigidbody == null || hitCorner.rigidbody.isKinematic) && hitCorner.distance > 0.01f)
                                 {
-                                    if (hitCorner.collider != playerCollider && !hitCorner.transform.IsChildOf(transform) && (hitCorner.rigidbody == null || hitCorner.rigidbody.isKinematic) && hitCorner.distance > 0.01f)
+                                    float cornerAngle = Vector3.Angle(hitCorner.normal, Vector3.up);
+                                    if (cornerAngle > 50f && cornerAngle < 130f)
                                     {
-                                        float cornerAngle = Vector3.Angle(hitCorner.normal, Vector3.up);
-                                        if (cornerAngle > 50f && cornerAngle < 130f)
-                                        {
-                                            Vector3 cornerNormal = hitCorner.normal;
-                                            cornerNormal.y = 0f;
-                                            cornerNormal.Normalize();
-
-                                            float dotCorner = Vector3.Dot(desiredMove, cornerNormal);
-                                            if (dotCorner < -0.01f)
-                                            {
-                                                Vector3 cornerSlide = Vector3.ProjectOnPlane(desiredMove, cornerNormal);
-                                                cornerSlide.y = 0f;
-                                                desiredMove = cornerSlide.sqrMagnitude > 0.001f ? cornerSlide.normalized : Vector3.zero;
-                                            }
-                                        }
+                                        desiredMove = PlayerLocomotionMath.ProjectWallSlideDirection(desiredMove, hitCorner.normal, zeroOnPerpendicular: true);
                                     }
                                 }
                             }
@@ -685,12 +719,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             }
 
             // Dampen speed on sharp turns (>90 degrees) for grounded rotational inertia
-            float angleDiff = Vector3.Angle(transform.forward, desiredMove);
-            float turnSpeedFactor = 1f;
-            if (angleDiff > 90f)
-            {
-                turnSpeedFactor = Mathf.Lerp(0.65f, 1f, (180f - angleDiff) / 90f);
-            }
+            float turnSpeedFactor = PlayerLocomotionMath.ComputeTurnSpeedDampening(transform.forward, desiredMove);
 
             targetHorizontalVel = desiredMove * (maxSpeed * turnSpeedFactor);
 
@@ -741,7 +770,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // Ignore dynamic objects (enemies, projectiles, loot) - wall sliding applies only to static walls/environment geometry
         if (collision.collider == null || collision.collider.isTrigger) return;
         if (collision.rigidbody != null && !collision.rigidbody.isKinematic) return;
-        if (collision.gameObject.GetComponent<FeaturesCombat.EnemyBase>() != null) return;
+        if (collision.gameObject.TryGetComponent<FeaturesCombat.EnemyBase>(out _)) return;
 
         Vector3 combinedNormal = Vector3.zero;
         int count = 0;
