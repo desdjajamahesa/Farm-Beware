@@ -18,7 +18,7 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`V0.6` / `Alp
   - `FarmBeware.Core.Runtime`: `ServiceLocator`, `ModalStackManager`, `SceneNames`, `MapProjectionMath`, `ProceduralUIAssetCache`, `WoodenBoardStyle`, contracts (`Core/Contracts/`).
   - `FarmBeware.Data.Runtime`: `ItemData`, `SeedItemData`, `CropData`, `GameSaveData`.
 - **Tier 1 Foundation**:
-  - `FarmBeware.Features.Common` (`RefillStationStateMachine`), `Time`, `Economy` (`DailyEconomyManager`, `MerchantShopUI`, `OrderBoard`), `Inventory` (`ItemDatabase`, `InventoryComponent`), `SaveSystem` (`SaveSystemManager`), `Interaction`.
+  - `FarmBeware.Features.Common` (`RefillStationStateMachine`), `Time`, `Economy` (`DailyEconomyManager`, `MerchantCatalogPresenter`, `ShopPricingFormatter`, `MerchantShopUI`), `Inventory` (`ItemDatabase`, `InventoryComponent`), `SaveSystem`, `Interaction`.
 - **Tier 2 Feature Modules**:
   - `Achievements`, `Camera`, `Environment`, `Farming`, `Kitchen`, `Combat`, `Quest` (`QuestManager`, `QuestLogUI`, `QuestHUDUI`), `Storyline`, `Trophy`, `Vehicles`, `Wardrobe`, `Workbench`, `MainMenu`.
 - **Tier 3 Composition & Rendering**:

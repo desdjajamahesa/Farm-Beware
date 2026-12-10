@@ -1,7 +1,10 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesEconomy.Core;
 
 namespace FeaturesEconomy
 {
@@ -918,6 +921,622 @@ namespace FeaturesEconomy
 
             ResolveReferencesAndBind();
             shopPanel.SetActive(false);
+        }
+
+        private void BuildBuyRow(Transform parent, ItemData item, int playerGold)
+        {
+            GameObject rowGO = new GameObject($"BuyRow_{item.itemName}", typeof(RectTransform), typeof(Image));
+            rowGO.transform.SetParent(parent, false);
+
+            var rowImg = rowGO.GetComponent<Image>();
+            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            rowImg.type = Image.Type.Sliced;
+            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
+            rowImg.raycastTarget = false;
+
+            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.padding = new RectOffset(10, 10, 8, 8);
+            rowLayout.spacing = 10;
+            rowLayout.childAlignment = TextAnchor.MiddleLeft;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = false;
+            rowLayout.childForceExpandHeight = false;
+
+            var rowElem = rowGO.AddComponent<LayoutElement>();
+            rowElem.minHeight = 64;
+            rowElem.preferredHeight = 64;
+            rowElem.flexibleWidth = 1;
+
+            CreateItemIcon(rowGO.transform, item.itemIcon);
+
+            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
+            infoGO.transform.SetParent(rowGO.transform, false);
+            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
+
+            int ownedCount = MerchantCatalogPresenter.CountOwnedInSlots(
+                playerInventory != null ? playerInventory.slots : null,
+                item);
+            ShopItemDescriptor descriptor = MerchantCatalogPresenter.Describe(item);
+            bool isEquipped = false;
+            FeaturesWorkbench.PlayerArmorUpgradeState armorState = ResolvePlayerArmorState();
+            if (armorState != null && descriptor.HasEquippedSlot)
+            {
+                var eq = armorState.GetEquippedItem(descriptor.EffectiveEquipmentSlot);
+                if (eq != null && string.Equals(eq.itemId, descriptor.ItemId, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    isEquipped = true;
+                }
+            }
+
+            infoTmp.text = ShopPricingFormatter.FormatBuyRowInfo(in descriptor, ownedCount, isEquipped);
+            infoTmp.fontSize = 14;
+            infoTmp.color = Color.white;
+            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            infoTmp.textWrappingMode = TextWrappingModes.Normal;
+            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
+            infoTmp.raycastTarget = false;
+
+            var infoElem = infoGO.AddComponent<LayoutElement>();
+            infoElem.minWidth = 140;
+            infoElem.preferredWidth = -1;
+            infoElem.flexibleWidth = 1;
+            infoElem.minHeight = 44;
+            infoElem.preferredHeight = 48;
+
+            bool canAfford1 = ShopPricingFormatter.CanAfford(playerGold, descriptor.BuyPrice, 1);
+            UnityEngine.Events.UnityAction buy1Action = () => TryBuyItem(item, 1);
+            var b1 = CreateResponsiveButton(
+                rowGO.transform,
+                ShopPricingFormatter.FormatBuy1Label(canAfford1),
+                82,
+                canAfford1 ? new Color(0.14f, 0.58f, 0.32f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
+                canAfford1,
+                buy1Action,
+                _buyDynamicButtonBindings);
+
+            ButtonResult b5 = default;
+            if (descriptor.MaxStack > 1)
+            {
+                int cost5 = ShopPricingFormatter.CalculateTotalCost(descriptor.BuyPrice, 5);
+                bool canAfford5 = ShopPricingFormatter.CanAfford(playerGold, descriptor.BuyPrice, 5);
+                UnityEngine.Events.UnityAction buy5Action = () => TryBuyItem(item, 5);
+                b5 = CreateResponsiveButton(
+                    rowGO.transform,
+                    ShopPricingFormatter.FormatBuy5Label(canAfford5, cost5),
+                    108,
+                    canAfford5 ? new Color(0.12f, 0.48f, 0.28f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
+                    canAfford5,
+                    buy5Action,
+                    _buyDynamicButtonBindings);
+            }
+
+            cachedBuyRows.Add(new BuyRowView
+            {
+                item = item,
+                rowGO = rowGO,
+                txtInfo = infoTmp,
+                isEquipped = isEquipped,
+                btnBuy1 = b1.btn,
+                txtBuy1 = b1.tmp,
+                imgBuy1 = b1.img,
+                btnBuy5 = b5.btn,
+                txtBuy5 = b5.tmp,
+                imgBuy5 = b5.img
+            });
+        }
+
+        private void BuildLandDeedRow(Transform parent, int playerGold)
+        {
+            var farming = ResolveFarmingService();
+            int curPlots = farming != null ? farming.UnlockedPlotCount : 6;
+            int maxPlots = farming != null ? farming.MaxPlotCount : 16;
+            bool isMax = farming != null ? farming.IsFullyExpanded : (curPlots >= maxPlots);
+            int cost = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.GetLandExpansionCost(curPlots);
+
+            GameObject rowGO = new GameObject("BuyRow_LandExpansionDeed", typeof(RectTransform), typeof(Image));
+            rowGO.transform.SetParent(parent, false);
+
+            RectTransform rowRT = rowGO.GetComponent<RectTransform>();
+            rowRT.sizeDelta = new Vector2(0f, 68f);
+
+            var rowElem = rowGO.AddComponent<LayoutElement>();
+            rowElem.minHeight = 68f;
+            rowElem.preferredHeight = 68f;
+            rowElem.flexibleWidth = 1f;
+
+            Image rowBg = rowGO.GetComponent<Image>();
+            rowBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            rowBg.type = Image.Type.Sliced;
+            rowBg.color = new Color(0.12f, 0.18f, 0.14f, 0.90f);
+
+            var layout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 10f;
+            layout.padding = new RectOffset(10, 10, 8, 8);
+
+            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGO.transform.SetParent(rowGO.transform, false);
+            var iconElem = iconGO.AddComponent<LayoutElement>();
+            iconElem.minWidth = 44f;
+            iconElem.preferredWidth = 44f;
+            iconElem.flexibleWidth = 0f;
+            iconElem.minHeight = 44f;
+            iconElem.preferredHeight = 44f;
+            var iconImg = iconGO.GetComponent<Image>();
+            iconImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            iconImg.type = Image.Type.Sliced;
+            iconImg.color = new Color(0.35f, 0.85f, 0.45f, 1f);
+
+            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
+            infoGO.transform.SetParent(rowGO.transform, false);
+            var infoElem = infoGO.AddComponent<LayoutElement>();
+            infoElem.minWidth = 140f;
+            infoElem.preferredWidth = -1f;
+            infoElem.flexibleWidth = 1f;
+            infoElem.minHeight = 48f;
+            infoElem.preferredHeight = 52f;
+            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
+            infoTmp.fontSize = 14;
+            infoTmp.color = Color.white;
+            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            infoTmp.textWrappingMode = TextWrappingModes.Normal;
+            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
+            infoTmp.raycastTarget = false;
+
+            string statusBadge = isMax
+                ? "<color=#38C773>[MAX EXPANSION]</color>"
+                : "<color=#FFD54F>[+2 FARMLAND PLOTS]</color>";
+            infoTmp.text = $"<b>Land Expansion Deed</b> {statusBadge}\n" +
+                           $"<color=#FFD700>{cost:N0} G</color>  <size=11><color=#A0AAB8>Unlocks 2 arable soil plots ({curPlots}/{maxPlots} Plots Active)</color></size>";
+
+            GameObject btnGO = new GameObject("BtnBuyDeed", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnGO.transform.SetParent(rowGO.transform, false);
+            var btnElem = btnGO.AddComponent<LayoutElement>();
+            btnElem.minWidth = 144f;
+            btnElem.preferredWidth = 144f;
+            btnElem.flexibleWidth = 0f;
+            btnElem.minHeight = 38f;
+            btnElem.preferredHeight = 38f;
+            var btnImg = btnGO.GetComponent<Image>();
+            btnImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            btnImg.type = Image.Type.Sliced;
+            var btn = btnGO.GetComponent<Button>();
+
+            GameObject btnTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            btnTxtGO.transform.SetParent(btnGO.transform, false);
+            var btnTxtRT = btnTxtGO.GetComponent<RectTransform>();
+            btnTxtRT.anchorMin = Vector2.zero;
+            btnTxtRT.anchorMax = Vector2.one;
+            btnTxtRT.sizeDelta = Vector2.zero;
+            var btnTmp = btnTxtGO.GetComponent<TextMeshProUGUI>();
+            btnTmp.fontSize = 13;
+            btnTmp.enableAutoSizing = true;
+            btnTmp.fontSizeMin = 10f;
+            btnTmp.fontSizeMax = 13f;
+            btnTmp.fontStyle = FontStyles.Bold;
+            btnTmp.alignment = TextAlignmentOptions.Center;
+            btnTmp.textWrappingMode = TextWrappingModes.NoWrap;
+            btnTmp.raycastTarget = false;
+
+            bool canAfford = playerGold >= cost && !isMax;
+            btn.interactable = canAfford;
+            btnImg.color = isMax
+                ? new Color(0.2f, 0.2f, 0.2f, 0.5f)
+                : (canAfford ? new Color(0.18f, 0.65f, 0.35f, 1f) : new Color(0.3f, 0.3f, 0.35f, 0.5f));
+            btnTmp.text = ShopPricingFormatter.FormatLandDeedButtonLabel(isMax, canAfford, cost);
+
+            btn.onClick.RemoveListener(HandlePurchaseLandDeedClicked);
+            btn.onClick.AddListener(HandlePurchaseLandDeedClicked);
+            _buyDynamicButtonBindings.Add(new ButtonListenerBinding(btn, HandlePurchaseLandDeedClicked));
+        }
+
+        private void CreateSellRow(Transform parent, ItemData item, int ownedCount)
+        {
+            GameObject rowGO = new GameObject($"SellRow_{item.itemName}", typeof(RectTransform), typeof(Image));
+            rowGO.transform.SetParent(parent, false);
+
+            var rowImg = rowGO.GetComponent<Image>();
+            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            rowImg.type = Image.Type.Sliced;
+            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
+            rowImg.raycastTarget = false;
+
+            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
+            rowLayout.padding = new RectOffset(10, 10, 8, 8);
+            rowLayout.spacing = 10;
+            rowLayout.childAlignment = TextAnchor.MiddleLeft;
+            rowLayout.childControlWidth = true;
+            rowLayout.childControlHeight = true;
+            rowLayout.childForceExpandWidth = false;
+            rowLayout.childForceExpandHeight = false;
+
+            var rowElem = rowGO.AddComponent<LayoutElement>();
+            rowElem.minHeight = 64;
+            rowElem.preferredHeight = 64;
+            rowElem.flexibleWidth = 1;
+
+            CreateItemIcon(rowGO.transform, item.itemIcon);
+
+            int unitPrice = ResolveSellUnitPrice(item);
+            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
+            infoGO.transform.SetParent(rowGO.transform, false);
+            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
+            infoTmp.text = ShopPricingFormatter.FormatSellRowInfo(item.itemName, ownedCount, unitPrice);
+            infoTmp.fontSize = 14;
+            infoTmp.color = Color.white;
+            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
+            infoTmp.textWrappingMode = TextWrappingModes.Normal;
+            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
+            infoTmp.raycastTarget = false;
+
+            var infoElem = infoGO.AddComponent<LayoutElement>();
+            infoElem.minWidth = 140;
+            infoElem.preferredWidth = -1;
+            infoElem.flexibleWidth = 1;
+            infoElem.minHeight = 44;
+            infoElem.preferredHeight = 48;
+
+            UnityEngine.Events.UnityAction sell1Action = () => TrySellItem(item, 1);
+            CreateResponsiveButton(rowGO.transform, "Sell 1", 80, new Color(0.75f, 0.45f, 0.15f, 1f), true, sell1Action, _sellDynamicButtonBindings);
+
+            int totalGain = ShopPricingFormatter.CalculateTotalCost(unitPrice, ownedCount);
+            UnityEngine.Events.UnityAction sellAllAction = () => TrySellItem(item, ownedCount);
+            CreateResponsiveButton(rowGO.transform, ShopPricingFormatter.FormatSellAllLabel(totalGain), 138, new Color(0.85f, 0.38f, 0.15f, 1f), true, sellAllAction, _sellDynamicButtonBindings);
+        }
+
+        private static void ClearContainer(Transform container)
+        {
+            if (container == null) return;
+            for (int i = container.childCount - 1; i >= 0; i--)
+            {
+                var child = container.GetChild(i);
+                child.SetParent(null);
+                if (Application.isPlaying)
+                    Destroy(child.gameObject);
+                else
+                    DestroyImmediate(child.gameObject);
+            }
+        }
+
+        private static void ShowEmptyState(Transform parent, string message)
+        {
+            GameObject emptyGO = new GameObject("EmptyState", typeof(RectTransform), typeof(TextMeshProUGUI));
+            emptyGO.transform.SetParent(parent, false);
+            var rect = emptyGO.GetComponent<RectTransform>();
+            rect.sizeDelta = new Vector2(520, 100);
+            var emptyElem = emptyGO.AddComponent<LayoutElement>();
+            emptyElem.minHeight = 100f;
+            emptyElem.preferredHeight = 100f;
+            emptyElem.flexibleWidth = 1f;
+
+            var tmp = emptyGO.GetComponent<TextMeshProUGUI>();
+            tmp.text = message;
+            tmp.fontSize = 16;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = WoodenBoardStyle.TextMutedWarm;
+            tmp.raycastTarget = false;
+        }
+
+        private static void CreateItemIcon(Transform parent, Sprite icon)
+        {
+            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGO.transform.SetParent(parent, false);
+            var img = iconGO.GetComponent<Image>();
+            img.sprite = icon;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            if (icon == null)
+            {
+                img.color = new Color(0.2f, 0.25f, 0.35f, 0.8f);
+            }
+            var elem = iconGO.AddComponent<LayoutElement>();
+            elem.minWidth = 44;
+            elem.preferredWidth = 44;
+            elem.flexibleWidth = 0;
+            elem.minHeight = 44;
+            elem.preferredHeight = 44;
+        }
+
+        private struct ButtonResult
+        {
+            public Button btn;
+            public Image img;
+            public TextMeshProUGUI tmp;
+        }
+
+        private static ButtonResult CreateResponsiveButton(
+            Transform parent,
+            string label,
+            float width,
+            Color bgColor,
+            bool interactable,
+            UnityEngine.Events.UnityAction onClick,
+            List<ButtonListenerBinding> bindingTracker = null)
+        {
+            GameObject btnGO = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnGO.transform.SetParent(parent, false);
+            var img = btnGO.GetComponent<Image>();
+            img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
+            img.type = Image.Type.Sliced;
+            img.color = bgColor;
+            img.raycastTarget = true;
+
+            var btn = btnGO.GetComponent<Button>();
+            btn.interactable = interactable;
+            btn.transition = Selectable.Transition.ColorTint;
+
+            ColorBlock colors = btn.colors;
+            colors.normalColor = bgColor;
+            colors.highlightedColor = Color.Lerp(bgColor, Color.white, 0.25f);
+            colors.pressedColor = Color.Lerp(bgColor, Color.black, 0.25f);
+            colors.selectedColor = bgColor;
+            colors.disabledColor = new Color(0.24f, 0.26f, 0.3f, 0.5f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.08f;
+            btn.colors = colors;
+
+            if (onClick != null)
+            {
+                btn.onClick.RemoveListener(onClick);
+                btn.onClick.AddListener(onClick);
+                if (bindingTracker != null)
+                {
+                    bindingTracker.Add(new ButtonListenerBinding(btn, onClick));
+                }
+            }
+
+            var elem = btnGO.AddComponent<LayoutElement>();
+            elem.minWidth = width;
+            elem.preferredWidth = width;
+            elem.flexibleWidth = 0;
+            elem.minHeight = 36;
+            elem.preferredHeight = 36;
+
+            GameObject textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textGO.transform.SetParent(btnGO.transform, false);
+            var textRect = textGO.GetComponent<RectTransform>();
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.sizeDelta = Vector2.zero;
+
+            var tmp = textGO.GetComponent<TextMeshProUGUI>();
+            tmp.text = label;
+            tmp.fontSize = 13;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 10f;
+            tmp.fontSizeMax = 13f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.color = interactable ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
+            tmp.raycastTarget = false;
+
+            return new ButtonResult { btn = btn, img = img, tmp = tmp };
+        }
+
+        private void UpdateFilterButtonVisuals()
+        {
+            Color activeCol = WoodenBoardStyle.TabActive;
+            Color inactiveCol = WoodenBoardStyle.TabInactive;
+
+            for (int i = 0; i < filterButtons.Count; i++)
+            {
+                bool isSelected = (int)currentFilter == i;
+                if (filterButtonImages.Count > i && filterButtonImages[i] != null)
+                {
+                    filterButtonImages[i].color = isSelected ? activeCol : inactiveCol;
+                }
+                if (filterButtonTexts.Count > i && filterButtonTexts[i] != null)
+                {
+                    filterButtonTexts[i].color = isSelected ? WoodenBoardStyle.TextGoldAccent : WoodenBoardStyle.TextMutedWarm;
+                    filterButtonTexts[i].fontStyle = isSelected ? FontStyles.Bold : FontStyles.Normal;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Updates button interactability, owned counts, and text colors in-place without rebuilding UI hierarchy.
+        /// </summary>
+        private void UpdateBuyButtonStates()
+        {
+            IWalletService wallet = ResolveWalletService();
+            int playerGold = wallet != null ? wallet.CurrentGold : 0;
+            playerInventory = GetPlayerInventory();
+            IReadOnlyList<InventorySlot> slots = playerInventory != null ? playerInventory.slots : null;
+
+            for (int i = 0; i < cachedBuyRows.Count; i++)
+            {
+                BuyRowView row = cachedBuyRows[i];
+                if (row == null || row.item == null) continue;
+
+                ShopItemDescriptor descriptor = MerchantCatalogPresenter.Describe(row.item);
+
+                if (row.txtInfo != null)
+                {
+                    int ownedCount = MerchantCatalogPresenter.CountOwnedInSlots(slots, row.item);
+                    row.txtInfo.text = ShopPricingFormatter.FormatBuyRowInfo(in descriptor, ownedCount, row.isEquipped);
+                }
+
+                bool canAfford1 = ShopPricingFormatter.CanAfford(playerGold, descriptor.BuyPrice, 1);
+                if (row.btnBuy1 != null) row.btnBuy1.interactable = canAfford1;
+                if (row.txtBuy1 != null)
+                {
+                    row.txtBuy1.text = ShopPricingFormatter.FormatBuy1Label(canAfford1);
+                    row.txtBuy1.color = canAfford1 ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
+                }
+                if (row.imgBuy1 != null)
+                {
+                    row.imgBuy1.color = canAfford1 ? new Color(0.14f, 0.58f, 0.32f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f);
+                }
+
+                int cost5 = ShopPricingFormatter.CalculateTotalCost(descriptor.BuyPrice, 5);
+                bool canAfford5 = ShopPricingFormatter.CanAfford(playerGold, descriptor.BuyPrice, 5);
+                if (row.btnBuy5 != null) row.btnBuy5.interactable = canAfford5;
+                if (row.txtBuy5 != null)
+                {
+                    row.txtBuy5.text = ShopPricingFormatter.FormatBuy5Label(canAfford5, cost5);
+                    row.txtBuy5.color = canAfford5 ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
+                }
+                if (row.imgBuy5 != null)
+                {
+                    row.imgBuy5.color = canAfford5 ? new Color(0.12f, 0.48f, 0.28f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f);
+                }
+            }
+        }
+
+        private void EnsureAudioSource()
+        {
+            if (audioSource == null)
+            {
+                audioSource = GetComponent<AudioSource>();
+                if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
+                audioSource.playOnAwake = false;
+                audioSource.spatialBlend = 0f;
+            }
+        }
+
+        /// <summary>
+        /// Returns the shared procedural sell coin chime AudioClip for reuse across economy UIs.
+        /// </summary>
+        public static AudioClip GetSellCoinClip()
+        {
+            if (cachedCoinSellClip == null) cachedCoinSellClip = CreateProceduralCoinClip(1200f, 1600f);
+            return cachedCoinSellClip;
+        }
+
+        private void PlayCoinSfx(bool isSell = false)
+        {
+            EnsureAudioSource();
+            if (audioSource == null) return;
+
+            audioSource.pitch = Random.Range(0.97f, 1.03f);
+            if (isSell)
+            {
+                audioSource.PlayOneShot(GetSellCoinClip(), 0.75f);
+            }
+            else
+            {
+                if (cachedCoinBuyClip == null) cachedCoinBuyClip = CreateProceduralCoinClip(988f, 1318f);
+                audioSource.PlayOneShot(cachedCoinBuyClip, 0.75f);
+            }
+        }
+
+        private static AudioClip CreateProceduralCoinClip(float freq1, float freq2)
+        {
+            int sampleRate = 44100;
+            float duration = 0.28f;
+            int samples = Mathf.FloorToInt(sampleRate * duration);
+            float[] data = new float[samples];
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = (float)i / sampleRate;
+                float env = Mathf.Exp(-t * 14f);
+                float wave = Mathf.Sin(2f * Mathf.PI * freq1 * t) * 0.6f +
+                             Mathf.Sin(2f * Mathf.PI * freq2 * t) * 0.4f +
+                             Mathf.Sin(2f * Mathf.PI * freq2 * 2.2f * t) * 0.15f;
+                data[i] = wave * env * 0.8f;
+            }
+
+            AudioClip clip = AudioClip.Create("SFX_CoinPurchaseChime", samples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private IEnumerator RoutineFadeToast()
+        {
+            if (toastBannerText == null) yield break;
+            toastBannerText.gameObject.SetActive(true);
+            Color initial = toastBannerText.color;
+            toastBannerText.color = new Color(initial.r, initial.g, initial.b, 1f);
+
+            yield return new WaitForSecondsRealtime(2.4f);
+
+            float fade = 0.5f;
+            float elapsed = 0f;
+            while (elapsed < fade)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float a = Mathf.Lerp(1f, 0f, elapsed / fade);
+                if (toastBannerText != null) toastBannerText.color = new Color(initial.r, initial.g, initial.b, a);
+                yield return null;
+            }
+
+            if (toastBannerText != null) toastBannerText.text = string.Empty;
+            toastRoutine = null;
+        }
+
+        private void UpdateGoldDisplay(int gold)
+        {
+            if (goldBalanceText != null)
+                goldBalanceText.text = ShopPricingFormatter.FormatGoldBalance(gold);
+        }
+
+        private FeaturesWorkbench.PlayerArmorUpgradeState ResolvePlayerArmorState()
+        {
+            IPlayerActionFeedback feedback = ResolvePlayerActionFeedback();
+            if (feedback != null)
+            {
+                var armor = feedback.GetPlayerComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
+                if (armor != null) return armor;
+            }
+
+            return FindFirstObjectByType<FeaturesWorkbench.PlayerArmorUpgradeState>(FindObjectsInactive.Include);
+        }
+
+        /// <summary>
+        /// Resets ScrollRect position to the very top (1f) immediately and safely across layout updates.
+        /// </summary>
+        public void ResetScrollPosition()
+        {
+            if (scrollRect != null)
+            {
+                scrollRect.StopMovement();
+                scrollRect.verticalNormalizedPosition = 1f;
+            }
+
+            if (gameObject.activeInHierarchy)
+            {
+                if (scrollSnapCoroutine != null) StopCoroutine(scrollSnapCoroutine);
+                scrollSnapCoroutine = StartCoroutine(RoutineSnapScrollToTop());
+            }
+        }
+
+        private IEnumerator RoutineSnapScrollToTop()
+        {
+            Canvas.ForceUpdateCanvases();
+            yield return null;
+            if (scrollRect != null)
+            {
+                scrollRect.StopMovement();
+                scrollRect.verticalNormalizedPosition = 1f;
+            }
+            scrollSnapCoroutine = null;
+        }
+
+        private void ShowFloatingNotify(string msg, Color col, bool isSell = false)
+        {
+            PlayCoinSfx(isSell);
+
+            if (toastBannerText != null)
+            {
+                toastBannerText.text = msg;
+                toastBannerText.color = col;
+                if (toastRoutine != null) StopCoroutine(toastRoutine);
+                toastRoutine = StartCoroutine(RoutineFadeToast());
+            }
+
+            IFloatingTextService fct = ResolveFloatingTextService();
+            IPlayerLocomotionService locomotion = ResolveLocomotionService();
+            if (fct != null && locomotion != null && locomotion.Transform != null)
+            {
+                fct.SpawnText(locomotion.Transform.position + Vector3.up * 1.5f, msg, col);
+            }
         }
 
     }

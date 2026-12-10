@@ -36,5 +36,5 @@ Roadmap and milestone tracking for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 
 ### M11 Forensic SOLID Refactoring (IN PROGRESS)
 - [x] Phase 1–2 Forensic Audit, `FarmBeware.Editor.Tools.asmdef`, & rules sync (`e5dfac2`).
-- [x] Wave 0 (`M0.1` `be9bc2f`, `M0.2` `bdc7139`, `M0.3` `5cc4c61`), Wave 1 `M1.1` (`708fc6e`, **51/51** PlayMode), Wave 2 `M2.1` (`c61874d`, `FarmlandTile`), & `M2.2` (`SinkWashAndRefillCoordinator` + `SinkManager.Layout.cs`).
-- [ ] Wave 2 (`M2.3` `MerchantShopUI` → `M2.4`) → Wave 3 incremental SOLID refactor.
+- [x] Wave 0 (`M0.1` `be9bc2f`, `M0.2` `bdc7139`, `M0.3` `5cc4c61`), Wave 1 `M1.1` (`708fc6e`, **51/51**), Wave 2 `M2.1` (`c61874d`), `M2.2` (`d646286`), & `M2.3` (`MerchantShopUI`).
+- [ ] Wave 2 (`M2.4a` `WorkbenchUI` → `M2.4b` `AchievementsUI`) → Wave 3 incremental SOLID refactor.

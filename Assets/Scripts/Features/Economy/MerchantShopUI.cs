@@ -5,13 +5,13 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesEconomy.Core;
 
 namespace FeaturesEconomy
 {
     /// <summary>
-    /// Merchant Shop 2D Modal UI manager providing responsive Buy (Seeds) and Sell (Crops/Produce) interfaces.
-    /// Perfectly anchored to the player's 2D Screen Space Overlay Canvas (UI_Canvas), centered with a dark backdrop,
-    /// ensuring zero-lag in-place UI updates, atomic transactions, reliable close triggers, and crisp responsive button feedback.
+    /// Thin uGUI modal adapter for Merchant Shop operations.
+    /// Delegates catalog filtering, descriptor mapping, pricing, and buy/sell validation to FeaturesEconomy.Core.
     /// </summary>
     public partial class MerchantShopUI : MonoBehaviour, IModalWindow
     {
@@ -47,7 +47,7 @@ namespace FeaturesEconomy
         [SerializeField] private Button backdropButton;
         [SerializeField] private TextMeshProUGUI subtitleText;
 
-        private bool isOpen = false;
+        private bool isOpen;
         public bool IsOpen => isOpen;
 
         public enum ShopTab { Buy, Sell }
@@ -68,7 +68,20 @@ namespace FeaturesEconomy
 
         private InventoryComponent playerInventory;
         private InventoryComponent _subscribedInventory;
-        private PlayerWallet _subscribedWallet;
+        private IWalletService _subscribedWallet;
+
+        // Cached lazy DIP services (invalidated in OnDisable/OnDestroy)
+        private IWalletService _cachedWallet;
+        private IModalStackService _cachedModalStack;
+        private IPlayerInputLockService _cachedInputLock;
+        private IPlayerLocomotionService _cachedLocomotion;
+        private IPlayerActionFeedback _cachedActionFeedback;
+        private IFarmingService _cachedFarming;
+        private ITimeService _cachedTime;
+        private IStorylineQuery _cachedStoryQuery;
+        private IMerchantDialogueProvider _cachedDialogueProvider;
+        private IFloatingTextService _cachedFloatingText;
+        private DailyEconomyManager _cachedDailyEconomy;
 
         private Button _boundCloseButton;
         private Button _boundBottomCloseButton;
@@ -90,6 +103,9 @@ namespace FeaturesEconomy
 
         private readonly List<ButtonListenerBinding> _buyDynamicButtonBindings = new List<ButtonListenerBinding>();
         private readonly List<ButtonListenerBinding> _sellDynamicButtonBindings = new List<ButtonListenerBinding>();
+        private readonly List<ItemData> _filteredCatalogBuffer = new List<ItemData>();
+        private readonly Dictionary<ItemData, int> _sellableItemsBuffer = new Dictionary<ItemData, int>();
+        private UnityEngine.Events.UnityAction[] _filterClickHandlers;
 
         private readonly Color activeTabColor = WoodenBoardStyle.TabActive;
         private readonly Color inactiveTabColor = WoodenBoardStyle.TabInactive;
@@ -109,6 +125,13 @@ namespace FeaturesEconomy
             public Image imgBuy5;
         }
         private readonly List<BuyRowView> cachedBuyRows = new List<BuyRowView>();
+
+        private TextMeshProUGUI toastBannerText;
+        private Coroutine toastRoutine;
+        private Coroutine scrollSnapCoroutine;
+        private AudioSource audioSource;
+        private static AudioClip cachedCoinBuyClip;
+        private static AudioClip cachedCoinSellClip;
 
         private void Awake()
         {
@@ -132,8 +155,128 @@ namespace FeaturesEconomy
         private void Start()
         {
             ResolveReferencesAndBind();
+            SubscribeWalletEvents(ResolveWalletService());
+        }
 
-            PlayerWallet wallet = PlayerWallet.Instance;
+        private void OnDisable()
+        {
+            UnsubscribeInventoryEvents();
+            ClearCachedServices();
+        }
+
+        private void OnDestroy()
+        {
+            UnbindAllUIListeners();
+            UnsubscribeInventoryEvents();
+            UnsubscribeWalletEvents();
+            ClearCachedServices();
+
+            if (instance == this)
+            {
+                instance = null;
+            }
+        }
+
+        private void Update()
+        {
+            if (!isOpen) return;
+
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                CloseShop();
+            }
+        }
+
+        private static T ResolveCachedService<T>(ref T cache) where T : class
+        {
+            if (cache is UnityEngine.Object unityObj && unityObj == null)
+            {
+                cache = null;
+            }
+
+            if (cache == null)
+            {
+                ServiceLocator.TryGet(out cache);
+            }
+
+            return cache;
+        }
+
+        private void ClearCachedServices()
+        {
+            _cachedWallet = null;
+            _cachedModalStack = null;
+            _cachedInputLock = null;
+            _cachedLocomotion = null;
+            _cachedActionFeedback = null;
+            _cachedFarming = null;
+            _cachedTime = null;
+            _cachedStoryQuery = null;
+            _cachedDialogueProvider = null;
+            _cachedFloatingText = null;
+            _cachedDailyEconomy = null;
+        }
+
+        private IWalletService ResolveWalletService()
+        {
+            IWalletService wallet = ResolveCachedService(ref _cachedWallet);
+            if (wallet == null)
+            {
+                PlayerWallet fallback = PlayerWallet.Instance;
+                if (fallback != null)
+                {
+                    _cachedWallet = fallback;
+                    wallet = fallback;
+                }
+            }
+            return wallet;
+        }
+
+        private IModalStackService ResolveModalStackService()
+        {
+            IModalStackService stack = ResolveCachedService(ref _cachedModalStack);
+            if (stack == null && ModalStackManager.HasInstance)
+            {
+                ModalStackManager fallback = ModalStackManager.Instance;
+                if (fallback != null)
+                {
+                    _cachedModalStack = fallback;
+                    stack = fallback;
+                }
+            }
+            return stack;
+        }
+
+        private IPlayerInputLockService ResolveInputLockService() => ResolveCachedService(ref _cachedInputLock);
+        private IPlayerLocomotionService ResolveLocomotionService() => ResolveCachedService(ref _cachedLocomotion);
+        private IPlayerActionFeedback ResolvePlayerActionFeedback() => ResolveCachedService(ref _cachedActionFeedback);
+        private IFarmingService ResolveFarmingService() => ResolveCachedService(ref _cachedFarming);
+        private ITimeService ResolveTimeService() => ResolveCachedService(ref _cachedTime);
+        private IStorylineQuery ResolveStorylineQuery() => ResolveCachedService(ref _cachedStoryQuery);
+        private IMerchantDialogueProvider ResolveDialogueProvider() => ResolveCachedService(ref _cachedDialogueProvider);
+        private IFloatingTextService ResolveFloatingTextService() => ResolveCachedService(ref _cachedFloatingText);
+
+        private DailyEconomyManager ResolveDailyEconomy()
+        {
+            if (_cachedDailyEconomy == null)
+            {
+                _cachedDailyEconomy = DailyEconomyManager.Instance;
+            }
+            return _cachedDailyEconomy;
+        }
+
+        private int ResolveSellUnitPrice(ItemData item)
+        {
+            if (item == null) return 0;
+            DailyEconomyManager economy = ResolveDailyEconomy();
+            int marketPrice = economy != null ? economy.GetCropSellPrice(item) : 0;
+            return ShopPricingFormatter.ResolveSellUnitPrice(marketPrice, item.sellPrice, item.isDirty);
+        }
+
+        private void SubscribeWalletEvents(IWalletService wallet)
+        {
+            if (ReferenceEquals(_subscribedWallet, wallet)) return;
+            UnsubscribeWalletEvents();
             if (wallet != null)
             {
                 wallet.OnGoldChanged -= UpdateGoldDisplay;
@@ -142,25 +285,13 @@ namespace FeaturesEconomy
             }
         }
 
-        private void OnDisable()
+        private void UnsubscribeWalletEvents()
         {
-            UnsubscribeInventoryEvents();
-        }
-
-        private void OnDestroy()
-        {
-            UnbindAllUIListeners();
-            UnsubscribeInventoryEvents();
-
-            PlayerWallet wallet = _subscribedWallet != null ? _subscribedWallet : PlayerWallet.Instance;
-            if (wallet != null)
+            if (_subscribedWallet != null)
             {
-                wallet.OnGoldChanged -= UpdateGoldDisplay;
+                _subscribedWallet.OnGoldChanged -= UpdateGoldDisplay;
+                _subscribedWallet = null;
             }
-            _subscribedWallet = null;
-
-            if (instance == this)
-                instance = null;
         }
 
         private void HandleBuyTabClicked() => SwitchTab(ShopTab.Buy);
@@ -170,20 +301,32 @@ namespace FeaturesEconomy
         private void HandleFilterSeedsClicked() => SetCategoryFilter(ShopCategoryFilter.Seeds);
         private void HandleFilterSuppliesClicked() => SetCategoryFilter(ShopCategoryFilter.Supplies);
 
-        private UnityEngine.Events.UnityAction GetFilterClickHandler(ShopCategoryFilter filter) => filter switch
+        private UnityEngine.Events.UnityAction GetFilterClickHandler(ShopCategoryFilter filter)
         {
-            ShopCategoryFilter.All => HandleFilterAllClicked,
-            ShopCategoryFilter.WeaponsAndArmor => HandleFilterWeaponsAndArmorClicked,
-            ShopCategoryFilter.Seeds => HandleFilterSeedsClicked,
-            ShopCategoryFilter.Supplies => HandleFilterSuppliesClicked,
-            _ => HandleFilterAllClicked
-        };
+            if (_filterClickHandlers == null)
+            {
+                _filterClickHandlers = new UnityEngine.Events.UnityAction[]
+                {
+                    HandleFilterAllClicked,
+                    HandleFilterWeaponsAndArmorClicked,
+                    HandleFilterSeedsClicked,
+                    HandleFilterSuppliesClicked
+                };
+            }
+
+            int idx = (int)filter;
+            if (idx < 0 || idx >= _filterClickHandlers.Length)
+            {
+                return _filterClickHandlers[0];
+            }
+
+            return _filterClickHandlers[idx];
+        }
 
         private void HandlePurchaseLandDeedClicked()
         {
-            var farmService = ServiceLocator.Resolve<IFarmingService>();
-            PlayerWallet wallet = PlayerWallet.Instance;
-            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
+            IFarmingService farmService = ResolveFarmingService();
+            IWalletService wallet = ResolveWalletService();
             if (farmService != null && farmService.TryExpandPlots(wallet))
             {
                 RefreshBuyList();
@@ -244,54 +387,27 @@ namespace FeaturesEconomy
             UnbindDynamicButtons(_sellDynamicButtonBindings);
         }
 
-        private void Update()
-        {
-            if (!isOpen) return;
-
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                CloseShop();
-            }
-        }
-
         private void LoadSeedCatalog()
         {
             if (itemsForSale == null) itemsForSale = new List<ItemData>();
 
-            bool IsShopItem(ItemData item)
-            {
-                if (item == null || item.isDirty || (item.itemId != null && item.itemId.Contains("dirty"))) return false;
-                if (item.buyPrice <= 0) return false;
-                if (string.Equals(item.itemId, "dummysword", System.StringComparison.OrdinalIgnoreCase)) return false;
-                if (item.category == ItemCategory.MonsterDrop) return false;
-                // Finished dishes can only be obtained through cooking at the kitchen, NEVER sold by merchants
-                if (item is FoodItemData food && food.foodCategory == ItemData.FoodCategory.Dish) return false;
-                if (item.category == ItemCategory.Seed) return true;
-                if (item.category == ItemCategory.Material) return true;
-                if (item.itemId == "food_bottle_water") return true;
-                if (item.category == ItemCategory.Weapon || item.category == ItemCategory.Tool) return true;
-                if (item is EquipmentItemData) return true;
-                if (item.category != ItemCategory.Crop) return true;
-                return false;
-            }
-
-            // Load from ItemDatabase so new seeds, cooking ingredients, and swords automatically enter the merchant catalog
-            var db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
+            ItemDatabase db = Resources.Load<ItemDatabase>("Database/ItemDatabase");
             if (db != null && db.GetAllItems() != null)
             {
-                foreach (var item in db.GetAllItems())
+                foreach (ItemData item in db.GetAllItems())
                 {
-                    if (IsShopItem(item) && !itemsForSale.Contains(item))
+                    if (MerchantCatalogPresenter.IsShopCatalogEligible(item) && !itemsForSale.Contains(item))
                     {
                         itemsForSale.Add(item);
                     }
                 }
             }
 
-            var allItems = Resources.FindObjectsOfTypeAll<ItemData>();
-            foreach (var item in allItems)
+            ItemData[] allItems = Resources.FindObjectsOfTypeAll<ItemData>();
+            for (int i = 0; i < allItems.Length; i++)
             {
-                if (IsShopItem(item) && !itemsForSale.Contains(item))
+                ItemData item = allItems[i];
+                if (MerchantCatalogPresenter.IsShopCatalogEligible(item) && !itemsForSale.Contains(item))
                 {
                     itemsForSale.Add(item);
                 }
@@ -299,11 +415,11 @@ namespace FeaturesEconomy
 
 #if UNITY_EDITOR
             string[] guids = UnityEditor.AssetDatabase.FindAssets("t:ItemData");
-            foreach (string guid in guids)
+            for (int i = 0; i < guids.Length; i++)
             {
-                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-                var item = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemData>(path);
-                if (IsShopItem(item) && !itemsForSale.Contains(item))
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[i]);
+                ItemData item = UnityEditor.AssetDatabase.LoadAssetAtPath<ItemData>(path);
+                if (MerchantCatalogPresenter.IsShopCatalogEligible(item) && !itemsForSale.Contains(item))
                 {
                     itemsForSale.Add(item);
                 }
@@ -317,8 +433,16 @@ namespace FeaturesEconomy
 
             if (customStock != null && customStock.Count > 0)
             {
-                // Finished dishes can only be obtained through cooking, never sold by merchants
-                itemsForSale = customStock.FindAll(item => !(item is FoodItemData food && food.foodCategory == ItemData.FoodCategory.Dish));
+                var filteredCustom = new List<ItemData>(customStock.Count);
+                for (int i = 0; i < customStock.Count; i++)
+                {
+                    ItemData item = customStock[i];
+                    if (MerchantCatalogPresenter.IsSellableShopCustomStockItem(item))
+                    {
+                        filteredCustom.Add(item);
+                    }
+                }
+                itemsForSale = filteredCustom;
             }
             else if (itemsForSale == null || itemsForSale.Count == 0)
             {
@@ -327,23 +451,34 @@ namespace FeaturesEconomy
 
             playerInventory = GetPlayerInventory();
             SubscribeInventoryEvents(playerInventory);
-            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
-            if (playerCtx != null)
-                playerCtx.AddInputLock("MerchantShopUI");
+
+            IPlayerInputLockService inputLock = ResolveInputLockService();
+            if (inputLock != null)
+            {
+                inputLock.AddInputLock("MerchantShopUI");
+            }
 
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
             isOpen = true;
-            if (ModalStackManager.Instance != null) ModalStackManager.Instance.Push(this);
+            IModalStackService modalStack = ResolveModalStackService();
+            if (modalStack != null)
+            {
+                modalStack.Push(this);
+            }
+
             if (shopPanel != null)
+            {
                 shopPanel.SetActive(true);
+            }
 
             NarrativeTelemetryHooks.ReportMerchantOpened();
             UpdateMerchantArcGreeting();
 
-            int currentGold = PlayerWallet.Instance != null ? PlayerWallet.Instance.CurrentGold : 0;
-            UpdateGoldDisplay(currentGold);
+            IWalletService wallet = ResolveWalletService();
+            SubscribeWalletEvents(wallet);
+            UpdateGoldDisplay(wallet != null ? wallet.CurrentGold : 0);
             SwitchTab(ShopTab.Buy);
             ResetScrollPosition();
         }
@@ -352,88 +487,38 @@ namespace FeaturesEconomy
         {
             if (subtitleText == null && shopPanel != null)
             {
-                subtitleText = shopPanel.transform.Find("ShopCard/HeaderBar/SubtitleText")?.GetComponent<TextMeshProUGUI>();
+                Transform fallbackSubtitle = shopPanel.transform.Find("ShopCard/HeaderBar/SubtitleText");
+                if (fallbackSubtitle != null)
+                {
+                    subtitleText = fallbackSubtitle.GetComponent<TextMeshProUGUI>();
+                }
             }
             if (subtitleText == null) return;
 
-            if (!ServiceLocator.TryResolve<IMerchantDialogueProvider>(out var dialogueProvider) || dialogueProvider == null)
-            {
-                return;
-            }
+            IMerchantDialogueProvider dialogueProvider = ResolveDialogueProvider();
+            if (dialogueProvider == null) return;
 
-            int day = ServiceLocator.TryResolve<ITimeService>(out var timeSvc) && timeSvc != null ? timeSvc.CurrentDay : 1;
+            ITimeService timeSvc = ResolveTimeService();
+            int day = timeSvc != null ? timeSvc.CurrentDay : 1;
             int arc = day <= 0 ? 1 : Mathf.Clamp((day - 1) / 10 + 1, 1, 10);
             bool isPostEnding = day >= 101;
-            if (ServiceLocator.TryResolve<IStorylineService>(out var storySvc) && storySvc != null)
+
+            IStorylineQuery storyQuery = ResolveStorylineQuery();
+            if (storyQuery != null)
             {
-                arc = storySvc.CurrentChapter;
-                isPostEnding = isPostEnding || storySvc.HasCompletedDay100Ending;
+                arc = storyQuery.CurrentChapter;
+                isPostEnding = isPostEnding || storyQuery.HasCompletedDay100Ending;
             }
 
-            string greeting = dialogueProvider.GetMerchantGreeting(day, arc, IsCampaignBossDay(day), isPostEnding);
+            string greeting = dialogueProvider.GetMerchantGreeting(
+                day,
+                arc,
+                MerchantCatalogPresenter.IsCampaignBossDay(day),
+                isPostEnding);
             if (!string.IsNullOrEmpty(greeting))
             {
                 subtitleText.text = greeting;
             }
-        }
-
-        private static bool IsCampaignBossDay(int day)
-        {
-            switch (day)
-            {
-                case 40:
-                case 45:
-                case 50:
-                case 55:
-                case 60:
-                case 70:
-                case 75:
-                case 78:
-                case 80:
-                case 82:
-                case 85:
-                case 86:
-                case 90:
-                case 92:
-                case 95:
-                case 96:
-                case 100:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
-        private Coroutine scrollSnapCoroutine;
-
-        /// <summary>
-        /// Resets ScrollRect position to the very top (1f) immediately and safely across layout updates.
-        /// </summary>
-        public void ResetScrollPosition()
-        {
-            if (scrollRect != null)
-            {
-                scrollRect.StopMovement();
-                scrollRect.verticalNormalizedPosition = 1f;
-            }
-
-            if (gameObject.activeInHierarchy)
-            {
-                if (scrollSnapCoroutine != null) StopCoroutine(scrollSnapCoroutine);
-                scrollSnapCoroutine = StartCoroutine(RoutineSnapScrollToTop());
-            }
-        }
-
-        private System.Collections.IEnumerator RoutineSnapScrollToTop()
-        {
-            Canvas.ForceUpdateCanvases();
-            yield return null;
-            if (scrollRect != null)
-            {
-                scrollRect.StopMovement();
-                scrollRect.verticalNormalizedPosition = 1f;
-            }
-            scrollSnapCoroutine = null;
         }
 
         public void CloseShop()
@@ -446,21 +531,26 @@ namespace FeaturesEconomy
 
             isOpen = false;
             UnsubscribeInventoryEvents();
-            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-            {
-                ModalStackManager.Instance.PopSpecific(this);
-            }
-            if (shopPanel != null)
-                shopPanel.SetActive(false);
 
-            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
-            if (playerCtx != null)
-                playerCtx.RemoveInputLock("MerchantShopUI");
+            IModalStackService modalStack = ResolveModalStackService();
+            if (modalStack != null)
+            {
+                modalStack.PopSpecific(this);
+            }
+
+            if (shopPanel != null)
+            {
+                shopPanel.SetActive(false);
+            }
+
+            IPlayerInputLockService inputLock = ResolveInputLockService();
+            if (inputLock != null)
+            {
+                inputLock.RemoveInputLock("MerchantShopUI");
+            }
 
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
-
-            // Signal UIModalHelper that a UI panel just closed to avoid accidental pause menu trigger
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
         }
 
@@ -499,15 +589,6 @@ namespace FeaturesEconomy
             ResetScrollPosition();
         }
 
-        private void UpdateGoldDisplay(int gold)
-        {
-            if (goldBalanceText != null)
-                goldBalanceText.text = $"Gold: <color=#FFD700>{gold:N0} G</color>";
-        }
-
-        /// <summary>
-        /// Populates Buy items with category filtering support.
-        /// </summary>
         private void RefreshBuyList()
         {
             if (buyContentContainer == null) return;
@@ -522,22 +603,26 @@ namespace FeaturesEconomy
                 return;
             }
 
-            int playerGold = PlayerWallet.Instance != null ? PlayerWallet.Instance.CurrentGold : 0;
+            IWalletService wallet = ResolveWalletService();
+            int playerGold = wallet != null ? wallet.CurrentGold : 0;
             int matchedCount = 0;
 
-            if (currentFilter == ShopCategoryFilter.All || currentFilter == ShopCategoryFilter.Supplies)
+            if (MerchantCatalogPresenter.ShowsLandDeedForFilter(currentFilter))
             {
                 matchedCount++;
                 BuildLandDeedRow(buyContentContainer, playerGold);
             }
 
-            foreach (var item in itemsForSale)
-            {
-                if (!CanPurchaseItem(item)) continue;
-                if (!IsMatchingFilter(item)) continue;
+            MerchantCatalogPresenter.FilterCatalog(
+                itemsForSale,
+                currentFilter,
+                GetCurrentCampaignDay(),
+                _filteredCatalogBuffer);
 
+            for (int i = 0; i < _filteredCatalogBuffer.Count; i++)
+            {
                 matchedCount++;
-                BuildBuyRow(buyContentContainer, item, playerGold);
+                BuildBuyRow(buyContentContainer, _filteredCatalogBuffer[i], playerGold);
             }
 
             if (matchedCount == 0)
@@ -554,37 +639,16 @@ namespace FeaturesEconomy
             ResetScrollPosition();
         }
 
-        private void UpdateFilterButtonVisuals()
-        {
-            var activeCol = WoodenBoardStyle.TabActive;
-            var inactiveCol = WoodenBoardStyle.TabInactive;
-
-            for (int i = 0; i < filterButtons.Count; i++)
-            {
-                bool isSelected = (int)currentFilter == i;
-                if (filterButtonImages.Count > i && filterButtonImages[i] != null)
-                {
-                    filterButtonImages[i].color = isSelected ? activeCol : inactiveCol;
-                }
-                if (filterButtonTexts.Count > i && filterButtonTexts[i] != null)
-                {
-                    filterButtonTexts[i].color = isSelected ? WoodenBoardStyle.TextGoldAccent : WoodenBoardStyle.TextMutedWarm;
-                    filterButtonTexts[i].fontStyle = isSelected ? FontStyles.Bold : FontStyles.Normal;
-                }
-            }
-        }
-
         private static int GetCurrentCampaignDay()
         {
-            var timeSvc = ServiceLocator.Resolve<ITimeService>();
-            if (timeSvc != null) return Mathf.Max(1, timeSvc.CurrentDay);
-            return 1;
+            ITimeService timeSvc = ServiceLocator.Resolve<ITimeService>();
+            return timeSvc != null ? Mathf.Max(1, timeSvc.CurrentDay) : 1;
         }
 
         public static bool IsEquipmentUnlockedToday(EquipmentItemData eq)
         {
             if (eq == null) return false;
-            return GetCurrentCampaignDay() >= Mathf.Max(1, eq.unlockDay);
+            return MerchantCatalogPresenter.IsEquipmentUnlockedOnDay(eq.unlockDay, GetCurrentCampaignDay());
         }
 
         /// <summary>
@@ -594,36 +658,12 @@ namespace FeaturesEconomy
         /// </summary>
         public static bool CanPurchaseItem(ItemData item)
         {
-            if (item == null || item.buyPrice <= 0) return false;
-            if (item is EquipmentItemData eq && !IsEquipmentUnlockedToday(eq)) return false;
-            return true;
+            return MerchantCatalogPresenter.CanPurchaseItem(item, GetCurrentCampaignDay());
         }
 
-        private bool IsMatchingFilter(ItemData item)
+        public static bool IsUnsellableKeyItem(ItemData item)
         {
-            if (item == null) return false;
-            switch (currentFilter)
-            {
-                case ShopCategoryFilter.WeaponsAndArmor:
-                    return item is EquipmentItemData ||
-                           item.category == ItemCategory.Weapon ||
-                           item.itemId == "tool_weapon_root_cleaver" ||
-                           item.itemId == "tool_weapon_corn_repeater";
-
-                case ShopCategoryFilter.Seeds:
-                    return item.category == ItemCategory.Seed;
-
-                case ShopCategoryFilter.Supplies:
-                    bool isWepOrArmor = item is EquipmentItemData ||
-                                        item.category == ItemCategory.Weapon ||
-                                        item.itemId == "tool_weapon_root_cleaver" ||
-                                        item.itemId == "tool_weapon_corn_repeater";
-                    return !isWepOrArmor && item.category != ItemCategory.Seed;
-
-                case ShopCategoryFilter.All:
-                default:
-                    return true;
-            }
+            return MerchantCatalogPresenter.IsUnsellableKeyItem(item);
         }
 
         private void SubscribeInventoryEvents(InventoryComponent inv)
@@ -660,352 +700,6 @@ namespace FeaturesEconomy
             }
         }
 
-        private static int GetOwnedCountInBag(InventoryComponent inv, ItemData item)
-        {
-            if (inv == null || inv.slots == null || item == null) return 0;
-            int count = 0;
-            for (int i = 0; i < inv.slots.Count; i++)
-            {
-                var slot = inv.slots[i];
-                if (slot != null && !slot.IsEmpty && slot.item == item)
-                {
-                    count += slot.quantity;
-                }
-            }
-            return count;
-        }
-
-        private static string BuildBuyRowInfoText(ItemData item, int ownedCount, bool isEquipped)
-        {
-            string equippedBadge = isEquipped ? " <color=#38C773>[EQUIPPED]</color>" : "";
-            string inBagColor = ownedCount > 0 ? "#00E5FF" : "#8B949E";
-            string inBagBadge = $"  <color={inBagColor}>(x{ownedCount} in bag)</color>";
-
-            if (item is EquipmentItemData eqItem)
-            {
-                string stats = "";
-                if (eqItem.bonusHealth > 0) stats += $"HP +{eqItem.bonusHealth} ";
-                if (eqItem.bonusDefense > 0) stats += $"DEF +{eqItem.bonusDefense} ";
-                if (eqItem.bonusMoveSpeed > 0f) stats += $"SPD +{(eqItem.bonusMoveSpeed * 100f):F0}% ";
-                if (eqItem.bonusAttackSpeed > 0f) stats += $"ATK SPD +{(eqItem.bonusAttackSpeed * 100f):F0}% ";
-                if (eqItem.bonusCriticalChance > 0f) stats += $"CRIT +{(eqItem.bonusCriticalChance * 100f):F0}% ";
-
-                return $"<b>{item.itemName}</b> <color=#F5AE2E>[{eqItem.slotType.ToString().ToUpper()}]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>{stats.Trim()}</color></size>";
-            }
-            if (item.itemId == "tool_weapon_root_cleaver")
-            {
-                return $"<b>{item.itemName}</b> <color=#4FC3F7>[MELEE WEAPON]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>25 Base Dmg | 3-Hit Combo | Night Auto-Wield</color></size>";
-            }
-            if (item.itemId == "tool_weapon_corn_repeater")
-            {
-                return $"<b>{item.itemName}</b> <color=#FFD54F>[RANGED WEAPON]</color>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=11><color=#A0AAB8>22 Base Dmg | Cursor-Aimed 3D Slingshot</color></size>";
-            }
-            return $"<b>{item.itemName}</b>{equippedBadge}{inBagBadge}\n<color=#FFD700>{item.buyPrice:N0} G</color>  <size=12><color=#8B949E>{item.description}</color></size>";
-        }
-
-        /// <summary>
-        /// Updates button interactability, owned counts, and text colors in-place without rebuilding UI hierarchy.
-        /// </summary>
-        private void UpdateBuyButtonStates()
-        {
-            int playerGold = PlayerWallet.Instance != null ? PlayerWallet.Instance.CurrentGold : 0;
-            playerInventory = GetPlayerInventory();
-
-            foreach (var row in cachedBuyRows)
-            {
-                if (row == null || row.item == null) continue;
-
-                if (row.txtInfo != null)
-                {
-                    int ownedCount = GetOwnedCountInBag(playerInventory, row.item);
-                    row.txtInfo.text = BuildBuyRowInfoText(row.item, ownedCount, row.isEquipped);
-                }
-
-                // Buy 1
-                bool canAfford1 = (playerGold >= row.item.buyPrice);
-                if (row.btnBuy1 != null)
-                {
-                    row.btnBuy1.interactable = canAfford1;
-                }
-                if (row.txtBuy1 != null)
-                {
-                    row.txtBuy1.text = canAfford1 ? "Buy 1" : "No Gold";
-                    row.txtBuy1.color = canAfford1 ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
-                }
-                if (row.imgBuy1 != null)
-                {
-                    row.imgBuy1.color = canAfford1 ? new Color(0.14f, 0.58f, 0.32f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f);
-                }
-
-                // Buy 5
-                int cost5 = row.item.buyPrice * 5;
-                bool canAfford5 = (playerGold >= cost5);
-                if (row.btnBuy5 != null)
-                {
-                    row.btnBuy5.interactable = canAfford5;
-                }
-                if (row.txtBuy5 != null)
-                {
-                    row.txtBuy5.text = canAfford5 ? "Buy 5" : $"Buy 5 ({cost5}G)";
-                    row.txtBuy5.color = canAfford5 ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
-                }
-                if (row.imgBuy5 != null)
-                {
-                    row.imgBuy5.color = canAfford5 ? new Color(0.12f, 0.48f, 0.28f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f);
-                }
-            }
-        }
-
-        private void BuildBuyRow(Transform parent, ItemData item, int playerGold)
-        {
-            GameObject rowGO = new GameObject($"BuyRow_{item.itemName}", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
-
-            var rowImg = rowGO.GetComponent<Image>();
-            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowImg.type = Image.Type.Sliced;
-            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
-            rowImg.raycastTarget = false;
-
-            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.padding = new RectOffset(10, 10, 8, 8);
-            rowLayout.spacing = 10;
-            rowLayout.childAlignment = TextAnchor.MiddleLeft;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = false;
-            rowLayout.childForceExpandHeight = false;
-
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 64;
-            rowElem.preferredHeight = 64;
-            rowElem.flexibleWidth = 1;
-
-            // 1. Icon
-            CreateItemIcon(rowGO.transform, item.itemIcon);
-
-            // 2. Info Text (Name, Description, Price, and Weapon/Armor Slot stats)
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
-
-            // Check ownership status (in inventory or equipped)
-            int ownedCount = GetOwnedCountInBag(playerInventory, item);
-            bool isEquipped = false;
-            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
-            FeaturesWorkbench.PlayerArmorUpgradeState armorState = null;
-            if (playerCtx != null && playerCtx.Transform != null)
-            {
-                armorState = playerCtx.Transform.GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
-            }
-            if (armorState == null)
-            {
-                armorState = FindFirstObjectByType<FeaturesWorkbench.PlayerArmorUpgradeState>(FindObjectsInactive.Include);
-            }
-            if (armorState != null)
-            {
-                if (item is EquipmentItemData eqCheck)
-                {
-                    var eq = armorState.GetEquippedItem(eqCheck.slotType);
-                    if (eq != null && string.Equals(eq.itemId, item.itemId, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        isEquipped = true;
-                    }
-                }
-                else if (item.category == ItemCategory.Weapon || item.itemId == "tool_weapon_root_cleaver" || item.itemId == "tool_weapon_corn_repeater")
-                {
-                    var eq = armorState.GetEquippedItem(EquipmentSlotType.MainWeapon);
-                    if (eq != null && string.Equals(eq.itemId, item.itemId, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        isEquipped = true;
-                    }
-                }
-            }
-
-            infoTmp.text = BuildBuyRowInfoText(item, ownedCount, isEquipped);
-
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140;
-            infoElem.preferredWidth = -1;
-            infoElem.flexibleWidth = 1;
-            infoElem.minHeight = 44;
-            infoElem.preferredHeight = 48;
-
-            // 3. Buy 1 Button
-            bool canAfford1 = (playerGold >= item.buyPrice);
-            UnityEngine.Events.UnityAction buy1Action = () => TryBuyItem(item, 1);
-            var b1 = CreateResponsiveButton(rowGO.transform, canAfford1 ? "Buy 1" : "No Gold", 82,
-                canAfford1 ? new Color(0.14f, 0.58f, 0.32f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
-                canAfford1,
-                buy1Action,
-                _buyDynamicButtonBindings);
-
-            // 4. Buy 5 Button (only for stackable items)
-            ButtonResult b5 = default;
-            if (item.maxStack > 1)
-            {
-                int cost5 = item.buyPrice * 5;
-                bool canAfford5 = (playerGold >= cost5);
-                UnityEngine.Events.UnityAction buy5Action = () => TryBuyItem(item, 5);
-                b5 = CreateResponsiveButton(rowGO.transform, canAfford5 ? "Buy 5" : $"Buy 5 ({cost5}G)", 108,
-                    canAfford5 ? new Color(0.12f, 0.48f, 0.28f, 1f) : new Color(0.24f, 0.26f, 0.3f, 0.5f),
-                    canAfford5,
-                    buy5Action,
-                    _buyDynamicButtonBindings);
-            }
-
-            cachedBuyRows.Add(new BuyRowView
-            {
-                item = item,
-                rowGO = rowGO,
-                txtInfo = infoTmp,
-                isEquipped = isEquipped,
-                btnBuy1 = b1.btn,
-                txtBuy1 = b1.tmp,
-                imgBuy1 = b1.img,
-                btnBuy5 = b5.btn,
-                txtBuy5 = b5.tmp,
-                imgBuy5 = b5.img
-            });
-        }
-
-        private void BuildLandDeedRow(Transform parent, int playerGold)
-        {
-            var farming = ServiceLocator.Resolve<IFarmingService>();
-            int curPlots = farming != null ? farming.UnlockedPlotCount : 6;
-            int maxPlots = farming != null ? farming.MaxPlotCount : 16;
-            bool isMax = farming != null ? farming.IsFullyExpanded : (curPlots >= maxPlots);
-            int cost = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.GetLandExpansionCost(curPlots);
-
-            GameObject rowGO = new GameObject("BuyRow_LandExpansionDeed", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
-
-            RectTransform rowRT = rowGO.GetComponent<RectTransform>();
-            rowRT.sizeDelta = new Vector2(0f, 68f);
-
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 68f;
-            rowElem.preferredHeight = 68f;
-            rowElem.flexibleWidth = 1f;
-
-            Image rowBg = rowGO.GetComponent<Image>();
-            rowBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowBg.type = Image.Type.Sliced;
-            rowBg.color = new Color(0.12f, 0.18f, 0.14f, 0.90f);
-
-            var layout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 10f;
-            layout.padding = new RectOffset(10, 10, 8, 8);
-
-            // Icon
-            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-            iconGO.transform.SetParent(rowGO.transform, false);
-            var iconElem = iconGO.AddComponent<LayoutElement>();
-            iconElem.minWidth = 44f;
-            iconElem.preferredWidth = 44f;
-            iconElem.flexibleWidth = 0f;
-            iconElem.minHeight = 44f;
-            iconElem.preferredHeight = 44f;
-            var iconImg = iconGO.GetComponent<Image>();
-            iconImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            iconImg.type = Image.Type.Sliced;
-            iconImg.color = new Color(0.35f, 0.85f, 0.45f, 1f);
-
-            // Info text
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140f;
-            infoElem.preferredWidth = -1f;
-            infoElem.flexibleWidth = 1f;
-            infoElem.minHeight = 48f;
-            infoElem.preferredHeight = 52f;
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-
-            string statusBadge = isMax 
-                ? "<color=#38C773>[MAX EXPANSION]</color>" 
-                : $"<color=#FFD54F>[+2 FARMLAND PLOTS]</color>";
-            infoTmp.text = $"<b>Land Expansion Deed</b> {statusBadge}\n" +
-                           $"<color=#FFD700>{cost:N0} G</color>  <size=11><color=#A0AAB8>Unlocks 2 arable soil plots ({curPlots}/{maxPlots} Plots Active)</color></size>";
-
-            // CTA Button
-            GameObject btnGO = new GameObject("BtnBuyDeed", typeof(RectTransform), typeof(Image), typeof(Button));
-            btnGO.transform.SetParent(rowGO.transform, false);
-            var btnElem = btnGO.AddComponent<LayoutElement>();
-            btnElem.minWidth = 144f;
-            btnElem.preferredWidth = 144f;
-            btnElem.flexibleWidth = 0f;
-            btnElem.minHeight = 38f;
-            btnElem.preferredHeight = 38f;
-            var btnImg = btnGO.GetComponent<Image>();
-            btnImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            btnImg.type = Image.Type.Sliced;
-            var btn = btnGO.GetComponent<Button>();
-
-            GameObject btnTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            btnTxtGO.transform.SetParent(btnGO.transform, false);
-            var btnTxtRT = btnTxtGO.GetComponent<RectTransform>();
-            btnTxtRT.anchorMin = Vector2.zero;
-            btnTxtRT.anchorMax = Vector2.one;
-            btnTxtRT.sizeDelta = Vector2.zero;
-            var btnTmp = btnTxtGO.GetComponent<TextMeshProUGUI>();
-            btnTmp.fontSize = 13;
-            btnTmp.enableAutoSizing = true;
-            btnTmp.fontSizeMin = 10f;
-            btnTmp.fontSizeMax = 13f;
-            btnTmp.fontStyle = FontStyles.Bold;
-            btnTmp.alignment = TextAlignmentOptions.Center;
-            btnTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            btnTmp.raycastTarget = false;
-
-            bool canAfford = playerGold >= cost && !isMax;
-            btn.interactable = canAfford;
-            btnImg.color = isMax 
-                ? new Color(0.2f, 0.2f, 0.2f, 0.5f) 
-                : (canAfford ? new Color(0.18f, 0.65f, 0.35f, 1f) : new Color(0.3f, 0.3f, 0.35f, 0.5f));
-            btnTmp.text = isMax ? "MAX PLOTS" : (canAfford ? $"Purchase Deed" : $"Need {cost:N0}G");
-
-            btn.onClick.RemoveListener(HandlePurchaseLandDeedClicked);
-            btn.onClick.AddListener(HandlePurchaseLandDeedClicked);
-            _buyDynamicButtonBindings.Add(new ButtonListenerBinding(btn, HandlePurchaseLandDeedClicked));
-        }
-
-        public static bool IsUnsellableKeyItem(ItemData item)
-        {
-            if (item == null || !item.canSell || item.sellPrice <= 0) return true;
-            if (item is ToolItemData) return true;
-            if (item.category == ItemCategory.Tool || item.category == ItemCategory.Weapon || item.category == ItemCategory.Trophy) return true;
-            if (item.type == ItemData.ItemType.Tool || item.type == ItemData.ItemType.Trophy) return true;
-
-            string id = item.itemId != null ? item.itemId.ToLowerInvariant() : "";
-            return id == "tool_hoe" ||
-                   id == "tool_plant_waterer" ||
-                   id == "tool_weapon_root_cleaver" ||
-                   id == "tool_weapon_corn_repeater" ||
-                   id == "food_bottle_water" ||
-                   id == "dummysword";
-        }
-
-        /// <summary>
-        /// Refreshes the Sell tab listing sellable crops and produce from the player's backpack.
-        /// </summary>
         private void RefreshSellList()
         {
             if (sellContentContainer == null) return;
@@ -1021,207 +715,17 @@ namespace FeaturesEconomy
                 return;
             }
 
-            // Group sellable items from backpack (any non-key item with sellPrice > 0)
-            Dictionary<ItemData, int> sellableItems = new Dictionary<ItemData, int>();
-            foreach (var slot in playerInventory.slots)
-            {
-                if (slot != null && !slot.IsEmpty && slot.item != null && slot.item.sellPrice > 0 && !IsUnsellableKeyItem(slot.item))
-                {
-                    if (sellableItems.ContainsKey(slot.item))
-                        sellableItems[slot.item] += slot.quantity;
-                    else
-                        sellableItems[slot.item] = slot.quantity;
-                }
-            }
-
-            if (sellableItems.Count == 0)
+            MerchantCatalogPresenter.AggregateSellableItems(playerInventory.slots, _sellableItemsBuffer);
+            if (_sellableItemsBuffer.Count == 0)
             {
                 ShowEmptyState(sellContentContainer, "No harvest or produce in backpack to sell.\nGrow seeds on the farm and harvest them first!");
                 return;
             }
 
-            foreach (var kvp in sellableItems)
+            foreach (KeyValuePair<ItemData, int> kvp in _sellableItemsBuffer)
             {
                 CreateSellRow(sellContentContainer, kvp.Key, kvp.Value);
             }
-        }
-
-        private void ClearContainer(Transform container)
-        {
-            if (container == null) return;
-            for (int i = container.childCount - 1; i >= 0; i--)
-            {
-                var child = container.GetChild(i);
-                child.SetParent(null);
-                if (Application.isPlaying)
-                    Destroy(child.gameObject);
-                else
-                    DestroyImmediate(child.gameObject);
-            }
-        }
-
-        private void ShowEmptyState(Transform parent, string message)
-        {
-            GameObject emptyGO = new GameObject("EmptyState", typeof(RectTransform), typeof(TextMeshProUGUI));
-            emptyGO.transform.SetParent(parent, false);
-            var rect = emptyGO.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(520, 100);
-            var emptyElem = emptyGO.AddComponent<LayoutElement>();
-            emptyElem.minHeight = 100f;
-            emptyElem.preferredHeight = 100f;
-            emptyElem.flexibleWidth = 1f;
-
-            var tmp = emptyGO.GetComponent<TextMeshProUGUI>();
-            tmp.text = message;
-            tmp.fontSize = 16;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = WoodenBoardStyle.TextMutedWarm;
-            tmp.raycastTarget = false;
-        }
-
-        private void CreateSellRow(Transform parent, ItemData item, int ownedCount)
-        {
-            GameObject rowGO = new GameObject($"SellRow_{item.itemName}", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
-
-            var rowImg = rowGO.GetComponent<Image>();
-            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowImg.type = Image.Type.Sliced;
-            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
-            rowImg.raycastTarget = false;
-
-            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.padding = new RectOffset(10, 10, 8, 8);
-            rowLayout.spacing = 10;
-            rowLayout.childAlignment = TextAnchor.MiddleLeft;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = false;
-            rowLayout.childForceExpandHeight = false;
-
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 64;
-            rowElem.preferredHeight = 64;
-            rowElem.flexibleWidth = 1;
-
-            // 1. Icon
-            CreateItemIcon(rowGO.transform, item.itemIcon);
-
-            // 2. Info Text (Name, Owned Count, Unit Price)
-            int unitPrice = DailyEconomyManager.Instance != null ? DailyEconomyManager.Instance.GetCropSellPrice(item) : (item.sellPrice > 0 ? item.sellPrice : 50);
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
-            infoTmp.text = $"<b>{item.itemName}</b>  <color=#00E5FF>(x{ownedCount} in bag)</color>\n<color=#98FB98>+{unitPrice:N0} G (Market Rate)</color>";
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140;
-            infoElem.preferredWidth = -1;
-            infoElem.flexibleWidth = 1;
-            infoElem.minHeight = 44;
-            infoElem.preferredHeight = 48;
-
-            // 3. Sell 1 Button
-            UnityEngine.Events.UnityAction sell1Action = () => TrySellItem(item, 1);
-            CreateResponsiveButton(rowGO.transform, "Sell 1", 80, new Color(0.75f, 0.45f, 0.15f, 1f), true, sell1Action, _sellDynamicButtonBindings);
-
-            // 4. Sell All Button
-            int totalGain = unitPrice * ownedCount;
-            UnityEngine.Events.UnityAction sellAllAction = () => TrySellItem(item, ownedCount);
-            CreateResponsiveButton(rowGO.transform, $"Sell All (+{totalGain:N0}G)", 138, new Color(0.85f, 0.38f, 0.15f, 1f), true, sellAllAction, _sellDynamicButtonBindings);
-        }
-
-        private void CreateItemIcon(Transform parent, Sprite icon)
-        {
-            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-            iconGO.transform.SetParent(parent, false);
-            var img = iconGO.GetComponent<Image>();
-            img.sprite = icon;
-            img.preserveAspect = true;
-            img.raycastTarget = false;
-            if (icon == null)
-            {
-                img.color = new Color(0.2f, 0.25f, 0.35f, 0.8f);
-            }
-            var elem = iconGO.AddComponent<LayoutElement>();
-            elem.minWidth = 44;
-            elem.preferredWidth = 44;
-            elem.flexibleWidth = 0;
-            elem.minHeight = 44;
-            elem.preferredHeight = 44;
-        }
-
-        private struct ButtonResult
-        {
-            public Button btn;
-            public Image img;
-            public TextMeshProUGUI tmp;
-        }
-
-        private ButtonResult CreateResponsiveButton(Transform parent, string label, float width, Color bgColor, bool interactable, UnityEngine.Events.UnityAction onClick, List<ButtonListenerBinding> bindingTracker = null)
-        {
-            GameObject btnGO = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
-            btnGO.transform.SetParent(parent, false);
-            var img = btnGO.GetComponent<Image>();
-            img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            img.type = Image.Type.Sliced;
-            img.color = bgColor;
-            img.raycastTarget = true;
-
-            var btn = btnGO.GetComponent<Button>();
-            btn.interactable = interactable;
-            btn.transition = Selectable.Transition.ColorTint;
-
-            // Rich button feedback colors
-            ColorBlock colors = btn.colors;
-            colors.normalColor = bgColor;
-            colors.highlightedColor = Color.Lerp(bgColor, Color.white, 0.25f);
-            colors.pressedColor = Color.Lerp(bgColor, Color.black, 0.25f);
-            colors.selectedColor = bgColor;
-            colors.disabledColor = new Color(0.24f, 0.26f, 0.3f, 0.5f);
-            colors.colorMultiplier = 1f;
-            colors.fadeDuration = 0.08f; // Snappy transition
-            btn.colors = colors;
-
-            if (onClick != null)
-            {
-                btn.onClick.RemoveListener(onClick);
-                btn.onClick.AddListener(onClick);
-                bindingTracker?.Add(new ButtonListenerBinding(btn, onClick));
-            }
-
-            var elem = btnGO.AddComponent<LayoutElement>();
-            elem.minWidth = width;
-            elem.preferredWidth = width;
-            elem.flexibleWidth = 0;
-            elem.minHeight = 36;
-            elem.preferredHeight = 36;
-
-            GameObject textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textGO.transform.SetParent(btnGO.transform, false);
-            var textRect = textGO.GetComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.sizeDelta = Vector2.zero;
-
-            var tmp = textGO.GetComponent<TextMeshProUGUI>();
-            tmp.text = label;
-            tmp.fontSize = 13;
-            tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = 10f;
-            tmp.fontSizeMax = 13f;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.textWrappingMode = TextWrappingModes.NoWrap;
-            tmp.color = interactable ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
-            tmp.raycastTarget = false;
-
-            return new ButtonResult { btn = btn, img = img, tmp = tmp };
         }
 
         /// <summary>
@@ -1231,63 +735,68 @@ namespace FeaturesEconomy
         private void TryBuyItem(ItemData item, int count)
         {
             if (item == null || count <= 0 || item.buyPrice <= 0) return;
-            if (!CanPurchaseItem(item))
-            {
-                if (item is EquipmentItemData eqItem && !IsEquipmentUnlockedToday(eqItem))
-                {
-                    ShowFloatingNotify($"Unlocks on Day {eqItem.unlockDay}!", new Color(1f, 0.6f, 0.2f));
-                }
-                return;
-            }
-            if (PlayerWallet.Instance == null) return;
+
+            IWalletService wallet = ResolveWalletService();
+            int currentDay = GetCurrentCampaignDay();
+            int currentGold = wallet != null ? wallet.CurrentGold : 0;
 
             playerInventory = GetPlayerInventory();
             SubscribeInventoryEvents(playerInventory);
-            if (playerInventory == null) return;
+            bool canAddFully = playerInventory != null && playerInventory.CanAddItemFully(item, count);
 
-            int totalCost = item.buyPrice * count;
+            BuyValidationResult validation = MerchantCatalogPresenter.ValidateBuy(
+                item,
+                count,
+                currentDay,
+                currentGold,
+                canAddFully);
 
-            // 1. Strict affordability check
-            if (!PlayerWallet.Instance.CanAfford(totalCost))
+            if (validation.Status == BuyValidationStatus.LockedUntilDay)
+            {
+                ShowFloatingNotify($"Unlocks on Day {validation.UnlockDay}!", new Color(1f, 0.6f, 0.2f));
+                return;
+            }
+
+            if (wallet == null || playerInventory == null) return;
+
+            if (validation.Status == BuyValidationStatus.InsufficientFunds)
             {
                 ShowFloatingNotify("Not enough Gold!", new Color(1f, 0.3f, 0.3f));
                 UpdateBuyButtonStates();
                 return;
             }
 
-            // 2. Pre-flight inventory capacity check (blocks partial overflow item duplication exploit)
-            if (!playerInventory.CanAddItemFully(item, count))
+            if (validation.Status == BuyValidationStatus.BackpackFull)
             {
                 ShowFloatingNotify("Backpack is full!", new Color(1f, 0.6f, 0.2f));
                 UpdateBuyButtonStates();
                 return;
             }
 
-            // 3. Spend currency FIRST
-            bool spent = PlayerWallet.Instance.SpendGold(totalCost);
-            if (!spent)
+            if (!validation.IsValid) return;
+
+            if (!wallet.SpendGold(validation.TotalCost))
             {
                 ShowFloatingNotify("Transaction failed! Insufficient funds.", new Color(1f, 0.3f, 0.3f));
                 UpdateBuyButtonStates();
                 return;
             }
 
-            // 4. Add to inventory with atomic rollback defense-in-depth
-            int remainder = playerInventory.AddItemReturningRemainder(item, count);
+            int remainder = playerInventory.AddItemReturningRemainder(item, validation.Quantity);
             if (remainder > 0)
             {
-                int addedAmount = count - remainder;
+                int addedAmount = validation.Quantity - remainder;
                 bool rolledBack = addedAmount == 0 || playerInventory.RemoveItem(item, addedAmount);
-                int refundUnits = rolledBack ? count : remainder;
-                int refundGold = item.buyPrice * refundUnits;
-                PlayerWallet.Instance.AddGold(refundGold, countTowardEarnedAchievements: false);
+                int refundUnits = rolledBack ? validation.Quantity : remainder;
+                int refundGold = ShopPricingFormatter.CalculateTotalCost(item.buyPrice, refundUnits);
+                wallet.AddGold(refundGold, countTowardEarnedAchievements: false);
                 ShowFloatingNotify("Backpack is full! Gold refunded.", new Color(1f, 0.6f, 0.2f));
                 UpdateBuyButtonStates();
                 return;
             }
 
-            ShowFloatingNotify($"-{totalCost:N0} G (Bought {count}x {item.itemName})", new Color(0.2f, 0.95f, 0.5f));
-            UpdateGoldDisplay(PlayerWallet.Instance.CurrentGold);
+            ShowFloatingNotify($"-{validation.TotalCost:N0} G (Bought {validation.Quantity}x {item.itemName})", new Color(0.2f, 0.95f, 0.5f));
+            UpdateGoldDisplay(wallet.CurrentGold);
             UpdateBuyButtonStates();
         }
 
@@ -1296,36 +805,39 @@ namespace FeaturesEconomy
         /// </summary>
         private void TrySellItem(ItemData item, int count)
         {
-            if (item == null || count <= 0 || !item.canSell || item.sellPrice <= 0 || IsUnsellableKeyItem(item))
+            if (item == null || count <= 0) return;
+            if (!item.canSell)
             {
-                if (item != null && !item.canSell)
-                {
-                    ShowFloatingNotify($"{item.itemName} cannot be sold!", new Color(1f, 0.45f, 0.3f));
-                }
+                ShowFloatingNotify($"{item.itemName} cannot be sold!", new Color(1f, 0.45f, 0.3f));
                 return;
             }
-            if (PlayerWallet.Instance == null) return;
+
+            IWalletService wallet = ResolveWalletService();
+            if (wallet == null) return;
 
             playerInventory = GetPlayerInventory();
             SubscribeInventoryEvents(playerInventory);
             if (playerInventory == null) return;
 
             int owned = playerInventory.CountItem(item);
-            int sellCount = Mathf.Min(count, owned);
-            if (sellCount <= 0) return;
+            int unitPrice = ResolveSellUnitPrice(item);
+            SellValidationResult validation = MerchantCatalogPresenter.ValidateSell(item, count, owned, unitPrice);
+            if (!validation.IsValid) return;
 
-            int unitPrice = DailyEconomyManager.Instance != null ? DailyEconomyManager.Instance.GetCropSellPrice(item) : (item.sellPrice > 0 ? item.sellPrice : 50);
-            int earnedGold = unitPrice * sellCount;
-            bool removed = playerInventory.RemoveItem(item, sellCount);
-            if (removed)
+            if (playerInventory.RemoveItem(item, validation.ClampedQuantity))
             {
-                PlayerWallet.Instance.AddGold(earnedGold);
-                if (DailyEconomyManager.Instance != null)
+                wallet.AddGold(validation.TotalEarnedGold);
+                DailyEconomyManager economy = ResolveDailyEconomy();
+                if (economy != null)
                 {
-                    DailyEconomyManager.Instance.RecordCropSold(item, sellCount, earnedGold);
+                    economy.RecordCropSold(item, validation.ClampedQuantity, validation.TotalEarnedGold);
                 }
-                ShowFloatingNotify($"+{earnedGold:N0} G (Sold {sellCount}x {item.itemName})", new Color(1f, 0.85f, 0.2f), isSell: true);
-                UpdateGoldDisplay(PlayerWallet.Instance.CurrentGold);
+
+                ShowFloatingNotify(
+                    $"+{validation.TotalEarnedGold:N0} G (Sold {validation.ClampedQuantity}x {item.itemName})",
+                    new Color(1f, 0.85f, 0.2f),
+                    isSell: true);
+                UpdateGoldDisplay(wallet.CurrentGold);
                 RefreshSellList();
             }
         }
@@ -1338,160 +850,31 @@ namespace FeaturesEconomy
             if (playerInventory != null && playerInventory.CompareTag("Player"))
                 return playerInventory;
 
-            var player = GameObject.FindWithTag("Player");
+            GameObject player = GameObject.FindWithTag("Player");
             if (player != null && player.TryGetComponent<InventoryComponent>(out var inv))
             {
                 playerInventory = inv;
                 return playerInventory;
             }
 
-            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
-            if (playerCtx != null && playerCtx.Transform.TryGetComponent<InventoryComponent>(out inv))
+            IPlayerLocomotionService locomotion = ResolveLocomotionService();
+            if (locomotion != null && locomotion.Transform != null && locomotion.Transform.TryGetComponent<InventoryComponent>(out inv))
             {
                 playerInventory = inv;
                 return playerInventory;
             }
 
-            var allInvs = FindObjectsByType<InventoryComponent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var candidate in allInvs)
+            InventoryComponent[] allInvs = FindObjectsByType<InventoryComponent>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allInvs.Length; i++)
             {
-                if (candidate.CompareTag("Player"))
+                if (allInvs[i].CompareTag("Player"))
                 {
-                    playerInventory = candidate;
+                    playerInventory = allInvs[i];
                     return playerInventory;
                 }
             }
 
             return null;
         }
-
-        private TextMeshProUGUI toastBannerText;
-        private Coroutine toastRoutine;
-        private AudioSource audioSource;
-        private static AudioClip cachedCoinBuyClip;
-        private static AudioClip cachedCoinSellClip;
-
-        private void EnsureAudioSource()
-        {
-            if (audioSource == null)
-            {
-                audioSource = GetComponent<AudioSource>();
-                if (audioSource == null)
-                {
-                    audioSource = gameObject.AddComponent<AudioSource>();
-                }
-                audioSource.playOnAwake = false;
-                audioSource.spatialBlend = 0f;
-            }
-        }
-
-        /// <summary>
-        /// Returns the shared procedural sell coin chime AudioClip for reuse across economy UIs.
-        /// </summary>
-        public static AudioClip GetSellCoinClip()
-        {
-            if (cachedCoinSellClip == null)
-            {
-                cachedCoinSellClip = CreateProceduralCoinClip(1200f, 1600f);
-            }
-            return cachedCoinSellClip;
-        }
-
-        private void PlayCoinSfx(bool isSell = false)
-        {
-            EnsureAudioSource();
-            if (audioSource == null) return;
-
-            if (isSell)
-            {
-                audioSource.pitch = UnityEngine.Random.Range(0.97f, 1.03f);
-                audioSource.PlayOneShot(GetSellCoinClip(), 0.75f);
-            }
-            else
-            {
-                if (cachedCoinBuyClip == null) cachedCoinBuyClip = CreateProceduralCoinClip(988f, 1318f);
-                audioSource.pitch = UnityEngine.Random.Range(0.97f, 1.03f);
-                audioSource.PlayOneShot(cachedCoinBuyClip, 0.75f);
-            }
-        }
-
-        private static AudioClip CreateProceduralCoinClip(float freq1, float freq2)
-        {
-            int sampleRate = 44100;
-            float duration = 0.28f;
-            int samples = Mathf.FloorToInt(sampleRate * duration);
-            float[] data = new float[samples];
-
-            for (int i = 0; i < samples; i++)
-            {
-                float t = (float)i / sampleRate;
-                float env = Mathf.Exp(-t * 14f);
-                float wave = Mathf.Sin(2f * Mathf.PI * freq1 * t) * 0.6f +
-                             Mathf.Sin(2f * Mathf.PI * freq2 * t) * 0.4f +
-                             Mathf.Sin(2f * Mathf.PI * freq2 * 2.2f * t) * 0.15f;
-                data[i] = wave * env * 0.8f;
-            }
-
-            var clip = AudioClip.Create("SFX_CoinPurchaseChime", samples, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        private IEnumerator RoutineFadeToast()
-        {
-            if (toastBannerText == null) yield break;
-            toastBannerText.gameObject.SetActive(true);
-            Color initial = toastBannerText.color;
-            toastBannerText.color = new Color(initial.r, initial.g, initial.b, 1f);
-
-            yield return new WaitForSecondsRealtime(2.4f);
-
-            float fade = 0.5f;
-            float elapsed = 0f;
-            while (elapsed < fade)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float a = Mathf.Lerp(1f, 0f, elapsed / fade);
-                if (toastBannerText != null)
-                {
-                    toastBannerText.color = new Color(initial.r, initial.g, initial.b, a);
-                }
-                yield return null;
-            }
-
-            if (toastBannerText != null)
-            {
-                toastBannerText.text = "";
-            }
-            toastRoutine = null;
-        }
-
-        private void ShowFloatingNotify(string msg, Color col, bool isSell = false)
-        {
-            PlayCoinSfx(isSell);
-
-            if (toastBannerText != null)
-            {
-                toastBannerText.text = msg;
-                toastBannerText.color = col;
-                if (toastRoutine != null) StopCoroutine(toastRoutine);
-                toastRoutine = StartCoroutine(RoutineFadeToast());
-            }
-
-            var fct = ServiceLocator.Resolve<IFloatingTextService>();
-            var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
-            if (fct != null && playerCtx != null)
-            {
-                fct.SpawnText(
-                    playerCtx.Transform.position + Vector3.up * 1.5f,
-                    msg,
-                    col);
-            }
-        }
-
-        /// <summary>
-        /// Resolves all internal UI components and binds runtime onClick listeners.
-        /// Guaranteed to execute whether the UI was generated in code or loaded from a saved scene.
-        /// </summary>
     }
 }
