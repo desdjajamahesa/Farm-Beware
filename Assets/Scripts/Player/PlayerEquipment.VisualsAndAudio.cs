@@ -22,7 +22,7 @@ public partial class PlayerEquipment
 
     private void Start()
     {
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorEquipmentChanged;
@@ -57,7 +57,7 @@ public partial class PlayerEquipment
             inventory.OnInventoryChanged += RefreshCurrentEquipment;
             inventory.OnHotbarSelected += OnHotbarSlotChanged;
         }
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorEquipmentChanged;
@@ -73,11 +73,12 @@ public partial class PlayerEquipment
             inventory.OnInventoryChanged -= RefreshCurrentEquipment;
             inventory.OnHotbarSelected -= OnHotbarSlotChanged;
         }
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorEquipmentChanged;
         }
+        ClearCachedServices();
         if (rangeIndicatorObj == null)
         {
             var found = transform.Find("AttackRangeIndicator");
@@ -206,7 +207,7 @@ public partial class PlayerEquipment
     {
         ItemData item = CurrentEquippedItem;
         if (item == null) return allowBareHandsAttack;
-        return (item is ToolItemData tool && tool.isWeapon) || allowBareHandsAttack;
+        return FarmBeware.Player.Core.EquipmentLoadoutModel.DescribeWeapon(item).IsWeapon || allowBareHandsAttack;
     }
 
     private void TriggerRangeIndicatorPulse(float duration)
@@ -304,10 +305,7 @@ public partial class PlayerEquipment
     /// </summary>
     public void OnHotbarSlotChanged(int hotbarIndex)
     {
-        var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-        bool isNight = (timeService != null && timeService.IsNight) ||
-                       (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
-                       (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
+        bool isNight = ResolveIsNight();
 
         var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
@@ -775,4 +773,59 @@ public partial class PlayerEquipment
 #endif
 
     #endregion
+
+    private System.Collections.IEnumerator RoutineSlingshotRecoil()
+    {
+        if (currentWeaponModel == null) yield break;
+        Transform modelTr = currentWeaponModel.transform;
+        Quaternion baseRot = Quaternion.identity;
+        Quaternion recoilRot = Quaternion.Euler(-18f, 0f, 0f);
+
+        float elapsed = 0f;
+        const float snapDuration = 0.12f;
+        while (elapsed < snapDuration && modelTr != null)
+        {
+            elapsed += Time.deltaTime;
+            modelTr.localRotation = Quaternion.Slerp(recoilRot, baseRot, Mathf.Clamp01(elapsed / snapDuration));
+            yield return null;
+        }
+        if (modelTr != null) modelTr.localRotation = baseRot;
+    }
+
+    private void TriggerSweepHitVisuals(
+        FeaturesCombat.Adapters.CombatHitVfxEngine hitVfx,
+        PlayerUI.FloatingCombatTextManager fct,
+        Vector3 hitPoint,
+        Vector3 hitDir,
+        GameObject hitObject,
+        int damage,
+        bool isRiposte,
+        bool isHeavy,
+        bool isFinisher,
+        bool is360,
+        bool isDash,
+        FeaturesCombat.Core.PureLogic.AttackImpactTier defaultTier)
+    {
+        if (hitVfx != null)
+        {
+            FeaturesCombat.Core.PureLogic.AttackImpactTier impactTier = FarmBeware.Player.Core.EquipmentLoadoutModel.ResolveImpactTier(
+                isRiposte, isExecutingSkill, isHeavy, isFinisher || is360 || isDash, defaultTier);
+            hitVfx.TriggerHit(hitPoint, hitDir, hitObject, gameObject, isCrit: isRiposte || isFinisher || isHeavy || isExecutingSkill, impactTier: impactTier);
+        }
+        if (fct != null)
+        {
+            fct.SpawnEnemyDamage(hitPoint + Vector3.up * 0.8f, damage, isCrit: isFinisher || isHeavy, isSkill: isExecutingSkill || isHeavy);
+        }
+    }
+
+    private void TriggerSweepPostProcessJuice(bool landedHit, bool isHeavy, bool isFinisher, bool isDash)
+    {
+        if (!landedHit || (!isFinisher && !isHeavy && !isDash && !isExecutingSkill)) return;
+        FeaturesTime.Atmosphere.DayNightVolumeController vol =
+            _volumeControllerRef.ResolveOrFallback(() => FeaturesTime.Atmosphere.DayNightVolumeController.Instance);
+        if (vol != null)
+        {
+            vol.TriggerCombatImpulse(isHeavy ? 0.95f : (isFinisher ? 0.85f : 0.65f), isHeavy ? 0.30f : 0.22f);
+        }
+    }
 }
