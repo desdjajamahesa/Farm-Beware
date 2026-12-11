@@ -7,7 +7,7 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`V0.6` / `Alp
 ## 1. Engine & Code Separation
 
 - **Engine**: Unity `6000.3.20f1`, URP Deferred+, GPU Resident Drawer (BRG), Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
-- **Pure Logic vs. Thin Adapter**: Game logic (`CropData`, `MapProjectionMath`, `CombatStateEvaluator`, `PoiseTracker`, `EnemyHealthAndPoiseController`, `EnemyArchetypeCatalog`, `NightBrawlWaveOrchestrator`, `StorylineEngine`, `StorylineCoordinatorCore`, `StoryObjectiveCatalog`, `RefillStationStateMachine`, `VehicleDynamicsCore`, `DailyEconomyManager`, `EquipmentLoadoutModel`, `IEquipmentUseHandler`, `PlayerVitalsModel`, `PlayerInputLockModel`, `PlayerLocomotionMath`) runs in Zero-GC POCOs; `MonoBehaviour`s stay thin.
+- **Pure Logic vs. Thin Adapter**: Game logic (`CropData`, `MapProjectionMath`, `CombatStateEvaluator`, `PoiseTracker`, `EnemyHealthAndPoiseController`, `EnemyArchetypeCatalog`, `NightBrawlWaveOrchestrator`, `StorylineEngine`, `StorylineCoordinatorCore`, `StoryObjectiveCatalog`, `CutscenePlaybackGuardModel`, `CutsceneCameraAndHudGuard`, `RefillStationStateMachine`, `VehicleDynamicsCore`, `DailyEconomyManager`, `EquipmentLoadoutModel`, `IEquipmentUseHandler`, `PlayerVitalsModel`, `PlayerInputLockModel`, `PlayerLocomotionMath`) runs in Zero-GC POCOs; `MonoBehaviour`s stay thin.
 - **Invariants**: `0` runtime `SendMessage`, `0` empty `catch {}`, typed `Core/Contracts/`, `CachedServiceRef<T>` lazy DIP cache, `ProceduralUIAssetCache`. See `solid_and_refactor.md`.
 
 ---
