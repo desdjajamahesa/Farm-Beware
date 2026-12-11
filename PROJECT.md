@@ -6,9 +6,9 @@
 - **Active Build Scenes**: `Assets/Scenes/MainMenuScene.unity`, `Assets/Scenes/MainScene.unity`.
 
 ## System Architecture (26 ASMDEFs: 23 Runtime + 1 Editor Tools + 1 EditMode Test + 1 PlayMode Test)
-- **Pure Logic vs. Thin Adapter**: Game logic (crop pricing/growth, combat FSM, poise, wave progression, map projection math, inventory stacking, refill state machine) resides in Zero-GC pure C# POCOs; `MonoBehaviour` classes act as thin Unity adapters.
+- **Pure Logic vs. Thin Adapter**: Game logic (crop pricing/growth, combat FSM, poise, wave progression, map projection math, inventory stacking, refill state machine, cutscene guards, save contributors) resides in Zero-GC pure C# POCOs; `MonoBehaviour` classes act as thin Unity adapters using `CameraCacheUtility` & `CachedServiceRef<T>`.
 - **Typed Interface Contracts (`Assets/Scripts/Core/Contracts/`)**:
-  - Cross-module communication uses `ServiceLocator` and explicit contracts (`ICutsceneService`, `ICutsceneSuppressibleHud`, `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`, `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IAchievementService`) with **0 runtime `SendMessage`** calls and **0 empty `catch {}`** blocks.
+  - Cross-module communication uses `ServiceLocator` and explicit contracts (`ICutsceneService`, `ICutsceneSuppressibleHud`, `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`, `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IAchievementService`), narrow M0.3 ISP sub-interfaces (`IStoryline*`, `IPlayer*`, `IDayNightClock*`, `IAchievement*`), and deterministic `ISaveStateContributor` / `SaveStateOrchestrator` with **0 runtime `SendMessage`** calls and **0 empty `catch {}`** blocks.
 - **Procedural UI Theme & Partial Layout Split**:
   - Unified `WoodenBoardStyle` & shared `ProceduralUIAssetCache`.
   - Oversized UI managers (`MerchantShopUI`, `WorkbenchUI`, `StoveUIManager`, `StorylineUI`, `MainMenuController`) cleanly separated into behavior + `*.Layout.cs` partial files.
@@ -21,6 +21,6 @@
 
 ## Automated Verification & CI Status
 - **Official Consolidated Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **67/67 Passed** (consolidated EditMode audit suite).
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `9` `M01/M03/M11`) — **107/107 Passed**.
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `64` `M01..M34`) — **162/162 Passed**.
 - **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**51/51 Passed**, 0 failures, 0 skipped).
 - **Compiler & Assets**: 0 compilation errors/warnings; `FarmBeware.Editor.Tools` (`Assets/Editor/`) + Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.
