@@ -38,8 +38,8 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
 2. **Isolated Execution & Verification**:
    Implement edits with minimal blast radius, then verify cleanly via:
    - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
-   - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`98/98` EditMode tests)
-   - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51` PlayMode tests)
+   - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`162/162` EditMode tests)
+   - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51/51` PlayMode tests; revert `ProjectSettings/EditorSettings.asset` if mutated)
 3. **Collateral Diff Audit & Selective Stage**:
    Inspect `git status -s` and `git diff --name-only` to ensure zero unintended `.unity`, `.prefab`, or `.asset` changes:
    ```bash
@@ -59,7 +59,7 @@ All commits must be atomic, descriptive, and structured using Conventional Commi
 
 1. **No Ad-Hoc Feature Branches**: Never run `git checkout -b ...`; stay on `Rafi-branch`.
 2. **Never Touch Protected Branches**: Never checkout, merge into, reset, or push to `main`, `staging`, or `development`.
-3. **Mandatory Verification Gate**: Never commit code with compilation errors, warnings, or EditMode/PlayMode test regressions (< 98/98 EditMode).
+3. **Mandatory Verification Gate**: Never commit code with compilation errors, warnings, or EditMode/PlayMode regressions (`< 162/162` EditMode or `< 51/51` PlayMode).
 4. **No Bundled Fix/Feat Commits**: Commit `fix` separately from new `feat` or `refactor` changes.
 5. **No Unintended Scene Dirtying**: Never stage modified `.unity` scenes unless explicitly required and verified.
 6. **No Automatic Push**: Never run `git push` without an explicit user command.

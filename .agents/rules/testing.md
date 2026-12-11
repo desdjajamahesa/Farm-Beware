@@ -13,7 +13,7 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 2. **Clean Console Mandate**: 0 compilation errors, 0 script warnings, 0 unhandled exceptions via `read_console`.
 3. **Zero-SendMessage & Contract Discipline**: Never invoke runtime `SendMessage`; enforce typed interfaces (`Core/Contracts/`) and explicit null/lifecycle guards (no empty `catch {}` blocks).
 4. **Anti-Regression 5 Interaction Edges**: Every feature must handle *UI Interrupt* (ESC/modal lock cleanup), *Phase Jump* (Day/Night/Sleep), *Save/Reload* hydration, *Combat Interrupt*, and *Cancel Rollback*.
-5. **Single-Source-of-Truth Registry**: Register new high-signal domain tests in `GameplayAndHUDTests.TestRegistry` (avoid redundant micro-tests).
+5. **Single-Source-of-Truth Registry**: Register domain tests in `GameplayAndHUDTests.TestRegistry`; keep new EditMode test filenames short (`AuditRegressionTests.M*.cs`) for Unity 6 ASMDEF scanner reliability, revert `ProjectSettings/EditorSettings.asset` after PlayMode runs, and check `!UNITY_EDITOR` builds via `CompilePlayerScripts` before push.
 
 ---
 

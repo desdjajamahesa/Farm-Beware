@@ -41,6 +41,12 @@
 - **Scoped State & Token Safety**: Never mutate global state flags (`isInputLocked`, `timeScale`, camera priority) without guaranteed cleanup in `try...finally` or scoped token services.
 - **Clean Diff Gate**: Check `git status` before commit; never stage unintended scene or prefab changes.
 
+### 2.6 Post-Wave 3 Architecture Anti-Regression Guardrails
+- **Zero New `.Instance` Sprawl (DIP):** Resolve cross-module services via `ServiceLocator.TryResolve<TSub>()` using narrow `M0.3` ISP sub-interfaces (`IStorylineQuery`/`JournalService`/`Dispatcher`/`Persistence`, `IPlayerInputLockService`/`LocomotionService`/`VitalsSnapshot`/`ActionFeedback`, `IDayNightClockReader`/`Events`/`Controller`, `IAchievementQuery`/`RewardActions`/`Persistence`). For `MonoBehaviour` references, use `CachedServiceRef<T>` (`Clear()` + unsubscribe events in `OnDisable()`/`OnDestroy()`).
+- **Zero Hot-Path & Unity Null-Operator Traps:** Enforce `0` runtime `using System.Linq;`, `0` `Camera.main` (always `CameraCacheUtility.Main`), `0` per-frame `GetComponent*` or heap allocations in `Update`/`FixedUpdate`/`LateUpdate`, and `0` `UNT0007`/`UNT0008` (`?.`/`??` on `UnityEngine.Object` — always use explicit `!= null` and `TryGetComponent`).
+- **Modular OCP Extension (Save & Cutscenes):** Never re-bloat `SaveSystemManager.StateCapture.cs`; extend persistence only via a new `ISaveStateContributor` with deterministic `CaptureOrder` & `HydrationOrder` in `SaveStateOrchestrator` (preserving all `GameSaveData` `JsonUtility` field names). Reuse `CutsceneCameraAndHudGuard` / `CutscenePlaybackGuardModel` for any cutscene sequence.
+- **Binary Scene & Player Build Safety:** Verify `0` Missing Scripts via Unity API (`GameObjectUtility.GetMonoBehavioursWithMissingScriptCount`), revert `ProjectSettings/EditorSettings.asset` after PlayMode test runs, and verify `!UNITY_EDITOR` compilation via `PlayerBuildInterface.CompilePlayerScripts` before release or push.
+
 ---
 
 ## 3. Autonomous Execution Protocol (Read ➔ Plan ➔ Act ➔ Verify)

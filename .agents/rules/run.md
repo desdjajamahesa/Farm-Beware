@@ -37,6 +37,7 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 | `Q` | Toggle Quest Log Modal | Free-roam |
 | `M` | Toggle World Map Modal | Free-roam |
 | `J` | Toggle Journal & Storyline Lore Modal | Free-roam |
+| `K` | Toggle Achievements & Rewards Modal | Free-roam |
 | `ESC` | Hold: Skip Cutscene / Tap: Close Active Modal / Pause Menu | Any time |
 | `T` or `9` | Cycle Clock Display Mode (`60s/40m` -> `30s/20m` -> `15s/10m`) | Daytime |
 | `0` *(Debug)* | Toggle Fast-Forward (`8x` Speed) | Daytime |
@@ -52,8 +53,8 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **Log Monitoring**: Inspect console via `read_console` (target: 0 errors, 0 warnings).
 - **Audit Suites**:
   - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
-  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`98/98` passing)
-  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51` PlayMode tests)
+  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`162/162` passing)
+  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`51/51` passing; revert `ProjectSettings/EditorSettings.asset` afterward if mutated)
 
 ---
 

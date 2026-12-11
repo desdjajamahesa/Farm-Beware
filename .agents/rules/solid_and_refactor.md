@@ -10,8 +10,8 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 2. **OCP**: Replace growing `switch`/`if-else` chains with polymorphism, Strategy objects, or `static readonly` descriptor/predicate tables keeping hot paths Zero-GC.
 3. **LSP**: Fulfill contracts cleanly—no empty overrides, `NotImplementedException`, or scattered `if (x is ConcreteType)` checks (centralize subtype projection in normalized descriptors).
 4. **ISP**: Split fat interfaces (>10 members) into role sub-interfaces (`Core/Contracts/`) with backward-compatible composites. `ServiceLocator.Register<T>`/`Unregister<T>` auto-indexes & cleans sub-interfaces Zero-GC (`TryGet<TSub>(out _)`).
-5. **DIP**: Use constructor injection in POCOs and cached lazy `ServiceLocator.TryGet<T>()` in `MonoBehaviour` (check `UnityEngine.Object` liveness, clear caches + unsubscribe events in `OnDisable`/`OnDestroy`) over `.Instance`.
-6. **Anti-Over-Engineering & Hot-Path Guard**: Skip interfaces for single-impl types unless mocking/swapping is needed. Zero heap allocations, boxing, LINQ, `GetComponent`, or `Camera.main` in `Update`/`FixedUpdate`/`LateUpdate`.
+5. **DIP**: In POCOs use constructor injection; in `MonoBehaviour` use direct `ServiceLocator.TryResolve<TSub>()` for swappable contracts and `CachedServiceRef<T>` (`Core/CachedServiceRef.cs`) for `MonoBehaviour` refs (`!= null` live checks, `Clear()` + event unsub in `OnDisable`/`OnDestroy`)—never introduce new `.Instance` calls.
+6. **Anti-Over-Engineering & Hot-Path Guard**: Skip single-impl interfaces unless mocking/swapping. `0` runtime `using System.Linq;`, `0` `UNT0007`/`UNT0008` (`?.`/`??` on `UnityEngine.Object`), `0` `GetComponent`/`Camera.main`/heap allocs in `Update`/`FixedUpdate`/`LateUpdate`.
 
 ---
 
@@ -20,6 +20,7 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 - Extract helper/extension methods only when: (a) stateless, (b) reused across clear contexts, (c) single domain responsibility, and (d) Zero-GC in hot paths. Never create `Helpers.cs`/`Utils.cs` God-classes.
 - Use `CameraCacheUtility.Main` (`Core/CameraCacheUtility.cs`, resets on `SubsystemRegistration`) instead of calling `Camera.main` per frame.
 - Cache dynamic raycast/overlap targets by last-hit collider/target with `TryGetComponent` and validate live Unity references rather than scanning every frame.
+- Extend saves via `ISaveStateContributor` (`CaptureOrder`/`HydrationOrder`) in `SaveStateOrchestrator` (never single-slot `ServiceLocator` or bloating `StateCapture.cs`); reuse `CutsceneCameraAndHudGuard`/`CutscenePlaybackGuardModel` (nested `try...finally` teardown) for cutscenes.
 
 ---
 
