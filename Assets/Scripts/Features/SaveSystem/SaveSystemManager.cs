@@ -95,6 +95,7 @@ namespace FeaturesSaveSystem
         {
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
             FeaturesTime.DayNightTimeManager.OnAnyDayTransitioned -= HandleDayTransitionedForCheckpoint;
+            ClearStateCaptureCaches();
         }
 
         private void HandleDayTransitionedForCheckpoint(int newDay)
@@ -120,6 +121,7 @@ namespace FeaturesSaveSystem
 
         private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
+            ClearStateCaptureCaches();
             if (SceneNames.IsGameplayScene(scene.name))
             {
                 if (PendingCheckpointRestore)
@@ -243,7 +245,7 @@ namespace FeaturesSaveSystem
                 }
                 else
                 {
-                    var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                    var player = Core.SaveContributorContext.FindPlayerGameObject();
                     if (player != null)
                     {
                         var rb = player.GetComponent<Rigidbody>();
@@ -290,6 +292,7 @@ namespace FeaturesSaveSystem
 
         private void OnDestroy()
         {
+            ClearStateCaptureCaches();
             if (instance == this)
             {
                 instance = null;

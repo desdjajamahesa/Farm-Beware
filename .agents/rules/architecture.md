@@ -15,7 +15,7 @@ System design, ASMDEF topology, and contracts for **Farm-Beware** (`V0.6` / `Alp
 ## 2. ASMDEF Topology (26 Total: 23 Runtime + 1 Editor Tools + 2 Test)
 
 - **Tier 0 (`Core` / `Data`)**: `FarmBeware.Core.Runtime` (`ServiceLocator`, `CachedServiceRef<T>`, `ModalStackManager`, `SceneNames`, `MapProjectionMath`, `ProceduralUIAssetCache`, `WoodenBoardStyle`, `Core/Contracts/`), `FarmBeware.Data.Runtime` (`ItemData`, `SeedItemData`, `CropData`, `GameSaveData`).
-- **Tier 1 (Foundation)**: `Common` (`RefillStationStateMachine`), `Time`, `Economy` (`DailyEconomyManager`, `MerchantCatalogPresenter`, `ShopPricingFormatter`, `MerchantShopUI`), `Inventory`, `SaveSystem`, `Interaction`.
+- **Tier 1 (Foundation)**: `Common` (`RefillStationStateMachine`), `Time`, `Economy` (`DailyEconomyManager`, `MerchantCatalogPresenter`, `ShopPricingFormatter`, `MerchantShopUI`), `Inventory`, `SaveSystem` (`ISaveStateContributor`, `SaveStateOrchestrator`), `Interaction`.
 - **Tier 2 (Features)**: `Achievements` (`AchievementsUI`, `AchievementViewAggregator`, `AchievementTextFormatter`), `Camera`, `Environment`, `Farming`, `Kitchen`, `Combat`, `Quest`, `Storyline`, `Trophy`, `Vehicles`, `Wardrobe`, `Workbench` (`WorkbenchUpgradePresenter`), `MainMenu`.
 - **Tier 3 (Composition & Rendering)**: `FarmBeware.Gameplay.Runtime` (`PlayerControl`, `PlayerEquipment`, `Player/Core/`, `PlayerStats`, `WorldMapUI`), `FarmBeware.Rendering.Runtime`.
 - **Editor & CI**: `FarmBeware.Editor.Tools` (`Assets/Editor/`), `FarmBeware.Editor.Tests`, `FarmBeware.PlayMode.Tests`.

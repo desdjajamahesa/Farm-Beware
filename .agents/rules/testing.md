@@ -8,7 +8,7 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 1. **Official Verification Channels**:
    - **Menu / Roslyn Runner**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (**67/67** consolidated audit tests).
-   - **EditMode Suite**: `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (**158/158**: 67 `GameplayAndHUDNUnitSuite` + 31 `RC01..RC13` + 60 `M01..M33b` tests).
+   - **EditMode Suite**: `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (**162/162**: 67 `GameplayAndHUDNUnitSuite` + 31 `RC01..RC13` + 64 `M01..M34` tests).
    - **PlayMode Suite**: `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (**51/51 Passed**: 0 failures, 0 skipped).
 2. **Clean Console Mandate**: 0 compilation errors, 0 script warnings, 0 unhandled exceptions via `read_console`.
 3. **Zero-SendMessage & Contract Discipline**: Never invoke runtime `SendMessage`; enforce typed interfaces (`Core/Contracts/`) and explicit null/lifecycle guards (no empty `catch {}` blocks).
@@ -17,7 +17,7 @@ Testing strategies, automated verification, and checklists for **Farm-Beware**.
 
 ---
 
-## 2. Automated Audit Coverage (158 EditMode + 51 PlayMode)
+## 2. Automated Audit Coverage (162 EditMode + 51 PlayMode)
 
 - **Core, UI, Vehicle, WorldMap & Achievements (19)**: Day/Night, bed gating, `PlayerWaterBottle`, 16-slot inventory, `8x` buff tick, `ModalStack`, `VehicleDynamicsCore`, `WorldMap` Zero-GC, `PauseLock`/`RefillFSM`, `WoodenBoardStyle`, `90s–420s` recipes, night food carry/`3s` cooldown/non-stacking buffs, and 74 Achievements.
 - **Combat, Waves & Modular Player (13)**: Tactical evaluator, `AttackTokenDispatcher`, Night Brawl wave/boss order, Contextual Stance, parry/dodge, wall splat, `CornCobRepeater`, LoS occlusion, `PlayerModular` 60 FPS SSOT, trails, `HitReact`, and 100-day waves (`500` waves).
