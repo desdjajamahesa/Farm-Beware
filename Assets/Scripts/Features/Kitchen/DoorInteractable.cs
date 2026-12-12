@@ -42,6 +42,9 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
     private InteractionZone insideRoomZone;
     private Collider insideRoomZoneCollider;
     private bool insideZoneResolved;
+    private bool _isTeleporting;
+    private IPlayerContext _lockedPlayer;
+    private Coroutine _teleportCoroutine;
 
     private void Awake()
     {
@@ -59,6 +62,16 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
         UpdateDynamicLabel();
     }
 
+    private void OnDisable()
+    {
+        CancelActiveTeleportAndReleaseLock();
+    }
+
+    private void OnDestroy()
+    {
+        CancelActiveTeleportAndReleaseLock();
+    }
+
     private void Update()
     {
         if (cachedPlayer == null)
@@ -72,7 +85,12 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
     public void UpdateDynamicLabel()
     {
         if (worldLabel == null)
-            worldLabel = GetComponent<WorldLabel>() ?? GetComponentInChildren<WorldLabel>();
+        {
+            if (!TryGetComponent(out worldLabel))
+            {
+                worldLabel = GetComponentInChildren<WorldLabel>();
+            }
+        }
 
         if (cachedPlayer == null)
             cachedPlayer = ServiceLocator.Resolve<IPlayerContext>();
@@ -152,6 +170,9 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
 
     public void Interact(GameObject interactor)
     {
+        if (_isTeleporting)
+            return;
+
         if (spawnPointInside == null || spawnPointOutside == null)
         {
             Debug.LogWarning("[DoorInteractable] spawnPointInside or spawnPointOutside is not assigned!");
@@ -160,11 +181,8 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
 
         IPlayerContext player = interactor != null ? interactor.GetComponent<IPlayerContext>() : ServiceLocator.Resolve<IPlayerContext>();
 
-        if (player == null)
+        if (!IsLivePlayerContext(player))
             return;
-
-        // Lock player movement during teleportation
-        player.AddInputLock("DoorTeleport");
 
         bool isInside = IsPlayerInside(player.Transform.position);
 
@@ -173,36 +191,96 @@ public class DoorInteractable : MonoBehaviour, IInteractable, IDynamicLabelProvi
         var fade = ServiceLocator.Resolve<IFadeService>();
         if (useFadeEffect && fade != null)
         {
-            StartCoroutine(TeleportWithFade(player, targetSpawn.position, isInside, fade));
+            BeginTeleportLock(player);
+            _teleportCoroutine = StartCoroutine(TeleportWithFade(player, targetSpawn.position, isInside, fade));
         }
         else
         {
-            TeleportPlayer(player, targetSpawn.position);
-            player.RemoveInputLock("DoorTeleport"); // Immediately unlock if no fade is used
+            BeginTeleportLock(player);
+            try
+            {
+                TeleportPlayer(player, targetSpawn.position);
+            }
+            finally
+            {
+                ReleaseTeleportLock();
+            }
         }
 
         Debug.Log($"[DoorInteractable] Player teleported to " + (isInside ? "outside" : "inside") + " via " + gameObject.name);
     }
 
+    private static bool IsLivePlayerContext(IPlayerContext player)
+    {
+        if (player == null)
+            return false;
+
+        if (player is UnityEngine.Object uObj && uObj == null)
+            return false;
+
+        return true;
+    }
+
+    private void BeginTeleportLock(IPlayerContext player)
+    {
+        _isTeleporting = true;
+        _lockedPlayer = player;
+        if (IsLivePlayerContext(player))
+        {
+            player.AddInputLock("DoorTeleport");
+        }
+    }
+
+    private void ReleaseTeleportLock()
+    {
+        _isTeleporting = false;
+        _teleportCoroutine = null;
+
+        IPlayerContext locked = _lockedPlayer;
+        _lockedPlayer = null;
+        if (IsLivePlayerContext(locked))
+        {
+            locked.RemoveInputLock("DoorTeleport");
+        }
+    }
+
+    private void CancelActiveTeleportAndReleaseLock()
+    {
+        if (_teleportCoroutine != null)
+        {
+            StopCoroutine(_teleportCoroutine);
+            _teleportCoroutine = null;
+        }
+
+        ReleaseTeleportLock();
+    }
+
     private System.Collections.IEnumerator TeleportWithFade(IPlayerContext player, Vector3 targetPosition, bool isInside, IFadeService fade)
     {
-        // Fade to black
-        fade.FadeIn(fadeDuration);
-        yield return new WaitForSeconds(fadeDuration);
+        try
+        {
+            // Fade to black (realtime so pausing/timeScale=0 cannot freeze the transition)
+            fade.FadeIn(fadeDuration);
+            yield return new WaitForSecondsRealtime(fadeDuration);
 
-        // Teleport player
-        TeleportPlayer(player, targetPosition);
+            // Teleport player
+            if (IsLivePlayerContext(player))
+            {
+                TeleportPlayer(player, targetPosition);
+            }
 
-        // Small delay to ensure position is set
-        yield return null;
+            // Small delay to ensure position is set
+            yield return null;
 
-        // Fade back to clear
-        fade.FadeOut(fadeDuration);
-        yield return new WaitForSeconds(fadeDuration);
-
-        // Unlock movement after fade completes
-        if (player != null)
-            player.RemoveInputLock("DoorTeleport");
+            // Fade back to clear
+            fade.FadeOut(fadeDuration);
+            yield return new WaitForSecondsRealtime(fadeDuration);
+        }
+        finally
+        {
+            // Always unlock movement and clear transition state
+            ReleaseTeleportLock();
+        }
     }
 
     private void TeleportPlayer(IPlayerContext player, Vector3 targetPosition)

@@ -106,6 +106,7 @@ namespace FeaturesCommon
                 Color c = fadeImage.color;
                 c.a = alpha;
                 fadeImage.color = c;
+                fadeImage.raycastTarget = alpha > 0.05f;
             }
         }
 
