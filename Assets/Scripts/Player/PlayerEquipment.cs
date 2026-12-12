@@ -185,7 +185,7 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     {
         _timeService.Clear(); _clockReader.Clear(); _legacyTimeManager.Clear();
         _armorStateRef.Clear(); _weaponStateRef.Clear(); _stanceManagerRef.Clear();
-        _combatTextRef.Clear(); _hitstopRef.Clear(); _hitVfxRef.Clear(); _volumeControllerRef.Clear();
+        _combatTextRef.Clear(); _hitstopRef.Clear(); _hitVfxRef.Clear(); _volumeControllerRef.Clear(); _itemCatalogRef.Clear();
     }
 
     private FeaturesWorkbench.PlayerArmorUpgradeState ResolveArmorUpgradeState() =>

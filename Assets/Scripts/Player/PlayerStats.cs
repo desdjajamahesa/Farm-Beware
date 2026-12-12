@@ -146,14 +146,14 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         {
             armorState.OnEquipmentChanged -= HandleArmorStateChanged;
             armorState.OnEquipmentChanged += HandleArmorStateChanged;
-            armorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
-            armorState.OnArmorUpgraded += HandleArmorUpgradedChanged;
+            armorState.OnArmorUpgraded -= HandleUpgradeStatsChanged;
+            armorState.OnArmorUpgraded += HandleUpgradeStatsChanged;
         }
         var weaponState = ResolveWeaponUpgradeState();
         if (weaponState != null)
         {
-            weaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
-            weaponState.OnUpgradesChanged += HandleWeaponUpgradedChanged;
+            weaponState.OnUpgradesChanged -= HandleUpgradeStatsChanged;
+            weaponState.OnUpgradesChanged += HandleUpgradeStatsChanged;
         }
     }
 
@@ -168,9 +168,9 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         if (_cachedArmorState != null)
         {
             _cachedArmorState.OnEquipmentChanged -= HandleArmorStateChanged;
-            _cachedArmorState.OnArmorUpgraded -= HandleArmorUpgradedChanged;
+            _cachedArmorState.OnArmorUpgraded -= HandleUpgradeStatsChanged;
         }
-        if (_cachedWeaponState != null) _cachedWeaponState.OnUpgradesChanged -= HandleWeaponUpgradedChanged;
+        if (_cachedWeaponState != null) _cachedWeaponState.OnUpgradesChanged -= HandleUpgradeStatsChanged;
     }
 
     private void ClearCachedServices()
@@ -234,33 +234,24 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     }
 
     private PlayerBuffManager ResolveBuffManager() => _cachedBuffManager != null ? _cachedBuffManager : (_cachedBuffManager = GetComponent<PlayerBuffManager>());
-    private PlayerEquipment ResolveEquipment() => _cachedEquipment != null ? _cachedEquipment : (_cachedEquipment = GetComponent<PlayerEquipment>());
-    private PlayerControl ResolvePlayerControl() => _cachedPlayerControl != null ? _cachedPlayerControl : (_cachedPlayerControl = GetComponent<PlayerControl>());
 
     private void SpawnFloatingText(Vector3 position, string message, Color color)
     {
-        IFloatingTextService textService = _floatingTextRef.ResolveOrFallback(() => PlayerUI.FloatingCombatTextManager.Instance);
+        IFloatingTextService textService = _floatingTextRef.ResolveOrFallback(static () => PlayerUI.FloatingCombatTextManager.Instance);
         if (textService != null) textService.SpawnText(position, message, color);
     }
 
     private void TriggerCameraFeedback(float trauma, float isoDuration, float isoMagnitude)
     {
         FeaturesCombat.Adapters.TraumaCameraShake shake = _traumaShakeRef.ResolveOrFallback(
-            () => FeaturesCombat.Adapters.TraumaCameraShake.HasInstance ? FeaturesCombat.Adapters.TraumaCameraShake.Instance : null);
+            static () => FeaturesCombat.Adapters.TraumaCameraShake.HasInstance ? FeaturesCombat.Adapters.TraumaCameraShake.Instance : null);
         if (shake != null) shake.AddTrauma(trauma);
 
         if (isoDuration > 0f && isoMagnitude > 0f)
         {
-            FeaturesCamera.IsometricCameraController camCtrl = _cameraCtrlRef.ResolveOrFallback(() => FeaturesCamera.IsometricCameraController.Instance);
+            FeaturesCamera.IsometricCameraController camCtrl = _cameraCtrlRef.ResolveOrFallback(static () => FeaturesCamera.IsometricCameraController.Instance);
             if (camCtrl != null) camCtrl.TriggerShake(isoDuration, isoMagnitude);
         }
-    }
-
-    private void RegisterParryHitstop(float duration)
-    {
-        FeaturesCombat.Adapters.HitstopCoordinator hitstop = _hitstopRef.ResolveOrFallback(
-            () => FeaturesCombat.Adapters.HitstopCoordinator.HasInstance ? FeaturesCombat.Adapters.HitstopCoordinator.Instance : null);
-        if (hitstop != null) hitstop.RegisterHitstop(gameObject, duration);
     }
 
     private bool ShouldPauseSurvivalTick()
@@ -334,8 +325,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
     public bool IsRecentDodge => (Time.time - _lastDodgeTime) <= 3.0f;
 
     private void HandleArmorStateChanged(EquipmentSlotType slot, ItemData item) => RefreshArmorDerivedStats();
-    private void HandleArmorUpgradedChanged() => RefreshArmorDerivedStats();
-    private void HandleWeaponUpgradedChanged() => RefreshArmorDerivedStats();
+    private void HandleUpgradeStatsChanged() => RefreshArmorDerivedStats();
 
     private void Start()
     {
@@ -348,6 +338,11 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             currentThirst = maxThirst;
             SyncModelFromFields();
         }
+        NotifyAllVitalsChanged();
+    }
+
+    private void NotifyAllVitalsChanged()
+    {
         EmitHealthChanged();
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
         OnHungerChanged?.Invoke(currentHunger, maxHunger);
@@ -434,10 +429,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             currentHunger = maxHunger;
             currentThirst = maxThirst;
             SyncModelFromFields();
-            EmitHealthChanged();
-            OnStaminaChanged?.Invoke(currentStamina, maxStamina);
-            OnHungerChanged?.Invoke(currentHunger, maxHunger);
-            OnThirstChanged?.Invoke(currentThirst, maxThirst);
+            NotifyAllVitalsChanged();
         }
 
         string msg = isGodMode ? "GOD MODE: ON (Invincible + 1-Hit Kill)" : "GOD MODE: OFF";
@@ -525,7 +517,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         var mods = GetCombatStatModifiers();
         var armorUpgrade = ResolveArmorUpgradeState();
         var weaponUpgrade = ResolveWeaponUpgradeState();
-        PlayerEquipment equip = ResolveEquipment();
+        PlayerEquipment equip = _cachedEquipment != null ? _cachedEquipment : (_cachedEquipment = GetComponent<PlayerEquipment>());
         bool taroHeavySuperArmor = armorUpgrade != null && armorUpgrade.GetAggregatedArmorStats().TaroSetBonus.HasHeavyStartupSuperArmor && equip != null && equip.IsInHeavyStartup;
         bool effectiveSuperArmor = mods.HasPassiveSuperArmor || taroHeavySuperArmor;
 
@@ -537,7 +529,9 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
                 EmitParryShockwave(amount);
                 SpawnFloatingText(transform.position + Vector3.up * 2f, "PARRY! RIPOSTE READY!", new Color(1f, 0.85f, 0.1f));
                 TriggerCameraFeedback(0.38f, 0f, 0f);
-                RegisterParryHitstop(0.10f);
+                FeaturesCombat.Adapters.HitstopCoordinator hitstop = _hitstopRef.ResolveOrFallback(
+                    static () => FeaturesCombat.Adapters.HitstopCoordinator.HasInstance ? FeaturesCombat.Adapters.HitstopCoordinator.Instance : null);
+                if (hitstop != null) hitstop.RegisterHitstop(gameObject, 0.10f);
                 return;
             }
             if (dodged)
@@ -549,12 +543,13 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
             }
         }
 
+        int specLevel = weaponUpgrade != null ? weaponUpgrade.specializationNodeLevel : 0;
         var pipelineInput = new IncomingDamagePipelineInput(
             amount,
             weaponUpgrade != null && weaponUpgrade.taroPathUnlocked,
-            weaponUpgrade != null ? weaponUpgrade.specializationNodeLevel : 0,
+            specLevel,
             weaponUpgrade != null ? weaponUpgrade.activeSpecialization : FeaturesWorkbench.Core.SpecializationPath.None,
-            weaponUpgrade != null ? weaponUpgrade.specializationNodeLevel : 0,
+            specLevel,
             (Time.time - _lastDodgeTime) <= 3.0f,
             (Time.time - _lastDamageTakenTime) <= 3.0f,
             (Time.time - _lastHeavyAttackTime) <= 3.0f,
@@ -589,7 +584,7 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         TriggerHurtFlash();
         TriggerCameraFeedback(0.20f, 0.14f, 0.20f);
 
-        PlayerControl pc = ResolvePlayerControl();
+        PlayerControl pc = _cachedPlayerControl != null ? _cachedPlayerControl : (_cachedPlayerControl = GetComponent<PlayerControl>());
         bool isAttacking = pc != null && pc.IsAttacking;
         if (FeaturesCombat.Core.PureLogic.DefenseEvaluator.ShouldTriggerHitReaction(result.AppliedAmount, currentHealth, effectiveSuperArmor, isAttacking, isCombatHit) &&
             PlayerControl.HasAnimatorParameter(playerAnimator, "HitReact", AnimatorControllerParameterType.Trigger))
@@ -677,9 +672,6 @@ public class PlayerStats : MonoBehaviour, FeaturesCombat.IDamageable, IPlayerDam
         SyncModelFromFields();
         _vitalsModel.RestoreVitals(hp, stamina, hunger, thirst);
         SyncFieldsFromModel();
-        EmitHealthChanged();
-        OnStaminaChanged?.Invoke(currentStamina, maxStamina);
-        OnHungerChanged?.Invoke(currentHunger, maxHunger);
-        OnThirstChanged?.Invoke(currentThirst, maxThirst);
+        NotifyAllVitalsChanged();
     }
 }

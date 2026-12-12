@@ -19,15 +19,11 @@ public partial class PlayerEquipment
     }
 
     private ItemData lastEquippedItem;
+    private FarmBeware.Core.Runtime.CachedServiceRef<FarmBeware.Data.Runtime.IItemCatalog> _itemCatalogRef;
 
     private void Start()
     {
-        var armorState = ResolveArmorUpgradeState();
-        if (armorState != null)
-        {
-            armorState.OnEquipmentChanged -= HandleArmorEquipmentChanged;
-            armorState.OnEquipmentChanged += HandleArmorEquipmentChanged;
-        }
+        SubscribeArmorEquipmentChanged();
 
         // Refresh visuals on game start
         lastEquippedItem = CurrentEquippedItem;
@@ -57,13 +53,18 @@ public partial class PlayerEquipment
             inventory.OnInventoryChanged += RefreshCurrentEquipment;
             inventory.OnHotbarSelected += OnHotbarSlotChanged;
         }
+        SubscribeArmorEquipmentChanged();
+        UpdateRangeIndicatorState();
+    }
+
+    private void SubscribeArmorEquipmentChanged()
+    {
         var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             armorState.OnEquipmentChanged -= HandleArmorEquipmentChanged;
             armorState.OnEquipmentChanged += HandleArmorEquipmentChanged;
         }
-        UpdateRangeIndicatorState();
     }
 
     private void OnDisable()
@@ -180,22 +181,9 @@ public partial class PlayerEquipment
         EnsureRangeIndicator();
         if (rangeIndicatorObj == null) return;
 
-        bool shouldShow = false;
-        switch (rangeIndicatorMode)
-        {
-            case RangeIndicatorVisibility.Always:
-                shouldShow = true;
-                break;
-            case RangeIndicatorVisibility.WhenHoldingWeapon:
-                shouldShow = CanPerformAttackWithCurrentItem();
-                break;
-            case RangeIndicatorVisibility.OnlyDuringAttack:
-                shouldShow = isCurrentlyPulsing;
-                break;
-            case RangeIndicatorVisibility.Disabled:
-                shouldShow = false;
-                break;
-        }
+        bool shouldShow = rangeIndicatorMode == RangeIndicatorVisibility.Always
+            || (rangeIndicatorMode == RangeIndicatorVisibility.WhenHoldingWeapon && CanPerformAttackWithCurrentItem())
+            || (rangeIndicatorMode == RangeIndicatorVisibility.OnlyDuringAttack && isCurrentlyPulsing);
 
         if (rangeIndicatorObj.activeSelf != shouldShow)
         {
@@ -335,10 +323,7 @@ public partial class PlayerEquipment
 
     public void RefreshEquipmentForStance()
     {
-        var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-        bool isNight = (timeService != null && timeService.IsNight) ||
-                       (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
-                       (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
+        bool isNight = ResolveIsNight();
 
         var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
@@ -359,7 +344,7 @@ public partial class PlayerEquipment
 
         // 1. Direct priority: Equipped weapon in PlayerArmorUpgradeState MainWeapon slot
         ItemData weapon = null;
-        var armorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>() ?? FeaturesWorkbench.PlayerArmorUpgradeState.Instance;
+        var armorState = ResolveArmorUpgradeState();
         if (armorState != null)
         {
             var equippedWeapon = armorState.GetEquippedItem(FarmBeware.Core.Runtime.EquipmentSlotType.MainWeapon);
@@ -393,9 +378,10 @@ public partial class PlayerEquipment
             prefabToSpawn = tool.equipPrefab;
         }
 
-        if (prefabToSpawn == null && ItemDatabase.Instance != null)
+        if (prefabToSpawn == null)
         {
-            var fallbackItem = ItemDatabase.Instance.GetItem("tool_weapon_root_cleaver") as ToolItemData;
+            FarmBeware.Data.Runtime.IItemCatalog catalog = _itemCatalogRef.ResolveOrFallback(static () => ItemDatabase.Instance);
+            var fallbackItem = catalog != null ? catalog.GetItem("tool_weapon_root_cleaver") as ToolItemData : null;
             if (fallbackItem != null && fallbackItem.equipPrefab != null)
             {
                 prefabToSpawn = fallbackItem.equipPrefab;
@@ -437,7 +423,10 @@ public partial class PlayerEquipment
         var hitbox = currentWeaponModel.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
         if (hitbox == null)
         {
-            var col = currentWeaponModel.GetComponent<Collider>() ?? currentWeaponModel.AddComponent<BoxCollider>();
+            if (!currentWeaponModel.TryGetComponent(out Collider col))
+            {
+                col = currentWeaponModel.AddComponent<BoxCollider>();
+            }
             col.isTrigger = true;
             hitbox = currentWeaponModel.AddComponent<FeaturesCombat.WeaponHitbox>();
         }
@@ -467,10 +456,7 @@ public partial class PlayerEquipment
     {
         DestroyCurrentWeapon();
 
-        var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-        bool isNight = (timeService != null && timeService.IsNight) ||
-                       (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night) ||
-                       (FeaturesTime.DayNightTimeManager.Instance != null && FeaturesTime.DayNightTimeManager.Instance.IsNight);
+        bool isNight = ResolveIsNight();
 
         var stance = ResolveStanceManager();
         if (isNight || (stance != null && stance.IsInCombatStance))
@@ -504,55 +490,14 @@ public partial class PlayerEquipment
         if (itemToDisplay is not ToolItemData tool || tool.equipPrefab == null)
             return;
 
-        GameObject spawned = Instantiate(tool.equipPrefab, handSocket);
-        spawned.transform.localPosition = Vector3.zero;
-        spawned.transform.localRotation = Quaternion.identity;
-        currentWeaponModel = spawned;
-
-        // Compensate for bone hierarchy scale (e.g. 100x rig) so visual tool size in world matches equipPrefab
-        Vector3 prefabScale = tool.equipPrefab.transform.localScale;
-        Vector3 parentLossy = handSocket.lossyScale;
-        Vector3 resolvedScale = new Vector3(
-            Mathf.Abs(parentLossy.x) > 0.0001f ? prefabScale.x / parentLossy.x : prefabScale.x,
-            Mathf.Abs(parentLossy.y) > 0.0001f ? prefabScale.y / parentLossy.y : prefabScale.y,
-            Mathf.Abs(parentLossy.z) > 0.0001f ? prefabScale.z / parentLossy.z : prefabScale.z
-        );
-        currentWeaponModel.transform.localScale = resolvedScale;
-
-        // Ensure the spawned weapon model has WeaponHitbox, trigger collider, and kinematic Rigidbody
-        var hitbox = currentWeaponModel.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
-        if (hitbox == null)
-        {
-            var col = currentWeaponModel.GetComponent<Collider>() ?? currentWeaponModel.AddComponent<BoxCollider>();
-            col.isTrigger = true;
-            hitbox = currentWeaponModel.AddComponent<FeaturesCombat.WeaponHitbox>();
-        }
-
-        if (hitbox != null)
-        {
-            hitbox.ConfigureHitRange(attackHitRange);
-        }
-
-        var rb = currentWeaponModel.GetComponent<Rigidbody>();
-        if (rb == null)
-        {
-            rb = currentWeaponModel.AddComponent<Rigidbody>();
-        }
-        rb.isKinematic = true;
-        rb.useGravity = false;
-
-        currentWeaponTrail = currentWeaponModel.GetComponentInChildren<FeaturesCombat.Adapters.WeaponTrailController>();
-        if (currentWeaponTrail == null)
-        {
-            currentWeaponTrail = currentWeaponModel.AddComponent<FeaturesCombat.Adapters.WeaponTrailController>();
-        }
-        currentWeaponTrail.InitializeForWeapon(currentWeaponModel);
+        SpawnWeaponPrefab(tool.equipPrefab);
     }
 
     private void FindHandSocketIfNeeded()
     {
         if (handSocket == null)
         {
+            Transform fallbackSocket = null;
             foreach (var t in GetComponentsInChildren<Transform>(true))
             {
                 if (t.name.Equals("HandSocket", System.StringComparison.OrdinalIgnoreCase))
@@ -560,19 +505,14 @@ public partial class PlayerEquipment
                     handSocket = t;
                     break;
                 }
-            }
-            if (handSocket == null)
-            {
-                foreach (var t in GetComponentsInChildren<Transform>(true))
+                if (fallbackSocket == null &&
+                    (t.name.Equals("hand_r", System.StringComparison.OrdinalIgnoreCase) ||
+                     t.name.EndsWith("RightHand", System.StringComparison.OrdinalIgnoreCase)))
                 {
-                    if (t.name.Equals("hand_r", System.StringComparison.OrdinalIgnoreCase) ||
-                        t.name.EndsWith("RightHand", System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        handSocket = t;
-                        break;
-                    }
+                    fallbackSocket = t;
                 }
             }
+            if (handSocket == null) handSocket = fallbackSocket;
         }
 
         // Auto-normalize if HandSocket position was authored in meters on a 100x bone rig
@@ -637,24 +577,20 @@ public partial class PlayerEquipment
         return bareHandsTrail;
     }
 
+    private static void DestroyWeaponObject(GameObject obj)
+    {
+        if (obj == null) return;
+        var hitbox = obj.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
+        if (hitbox != null) hitbox.Deactivate();
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
+
     public void DestroyCurrentWeapon()
     {
         if (currentWeaponModel != null)
         {
-            var hitbox = currentWeaponModel.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
-            if (hitbox != null)
-            {
-                hitbox.Deactivate();
-            }
-
-            if (Application.isPlaying)
-            {
-                Destroy(currentWeaponModel);
-            }
-            else
-            {
-                DestroyImmediate(currentWeaponModel);
-            }
+            DestroyWeaponObject(currentWeaponModel);
             currentWeaponModel = null;
         }
 
@@ -673,21 +609,7 @@ public partial class PlayerEquipment
             {
                 var child = handSocket.GetChild(i).gameObject;
                 if (child.name == BareHandsTrailAnchorName) continue;
-
-                var hitbox = child.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
-                if (hitbox != null)
-                {
-                    hitbox.Deactivate();
-                }
-
-                if (Application.isPlaying)
-                {
-                    Destroy(child);
-                }
-                else
-                {
-                    DestroyImmediate(child);
-                }
+                DestroyWeaponObject(child);
             }
         }
     }
@@ -822,7 +744,7 @@ public partial class PlayerEquipment
     {
         if (!landedHit || (!isFinisher && !isHeavy && !isDash && !isExecutingSkill)) return;
         FeaturesTime.Atmosphere.DayNightVolumeController vol =
-            _volumeControllerRef.ResolveOrFallback(() => FeaturesTime.Atmosphere.DayNightVolumeController.Instance);
+            _volumeControllerRef.ResolveOrFallback(static () => FeaturesTime.Atmosphere.DayNightVolumeController.Instance);
         if (vol != null)
         {
             vol.TriggerCombatImpulse(isHeavy ? 0.95f : (isFinisher ? 0.85f : 0.65f), isHeavy ? 0.30f : 0.22f);

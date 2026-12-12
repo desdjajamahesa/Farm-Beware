@@ -110,6 +110,8 @@ namespace FeaturesFarming
         private CachedServiceRef<IChestArmorStateProvider> _chestArmorProvider;
         private CachedServiceRef<IItemCatalog> _itemCatalog;
         private CachedServiceRef<IPlayerContext> _playerContext;
+        private CachedServiceRef<TimeManager> _legacyTimeRef;
+        private CachedServiceRef<FarmlandExpansionManager> _expansionRef;
         private ItemDatabase _fallbackItemDatabase;
 
         private static readonly Action<FarmlandTile, GameObject, InventoryComponent, IPlayerContext>[] ActionHandlers =
@@ -161,14 +163,10 @@ namespace FeaturesFarming
             EnsureClockEventsSubscribed();
         }
 
-        private void OnDisable()
-        {
-            TimeManager.OnAnyPhaseChanged -= HandleLegacyPhaseChanged;
-            UnsubscribeClockEvents();
-            ClearCachedServices();
-        }
+        private void OnDisable() => CleanupSubscriptionsAndCaches();
+        private void OnDestroy() => CleanupSubscriptionsAndCaches();
 
-        private void OnDestroy()
+        private void CleanupSubscriptionsAndCaches()
         {
             TimeManager.OnAnyPhaseChanged -= HandleLegacyPhaseChanged;
             UnsubscribeClockEvents();
@@ -194,14 +192,14 @@ namespace FeaturesFarming
                 plotIndex = FarmlandExpansionManager.ParsePlotIndex(gameObject.name);
             }
 
-            var farmingSvc = ResolveFarmingService();
+            var farmingSvc = _farmingService.Resolve();
             if (farmingSvc != null)
             {
                 isLocked = plotIndex > farmingSvc.UnlockedPlotCount;
             }
             else
             {
-                var expansion = ResolveExpansionManager();
+                var expansion = ResolveExpansion();
                 isLocked = expansion != null
                     ? !expansion.IsPlotUnlocked(plotIndex)
                     : plotIndex > FarmlandExpansionManager.InitialPlotCount;
@@ -220,25 +218,28 @@ namespace FeaturesFarming
             SyncModelFromFields();
 
             bool isNight = ResolveIsNight();
-            float timeMultiplier = ResolveTimeMultiplier();
+            DayNightTimeManager dn = DayNightTimeManager.Instance;
+            float timeMultiplier = dn != null ? dn.FastForwardMultiplier : 1f;
+            var brawl = isNight ? FeaturesCombat.NightBrawlManager.Instance : null;
             float nightDelta = isNight
                 ? FeaturesCombat.Core.PureLogic.NightOverdriveEvaluator.EvaluateCropNightGrowthDelta(
-                    Time.deltaTime, timeMultiplier, IsOverdriveNightActive())
+                    Time.deltaTime, timeMultiplier, brawl != null && brawl.IsOverdriveNightActive)
                 : 0f;
+            FarmlandExpansionManager expansion = !isNight ? ResolveExpansion() : null;
 
             TileTickResult tick = _stateModel.TickGrowth(
                 Time.deltaTime,
                 timeMultiplier,
                 isNight,
-                !isNight && ResolveIsHarvestMoonActive(),
+                !isNight && expansion != null && expansion.IsHarvestMoonActiveToday,
                 nightDelta,
                 Time.time);
 
             SyncFieldsFromModel();
 
-            if (tick.VisualStageChanged && visualController != null)
+            if (tick.VisualStageChanged)
             {
-                visualController.UpdateVisuals(currentState, plantedSeed, growthProgress);
+                UpdateVisuals();
             }
 
             if (countdownUI != null)
@@ -278,7 +279,9 @@ namespace FeaturesFarming
             }
 
             interactor.TryGetComponent(out InventoryComponent playerInventory);
-            IPlayerContext playerControl = ResolveInteractorPlayerContext(interactor);
+            IPlayerContext playerControl = interactor.TryGetComponent(out IPlayerContext ctx)
+                ? ctx
+                : _playerContext.Resolve();
 
             int actionIdx = (int)decision.Action;
             if ((uint)actionIdx < (uint)ActionHandlers.Length && ActionHandlers[actionIdx] != null)
@@ -302,10 +305,15 @@ namespace FeaturesFarming
 
             if (!string.IsNullOrEmpty(entry.Message))
             {
-                ResolveFloatingTextService()?.SpawnText(
-                    transform.position + Vector3.up * 1.2f,
-                    entry.Message,
-                    entry.TextColor);
+                SpawnTileFloatingText(entry.Message, entry.TextColor);
+            }
+        }
+
+        private void SpawnTileFloatingText(string message, Color color)
+        {
+            if (_floatingTextService.TryResolve(out IFloatingTextService textService))
+            {
+                textService.SpawnText(transform.position + Vector3.up * 1.2f, message, color);
             }
         }
 
@@ -340,7 +348,7 @@ namespace FeaturesFarming
         private IEnumerator RoutinePlantSeedToTile(InventoryComponent inventory, SeedItemData seed, int hotbarIdx, IPlayerContext playerControl)
         {
             isPlantingAction = true;
-            playerControl?.TriggerPlantAnimation();
+            if (playerControl != null) playerControl.TriggerPlantAnimation();
 
             yield return new WaitForSeconds(0.25f);
 
@@ -375,10 +383,7 @@ namespace FeaturesFarming
 
             if (!IsHoldingPlantWaterer(interactor))
             {
-                ResolveFloatingTextService()?.SpawnText(
-                    transform.position + Vector3.up * 1.2f,
-                    "Requires Plant Waterer in hotbar!",
-                    new Color(1f, 0.6f, 0.2f));
+                SpawnTileFloatingText("Requires Plant Waterer in hotbar!", new Color(1f, 0.6f, 0.2f));
                 Debug.LogWarning("[FarmlandTile] Requires Plant Waterer in hotbar to water crop!");
                 return;
             }
@@ -392,17 +397,13 @@ namespace FeaturesFarming
                 }
 
                 WaterCrop(interactor);
-                ResolveFloatingTextService()?.SpawnText(
-                    transform.position + Vector3.up * 1.2f,
+                SpawnTileFloatingText(
                     $"Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/100L)",
                     new Color(0.35f, 0.75f, 1f));
                 return;
             }
 
-            ResolveFloatingTextService()?.SpawnText(
-                transform.position + Vector3.up * 1.2f,
-                $"Need {waterRequired:F0}L Water! Refill at Garden Well.",
-                new Color(1f, 0.5f, 0.2f));
+            SpawnTileFloatingText($"Need {waterRequired:F0}L Water! Refill at Garden Well.", new Color(1f, 0.5f, 0.2f));
             Debug.LogWarning("[FarmlandTile] Cannot water crop: Plant Waterer is empty or has less than 10L! Refill at Garden Well.");
         }
 
@@ -436,7 +437,7 @@ namespace FeaturesFarming
         private IEnumerator RoutineHarvestCrop(InventoryComponent inventory, IPlayerContext playerControl)
         {
             isHarvestingAction = true;
-            playerControl?.TriggerHarvestAnimation();
+            if (playerControl != null) playerControl.TriggerHarvestAnimation();
 
             yield return new WaitForSeconds(0.6f);
 
@@ -489,10 +490,15 @@ namespace FeaturesFarming
                         }
                     }
 
-                    ResolveDailyEconomyService()?.RecordCropHarvested(dropItem, yieldCount);
+                    if (_dailyEconomyService.TryResolve(out IDailyEconomyService dailyEconomy))
+                    {
+                        dailyEconomy.RecordCropHarvested(dropItem, yieldCount);
+                    }
 
                     float secondsSinceMature = hasMaturedTimestamp ? Mathf.Max(0f, Time.time - maturedTimestamp) : float.MaxValue;
-                    float currentHour = ResolveCurrentHour();
+                    float currentHour = _clockReader.TryResolve(out IDayNightClockReader clk)
+                        ? clk.CurrentHour
+                        : (_timeService.TryResolve(out ITimeService ts) ? ts.CurrentHour : 12f);
                     string familyKey = CropGrowthMath.ResolveCropFamilyKey(
                         plantedSeed.itemId,
                         plantedSeed.itemName,
@@ -511,10 +517,7 @@ namespace FeaturesFarming
                     OnAnyCropHarvested?.Invoke(this, dropItem, yieldCount);
                     if (playerControl != null)
                     {
-                        ResolveFloatingTextService()?.SpawnText(
-                            transform.position + Vector3.up * 1.2f,
-                            harvestMsg,
-                            new Color(0.25f, 0.90f, 0.35f));
+                        SpawnTileFloatingText(harvestMsg, new Color(0.25f, 0.90f, 0.35f));
                     }
                 }
             }
@@ -568,7 +571,7 @@ namespace FeaturesFarming
 
             if (inventory != null && inventory.slots != null)
             {
-                var expansion = ResolveExpansionManager();
+                var expansion = ResolveExpansion();
                 int upgradedHoe = expansion != null ? expansion.HoeLevel : 1;
 
                 for (int i = 0; i < inventory.slots.Count; i++)
@@ -680,16 +683,6 @@ namespace FeaturesFarming
                 TileAdvanceDayResult res = _stateModel.AdvanceDay(seedBaseDuration, seedKey, Time.time);
                 SyncFieldsFromModel();
                 RefreshPresentationAfterStateChange();
-
-                if (res.Progressed && visualController != null)
-                {
-                    visualController.UpdateVisuals(currentState, plantedSeed, growthProgress);
-                }
-
-                if (res.Progressed && countdownUI != null)
-                {
-                    countdownUI.UpdateTileState(currentState, growthProgress, res.RemainingSeconds, plantedSeed != null ? plantedSeed.itemName : string.Empty);
-                }
             }
             else if (currentState == TileState.PlantedDry)
             {
@@ -710,7 +703,10 @@ namespace FeaturesFarming
             SyncFieldsFromModel();
             RefreshPresentationAfterStateChange();
 
-            _factBoard.Resolve()?.AddFact(NarrativeFactKey.DeadCropsCount, 1);
+            if (_factBoard.TryResolve(out INarrativeFactBoard facts))
+            {
+                facts.AddFact(NarrativeFactKey.DeadCropsCount, 1);
+            }
             NarrativeTelemetryHooks.ReportCropWithered();
             Debug.Log("[FarmlandTile] Crop withered and died. DeadCropsCount updated.");
         }
@@ -918,6 +914,8 @@ namespace FeaturesFarming
             _chestArmorProvider.Clear();
             _itemCatalog.Clear();
             _playerContext.Clear();
+            _legacyTimeRef.Clear();
+            _expansionRef.Clear();
         }
 
         private int ResolveCurrentDay()
@@ -928,17 +926,8 @@ namespace FeaturesFarming
             ITimeService timeSvc = _timeService.Resolve();
             if (timeSvc != null) return timeSvc.CurrentDay;
 
-            TimeManager legacy = ResolveLegacyTimeManager();
+            TimeManager legacy = ResolveLegacyTime();
             return legacy != null ? legacy.currentDay : 1;
-        }
-
-        private float ResolveCurrentHour()
-        {
-            IDayNightClockReader clock = _clockReader.Resolve();
-            if (clock != null) return clock.CurrentHour;
-
-            ITimeService timeSvc = _timeService.Resolve();
-            return timeSvc != null ? timeSvc.CurrentHour : 12f;
         }
 
         private bool ResolveIsNight()
@@ -946,43 +935,12 @@ namespace FeaturesFarming
             ITimeService timeSvc = _timeService.Resolve();
             if (timeSvc != null && timeSvc.IsNight) return true;
 
-            TimeManager legacy = ResolveLegacyTimeManager();
+            TimeManager legacy = ResolveLegacyTime();
             return legacy != null && legacy.currentPhase == TimeManager.DayPhase.Night;
         }
 
-        private float ResolveTimeMultiplier()
-        {
-            var dn = ResolveDayNightTimeManager();
-            return dn != null ? dn.FastForwardMultiplier : 1f;
-        }
-
-        private bool ResolveIsHarvestMoonActive()
-        {
-            var expansion = ResolveExpansionManager();
-            return expansion != null && expansion.IsHarvestMoonActiveToday;
-        }
-
-        private IPlayerContext ResolveInteractorPlayerContext(GameObject interactor)
-        {
-            if (interactor != null && interactor.TryGetComponent(out IPlayerContext ctx))
-            {
-                return ctx;
-            }
-            return _playerContext.Resolve();
-        }
-
-        private IFarmingService ResolveFarmingService() => _farmingService.Resolve();
-        private IFloatingTextService ResolveFloatingTextService() => _floatingTextService.Resolve();
-        private IDailyEconomyService ResolveDailyEconomyService() => _dailyEconomyService.Resolve();
-
-        private static TimeManager ResolveLegacyTimeManager() => TimeManager.Instance;
-        private static DayNightTimeManager ResolveDayNightTimeManager() => DayNightTimeManager.Instance;
-        private static FarmlandExpansionManager ResolveExpansionManager() => FarmlandExpansionManager.Instance;
-        private static bool IsOverdriveNightActive()
-        {
-            var brawl = FeaturesCombat.NightBrawlManager.Instance;
-            return brawl != null && brawl.IsOverdriveNightActive;
-        }
+        private TimeManager ResolveLegacyTime() => _legacyTimeRef.ResolveOrFallback(static () => TimeManager.Instance);
+        private FarmlandExpansionManager ResolveExpansion() => _expansionRef.ResolveOrFallback(static () => FarmlandExpansionManager.Instance);
 
         private PlantWaterer ResolvePlantWaterer(GameObject interactor)
         {
@@ -992,7 +950,7 @@ namespace FeaturesFarming
             }
 
             IPlayerActionFeedback feedback = _playerContext.Resolve();
-            PlantWaterer viaContract = feedback?.GetPlayerComponent<PlantWaterer>();
+            PlantWaterer viaContract = feedback != null ? feedback.GetPlayerComponent<PlantWaterer>() : null;
             if (viaContract != null) return viaContract;
 
             return PlantWaterer.Instance;
