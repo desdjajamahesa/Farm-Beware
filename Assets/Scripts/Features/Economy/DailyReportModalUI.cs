@@ -185,6 +185,8 @@ namespace FeaturesEconomy
             if (continueButtonText != null)
                 continueButtonText.text = $"Begin Day {completedDay + 1} >";
 
+            transform.SetAsLastSibling();
+
             if (modalPanel != null)
                 modalPanel.SetActive(true);
 

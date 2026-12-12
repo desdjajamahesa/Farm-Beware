@@ -279,6 +279,13 @@ namespace FeaturesInteraction
 
                 timeService.AdvanceToNextDay();
 
+                // 3. Smooth Fade Out from black screen back to morning before showing Daily Report
+                if (fadeService != null)
+                {
+                    fadeService.FadeOut(fadeDuration);
+                    yield return new WaitForSecondsRealtime(fadeDuration + 0.05f);
+                }
+
                 // Optional: Daily report if available
                 var dailyReport = ServiceLocator.Resolve<IDailyReportService>();
                 if (dailyReport != null)
@@ -286,13 +293,6 @@ namespace FeaturesInteraction
                     bool reportClosed = false;
                     dailyReport.ShowReport(timeService.CurrentDay - 1, () => reportClosed = true);
                     while (!reportClosed) yield return null;
-                }
-
-                // 3. Smooth Fade Out from black screen back to morning
-                if (fadeService != null)
-                {
-                    fadeService.FadeOut(fadeDuration);
-                    yield return new WaitForSecondsRealtime(fadeDuration);
                 }
             }
             finally

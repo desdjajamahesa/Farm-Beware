@@ -142,6 +142,7 @@ namespace FeaturesEconomy
         private void Start()
         {
             EnsureTimeServiceSubscription();
+            EnsureDailyReportServiceRegistered();
         }
 
         private void Update()
@@ -155,6 +156,24 @@ namespace FeaturesEconomy
         private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             EnsureTimeServiceSubscription();
+            EnsureDailyReportServiceRegistered();
+        }
+
+        private static void EnsureDailyReportServiceRegistered()
+        {
+            if (ServiceLocator.TryResolve(out IDailyReportService existing) &&
+                existing != null &&
+                !(existing is UnityEngine.Object uObj && uObj == null))
+            {
+                return;
+            }
+
+            if (GameObject.Find("UI_Canvas") == null)
+            {
+                return;
+            }
+
+            _ = DailyReportModalUI.Instance;
         }
 
         private void EnsureTimeServiceSubscription()
