@@ -174,7 +174,10 @@ namespace FeaturesCombat
                     }
                 }
 
-                IDamageable target = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (!col.TryGetComponent<IDamageable>(out var target))
+                {
+                    target = col.GetComponentInParent<IDamageable>();
+                }
                 if (target == null || target.IsDead) continue;
 
                 if (hitTargets.Contains(target)) continue;
@@ -212,7 +215,10 @@ namespace FeaturesCombat
                     return;
             }
 
-            IDamageable target = other.GetComponent<IDamageable>() ?? other.GetComponentInParent<IDamageable>();
+            if (!other.TryGetComponent<IDamageable>(out var target))
+            {
+                target = other.GetComponentInParent<IDamageable>();
+            }
             if (target == null || target.IsDead || hitTargets.Contains(target))
                 return;
 
@@ -236,7 +242,10 @@ namespace FeaturesCombat
             int effectiveDamage = currentDamage;
             if (attacker != null)
             {
-                var pc = attacker.GetComponent<IPlayerContext>() ?? attacker.GetComponentInParent<IPlayerContext>();
+                if (!attacker.TryGetComponent<IPlayerContext>(out var pc))
+                {
+                    pc = attacker.GetComponentInParent<IPlayerContext>();
+                }
                 if (pc != null && pc.IsGodMode)
                 {
                     effectiveDamage = 99999;
@@ -253,7 +262,10 @@ namespace FeaturesCombat
                 target.TakeDamage(effectiveDamage, hitPoint, attackDirection);
 
                 // Apply knockback to non-EnemyBase IDamageable Rigidbody if present
-                Rigidbody targetRb = targetObj.GetComponent<Rigidbody>() ?? targetObj.GetComponentInParent<Rigidbody>();
+                if (!targetObj.TryGetComponent<Rigidbody>(out var targetRb))
+                {
+                    targetRb = targetObj.GetComponentInParent<Rigidbody>();
+                }
                 if (targetRb != null && !targetRb.isKinematic)
                 {
                     Vector3 knockbackDir = (attackDirection + Vector3.up * 0.25f).normalized;

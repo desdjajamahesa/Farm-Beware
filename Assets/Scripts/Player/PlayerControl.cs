@@ -189,6 +189,16 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     private FeaturesFarming.PlantWaterer _cachedPlantWaterer;
     private int _wallSlideMask;
 
+    private static readonly int AnimDriving = Animator.StringToHash("Driving");
+    private static readonly int AnimGrounded = Animator.StringToHash("Grounded");
+    private static readonly int AnimVel = Animator.StringToHash("Vel");
+    private static readonly int AnimIdle = Animator.StringToHash("Idle");
+    private static readonly int AnimSprinting = Animator.StringToHash("Sprinting");
+    private static readonly int AnimIsAttacking = Animator.StringToHash("IsAttacking");
+    private static readonly int AnimInAttackRecovery = Animator.StringToHash("InAttackRecovery");
+    private static readonly int AnimHasWeapon = Animator.StringToHash("HasWeapon");
+    private static readonly int AnimLookAround = Animator.StringToHash("LookAround");
+
     // Global input lock: when true, player cannot move, open inventory, jump, dash, or attack.
     // Centrally queries ModalStackManager so that any open modal window halts player input automatically.
     private bool _isInputLocked = false;
@@ -412,12 +422,12 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             CheckGrounded();
             inputVector = Vector3.zero;
             isRunning = false;
-            if (animator != null && !animator.GetBool("Driving"))
+            if (animator != null && !animator.GetBool(AnimDriving))
             {
-                animator.SetBool("Grounded", isGrounded);
-                animator.SetFloat("Vel", 0f, 0.05f, Time.deltaTime);
-                animator.SetBool("Idle", true);
-                animator.SetBool("Sprinting", false);
+                animator.SetBool(AnimGrounded, isGrounded);
+                animator.SetFloat(AnimVel, 0f, 0.05f, Time.deltaTime);
+                animator.SetBool(AnimIdle, true);
+                animator.SetBool(AnimSprinting, false);
             }
             return;
         }
@@ -438,11 +448,11 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             {
                 inputVector = Vector3.zero;
                 isRunning = false;
-                if (animator != null && !animator.GetBool("Driving"))
+                if (animator != null && !animator.GetBool(AnimDriving))
                 {
-                    animator.SetFloat("Vel", 0f, 0.1f, Time.deltaTime);
-                    animator.SetBool("Idle", true);
-                    animator.SetBool("Sprinting", false);
+                    animator.SetFloat(AnimVel, 0f, 0.1f, Time.deltaTime);
+                    animator.SetBool(AnimIdle, true);
+                    animator.SetBool(AnimSprinting, false);
                 }
                 return;
             }
@@ -510,18 +520,18 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // 5. Synchronize Animator parameters naturally
         if (animator != null)
         {
-            animator.SetBool("IsAttacking", isAttacking);
+            animator.SetBool(AnimIsAttacking, isAttacking);
             if (isAttacking)
             {
-                animator.SetBool("Sprinting", false);
-                animator.SetBool("Grounded", true); // Keep Grounded true while attacking so AirBorn does not interrupt the swing
-                animator.SetFloat("Vel", isMoving ? 0.3f : 0f);
+                animator.SetBool(AnimSprinting, false);
+                animator.SetBool(AnimGrounded, true); // Keep Grounded true while attacking so AirBorn does not interrupt the swing
+                animator.SetFloat(AnimVel, isMoving ? 0.3f : 0f);
             }
             else
             {
                 isInAttackRecovery = false;
                 if (HasAnimatorParameter(animator, "InAttackRecovery", AnimatorControllerParameterType.Bool))
-                    animator.SetBool("InAttackRecovery", false);
+                    animator.SetBool(AnimInAttackRecovery, false);
 
                 // Use actual horizontal speed so footsteps stay synchronized without sliding
                 Vector3 horizVel = rb != null ? new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z) : Vector3.zero;
@@ -530,17 +540,17 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                     isMoving, isRunning, currentSpeed, walkSpeed, runSpeed);
 
                 // Use 0.12f dampTime for smooth speed and footstep transitions
-                animator.SetFloat("Vel", targetSpeed, 0.12f, Time.deltaTime);
-                animator.SetBool("Grounded", isGrounded);
+                animator.SetFloat(AnimVel, targetSpeed, 0.12f, Time.deltaTime);
+                animator.SetBool(AnimGrounded, isGrounded);
                 // Idle active when there is no movement input and body velocity has slowed down
                 bool isIdleNow = !isMoving && currentSpeed < 0.25f;
-                animator.SetBool("Idle", isIdleNow);
+                animator.SetBool(AnimIdle, isIdleNow);
 
                 // Sync weapon-held state (optional, only if parameter exists in Animator Controller)
                 bool hasWeapon = (playerEquipment != null && playerEquipment.IsHoldingWeapon);
                 if (HasAnimatorParameter(animator, "HasWeapon", AnimatorControllerParameterType.Bool))
                 {
-                    animator.SetBool("HasWeapon", hasWeapon);
+                    animator.SetBool(AnimHasWeapon, hasWeapon);
                 }
 
                 // Idle fidget: ONLY when holding a weapon and idle for > 9 seconds
@@ -552,7 +562,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                         idleFidgetTimer = 0f;
                         if (isGrounded && !isAttacking)
                         {
-                            animator.SetTrigger("LookAround");
+                            animator.SetTrigger(AnimLookAround);
                         }
                     }
                 }
@@ -560,7 +570,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
                 {
                     idleFidgetTimer = 0f;
                 }
-                animator.SetBool("Sprinting", isRunning && currentSpeed > walkSpeed * 0.8f);
+                animator.SetBool(AnimSprinting, isRunning && currentSpeed > walkSpeed * 0.8f);
             }
         }
     }

@@ -85,6 +85,9 @@ namespace FarmBeware.Features.Vehicles
         private Transform _rollPivotRR;
         private GameObject _cachedOccupantForAnimator;
         private Animator _cachedOccupantAnimator;
+        private CachedServiceRef<IPlayerLocomotionService> _playerLocomotionRef;
+        private GameObject _cachedFallbackPlayer;
+        private float _nextPlayerLookupTime = -1f;
         private static readonly int AnimDrivingHash = Animator.StringToHash("Driving");
         private static readonly int AnimIdleHash = Animator.StringToHash("Idle");
         private static readonly RaycastHit[] _exitRaycastBuffer = new RaycastHit[8];
@@ -142,14 +145,47 @@ namespace FarmBeware.Features.Vehicles
         {
             _cachedOccupantForAnimator = null;
             _cachedOccupantAnimator = null;
+            _cachedFallbackPlayer = null;
+            _playerLocomotionRef.Clear();
             TimeManager.OnAnyDayChanged -= HandleDayChanged;
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
         }
 
         private void OnDestroy()
         {
+            _cachedFallbackPlayer = null;
+            _playerLocomotionRef.Clear();
             TimeManager.OnAnyDayChanged -= HandleDayChanged;
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
+        }
+
+        private GameObject ResolveNearbyPlayer()
+        {
+            IPlayerLocomotionService locomotion = _playerLocomotionRef.Resolve();
+            if (locomotion != null && locomotion.Transform != null)
+            {
+                return locomotion.Transform.gameObject;
+            }
+
+            if (_cachedFallbackPlayer != null)
+            {
+                return _cachedFallbackPlayer;
+            }
+
+            if (Time.unscaledTime < _nextPlayerLookupTime)
+            {
+                return null;
+            }
+
+            _nextPlayerLookupTime = Time.unscaledTime + 0.5f;
+            GameObject found = GameObject.FindWithTag("Player");
+            if (found == null)
+            {
+                found = GameObject.Find("Player");
+            }
+
+            _cachedFallbackPlayer = found;
+            return _cachedFallbackPlayer;
         }
 
         private void HandlePhaseChanged(TimeManager.DayPhase phase)
@@ -844,7 +880,7 @@ namespace FarmBeware.Features.Vehicles
             // Direct Entry Fallback: If player is near the truck and presses E (strictly blocked during cutscenes)
             if (!isBlocked && !_isDriverOccupied && _doorDebounceTimer <= 0f && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
             {
-                var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                GameObject player = ResolveNearbyPlayer();
                 if (player != null && CanInteract(player))
                 {
                     EnterVehicle(player);
@@ -988,7 +1024,8 @@ namespace FarmBeware.Features.Vehicles
         {
             if (visualBodyRoot == null)
             {
-                visualBodyRoot = transform.Find("Cabin_And_Greenhouse") ?? transform;
+                Transform cabin = transform.Find("Cabin_And_Greenhouse");
+                visualBodyRoot = cabin != null ? cabin : transform;
             }
 
             var wheelsGroup = transform.Find("Wheels_Group");

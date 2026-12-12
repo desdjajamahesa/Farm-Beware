@@ -128,7 +128,10 @@ namespace FarmBeware.Core.Runtime
 
             SetAnchorRegion(go.GetComponent<RectTransform>(), PlaqueMin, PlaqueMax, 8f, 2f, 8f, 2f);
 
-            T graphic = go.GetComponent<T>() ?? go.AddComponent<T>();
+            if (!go.TryGetComponent<T>(out var graphic))
+            {
+                graphic = go.AddComponent<T>();
+            }
             graphic.color = TextPlaqueTitle;
             graphic.raycastTarget = false;
             return graphic;

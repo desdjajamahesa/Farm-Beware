@@ -1,6 +1,7 @@
 using UnityEngine;
 using System.Collections;
 using System.Collections.Generic;
+using FarmBeware.Core.Runtime;
 
 /// <summary>
 /// World-space visual progress bar overlay for Stove & Kitchen Sink.
@@ -60,6 +61,13 @@ public class KitchenStationProgressOverlay : MonoBehaviour
     private Camera cachedCamera;
     private float lastSoundTime = -100f;
     private bool warnedMissing;
+    private MaterialPropertyBlock _overlayColorBlock;
+    private Material _trackSharedMaterial;
+    private Material _fillSharedMaterial;
+
+    private static readonly int OverlayBaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int OverlayColorId = Shader.PropertyToID("_Color");
+    private static readonly Color TrackOverlayColor = new Color(0.10f, 0.15f, 0.22f, 0.65f);
 
     private void OnEnable()
     {
@@ -98,6 +106,55 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         station.OnProcessCancelled -= OnProcessCancelled;
 
         HideAll();
+    }
+
+    private void OnDestroy()
+    {
+        if (_trackSharedMaterial != null)
+        {
+            SafeDestroy(_trackSharedMaterial);
+            _trackSharedMaterial = null;
+        }
+
+        if (_fillSharedMaterial != null)
+        {
+            SafeDestroy(_fillSharedMaterial);
+            _fillSharedMaterial = null;
+        }
+    }
+
+    private void EnsureOverlayMaterials()
+    {
+        if (overlayMaterial == null || !Application.isPlaying)
+            return;
+
+        if (_trackSharedMaterial == null)
+        {
+            _trackSharedMaterial = new Material(overlayMaterial);
+            _trackSharedMaterial.renderQueue = 3999;
+        }
+
+        if (_fillSharedMaterial == null)
+        {
+            _fillSharedMaterial = new Material(overlayMaterial);
+            _fillSharedMaterial.renderQueue = 4000;
+        }
+    }
+
+    private void ApplyRendererColor(Renderer target, Color color)
+    {
+        if (target == null)
+            return;
+
+        if (_overlayColorBlock == null)
+        {
+            _overlayColorBlock = new MaterialPropertyBlock();
+        }
+
+        target.GetPropertyBlock(_overlayColorBlock);
+        _overlayColorBlock.SetColor(OverlayBaseColorId, color);
+        _overlayColorBlock.SetColor(OverlayColorId, color);
+        target.SetPropertyBlock(_overlayColorBlock);
     }
 
     private void Update()
@@ -201,31 +258,18 @@ public class KitchenStationProgressOverlay : MonoBehaviour
             trackTransform.localRotation = Quaternion.identity;
             trackTransform.localScale = new Vector3(barThickness, maxHeight, 1f);
 
+            EnsureOverlayMaterials();
+
             MeshRenderer trackMesh = trackGO.GetComponent<MeshRenderer>();
             trackMesh.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trackMesh.receiveShadows = false;
             trackMesh.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
-            if (Application.isPlaying)
+            Material trackMat = (Application.isPlaying && _trackSharedMaterial != null) ? _trackSharedMaterial : overlayMaterial;
+            if (trackMat != null)
             {
-                if (overlayMaterial != null)
-                {
-                    trackMesh.material = overlayMaterial;
-                    trackMesh.material.renderQueue = 3999;
-                }
-                trackMesh.material.color = new Color(0.10f, 0.15f, 0.22f, 0.65f);
+                trackMesh.sharedMaterial = trackMat;
             }
-            else
-            {
-                if (overlayMaterial != null)
-                {
-                    trackMesh.sharedMaterial = overlayMaterial;
-                }
-                var trackBlock = new MaterialPropertyBlock();
-                trackMesh.GetPropertyBlock(trackBlock);
-                trackBlock.SetColor("_BaseColor", new Color(0.10f, 0.15f, 0.22f, 0.65f));
-                trackBlock.SetColor("_Color", new Color(0.10f, 0.15f, 0.22f, 0.65f));
-                trackMesh.SetPropertyBlock(trackBlock);
-            }
+            ApplyRendererColor(trackMesh, TrackOverlayColor);
 
             // 2. Vertical Progress Fill Bar (bottom to top)
             GameObject quadGO = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -245,27 +289,12 @@ public class KitchenStationProgressOverlay : MonoBehaviour
             mesh.receiveShadows = false;
             mesh.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
             Color color = (overlayMaterial != null) ? overlayColor : Color.white;
-            if (Application.isPlaying)
+            Material fillMat = (Application.isPlaying && _fillSharedMaterial != null) ? _fillSharedMaterial : overlayMaterial;
+            if (fillMat != null)
             {
-                if (overlayMaterial != null)
-                {
-                    mesh.material = overlayMaterial;
-                    mesh.material.renderQueue = 4000;
-                }
-                mesh.material.color = color;
+                mesh.sharedMaterial = fillMat;
             }
-            else
-            {
-                if (overlayMaterial != null)
-                {
-                    mesh.sharedMaterial = overlayMaterial;
-                }
-                var meshBlock = new MaterialPropertyBlock();
-                mesh.GetPropertyBlock(meshBlock);
-                meshBlock.SetColor("_BaseColor", color);
-                meshBlock.SetColor("_Color", color);
-                mesh.SetPropertyBlock(meshBlock);
-            }
+            ApplyRendererColor(mesh, color);
 
             SlotOverlay slot = new SlotOverlay();
             slot.root = root;
@@ -373,7 +402,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         {
             Color c = o.defaultColor;
             c.a = Mathf.Lerp(1f, o.defaultColor.a, Mathf.PingPong(t * (2f / flashDuration), 1f));
-            o.renderer.material.color = c;
+            ApplyRendererColor(o.renderer, c);
             t += Time.deltaTime;
             yield return null;
         }
@@ -381,7 +410,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         yield return new WaitForSeconds(hideDelayAfterComplete);
 
         if (o.renderer != null)
-            o.renderer.material.color = o.defaultColor;
+            ApplyRendererColor(o.renderer, o.defaultColor);
         SetVeilHeight(o, 0f);
         if (o.root != null)
             o.root.gameObject.SetActive(false);
@@ -447,7 +476,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
             o.hideRoutine = null;
             o.started = false;
             if (o.renderer != null)
-                o.renderer.material.color = o.defaultColor;
+                ApplyRendererColor(o.renderer, o.defaultColor);
             if (o.root != null)
                 o.root.gameObject.SetActive(false);
         }
@@ -503,7 +532,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
 
     private Camera FindActiveCamera()
     {
-        Camera main = Camera.main;
+        Camera main = CameraCacheUtility.Main;
         if (main != null && main.isActiveAndEnabled)
             return main;
 

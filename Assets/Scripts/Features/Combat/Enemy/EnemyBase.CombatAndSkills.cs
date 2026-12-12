@@ -25,14 +25,26 @@ namespace FeaturesCombat
             else ReleaseEntityToken(false);
         }
 
+        private static readonly int LaserBaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int LaserColorId = Shader.PropertyToID("_Color");
+        private MaterialPropertyBlock _laserSightMpb;
+
         private void SetLaserSightColor(Color color)
         {
-            if (laserSightLine == null || laserSightLine.material == null) return;
-            laserSightLine.material.color = color;
-            if (laserSightLine.material.HasProperty("_BaseColor"))
+            if (laserSightLine == null || laserSightLine.sharedMaterial == null) return;
+
+            laserSightLine.startColor = color;
+            laserSightLine.endColor = color;
+
+            if (_laserSightMpb == null)
             {
-                laserSightLine.material.SetColor("_BaseColor", color);
+                _laserSightMpb = new MaterialPropertyBlock();
             }
+
+            laserSightLine.GetPropertyBlock(_laserSightMpb);
+            _laserSightMpb.SetColor(LaserBaseColorId, color);
+            _laserSightMpb.SetColor(LaserColorId, color);
+            laserSightLine.SetPropertyBlock(_laserSightMpb);
         }
 
         private void CompleteAttackRoutine(bool isRanged, bool clampSkillCooldown, float extraAttackDelay = 0f)

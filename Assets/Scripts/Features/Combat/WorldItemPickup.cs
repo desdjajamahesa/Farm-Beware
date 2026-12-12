@@ -38,6 +38,17 @@ namespace FeaturesCombat
         private Vector3 startPos;
         private GameObject iconBillboardGO;
 
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly Color DefaultDropColor = new Color(0.95f, 0.75f, 0.2f);
+        private static MaterialPropertyBlock _sharedSpawnBlock;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _sharedSpawnBlock = null;
+        }
+
         private void Start()
         {
             startPos = transform.position;
@@ -172,7 +183,11 @@ namespace FeaturesCombat
 
         private void FindPlayer()
         {
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player == null)
+            {
+                player = GameObject.Find("Player");
+            }
             if (player != null)
             {
                 playerTransform = player.transform;
@@ -304,18 +319,15 @@ namespace FeaturesCombat
             var r = go.GetComponent<Renderer>();
             if (r != null)
             {
-                if (Application.isPlaying)
+                if (_sharedSpawnBlock == null)
                 {
-                    r.material.color = new Color(0.95f, 0.75f, 0.2f);
+                    _sharedSpawnBlock = new MaterialPropertyBlock();
                 }
-                else
-                {
-                    var block = new MaterialPropertyBlock();
-                    r.GetPropertyBlock(block);
-                    block.SetColor("_BaseColor", new Color(0.95f, 0.75f, 0.2f));
-                    block.SetColor("_Color", new Color(0.95f, 0.75f, 0.2f));
-                    r.SetPropertyBlock(block);
-                }
+
+                r.GetPropertyBlock(_sharedSpawnBlock);
+                _sharedSpawnBlock.SetColor(BaseColorId, DefaultDropColor);
+                _sharedSpawnBlock.SetColor(ColorId, DefaultDropColor);
+                r.SetPropertyBlock(_sharedSpawnBlock);
             }
 
             var pickup = go.AddComponent<WorldItemPickup>();

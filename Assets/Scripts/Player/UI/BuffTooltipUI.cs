@@ -23,6 +23,9 @@ namespace PlayerUI
 
         private PlayerBuffManager.ActiveBuff currentBuff;
         private Canvas rootCanvas;
+        private PlayerBuffManager.ActiveBuff _lastFormattedBuff;
+        private int _lastRemainingKey = -1;
+        private int _lastTotalKey = -1;
 
         private void Awake()
         {
@@ -41,12 +44,43 @@ namespace PlayerUI
             gameObject.SetActive(false);
         }
 
+        private void OnDisable()
+        {
+            ResetDurationCache();
+        }
+
         private void OnDestroy()
         {
             if (Instance == this)
             {
                 Instance = null;
             }
+        }
+
+        private void ResetDurationCache()
+        {
+            _lastFormattedBuff = null;
+            _lastRemainingKey = -1;
+            _lastTotalKey = -1;
+        }
+
+        private void UpdateDurationText(bool force)
+        {
+            if (durationText == null || currentBuff == null || currentBuff.data == null)
+                return;
+
+            float rem = Mathf.Max(currentBuff.remainingDuration, 0f);
+            float total = Mathf.Max(currentBuff.data.duration, 0.1f);
+            int remKey = rem >= 60f ? Mathf.FloorToInt(rem) : Mathf.CeilToInt(rem);
+            int totalKey = total >= 60f ? Mathf.FloorToInt(total) : Mathf.CeilToInt(total);
+
+            if (!force && ReferenceEquals(_lastFormattedBuff, currentBuff) && remKey == _lastRemainingKey && totalKey == _lastTotalKey)
+                return;
+
+            _lastFormattedBuff = currentBuff;
+            _lastRemainingKey = remKey;
+            _lastTotalKey = totalKey;
+            durationText.text = $"Remaining: <color=#FFFFFF><b>{FormatTime(rem)}</b></color> <size=80%>(Total {FormatTime(total)})</size>";
         }
 
         private void Update()
@@ -57,12 +91,7 @@ namespace PlayerUI
                 return;
             }
 
-            if (durationText != null)
-            {
-                float rem = Mathf.Max(currentBuff.remainingDuration, 0f);
-                float total = Mathf.Max(currentBuff.data.duration, 0.1f);
-                durationText.text = $"Remaining: <color=#FFFFFF><b>{FormatTime(rem)}</b></color> <size=80%>(Total {FormatTime(total)})</size>";
-            }
+            UpdateDurationText(force: false);
         }
 
         public static void Show(PlayerBuffManager.ActiveBuff buff, Vector3 targetWorldPos)
@@ -71,6 +100,8 @@ namespace PlayerUI
             if (Instance == null || buff == null || buff.data == null) return;
 
             Instance.currentBuff = buff;
+            Instance.ResetDurationCache();
+            Instance.UpdateDurationText(force: true);
 
             // Set Content
             Color themeColor = BuffSlotUI.GetBuffTypeColor(buff.data.buffType);
@@ -109,6 +140,7 @@ namespace PlayerUI
         {
             if (Instance == null) return;
             Instance.currentBuff = null;
+            Instance.ResetDurationCache();
             Instance.gameObject.SetActive(false);
         }
 

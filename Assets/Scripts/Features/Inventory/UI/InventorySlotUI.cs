@@ -43,6 +43,19 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
     private RectTransform fillRT;
     private float baseFillHeight = -1f;
     private float fillWidth = 9f;
+    private int _lastProgressPercent = -1;
+
+    private static readonly string[] PercentStrings = BuildPercentStrings();
+
+    private static string[] BuildPercentStrings()
+    {
+        var table = new string[101];
+        for (int i = 0; i <= 100; i++)
+        {
+            table[i] = i + "%";
+        }
+        return table;
+    }
 
     public bool HasItemIcon
     {
@@ -522,6 +535,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
                 flashing = false;
                 progressFill.color = fillDefaultColor;
                 progressFill.fillAmount = 0f;
+                ResetProgressTextCache();
                 SetProgressText("");
                 SetProgressVisible(false);
             }
@@ -529,13 +543,14 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
                 if (fillRT != null && baseFillHeight > 0) {
                     fillRT.sizeDelta = new Vector2(fillWidth, baseFillHeight);
                 }
-                SetProgressText("100%");
+                SetProgressPercent(100);
             }
             return;
         }
 
         if (!station.IsProcessing(SlotIndex))
         {
+            ResetProgressTextCache();
             SetProgressVisible(false);
             return;
         }
@@ -548,7 +563,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
                 fillRT.sizeDelta = new Vector2(fillWidth, baseFillHeight * p);
             }
         }
-        SetProgressText(Mathf.RoundToInt(p * 100f) + "%");
+        SetProgressPercent(Mathf.RoundToInt(p * 100f));
 
         // Debug: verify incremental progress (log when value changes >= 1%).
         if (debugLogProgress && Mathf.Abs(p - lastLoggedFill) >= 0.01f)
@@ -558,6 +573,21 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
                 + " fill=" + p.ToString("F2"));
         }
         lastLoggedFill = p;
+    }
+
+    private void SetProgressPercent(int percent)
+    {
+        int clamped = Mathf.Clamp(percent, 0, 100);
+        if (clamped == _lastProgressPercent)
+            return;
+
+        _lastProgressPercent = clamped;
+        SetProgressText(PercentStrings[clamped]);
+    }
+
+    private void ResetProgressTextCache()
+    {
+        _lastProgressPercent = -1;
     }
 
     private void SetProgressText(string text)
@@ -594,6 +624,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
             ItemDisplayUI.Instance.HideHover();
 
         flashing = false;
+        ResetProgressTextCache();
         SetProgressVisible(false);
     }
 }

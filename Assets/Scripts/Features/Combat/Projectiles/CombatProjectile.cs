@@ -267,7 +267,10 @@ namespace FeaturesCombat.Projectiles
                     return false;
             }
 
-            var damageable = other.GetComponent<IDamageable>() ?? other.GetComponentInParent<IDamageable>();
+            if (!other.TryGetComponent<IDamageable>(out var damageable))
+            {
+                damageable = other.GetComponentInParent<IDamageable>();
+            }
             if (damageable != null)
             {
                 if (_hitTargetsThisFlight.Contains(damageable))
@@ -288,7 +291,10 @@ namespace FeaturesCombat.Projectiles
 
         private void ApplyHit(Collider other, Vector3 hitPoint)
         {
-            var damageable = other.GetComponent<IDamageable>() ?? other.GetComponentInParent<IDamageable>();
+            if (!other.TryGetComponent<IDamageable>(out var damageable))
+            {
+                damageable = other.GetComponentInParent<IDamageable>();
+            }
             bool isPlayerShot = shooterOwner != null && shooterOwner.GetComponent<EnemyBase>() == null;
 
             if (damageable != null && !damageable.IsDead)
@@ -298,7 +304,10 @@ namespace FeaturesCombat.Projectiles
                 int effectiveDamage = damage;
                 if (shooterOwner != null)
                 {
-                    var pc = shooterOwner.GetComponent<FarmBeware.Core.Runtime.IPlayerContext>() ?? shooterOwner.GetComponentInParent<FarmBeware.Core.Runtime.IPlayerContext>();
+                    if (!shooterOwner.TryGetComponent<FarmBeware.Core.Runtime.IPlayerContext>(out var pc))
+                    {
+                        pc = shooterOwner.GetComponentInParent<FarmBeware.Core.Runtime.IPlayerContext>();
+                    }
                     if (pc != null && pc.IsGodMode)
                     {
                         effectiveDamage = 99999;
@@ -316,7 +325,10 @@ namespace FeaturesCombat.Projectiles
                 {
                     if (_knockbackForce > 0f)
                     {
-                        Rigidbody targetRb = other.GetComponent<Rigidbody>() ?? other.GetComponentInParent<Rigidbody>();
+                        if (!other.TryGetComponent<Rigidbody>(out var targetRb))
+                        {
+                            targetRb = other.GetComponentInParent<Rigidbody>();
+                        }
                         if (targetRb != null && !targetRb.isKinematic)
                         {
                             targetRb.AddForce((moveDirection + Vector3.up * 0.25f).normalized * _knockbackForce, ForceMode.Impulse);
@@ -350,10 +362,10 @@ namespace FeaturesCombat.Projectiles
                     }
 
                     // Corn 5-pc Set Bonus: Golden Ricochet (+8 Stamina + 35% weapon DMG to nearest enemy r=3.5m, ICD 1.5s)
-                    if (_isCritShot && shooterOwner != null)
+                    if (_isCritShot && shooterOwner != null &&
+                        shooterOwner.TryGetComponent<FarmBeware.Core.Runtime.IGoldenRicochetHandler>(out var ricochetHandler))
                     {
-                        var ricochetHandler = shooterOwner.GetComponent<FarmBeware.Core.Runtime.IGoldenRicochetHandler>();
-                        ricochetHandler?.TryTriggerGoldenRicochet(hitPoint, damageable);
+                        ricochetHandler.TryTriggerGoldenRicochet(hitPoint, damageable);
                     }
                 }
 
@@ -378,7 +390,10 @@ namespace FeaturesCombat.Projectiles
                 if (shooterOwner != null && (col.gameObject == shooterOwner || col.transform.IsChildOf(shooterOwner.transform)))
                     continue;
 
-                var target = col.GetComponent<IDamageable>() ?? col.GetComponentInParent<IDamageable>();
+                if (!col.TryGetComponent<IDamageable>(out var target))
+                {
+                    target = col.GetComponentInParent<IDamageable>();
+                }
                 if (target == null || target.IsDead || target == primaryTarget) continue;
 
                 Vector3 dir = (col.transform.position - center).normalized;
