@@ -28,10 +28,10 @@ Operating guidelines and Git rules for autonomous AI agents in **Farm-Beware**.
 - **NEVER** create disposable setup scripts (`Assets/Editor/*Setup*.cs` or temporary `[MenuItem]`).
 - **Use Direct MCP Tools**: Mutate scenes via `execute_code`, `manage_scene`, `manage_gameobject`, `manage_components`.
 
-### 2.4 Mandatory Verification Suite (162 EditMode + 51 PlayMode)
+### 2.4 Mandatory Verification Suite (169 EditMode + 53 PlayMode)
 - **Compilation Check**: Check console via `read_console` for 0 compilation errors and 0 script warnings.
-- **EditMode Suite (`162/162`)**: Verify `GameplayAndHUDTests.RunAllTests()` (`67`) and `run_tests` (`FarmBeware.Editor.Tests`: `162` = `67` + `31` `RC` + `64` `M01..M34`).
-- **PlayMode Suite (`FarmBeware.PlayMode.Tests`)**: Verify via `run_tests` (`51/51` Passed).
+- **EditMode Suite (`169/169`)**: Verify `GameplayAndHUDTests.RunAllTests()` (`67`) and `run_tests` (`FarmBeware.Editor.Tests`: `169` = `67` + `31` `RC` + `71` `M01..M43`).
+- **PlayMode Suite (`FarmBeware.PlayMode.Tests`)**: Verify via `run_tests` (`53/53` Passed).
 - **Auto-Healing**: Fix any compilation error, warning, or test failure immediately.
 
 ### 2.5 SOLID, Pure Logic & Serialization Safety

@@ -143,9 +143,9 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 └── FarmBeware.Data.Runtime          (ItemData, CropData, SeedItemData, GameSaveData)
          ▲
 [Tier 1: Foundation Modules]
-├── FarmBeware.Features.Common       (RefillStationStateMachine)
+├── FarmBeware.Features.Common       (RefillStationStateMachine, ProceduralUIFactory)
 ├── FarmBeware.Features.Time         (DayNightTimeManager, DayActivityTimelineManager, DuskBell)
-├── FarmBeware.Features.Economy      (PlayerWallet, DailyEconomyManager, MerchantShopUI, OrderBoard)
+├── FarmBeware.Features.Economy      (PlayerWallet, DailyEconomyManager, DailyReportModalUI, MerchantShopUI, OrderBoard)
 ├── FarmBeware.Features.Inventory    (InventoryComponent, ItemDatabase, Storage)
 ├── FarmBeware.Features.SaveSystem   (SaveSystemManager, SaveSystemUI, SaveStateOrchestrator, ISaveStateContributor)
 └── FarmBeware.Features.Interaction  (BedInteractable, PlayerInteractor, HoverLabelController)
@@ -157,12 +157,12 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
 ├── FarmBeware.Editor.Tools          (Assets/Editor/ Idempotent Asset Migrators)
-├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 + M01..M34 64 = 162 EditMode)
-└── FarmBeware.PlayMode.Tests        (51 PlayMode Regression & Smoke Tests)
+├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 + M01..M43 71 = 169 EditMode)
+└── FarmBeware.PlayMode.Tests        (53 PlayMode Regression & Smoke Tests)
 ```
 
 - **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **162/162** `FarmBeware.Editor.Tests` (`EditMode`), and **51/51** `FarmBeware.PlayMode.Tests` (`PlayMode`).
+- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **169/169** `FarmBeware.Editor.Tests` (`EditMode`), and **53/53** `FarmBeware.PlayMode.Tests` (`PlayMode`).
 
 ---
 

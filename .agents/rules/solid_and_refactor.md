@@ -17,10 +17,10 @@ Pragmatic SOLID, Unity serialization safety, and helper hygiene for **Farm-Bewar
 
 ## 2. Cohesive Helpers & Hot-Path Caching
 
-- Extract helper/extension methods only when: (a) stateless, (b) reused across clear contexts, (c) single domain responsibility, and (d) Zero-GC in hot paths. Never create `Helpers.cs`/`Utils.cs` God-classes.
+- Extract helpers only when stateless, multi-context, single-domain, and Zero-GC; never create `Helpers.cs`/`Utils.cs` God-classes. Reuse `ProceduralUIFactory` (`Features/Common/UI/ProceduralUIFactory.cs`; keeps `Core.Runtime` TMP-free) for procedural uGUI.
 - Use `CameraCacheUtility.Main` (`Core/CameraCacheUtility.cs`, resets on `SubsystemRegistration`) instead of calling `Camera.main` per frame.
-- Cache dynamic raycast/overlap targets by last-hit collider/target with `TryGetComponent` and validate live Unity references rather than scanning every frame.
-- Extend saves via `ISaveStateContributor` (`CaptureOrder`/`HydrationOrder`) in `SaveStateOrchestrator` (never single-slot `ServiceLocator` or bloating `StateCapture.cs`); reuse `CutsceneCameraAndHudGuard`/`CutscenePlaybackGuardModel` (nested `try...finally` teardown) for cutscenes.
+- Cache raycast/overlap targets by last-hit collider with `TryGetComponent` and validate live refs instead of per-frame scans.
+- Extend saves via `ISaveStateContributor` (`CaptureOrder`/`HydrationOrder`) in `SaveStateOrchestrator` (never bloat `StateCapture.cs`); reuse `CutsceneCameraAndHudGuard`/`CutscenePlaybackGuardModel` (`try...finally`) for cutscenes.
 
 ---
 

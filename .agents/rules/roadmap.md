@@ -34,7 +34,8 @@ Roadmap and milestone tracking for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
 - [x] Resolve `RC09_LegacyV022Json_BackwardCompatible_NoExceptionsAndSafeFallbacks` (`M1.1`: `51/51` PlayMode Passed).
 - [ ] Re-verify `BUG-009..024` & `BUG-025..027` in `PlayMode` QA pass; Day 100 victory soak test.
 
-### M11 Forensic SOLID Refactoring (IN PROGRESS)
+### M11 Forensic SOLID Refactoring (COMPLETE — Wave 0–4 Done)
 - [x] Phase 1–2 Forensic Audit, `FarmBeware.Editor.Tools.asmdef`, & rules sync (`e5dfac2`).
 - [x] Wave 0 (`M0.1` `be9bc2f`, `M0.2` `bdc7139`, `M0.3` `5cc4c61`), Wave 1 `M1.1` (`708fc6e`, **51/51**), & Wave 2 complete (`M2.1` `c61874d`, `M2.2` `d646286`, `M2.3` `4b5cfa0`, `M2.4a` `81ca44a`, `M2.4b` `a84bd51`).
-- [x] Wave 3 (`M3.1` `e1035e3/a529005/f818fcc`, `M3.2a/b` `c9deaaa/92da48b`, `M3.3a/b` `6a5d581/6d698c7`, `M3.4` SaveSystem contributors complete — **Wave 0–3 Done**).
+- [x] Wave 3 (`M3.1` `e1035e3/a529005/f818fcc`, `M3.2a/b` `c9deaaa/92da48b`, `M3.3a/b` `6a5d581/6d698c7`, `M3.4` `958d81c` SaveSystem contributors).
+- [x] Wave 4 (`M4.1` `a8ddbb4`, `M4.2a/b/c` `943e756/a8c7d12/1d70d56`, `M4.3` `08db17e`: `ProceduralUIFactory` + `-1,211` runtime Net LOC) & `DailyReportModalUI` hotfix (`7267b41`; **169/169** EditMode, **53/53** PlayMode).

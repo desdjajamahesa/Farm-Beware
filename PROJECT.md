@@ -10,8 +10,8 @@
 - **Typed Interface Contracts (`Assets/Scripts/Core/Contracts/`)**:
   - Cross-module communication uses `ServiceLocator` and explicit contracts (`ICutsceneService`, `ICutsceneSuppressibleHud`, `IPlayerVitalsAction`, `IStarterKitProvider`, `IStatsDisplayRefreshable`, `IDialogueDismissible`, `IFoodBuffApplier`, `IFarmingService`, `INarrativeObjectiveService`, `IResettableQuestService`, `INarrativeFactBoard`, `IAchievementService`), narrow M0.3 ISP sub-interfaces (`IStoryline*`, `IPlayer*`, `IDayNightClock*`, `IAchievement*`), and deterministic `ISaveStateContributor` / `SaveStateOrchestrator` with **0 runtime `SendMessage`** calls and **0 empty `catch {}`** blocks.
 - **Procedural UI Theme & Partial Layout Split**:
-  - Unified `WoodenBoardStyle` & shared `ProceduralUIAssetCache`.
-  - Oversized UI managers (`MerchantShopUI`, `WorkbenchUI`, `StoveUIManager`, `StorylineUI`, `MainMenuController`) cleanly separated into behavior + `*.Layout.cs` partial files.
+  - Unified `WoodenBoardStyle`, shared `ProceduralUIAssetCache`, and shared `ProceduralUIFactory` (`Assets/Scripts/Features/Common/UI/ProceduralUIFactory.cs`, keeping `FarmBeware.Core.Runtime` free of `Unity.TextMeshPro`).
+  - Oversized UI managers (`MerchantShopUI`, `WorkbenchUI`, `StoveUIManager`, `StorylineUI`, `MainMenuController`) cleanly separated into behavior + `*.Layout.cs` partial files; Wave 4 (`M4.1`–`M4.3`) achieved `-1,211` runtime Net LOC reduction across layouts/adapters, and `7267b41` added runtime bootstrap & fade-safe layering for `DailyReportModalUI`.
 
 ## Key Implemented Features (V0.3.0)
 - **Diurnal Loop & Kitchen/Farming Economy**: 18-minute day cycle, 6 starting farmland plots expandable up to 16 via Land Expansion Deeds (`2,500 G` per +2 plots), indoor 3-burner stove (enforced `Bottle of Water` checks + live capacity/sip tooltip) & `WoodenBoard_TwoColumn` kitchen sink (quick-refill shortcut), Outdoor Order Board (`1.2×` clean-only bonus), Trading Post (`MerchantShopUI`), calibrated crop pricing (`375–500G` SP, `700–900G` Taro & Corn per unit, 50% dirty discount), unlimited night food carry with `3.0s` food-use cooldown & non-stacking dish replacement (`PlayerBuffManager`), and all 9 cooking recipes aligned to the MVP Food Buff table (`90s–420s`).
@@ -21,6 +21,6 @@
 
 ## Automated Verification & CI Status
 - **Official Consolidated Suite**: `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` — **67/67 Passed** (consolidated EditMode audit suite).
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `64` `M01..M34`) — **162/162 Passed**.
-- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**51/51 Passed**, 0 failures, 0 skipped).
-- **Compiler & Assets**: 0 compilation errors/warnings; `FarmBeware.Editor.Tools` (`Assets/Editor/`) + Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `71` `M01..M43`) — **169/169 Passed**.
+- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` (**53/53 Passed**, 0 failures, 0 skipped).
+- **Standalone Player Build & Assets**: `!UNITY_EDITOR` compiles cleanly (`64` assemblies / `23` runtime, `0` errors/warnings); `0` Missing Scripts (`MainScene.unity` + `52` prefabs); `FarmBeware.Editor.Tools` (`Assets/Editor/`) + Roslyn analyzer DLLs scoped to Editor-only; 100% English codebase comments and identifiers.
