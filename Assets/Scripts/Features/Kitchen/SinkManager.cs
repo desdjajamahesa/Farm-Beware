@@ -54,9 +54,9 @@ public partial class SinkManager : MonoBehaviour
     private Image _refillButtonImage;
 
     // Cached lazy DIP bindings (cleared on disable/destroy)
-    private IPlayerInputLockService _playerInputLock;
-    private IPlayerActionFeedback _playerActionFeedback;
-    private IWaterService _waterService;
+    private CachedServiceRef<IPlayerInputLockService> _playerInputLock;
+    private CachedServiceRef<IPlayerActionFeedback> _playerActionFeedback;
+    private CachedServiceRef<IWaterService> _waterService;
 
     private static readonly Color ToneIdleColor = new Color(0.12f, 0.42f, 0.65f, 1f);
     private static readonly Color ToneReadyColor = new Color(0.12f, 0.70f, 0.35f, 1f);
@@ -177,7 +177,7 @@ public partial class SinkManager : MonoBehaviour
             return;
         }
 
-        IPlayerActionFeedback feedback = ResolveService(ref _playerActionFeedback);
+        IPlayerActionFeedback feedback = _playerActionFeedback.Resolve();
         if (feedback != null)
         {
             playerInventory = feedback.GetPlayerComponent<InventoryComponent>();
@@ -202,7 +202,7 @@ public partial class SinkManager : MonoBehaviour
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
 
-        ResolveService(ref _playerInputLock)?.RemoveInputLock("KitchenSinkUI");
+        _playerInputLock.Resolve()?.RemoveInputLock("KitchenSinkUI");
         gameObject.SetActive(false);
     }
 
@@ -651,20 +651,11 @@ public partial class SinkManager : MonoBehaviour
         return ToneIdleColor;
     }
 
-    private static T ResolveService<T>(ref T cached) where T : class
-    {
-        if (cached != null && (!(cached is Object uObj) || uObj != null))
-            return cached;
-
-        ServiceLocator.TryGet(out cached);
-        return cached;
-    }
-
     private void ClearCachedServices()
     {
-        _playerInputLock = null;
-        _playerActionFeedback = null;
-        _waterService = null;
+        _playerInputLock.Clear();
+        _playerActionFeedback.Clear();
+        _waterService.Clear();
     }
 
     private KitchenSinkInteractable ResolveProcessor()
@@ -682,7 +673,7 @@ public partial class SinkManager : MonoBehaviour
 
     private IWaterService ResolveWaterService()
     {
-        IWaterService svc = ResolveService(ref _waterService);
+        IWaterService svc = _waterService.Resolve();
         return svc != null ? svc : FeaturesKitchen.PlayerWaterBottle.Instance;
     }
 

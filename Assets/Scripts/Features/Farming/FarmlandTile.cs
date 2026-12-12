@@ -99,17 +99,17 @@ namespace FeaturesFarming
         private bool _ripenedDuringOverdrive = false;
 
         // Cached lazy service bindings (cleared on disable/destroy to avoid stale scene references)
-        private IDayNightClockReader _clockReader;
+        private CachedServiceRef<IDayNightClockReader> _clockReader;
         private ITimeService _subscribedTimeService;
-        private ITimeService _timeService;
-        private IFarmingService _farmingService;
-        private IFloatingTextService _floatingTextService;
-        private IDailyEconomyService _dailyEconomyService;
-        private INarrativeFactBoard _factBoard;
-        private IOutfitStateService _outfitStateService;
-        private IChestArmorStateProvider _chestArmorProvider;
-        private IItemCatalog _itemCatalog;
-        private IPlayerContext _playerContext;
+        private CachedServiceRef<ITimeService> _timeService;
+        private CachedServiceRef<IFarmingService> _farmingService;
+        private CachedServiceRef<IFloatingTextService> _floatingTextService;
+        private CachedServiceRef<IDailyEconomyService> _dailyEconomyService;
+        private CachedServiceRef<INarrativeFactBoard> _factBoard;
+        private CachedServiceRef<IOutfitStateService> _outfitStateService;
+        private CachedServiceRef<IChestArmorStateProvider> _chestArmorProvider;
+        private CachedServiceRef<IItemCatalog> _itemCatalog;
+        private CachedServiceRef<IPlayerContext> _playerContext;
         private ItemDatabase _fallbackItemDatabase;
 
         private static readonly Action<FarmlandTile, GameObject, InventoryComponent, IPlayerContext>[] ActionHandlers =
@@ -589,8 +589,8 @@ namespace FeaturesFarming
                 }
             }
 
-            IOutfitStateService outfitService = ResolveService(ref _outfitStateService);
-            IChestArmorStateProvider chestProvider = ResolveService(ref _chestArmorProvider);
+            IOutfitStateService outfitService = _outfitStateService.Resolve();
+            IChestArmorStateProvider chestProvider = _chestArmorProvider.Resolve();
             bool hasHatEquipped = outfitService != null && outfitService.IsHatEquipped;
             bool hasCombatChestArmor = chestProvider != null && chestProvider.HasCombatChestArmorEquipped;
             bool hasFarmerSuitEquipped = outfitService != null
@@ -610,7 +610,7 @@ namespace FeaturesFarming
             if (cleanOrDirtyItem.isDirty) return cleanOrDirtyItem;
 
             string dirtyId = cleanOrDirtyItem.itemId + "_dirty";
-            IItemCatalog catalog = ResolveService(ref _itemCatalog);
+            IItemCatalog catalog = _itemCatalog.Resolve();
             if (catalog != null && catalog.TryGetItem(dirtyId, out ItemData catalogMatch) && catalogMatch != null)
             {
                 return catalogMatch;
@@ -710,7 +710,7 @@ namespace FeaturesFarming
             SyncFieldsFromModel();
             RefreshPresentationAfterStateChange();
 
-            ResolveService(ref _factBoard)?.AddFact(NarrativeFactKey.DeadCropsCount, 1);
+            _factBoard.Resolve()?.AddFact(NarrativeFactKey.DeadCropsCount, 1);
             NarrativeTelemetryHooks.ReportCropWithered();
             Debug.Log("[FarmlandTile] Crop withered and died. DeadCropsCount updated.");
         }
@@ -798,7 +798,7 @@ namespace FeaturesFarming
         {
             if (interactor == null)
             {
-                IPlayerLocomotionService locomotion = ResolveService(ref _playerContext);
+                IPlayerLocomotionService locomotion = _playerContext.Resolve();
                 if (locomotion != null && locomotion.Transform != null)
                 {
                     interactor = locomotion.Transform.gameObject;
@@ -908,35 +908,24 @@ namespace FeaturesFarming
 
         private void ClearCachedServices()
         {
-            _clockReader = null;
-            _timeService = null;
-            _farmingService = null;
-            _floatingTextService = null;
-            _dailyEconomyService = null;
-            _factBoard = null;
-            _outfitStateService = null;
-            _chestArmorProvider = null;
-            _itemCatalog = null;
-            _playerContext = null;
-        }
-
-        private static T ResolveService<T>(ref T cached) where T : class
-        {
-            if (cached != null && (!(cached is UnityEngine.Object uObj) || uObj != null))
-            {
-                return cached;
-            }
-
-            ServiceLocator.TryGet(out cached);
-            return cached;
+            _clockReader.Clear();
+            _timeService.Clear();
+            _farmingService.Clear();
+            _floatingTextService.Clear();
+            _dailyEconomyService.Clear();
+            _factBoard.Clear();
+            _outfitStateService.Clear();
+            _chestArmorProvider.Clear();
+            _itemCatalog.Clear();
+            _playerContext.Clear();
         }
 
         private int ResolveCurrentDay()
         {
-            IDayNightClockReader clock = ResolveService(ref _clockReader);
+            IDayNightClockReader clock = _clockReader.Resolve();
             if (clock != null) return clock.CurrentDay;
 
-            ITimeService timeSvc = ResolveService(ref _timeService);
+            ITimeService timeSvc = _timeService.Resolve();
             if (timeSvc != null) return timeSvc.CurrentDay;
 
             TimeManager legacy = ResolveLegacyTimeManager();
@@ -945,16 +934,16 @@ namespace FeaturesFarming
 
         private float ResolveCurrentHour()
         {
-            IDayNightClockReader clock = ResolveService(ref _clockReader);
+            IDayNightClockReader clock = _clockReader.Resolve();
             if (clock != null) return clock.CurrentHour;
 
-            ITimeService timeSvc = ResolveService(ref _timeService);
+            ITimeService timeSvc = _timeService.Resolve();
             return timeSvc != null ? timeSvc.CurrentHour : 12f;
         }
 
         private bool ResolveIsNight()
         {
-            ITimeService timeSvc = ResolveService(ref _timeService);
+            ITimeService timeSvc = _timeService.Resolve();
             if (timeSvc != null && timeSvc.IsNight) return true;
 
             TimeManager legacy = ResolveLegacyTimeManager();
@@ -979,12 +968,12 @@ namespace FeaturesFarming
             {
                 return ctx;
             }
-            return ResolveService(ref _playerContext);
+            return _playerContext.Resolve();
         }
 
-        private IFarmingService ResolveFarmingService() => ResolveService(ref _farmingService);
-        private IFloatingTextService ResolveFloatingTextService() => ResolveService(ref _floatingTextService);
-        private IDailyEconomyService ResolveDailyEconomyService() => ResolveService(ref _dailyEconomyService);
+        private IFarmingService ResolveFarmingService() => _farmingService.Resolve();
+        private IFloatingTextService ResolveFloatingTextService() => _floatingTextService.Resolve();
+        private IDailyEconomyService ResolveDailyEconomyService() => _dailyEconomyService.Resolve();
 
         private static TimeManager ResolveLegacyTimeManager() => TimeManager.Instance;
         private static DayNightTimeManager ResolveDayNightTimeManager() => DayNightTimeManager.Instance;
@@ -1002,7 +991,7 @@ namespace FeaturesFarming
                 return localWaterer;
             }
 
-            IPlayerActionFeedback feedback = ResolveService(ref _playerContext);
+            IPlayerActionFeedback feedback = _playerContext.Resolve();
             PlantWaterer viaContract = feedback?.GetPlayerComponent<PlantWaterer>();
             if (viaContract != null) return viaContract;
 

@@ -71,17 +71,17 @@ namespace FeaturesEconomy
         private IWalletService _subscribedWallet;
 
         // Cached lazy DIP services (invalidated in OnDisable/OnDestroy)
-        private IWalletService _cachedWallet;
-        private IModalStackService _cachedModalStack;
-        private IPlayerInputLockService _cachedInputLock;
-        private IPlayerLocomotionService _cachedLocomotion;
-        private IPlayerActionFeedback _cachedActionFeedback;
-        private IFarmingService _cachedFarming;
-        private ITimeService _cachedTime;
-        private IStorylineQuery _cachedStoryQuery;
-        private IMerchantDialogueProvider _cachedDialogueProvider;
-        private IFloatingTextService _cachedFloatingText;
-        private DailyEconomyManager _cachedDailyEconomy;
+        private CachedServiceRef<IWalletService> _cachedWallet;
+        private CachedServiceRef<IModalStackService> _cachedModalStack;
+        private CachedServiceRef<IPlayerInputLockService> _cachedInputLock;
+        private CachedServiceRef<IPlayerLocomotionService> _cachedLocomotion;
+        private CachedServiceRef<IPlayerActionFeedback> _cachedActionFeedback;
+        private CachedServiceRef<IFarmingService> _cachedFarming;
+        private CachedServiceRef<ITimeService> _cachedTime;
+        private CachedServiceRef<IStorylineQuery> _cachedStoryQuery;
+        private CachedServiceRef<IMerchantDialogueProvider> _cachedDialogueProvider;
+        private CachedServiceRef<IFloatingTextService> _cachedFloatingText;
+        private CachedServiceRef<DailyEconomyManager> _cachedDailyEconomy;
 
         private Button _boundCloseButton;
         private Button _boundBottomCloseButton;
@@ -187,83 +187,38 @@ namespace FeaturesEconomy
             }
         }
 
-        private static T ResolveCachedService<T>(ref T cache) where T : class
-        {
-            if (cache is UnityEngine.Object unityObj && unityObj == null)
-            {
-                cache = null;
-            }
-
-            if (cache == null)
-            {
-                ServiceLocator.TryGet(out cache);
-            }
-
-            return cache;
-        }
-
         private void ClearCachedServices()
         {
-            _cachedWallet = null;
-            _cachedModalStack = null;
-            _cachedInputLock = null;
-            _cachedLocomotion = null;
-            _cachedActionFeedback = null;
-            _cachedFarming = null;
-            _cachedTime = null;
-            _cachedStoryQuery = null;
-            _cachedDialogueProvider = null;
-            _cachedFloatingText = null;
-            _cachedDailyEconomy = null;
+            _cachedWallet.Clear();
+            _cachedModalStack.Clear();
+            _cachedInputLock.Clear();
+            _cachedLocomotion.Clear();
+            _cachedActionFeedback.Clear();
+            _cachedFarming.Clear();
+            _cachedTime.Clear();
+            _cachedStoryQuery.Clear();
+            _cachedDialogueProvider.Clear();
+            _cachedFloatingText.Clear();
+            _cachedDailyEconomy.Clear();
         }
 
-        private IWalletService ResolveWalletService()
-        {
-            IWalletService wallet = ResolveCachedService(ref _cachedWallet);
-            if (wallet == null)
-            {
-                PlayerWallet fallback = PlayerWallet.Instance;
-                if (fallback != null)
-                {
-                    _cachedWallet = fallback;
-                    wallet = fallback;
-                }
-            }
-            return wallet;
-        }
+        private IWalletService ResolveWalletService() =>
+            _cachedWallet.ResolveOrFallback(static () => PlayerWallet.Instance);
 
-        private IModalStackService ResolveModalStackService()
-        {
-            IModalStackService stack = ResolveCachedService(ref _cachedModalStack);
-            if (stack == null && ModalStackManager.HasInstance)
-            {
-                ModalStackManager fallback = ModalStackManager.Instance;
-                if (fallback != null)
-                {
-                    _cachedModalStack = fallback;
-                    stack = fallback;
-                }
-            }
-            return stack;
-        }
+        private IModalStackService ResolveModalStackService() =>
+            _cachedModalStack.ResolveOrFallback(static () => ModalStackManager.HasInstance ? ModalStackManager.Instance : null);
 
-        private IPlayerInputLockService ResolveInputLockService() => ResolveCachedService(ref _cachedInputLock);
-        private IPlayerLocomotionService ResolveLocomotionService() => ResolveCachedService(ref _cachedLocomotion);
-        private IPlayerActionFeedback ResolvePlayerActionFeedback() => ResolveCachedService(ref _cachedActionFeedback);
-        private IFarmingService ResolveFarmingService() => ResolveCachedService(ref _cachedFarming);
-        private ITimeService ResolveTimeService() => ResolveCachedService(ref _cachedTime);
-        private IStorylineQuery ResolveStorylineQuery() => ResolveCachedService(ref _cachedStoryQuery);
-        private IMerchantDialogueProvider ResolveDialogueProvider() => ResolveCachedService(ref _cachedDialogueProvider);
-        private IFloatingTextService ResolveFloatingTextService() => ResolveCachedService(ref _cachedFloatingText);
+        private IPlayerInputLockService ResolveInputLockService() => _cachedInputLock.Resolve();
+        private IPlayerLocomotionService ResolveLocomotionService() => _cachedLocomotion.Resolve();
+        private IPlayerActionFeedback ResolvePlayerActionFeedback() => _cachedActionFeedback.Resolve();
+        private IFarmingService ResolveFarmingService() => _cachedFarming.Resolve();
+        private ITimeService ResolveTimeService() => _cachedTime.Resolve();
+        private IStorylineQuery ResolveStorylineQuery() => _cachedStoryQuery.Resolve();
+        private IMerchantDialogueProvider ResolveDialogueProvider() => _cachedDialogueProvider.Resolve();
+        private IFloatingTextService ResolveFloatingTextService() => _cachedFloatingText.Resolve();
 
-        private DailyEconomyManager ResolveDailyEconomy()
-        {
-            if (_cachedDailyEconomy == null)
-            {
-                _cachedDailyEconomy = DailyEconomyManager.Instance;
-            }
-            return _cachedDailyEconomy;
-        }
+        private DailyEconomyManager ResolveDailyEconomy() =>
+            _cachedDailyEconomy.ResolveOrFallback(static () => DailyEconomyManager.Instance);
 
         private int ResolveSellUnitPrice(ItemData item)
         {

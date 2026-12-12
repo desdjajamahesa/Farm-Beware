@@ -177,18 +177,18 @@ namespace FeaturesWorkbench.UI
         private IWalletService _subscribedWallet;
 
         // Cached lazy DIP services (cleared in OnDisable/OnDestroy)
-        private IWalletService _cachedWallet;
-        private IModalStackService _cachedModalStack;
-        private IPlayerInputLockService _cachedInputLock;
-        private IPlayerLocomotionService _cachedLocomotion;
-        private IFloatingTextService _cachedFloatingText;
+        private CachedServiceRef<IWalletService> _cachedWallet;
+        private CachedServiceRef<IModalStackService> _cachedModalStack;
+        private CachedServiceRef<IPlayerInputLockService> _cachedInputLock;
+        private CachedServiceRef<IPlayerLocomotionService> _cachedLocomotion;
+        private CachedServiceRef<IFloatingTextService> _cachedFloatingText;
         private ItemDatabase _cachedItemDatabase;
         private KitchenSinkInteractable _cachedSink;
         private KitchenStove _cachedStove;
-        private FeaturesKitchen.PlayerWaterBottle _cachedBottle;
-        private PlantWaterer _cachedWaterer;
-        private FarmlandExpansionManager _cachedFarmlandExpansion;
-        private FeaturesCombat.NightBrawlManager _cachedNightBrawl;
+        private CachedServiceRef<FeaturesKitchen.PlayerWaterBottle> _cachedBottle;
+        private CachedServiceRef<PlantWaterer> _cachedWaterer;
+        private CachedServiceRef<FarmlandExpansionManager> _cachedFarmlandExpansion;
+        private CachedServiceRef<FeaturesCombat.NightBrawlManager> _cachedNightBrawl;
         private Func<bool>[] _logisticsUpgradeHandlers;
         private readonly int[] _logisticsLevelsBuffer = new int[5];
 
@@ -277,49 +277,30 @@ namespace FeaturesWorkbench.UI
             if (Instance == this) Instance = null;
         }
 
-        private static T ResolveCachedService<T>(ref T cache) where T : class
-        {
-            if (cache is UnityEngine.Object unityObj && unityObj == null) cache = null;
-            if (cache == null) ServiceLocator.TryGet(out cache);
-            return cache;
-        }
-
         private void ClearCachedServices()
         {
-            _cachedWallet = null;
-            _cachedModalStack = null;
-            _cachedInputLock = null;
-            _cachedLocomotion = null;
-            _cachedFloatingText = null;
+            _cachedWallet.Clear();
+            _cachedModalStack.Clear();
+            _cachedInputLock.Clear();
+            _cachedLocomotion.Clear();
+            _cachedFloatingText.Clear();
             _cachedItemDatabase = null;
             _cachedSink = null;
             _cachedStove = null;
-            _cachedBottle = null;
-            _cachedWaterer = null;
-            _cachedFarmlandExpansion = null;
-            _cachedNightBrawl = null;
+            _cachedBottle.Clear();
+            _cachedWaterer.Clear();
+            _cachedFarmlandExpansion.Clear();
+            _cachedNightBrawl.Clear();
         }
 
-        private IWalletService ResolveWalletService() => ResolveCachedService(ref _cachedWallet);
+        private IWalletService ResolveWalletService() => _cachedWallet.Resolve();
 
-        private IModalStackService ResolveModalStackService()
-        {
-            IModalStackService stack = ResolveCachedService(ref _cachedModalStack);
-            if (stack == null && ModalStackManager.HasInstance)
-            {
-                ModalStackManager fallback = ModalStackManager.Instance;
-                if (fallback != null)
-                {
-                    _cachedModalStack = fallback;
-                    stack = fallback;
-                }
-            }
-            return stack;
-        }
+        private IModalStackService ResolveModalStackService() =>
+            _cachedModalStack.ResolveOrFallback(static () => ModalStackManager.HasInstance ? ModalStackManager.Instance : null);
 
-        private IPlayerInputLockService ResolveInputLockService() => ResolveCachedService(ref _cachedInputLock);
-        private IPlayerLocomotionService ResolveLocomotionService() => ResolveCachedService(ref _cachedLocomotion);
-        private IFloatingTextService ResolveFloatingTextService() => ResolveCachedService(ref _cachedFloatingText);
+        private IPlayerInputLockService ResolveInputLockService() => _cachedInputLock.Resolve();
+        private IPlayerLocomotionService ResolveLocomotionService() => _cachedLocomotion.Resolve();
+        private IFloatingTextService ResolveFloatingTextService() => _cachedFloatingText.Resolve();
 
         private ItemDatabase ResolveItemDatabase()
         {
@@ -358,29 +339,17 @@ namespace FeaturesWorkbench.UI
             return _cachedStove;
         }
 
-        private FeaturesKitchen.PlayerWaterBottle ResolveWaterBottle()
-        {
-            if (_cachedBottle == null) _cachedBottle = FeaturesKitchen.PlayerWaterBottle.Instance;
-            return _cachedBottle;
-        }
+        private FeaturesKitchen.PlayerWaterBottle ResolveWaterBottle() =>
+            _cachedBottle.ResolveOrFallback(static () => FeaturesKitchen.PlayerWaterBottle.Instance);
 
-        private PlantWaterer ResolvePlantWaterer()
-        {
-            if (_cachedWaterer == null) _cachedWaterer = PlantWaterer.Instance;
-            return _cachedWaterer;
-        }
+        private PlantWaterer ResolvePlantWaterer() =>
+            _cachedWaterer.ResolveOrFallback(static () => PlantWaterer.Instance);
 
-        private FarmlandExpansionManager ResolveFarmlandExpansion()
-        {
-            if (_cachedFarmlandExpansion == null) _cachedFarmlandExpansion = FarmlandExpansionManager.Instance;
-            return _cachedFarmlandExpansion;
-        }
+        private FarmlandExpansionManager ResolveFarmlandExpansion() =>
+            _cachedFarmlandExpansion.ResolveOrFallback(static () => FarmlandExpansionManager.Instance);
 
-        private FeaturesCombat.NightBrawlManager ResolveNightBrawl()
-        {
-            if (_cachedNightBrawl == null) _cachedNightBrawl = FeaturesCombat.NightBrawlManager.Instance;
-            return _cachedNightBrawl;
-        }
+        private FeaturesCombat.NightBrawlManager ResolveNightBrawl() =>
+            _cachedNightBrawl.ResolveOrFallback(static () => FeaturesCombat.NightBrawlManager.Instance);
 
         private void UnsubscribeWalletEvents()
         {

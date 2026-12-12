@@ -182,13 +182,13 @@ namespace FeaturesAchievements.UI
         private bool _ownsProceduralRoot;
 
         // Cached lazy DIP services (cleared in OnDisable/OnDestroy)
-        private IAchievementQuery _cachedQuery;
-        private IAchievementRewardActions _cachedActions;
-        private IModalStackService _cachedModalStack;
-        private IPlayerInputLockService _cachedInputLock;
-        private ICutsceneService _cachedCutscene;
-        private ITrophyService _cachedTrophy;
-        private INarrativeFactBoard _cachedFactBoard;
+        private CachedServiceRef<IAchievementQuery> _cachedQuery;
+        private CachedServiceRef<IAchievementRewardActions> _cachedActions;
+        private CachedServiceRef<IModalStackService> _cachedModalStack;
+        private CachedServiceRef<IPlayerInputLockService> _cachedInputLock;
+        private CachedServiceRef<ICutsceneService> _cachedCutscene;
+        private CachedServiceRef<ITrophyService> _cachedTrophy;
+        private CachedServiceRef<INarrativeFactBoard> _cachedFactBoard;
 
         private UnityAction[] _stateFilterHandlers;
         private UnityAction[] _categoryFilterHandlers;
@@ -260,78 +260,32 @@ namespace FeaturesAchievements.UI
             }
         }
 
-        private static T ResolveCachedService<T>(ref T cache) where T : class
-        {
-            if (cache is UnityEngine.Object unityObj && unityObj == null) cache = null;
-            if (cache == null) ServiceLocator.TryGet(out cache);
-            return cache;
-        }
-
         private void ClearCachedServices()
         {
-            _cachedQuery = null;
-            _cachedActions = null;
-            _cachedModalStack = null;
-            _cachedInputLock = null;
-            _cachedCutscene = null;
-            _cachedTrophy = null;
-            _cachedFactBoard = null;
+            _cachedQuery.Clear();
+            _cachedActions.Clear();
+            _cachedModalStack.Clear();
+            _cachedInputLock.Clear();
+            _cachedCutscene.Clear();
+            _cachedTrophy.Clear();
+            _cachedFactBoard.Clear();
         }
 
-        private static bool TryGetAchievementManagerFallback<T>(out T service) where T : class
-        {
-            AchievementManager mgr = AchievementManager.Instance;
-            if (mgr is T typed)
-            {
-                service = typed;
-                return true;
-            }
+        private static AchievementManager LegacyManager => AchievementManager.Instance;
 
-            service = null;
-            return false;
-        }
+        private IAchievementQuery ResolveAchievementQuery() =>
+            _cachedQuery.ResolveOrFallback(static () => LegacyManager);
 
-        private IAchievementQuery ResolveAchievementQuery()
-        {
-            IAchievementQuery query = ResolveCachedService(ref _cachedQuery);
-            if (query == null && TryGetAchievementManagerFallback(out IAchievementQuery fallback))
-            {
-                _cachedQuery = fallback;
-                query = fallback;
-            }
-            return query;
-        }
+        private IAchievementRewardActions ResolveAchievementActions() =>
+            _cachedActions.ResolveOrFallback(static () => LegacyManager);
 
-        private IAchievementRewardActions ResolveAchievementActions()
-        {
-            IAchievementRewardActions actions = ResolveCachedService(ref _cachedActions);
-            if (actions == null && TryGetAchievementManagerFallback(out IAchievementRewardActions fallback))
-            {
-                _cachedActions = fallback;
-                actions = fallback;
-            }
-            return actions;
-        }
+        private IModalStackService ResolveModalStackService() =>
+            _cachedModalStack.ResolveOrFallback(static () => ModalStackManager.HasInstance ? ModalStackManager.Instance : null);
 
-        private IModalStackService ResolveModalStackService()
-        {
-            IModalStackService stack = ResolveCachedService(ref _cachedModalStack);
-            if (stack == null && ModalStackManager.HasInstance)
-            {
-                ModalStackManager fallback = ModalStackManager.Instance;
-                if (fallback != null)
-                {
-                    _cachedModalStack = fallback;
-                    stack = fallback;
-                }
-            }
-            return stack;
-        }
-
-        private IPlayerInputLockService ResolveInputLockService() => ResolveCachedService(ref _cachedInputLock);
-        private ICutsceneService ResolveCutsceneService() => ResolveCachedService(ref _cachedCutscene);
-        private ITrophyService ResolveTrophyService() => ResolveCachedService(ref _cachedTrophy);
-        private INarrativeFactBoard ResolveNarrativeFactBoard() => ResolveCachedService(ref _cachedFactBoard);
+        private IPlayerInputLockService ResolveInputLockService() => _cachedInputLock.Resolve();
+        private ICutsceneService ResolveCutsceneService() => _cachedCutscene.Resolve();
+        private ITrophyService ResolveTrophyService() => _cachedTrophy.Resolve();
+        private INarrativeFactBoard ResolveNarrativeFactBoard() => _cachedFactBoard.Resolve();
 
         private void Update()
         {
