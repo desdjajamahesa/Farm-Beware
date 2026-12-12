@@ -163,14 +163,47 @@ namespace FeaturesCommon.UI
             vlg.childForceExpandHeight = forceExpandHeight;
         }
 
-        public static LayoutElement EnsureLayoutHeight(Transform target, float minHeight = -1f, float preferredHeight = -1f, float flexibleHeight = -1f)
+        public static void ConfigureHorizontalLayout(
+            HorizontalLayoutGroup hlg, int padH, int padV, float spacing, TextAnchor alignment,
+            bool controlWidth, bool controlHeight, bool forceExpandWidth, bool forceExpandHeight)
+        {
+            if (hlg == null) return;
+            hlg.padding = new RectOffset(padH, padH, padV, padV);
+            hlg.spacing = spacing;
+            hlg.childAlignment = alignment;
+            hlg.childControlWidth = controlWidth;
+            hlg.childControlHeight = controlHeight;
+            hlg.childForceExpandWidth = forceExpandWidth;
+            hlg.childForceExpandHeight = forceExpandHeight;
+        }
+
+        public static LayoutElement EnsureLayoutHeight(Transform target, float minHeight = -1f, float preferredHeight = -1f, float flexibleHeight = -1f) =>
+            EnsureLayoutSize(target, minHeight: minHeight, preferredHeight: preferredHeight, flexibleHeight: flexibleHeight);
+
+        public static LayoutElement EnsureLayoutSize(
+            Transform target, float minWidth = -1f, float preferredWidth = -1f, float flexibleWidth = -1f,
+            float minHeight = -1f, float preferredHeight = -1f, float flexibleHeight = -1f)
         {
             if (target == null) return null;
             if (!target.TryGetComponent(out LayoutElement le)) le = target.gameObject.AddComponent<LayoutElement>();
+            if (minWidth >= 0f) le.minWidth = minWidth;
+            if (preferredWidth >= 0f) le.preferredWidth = preferredWidth;
+            if (flexibleWidth >= 0f) le.flexibleWidth = flexibleWidth;
             if (minHeight >= 0f) le.minHeight = minHeight;
             if (preferredHeight >= 0f) le.preferredHeight = preferredHeight;
             if (flexibleHeight >= 0f) le.flexibleHeight = flexibleHeight;
             return le;
+        }
+
+        public static RectTransform CreateScrollContent(string name, Transform parent, int padH = 8, int padV = 8, float spacing = 8f)
+        {
+            var contentGO = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGO.transform.SetParent(parent, false);
+            var contentRoot = contentGO.GetComponent<RectTransform>();
+            SetAnchoredRect(contentRoot, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+            ConfigureVerticalLayout(contentGO.GetComponent<VerticalLayoutGroup>(), padH, padV, spacing, true, false, true, false);
+            contentGO.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            return contentRoot;
         }
 
         public static ScrollRect CreateVerticalScrollView(
@@ -184,13 +217,7 @@ namespace FeaturesCommon.UI
             scrollGO.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f);
             scrollGO.GetComponent<Mask>().showMaskGraphic = false;
 
-            var contentGO = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-            contentGO.transform.SetParent(scrollGO.transform, false);
-            contentRoot = contentGO.GetComponent<RectTransform>();
-            SetAnchoredRect(contentRoot, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
-
-            ConfigureVerticalLayout(contentGO.GetComponent<VerticalLayoutGroup>(), padH, padV, spacing, true, false, true, false);
-            contentGO.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            contentRoot = CreateScrollContent("Content", scrollGO.transform, padH, padV, spacing);
 
             var scrollRect = scrollGO.GetComponent<ScrollRect>();
             scrollRect.viewport = scrollRT;

@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesEconomy.Core;
 
 namespace FeaturesEconomy
@@ -142,24 +143,17 @@ namespace FeaturesEconomy
             categoryFilterBar = cardTr.Find("CategoryFilterBar");
             if (categoryFilterBar == null)
             {
-                GameObject filterBarGO = new GameObject("CategoryFilterBar", typeof(RectTransform), typeof(VerticalLayoutGroup));
-                filterBarGO.transform.SetParent(cardTr, false);
+                GameObject filterBarGO = ProceduralUIFactory.CreateContainer("CategoryFilterBar", cardTr, Vector2.zero, Vector2.one);
                 categoryFilterBar = filterBarGO.transform;
 
-                var fbRect = filterBarGO.GetComponent<RectTransform>();
-                WoodenBoardStyle.SetAnchorRegion(fbRect,
+                WoodenBoardStyle.SetAnchorRegion(filterBarGO.GetComponent<RectTransform>(),
                     new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.245f),
                     new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.612f),
                     10f, 4f, 10f, 4f);
 
-                var fLayout = filterBarGO.GetComponent<VerticalLayoutGroup>();
-                fLayout.padding = new RectOffset(0, 0, 0, 0);
-                fLayout.spacing = 8;
+                var fLayout = filterBarGO.AddComponent<VerticalLayoutGroup>();
+                ProceduralUIFactory.ConfigureVerticalLayout(fLayout, 0, 0, 8f, true, true, true, true);
                 fLayout.childAlignment = TextAnchor.UpperCenter;
-                fLayout.childControlWidth = true;
-                fLayout.childControlHeight = true;
-                fLayout.childForceExpandWidth = true;
-                fLayout.childForceExpandHeight = true;
 
                 string[] labels = new string[] { "ALL", "WEAPONS & ARMOR", "SEEDS", "SUPPLIES" };
                 ShopCategoryFilter[] filterEnums = new ShopCategoryFilter[] {
@@ -177,33 +171,24 @@ namespace FeaturesEconomy
                 {
                     int idx = i;
                     var fEnum = filterEnums[i];
-                    GameObject fBtnGO = new GameObject($"FilterBtn_{labels[i]}", typeof(RectTransform), typeof(Image), typeof(Button));
-                    fBtnGO.transform.SetParent(categoryFilterBar, false);
+                    bool selected = idx == (int)currentFilter;
+                    GameObject fBtnGO = ProceduralUIFactory.CreateButton(
+                        $"FilterBtn_{labels[i]}", categoryFilterBar, Vector2.zero, Vector2.one, labels[i],
+                        selected ? WoodenBoardStyle.TabActive : WoodenBoardStyle.TabInactive,
+                        12.5f, Vector2.zero, Vector2.zero, out Button fBtn, out TextMeshProUGUI fTmp);
 
                     var fImg = fBtnGO.GetComponent<Image>();
-                    fImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    fImg.type = Image.Type.Sliced;
-                    fImg.color = (idx == (int)currentFilter) ? WoodenBoardStyle.TabActive : WoodenBoardStyle.TabInactive;
+                    ProceduralUIFactory.ApplyRoundedBar(fImg, fImg.color);
 
-                    var fBtn = fBtnGO.GetComponent<Button>();
                     var filterHandler = GetFilterClickHandler(fEnum);
                     fBtn.onClick.RemoveListener(filterHandler);
                     fBtn.onClick.AddListener(filterHandler);
 
-                    GameObject fTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    fTxtGO.transform.SetParent(fBtnGO.transform, false);
-                    var ftr = fTxtGO.GetComponent<RectTransform>();
-                    ftr.anchorMin = Vector2.zero;
-                    ftr.anchorMax = Vector2.one;
-                    ftr.sizeDelta = Vector2.zero;
-
-                    var fTmp = fTxtGO.GetComponent<TextMeshProUGUI>();
-                    fTmp.text = labels[i];
-                    fTmp.fontSize = 12.5f;
-                    fTmp.fontStyle = (idx == (int)currentFilter) ? FontStyles.Bold : FontStyles.Normal;
-                    fTmp.alignment = TextAlignmentOptions.Center;
-                    fTmp.color = (idx == (int)currentFilter) ? WoodenBoardStyle.TextGoldAccent : WoodenBoardStyle.TextMutedWarm;
-                    fTmp.raycastTarget = false;
+                    ProceduralUIFactory.ConfigureLabel(
+                        fTmp, labels[i], 12.5f,
+                        selected ? WoodenBoardStyle.TextGoldAccent : WoodenBoardStyle.TextMutedWarm,
+                        TextAlignmentOptions.Center,
+                        selected ? FontStyles.Bold : FontStyles.Normal);
 
                     filterButtons.Add(fBtn);
                     filterButtonImages.Add(fImg);
@@ -240,10 +225,10 @@ namespace FeaturesEconomy
                 }
             }
 
-            var buyTabTxt = cardTr.Find("TabsBar/Tab_Buy/Text")?.GetComponent<TextMeshProUGUI>();
+            var buyTabTxt = FindChildComponent<TextMeshProUGUI>(cardTr, "TabsBar/Tab_Buy/Text");
             if (buyTabTxt != null) buyTabTxt.text = "BUY ITEMS";
 
-            var subTxt = cardTr.Find("HeaderBar/SubtitleText")?.GetComponent<TextMeshProUGUI>();
+            var subTxt = FindChildComponent<TextMeshProUGUI>(cardTr, "HeaderBar/SubtitleText");
             subtitleText = subTxt;
             if (subTxt != null) subTxt.text = "Purchase seeds, gear, or sell crops";
 
@@ -256,21 +241,12 @@ namespace FeaturesEconomy
             }
             else
             {
-                GameObject toastGO = new GameObject("ToastBannerText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                toastGO.transform.SetParent(cardTr, false);
-                var tRect = toastGO.GetComponent<RectTransform>();
-                WoodenBoardStyle.SetAnchorRegion(tRect,
+                toastBannerText = ProceduralUIFactory.CreateLabel("ToastBannerText", cardTr, Vector2.zero, Vector2.one,
+                    string.Empty, 13f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+                WoodenBoardStyle.SetAnchorRegion(toastBannerText.rectTransform,
                     new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.152f),
                     new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.236f),
                     10f, 2f, 10f, 2f);
-
-                toastBannerText = toastGO.GetComponent<TextMeshProUGUI>();
-                toastBannerText.fontSize = 13;
-                toastBannerText.fontStyle = FontStyles.Bold;
-                toastBannerText.alignment = TextAlignmentOptions.Center;
-                toastBannerText.textWrappingMode = TextWrappingModes.Normal;
-                toastBannerText.raycastTarget = false;
-                toastBannerText.text = "";
             }
 
             ApplyWoodenBoardLayout();
@@ -286,41 +262,23 @@ namespace FeaturesEconomy
             var cardTr = shopPanel.transform.Find("ShopModalCard");
             if (cardTr == null) return;
 
-            var cardRect = cardTr.GetComponent<RectTransform>();
-            if (cardRect != null)
-            {
-                cardRect.anchorMin = new Vector2(0.5f, 0.5f);
-                cardRect.anchorMax = new Vector2(0.5f, 0.5f);
-                cardRect.pivot = new Vector2(0.5f, 0.5f);
-                cardRect.anchoredPosition = Vector2.zero;
-                cardRect.sizeDelta = new Vector2(1180f, 659f);
-            }
+            ProceduralUIFactory.SetAnchoredRect(cardTr.GetComponent<RectTransform>(),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1180f, 659f));
 
-            var cardImg = cardTr.GetComponent<Image>() ?? cardTr.gameObject.AddComponent<Image>();
+            if (!cardTr.TryGetComponent(out Image cardImg)) cardImg = cardTr.gameObject.AddComponent<Image>();
             WoodenBoardStyle.ApplyBoardBackground(cardImg);
             cardImg.raycastTarget = true;
 
-            var plaqueTmp = WoodenBoardStyle.EnsurePlaqueTitle<TextMeshProUGUI>(cardTr);
-            if (plaqueTmp != null)
-            {
-                plaqueTmp.text = "MERCHANT SHOP";
-                plaqueTmp.fontSize = 22f;
-                plaqueTmp.fontStyle = FontStyles.Bold;
-                plaqueTmp.alignment = TextAlignmentOptions.Center;
-            }
+            ProceduralUIFactory.EnsureWoodenPlaqueTitle(cardTr, "MERCHANT SHOP", 22f);
 
             var headerTr = cardTr.Find("HeaderBar");
             if (headerTr != null)
             {
-                var hRt = headerTr.GetComponent<RectTransform>();
-                if (hRt != null)
+                if (headerTr.TryGetComponent<RectTransform>(out var hRt))
                 {
-                    hRt.anchorMin = Vector2.zero;
-                    hRt.anchorMax = Vector2.one;
+                    ProceduralUIFactory.StretchFull(hRt);
                     hRt.pivot = new Vector2(0.5f, 0.5f);
                     hRt.anchoredPosition = Vector2.zero;
-                    hRt.offsetMin = Vector2.zero;
-                    hRt.offsetMax = Vector2.zero;
                 }
                 if (headerTr.TryGetComponent<Image>(out var hImg)) hImg.enabled = false;
 
@@ -334,36 +292,20 @@ namespace FeaturesEconomy
                         new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.798f),
                         new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.862f),
                         10f, 2f, 10f, 2f);
-                    var subTmp = subTr.GetComponent<TextMeshProUGUI>();
-                    if (subTmp != null)
+                    if (subTr.TryGetComponent<TextMeshProUGUI>(out var subTmp))
                     {
-                        subTmp.text = "Purchase seeds, gear, or sell crops";
-                        subTmp.fontSize = 12f;
-                        subTmp.color = WoodenBoardStyle.TextMutedWarm;
-                        subTmp.alignment = TextAlignmentOptions.Center;
+                        ProceduralUIFactory.ConfigureLabel(subTmp, "Purchase seeds, gear, or sell crops", 12f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center);
                         subTmp.textWrappingMode = TextWrappingModes.Normal;
-                        subTmp.raycastTarget = false;
                     }
                 }
 
                 var xBtnTr = headerTr.Find("Btn_XClose");
                 if (xBtnTr != null)
                 {
-                    var xRt = xBtnTr.GetComponent<RectTransform>();
-                    if (xRt != null)
-                    {
-                        xRt.anchorMin = WoodenBoardStyle.CloseButtonAnchor;
-                        xRt.anchorMax = WoodenBoardStyle.CloseButtonAnchor;
-                        xRt.pivot = new Vector2(0.5f, 0.5f);
-                        xRt.anchoredPosition = Vector2.zero;
-                        xRt.sizeDelta = new Vector2(36f, 36f);
-                    }
-                    if (xBtnTr.TryGetComponent<Image>(out var xImg))
-                    {
-                        xImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                        xImg.type = Image.Type.Sliced;
-                        xImg.color = WoodenBoardStyle.BtnDanger;
-                    }
+                    ProceduralUIFactory.SetAnchoredRect(xBtnTr.GetComponent<RectTransform>(),
+                        WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor,
+                        new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
+                    if (xBtnTr.TryGetComponent<Image>(out var xImg)) ProceduralUIFactory.ApplyRoundedBar(xImg, WoodenBoardStyle.BtnDanger);
                 }
             }
 
@@ -374,28 +316,13 @@ namespace FeaturesEconomy
                     new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.718f),
                     new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.790f),
                     10f, 2f, 10f, 2f);
-                if (goldPillTr.TryGetComponent<Image>(out var gpImg))
-                {
-                    gpImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    gpImg.type = Image.Type.Sliced;
-                    gpImg.color = WoodenBoardStyle.DarkOakHeader;
-                }
-                var goldTmp = goldPillTr.Find("GoldText")?.GetComponent<TextMeshProUGUI>();
+                if (goldPillTr.TryGetComponent<Image>(out var gpImg)) ProceduralUIFactory.ApplyRoundedBar(gpImg, WoodenBoardStyle.DarkOakHeader);
+
+                var goldTmp = FindChildComponent<TextMeshProUGUI>(goldPillTr, "GoldText");
                 if (goldTmp != null)
                 {
-                    var gRt = goldTmp.GetComponent<RectTransform>();
-                    if (gRt != null)
-                    {
-                        gRt.anchorMin = Vector2.zero;
-                        gRt.anchorMax = Vector2.one;
-                        gRt.offsetMin = new Vector2(8f, 0f);
-                        gRt.offsetMax = new Vector2(-8f, 0f);
-                    }
-                    goldTmp.fontSize = 16f;
-                    goldTmp.fontStyle = FontStyles.Bold;
-                    goldTmp.alignment = TextAlignmentOptions.Center;
-                    goldTmp.color = WoodenBoardStyle.TextCream;
-                    goldTmp.raycastTarget = false;
+                    ProceduralUIFactory.StretchFull(goldTmp.rectTransform, new Vector2(8f, 0f), new Vector2(-8f, 0f));
+                    ProceduralUIFactory.ConfigureLabel(goldTmp, null, 16f, WoodenBoardStyle.TextCream, TextAlignmentOptions.Center, FontStyles.Bold);
                 }
             }
 
@@ -424,10 +351,7 @@ namespace FeaturesEconomy
                 bool useManualBands = false;
                 if (filterTr.TryGetComponent<HorizontalLayoutGroup>(out var oldHlg))
                 {
-                    if (!Application.isPlaying)
-                    {
-                        DestroyImmediate(oldHlg);
-                    }
+                    if (!Application.isPlaying) DestroyImmediate(oldHlg);
                     else
                     {
                         oldHlg.enabled = false;
@@ -437,38 +361,23 @@ namespace FeaturesEconomy
 
                 if (!useManualBands)
                 {
-                    var vlg = filterTr.GetComponent<VerticalLayoutGroup>() ?? filterTr.gameObject.AddComponent<VerticalLayoutGroup>();
-                    vlg.padding = new RectOffset(0, 0, 0, 0);
-                    vlg.spacing = 8f;
+                    if (!filterTr.TryGetComponent(out VerticalLayoutGroup vlg)) vlg = filterTr.gameObject.AddComponent<VerticalLayoutGroup>();
+                    ProceduralUIFactory.ConfigureVerticalLayout(vlg, 0, 0, 8f, true, true, true, true);
                     vlg.childAlignment = TextAnchor.UpperCenter;
-                    vlg.childControlWidth = true;
-                    vlg.childControlHeight = true;
-                    vlg.childForceExpandWidth = true;
-                    vlg.childForceExpandHeight = true;
                 }
 
                 int childCount = filterTr.childCount;
                 for (int i = 0; i < childCount; i++)
                 {
                     var child = filterTr.GetChild(i);
-                    if (child.TryGetComponent<Image>(out var cImg))
-                    {
-                        cImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                        cImg.type = Image.Type.Sliced;
-                    }
+                    if (child.TryGetComponent<Image>(out var cImg)) ProceduralUIFactory.ApplyRoundedBar(cImg, cImg.color);
                     var cTmp = child.GetComponentInChildren<TextMeshProUGUI>(true);
-                    if (cTmp != null)
-                    {
-                        cTmp.fontSize = 12.5f;
-                        cTmp.alignment = TextAlignmentOptions.Center;
-                        cTmp.raycastTarget = false;
-                    }
+                    if (cTmp != null) ProceduralUIFactory.ConfigureLabel(cTmp, null, 12.5f, cTmp.color, TextAlignmentOptions.Center, cTmp.fontStyle);
                     if (useManualBands && childCount == 4)
                     {
                         float maxY = 1f - i * 0.255f;
                         float minY = Mathf.Max(0f, maxY - 0.225f);
-                        WoodenBoardStyle.SetAnchorRegion(child.GetComponent<RectTransform>(),
-                            new Vector2(0f, minY), new Vector2(1f, maxY));
+                        WoodenBoardStyle.SetAnchorRegion(child.GetComponent<RectTransform>(), new Vector2(0f, minY), new Vector2(1f, maxY));
                     }
                 }
             }
@@ -494,31 +403,15 @@ namespace FeaturesEconomy
                 var closeShopTr = bottomBarTr.Find("Btn_CloseShop");
                 if (closeShopTr != null)
                 {
-                    var cRt = closeShopTr.GetComponent<RectTransform>();
-                    if (cRt != null)
+                    if (closeShopTr.TryGetComponent<RectTransform>(out var cRt))
                     {
-                        cRt.anchorMin = Vector2.zero;
-                        cRt.anchorMax = Vector2.one;
+                        ProceduralUIFactory.StretchFull(cRt);
                         cRt.pivot = new Vector2(0.5f, 0.5f);
                         cRt.anchoredPosition = Vector2.zero;
-                        cRt.offsetMin = Vector2.zero;
-                        cRt.offsetMax = Vector2.zero;
                     }
-                    if (closeShopTr.TryGetComponent<Image>(out var csImg))
-                    {
-                        csImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                        csImg.type = Image.Type.Sliced;
-                        csImg.color = WoodenBoardStyle.BtnSecondary;
-                    }
-                    var csTmp = closeShopTr.Find("Text")?.GetComponent<TextMeshProUGUI>();
-                    if (csTmp != null)
-                    {
-                        csTmp.fontSize = 13.5f;
-                        csTmp.fontStyle = FontStyles.Bold;
-                        csTmp.alignment = TextAlignmentOptions.Center;
-                        csTmp.color = Color.white;
-                        csTmp.raycastTarget = false;
-                    }
+                    if (closeShopTr.TryGetComponent<Image>(out var csImg)) ProceduralUIFactory.ApplyRoundedBar(csImg, WoodenBoardStyle.BtnSecondary);
+                    var csTmp = FindChildComponent<TextMeshProUGUI>(closeShopTr, "Text");
+                    ProceduralUIFactory.ConfigureLabel(csTmp, null, 13.5f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
                 }
             }
 
@@ -526,54 +419,31 @@ namespace FeaturesEconomy
             if (itemScrollTr != null)
             {
                 WoodenBoardStyle.SetAnchorRegion(itemScrollTr.GetComponent<RectTransform>(),
-                    WoodenBoardStyle.RightPaneMin,
-                    WoodenBoardStyle.RightPaneMax,
-                    10f, 8f, 10f, 8f);
-                if (itemScrollTr.TryGetComponent<Image>(out var svImg))
-                {
-                    svImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    svImg.type = Image.Type.Sliced;
-                    svImg.color = WoodenBoardStyle.DarkOakOverlay;
-                }
-                var vp = itemScrollTr.Find("Viewport")?.GetComponent<RectTransform>();
-                if (vp != null)
-                {
-                    vp.anchorMin = Vector2.zero;
-                    vp.anchorMax = Vector2.one;
-                    vp.offsetMin = Vector2.zero;
-                    vp.offsetMax = Vector2.zero;
-                }
+                    WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
+                if (itemScrollTr.TryGetComponent<Image>(out var svImg)) ProceduralUIFactory.ApplyRoundedBar(svImg, WoodenBoardStyle.DarkOakOverlay);
+                ProceduralUIFactory.StretchFull(FindChildComponent<RectTransform>(itemScrollTr, "Viewport"));
             }
+        }
+
+        private static T FindChildComponent<T>(Transform root, string path) where T : Component
+        {
+            if (root == null) return null;
+            Transform tr = root.Find(path);
+            return tr != null && tr.TryGetComponent(out T comp) ? comp : null;
         }
 
         private static void ConfigureShopTab(Transform tabTr, float minX, float maxX, string label)
         {
             if (tabTr == null) return;
-            var rt = tabTr.GetComponent<RectTransform>();
-            if (rt != null)
+            if (tabTr.TryGetComponent<RectTransform>(out var rt))
             {
-                rt.anchorMin = new Vector2(minX, 0f);
-                rt.anchorMax = new Vector2(maxX, 1f);
+                ProceduralUIFactory.SetAnchors(rt, new Vector2(minX, 0f), new Vector2(maxX, 1f));
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = Vector2.zero;
-                rt.offsetMin = Vector2.zero;
-                rt.offsetMax = Vector2.zero;
             }
-            if (tabTr.TryGetComponent<Image>(out var img))
-            {
-                img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                img.type = Image.Type.Sliced;
-            }
-            var tmp = tabTr.Find("Text")?.GetComponent<TextMeshProUGUI>();
-            if (tmp != null)
-            {
-                tmp.text = label;
-                tmp.fontSize = 12.5f;
-                tmp.fontStyle = FontStyles.Bold;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.color = Color.white;
-                tmp.raycastTarget = false;
-            }
+            if (tabTr.TryGetComponent<Image>(out var img)) ProceduralUIFactory.ApplyRoundedBar(img, img.color);
+            var tmp = FindChildComponent<TextMeshProUGUI>(tabTr, "Text");
+            ProceduralUIFactory.ConfigureLabel(tmp, label, 12.5f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         }
 
         /// <summary>
@@ -625,334 +495,144 @@ namespace FeaturesEconomy
             if (screenCanvas == null) return;
 
             // 1. Root Container (non-raycasting)
-            shopPanel = new GameObject("Panel_MerchantShop", typeof(RectTransform));
-            shopPanel.transform.SetParent(screenCanvas.transform, false);
-
-            var rootRect = shopPanel.GetComponent<RectTransform>();
-            rootRect.anchorMin = Vector2.zero;
-            rootRect.anchorMax = Vector2.one;
-            rootRect.sizeDelta = Vector2.zero;
-            rootRect.anchoredPosition = Vector2.zero;
+            shopPanel = ProceduralUIFactory.CreateContainer("Panel_MerchantShop", screenCanvas.transform, Vector2.zero, Vector2.one);
 
             // 2. Fullscreen Dimming Backdrop (Sibling 0 - BEHIND modal card)
-            GameObject backdropGO = new GameObject("BackdropDimmer", typeof(RectTransform), typeof(Image), typeof(Button));
-            backdropGO.transform.SetParent(shopPanel.transform, false);
-            var backdropRect = backdropGO.GetComponent<RectTransform>();
-            backdropRect.anchorMin = Vector2.zero;
-            backdropRect.anchorMax = Vector2.one;
-            backdropRect.sizeDelta = Vector2.zero;
-
-            var backdropImg = backdropGO.GetComponent<Image>();
-            backdropImg.color = new Color(0.02f, 0.04f, 0.07f, 0.78f);
-            backdropImg.raycastTarget = true;
-
-            backdropButton = backdropGO.GetComponent<Button>();
+            GameObject backdropGO = ProceduralUIFactory.CreatePanel("BackdropDimmer", shopPanel.transform,
+                Vector2.zero, Vector2.one, new Color(0.02f, 0.04f, 0.07f, 0.78f), true);
+            backdropButton = backdropGO.AddComponent<Button>();
             backdropButton.transition = Selectable.Transition.None;
 
             // 3. Centered Two-Column Wooden Modal Board (16:9 matching 1024x572)
-            GameObject cardGO = new GameObject("ShopModalCard", typeof(RectTransform), typeof(Image));
-            cardGO.transform.SetParent(shopPanel.transform, false);
-            var cardRect = cardGO.GetComponent<RectTransform>();
-            cardRect.anchorMin = new Vector2(0.5f, 0.5f);
-            cardRect.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(1280, 715);
-            cardRect.anchoredPosition = Vector2.zero;
+            GameObject cardGO = ProceduralUIFactory.CreatePanel("ShopModalCard", shopPanel.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white, true);
+            ProceduralUIFactory.SetAnchoredRect(cardGO.GetComponent<RectTransform>(),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280f, 715f));
+            WoodenBoardStyle.ApplyBoardBackground(cardGO.GetComponent<Image>());
 
-            var cardImg = cardGO.GetComponent<Image>();
-            WoodenBoardStyle.ApplyBoardBackground(cardImg);
-            cardImg.raycastTarget = true;
-
-            // Plaque Title
-            var plaqueTmp = WoodenBoardStyle.EnsurePlaqueTitle<TextMeshProUGUI>(cardGO.transform);
-            if (plaqueTmp != null)
-            {
-                plaqueTmp.text = "MERCHANT SHOP";
-                plaqueTmp.fontSize = 22f;
-                plaqueTmp.fontStyle = FontStyles.Bold;
-                plaqueTmp.alignment = TextAlignmentOptions.Center;
-            }
+            ProceduralUIFactory.EnsureWoodenPlaqueTitle(cardGO.transform, "MERCHANT SHOP", 22f);
 
             // 4. Transparent HeaderBar wrapper preserving HeaderBar/Btn_XClose path
-            GameObject headerGO = new GameObject("HeaderBar", typeof(RectTransform));
-            headerGO.transform.SetParent(cardGO.transform, false);
-            var headerRect = headerGO.GetComponent<RectTransform>();
-            headerRect.anchorMin = Vector2.zero;
-            headerRect.anchorMax = Vector2.one;
-            headerRect.offsetMin = Vector2.zero;
-            headerRect.offsetMax = Vector2.zero;
+            GameObject headerGO = ProceduralUIFactory.CreateContainer("HeaderBar", cardGO.transform, Vector2.zero, Vector2.one);
 
-            // Subtitle placed compactly inside top of Left Column
-            GameObject subGO = new GameObject("SubtitleText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            subGO.transform.SetParent(headerGO.transform, false);
-            var subRect = subGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(subRect,
+            var subTmp = ProceduralUIFactory.CreateLabel("SubtitleText", headerGO.transform, Vector2.zero, Vector2.one,
+                "Purchase seeds, gear, or sell crops", 12f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center);
+            WoodenBoardStyle.SetAnchorRegion(subTmp.rectTransform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.800f),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x, WoodenBoardStyle.LeftPaneMax.y),
                 10f, 2f, 10f, 4f);
-            var subTmp = subGO.GetComponent<TextMeshProUGUI>();
-            subTmp.text = "Purchase seeds, gear, or sell crops";
-            subTmp.fontSize = 12;
-            subTmp.color = WoodenBoardStyle.TextMutedWarm;
-            subTmp.alignment = TextAlignmentOptions.Center;
-            subTmp.textWrappingMode = TextWrappingModes.Normal;
-            subTmp.raycastTarget = false;
 
             // Close [X] Button on Top-Right Wooden Rim
-            GameObject xBtnGO = new GameObject("Btn_XClose", typeof(RectTransform), typeof(Image), typeof(Button));
-            xBtnGO.transform.SetParent(headerGO.transform, false);
-            var xRect = xBtnGO.GetComponent<RectTransform>();
-            xRect.anchorMin = WoodenBoardStyle.CloseButtonAnchor;
-            xRect.anchorMax = WoodenBoardStyle.CloseButtonAnchor;
-            xRect.pivot = new Vector2(0.5f, 0.5f);
-            xRect.anchoredPosition = Vector2.zero;
-            xRect.sizeDelta = new Vector2(36, 36);
-            xBtnGO.GetComponent<Image>().sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            xBtnGO.GetComponent<Image>().type = Image.Type.Sliced;
-            xBtnGO.GetComponent<Image>().color = WoodenBoardStyle.BtnDanger;
-            closeButton = xBtnGO.GetComponent<Button>();
-
-            GameObject xTextGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            xTextGO.transform.SetParent(xBtnGO.transform, false);
-            var xtRect = xTextGO.GetComponent<RectTransform>();
-            xtRect.anchorMin = Vector2.zero;
-            xtRect.anchorMax = Vector2.one;
-            xtRect.sizeDelta = Vector2.zero;
-            var xtTmp = xTextGO.GetComponent<TextMeshProUGUI>();
-            xtTmp.text = "X";
-            xtTmp.fontSize = 18;
+            GameObject xBtnGO = ProceduralUIFactory.CreateButton("Btn_XClose", headerGO.transform,
+                WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "X",
+                WoodenBoardStyle.BtnDanger, 18f, Vector2.zero, Vector2.zero, out closeButton, out TextMeshProUGUI xtTmp);
+            ProceduralUIFactory.SetAnchoredRect(xBtnGO.GetComponent<RectTransform>(),
+                WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
+            ProceduralUIFactory.ApplyRoundedBar(xBtnGO.GetComponent<Image>(), WoodenBoardStyle.BtnDanger);
             xtTmp.fontStyle = FontStyles.Bold;
-            xtTmp.alignment = TextAlignmentOptions.Center;
-            xtTmp.color = Color.white;
-            xtTmp.raycastTarget = false;
 
             // 5. Gold Pill Bar (Upper Left Column)
-            GameObject goldPillGO = new GameObject("GoldPill", typeof(RectTransform), typeof(Image));
-            goldPillGO.transform.SetParent(cardGO.transform, false);
-            var gpRect = goldPillGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(gpRect,
+            GameObject goldPillGO = ProceduralUIFactory.CreatePanel("GoldPill", cardGO.transform, Vector2.zero, Vector2.one, WoodenBoardStyle.DarkOakHeader, true);
+            WoodenBoardStyle.SetAnchorRegion(goldPillGO.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.720f),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.792f),
                 10f, 2f, 10f, 2f);
-            var gpImg = goldPillGO.GetComponent<Image>();
-            gpImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            gpImg.type = Image.Type.Sliced;
-            gpImg.color = WoodenBoardStyle.DarkOakHeader;
+            ProceduralUIFactory.ApplyRoundedBar(goldPillGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakHeader);
 
-            GameObject goldTextGO = new GameObject("GoldText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            goldTextGO.transform.SetParent(goldPillGO.transform, false);
-            var gtRect = goldTextGO.GetComponent<RectTransform>();
-            gtRect.anchorMin = Vector2.zero;
-            gtRect.anchorMax = Vector2.one;
-            gtRect.sizeDelta = new Vector2(-16, 0);
-            goldBalanceText = goldTextGO.GetComponent<TextMeshProUGUI>();
-            goldBalanceText.text = "Gold: <color=#FFD700>0 G</color>";
-            goldBalanceText.fontSize = 16;
-            goldBalanceText.fontStyle = FontStyles.Bold;
-            goldBalanceText.alignment = TextAlignmentOptions.Center;
-            goldBalanceText.color = WoodenBoardStyle.TextCream;
-            goldBalanceText.raycastTarget = false;
+            goldBalanceText = ProceduralUIFactory.CreateLabel("GoldText", goldPillGO.transform, Vector2.zero, Vector2.one,
+                "Gold: <color=#FFD700>0 G</color>", 16f, WoodenBoardStyle.TextCream, TextAlignmentOptions.Center, FontStyles.Bold);
+            goldBalanceText.rectTransform.sizeDelta = new Vector2(-16f, 0f);
 
             // 6. Tabs Bar (Left Column: Buy / Sell)
-            GameObject tabsGO = new GameObject("TabsBar", typeof(RectTransform));
-            tabsGO.transform.SetParent(cardGO.transform, false);
-            var tabsRect = tabsGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(tabsRect,
+            GameObject tabsGO = ProceduralUIFactory.CreateContainer("TabsBar", cardGO.transform, Vector2.zero, Vector2.one);
+            WoodenBoardStyle.SetAnchorRegion(tabsGO.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.625f),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.708f),
                 10f, 2f, 10f, 2f);
 
-            // Buy Tab Button
-            GameObject buyTabGO = new GameObject("Tab_Buy", typeof(RectTransform), typeof(Image), typeof(Button));
-            buyTabGO.transform.SetParent(tabsGO.transform, false);
-            var btr = buyTabGO.GetComponent<RectTransform>();
-            btr.anchorMin = new Vector2(0, 0);
-            btr.anchorMax = new Vector2(0.485f, 1);
-            btr.sizeDelta = Vector2.zero;
+            GameObject buyTabGO = ProceduralUIFactory.CreateButton("Tab_Buy", tabsGO.transform,
+                new Vector2(0f, 0f), new Vector2(0.485f, 1f), "BUY ITEMS", activeTabColor, 13f,
+                Vector2.zero, Vector2.zero, out buyTabButton, out TextMeshProUGUI bttTmp);
             buyTabImage = buyTabGO.GetComponent<Image>();
-            buyTabImage.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            buyTabImage.type = Image.Type.Sliced;
-            buyTabImage.color = activeTabColor;
-            buyTabButton = buyTabGO.GetComponent<Button>();
-
-            GameObject bttGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            bttGO.transform.SetParent(buyTabGO.transform, false);
-            var bttRect = bttGO.GetComponent<RectTransform>();
-            bttRect.anchorMin = Vector2.zero;
-            bttRect.anchorMax = Vector2.one;
-            bttRect.sizeDelta = Vector2.zero;
-            var bttTmp = bttGO.GetComponent<TextMeshProUGUI>();
-            bttTmp.text = "BUY ITEMS";
-            bttTmp.fontSize = 13;
+            ProceduralUIFactory.ApplyRoundedBar(buyTabImage, activeTabColor);
             bttTmp.fontStyle = FontStyles.Bold;
-            bttTmp.alignment = TextAlignmentOptions.Center;
-            bttTmp.color = Color.white;
-            bttTmp.raycastTarget = false;
 
-            // Sell Tab Button
-            GameObject sellTabGO = new GameObject("Tab_Sell", typeof(RectTransform), typeof(Image), typeof(Button));
-            sellTabGO.transform.SetParent(tabsGO.transform, false);
-            var str = sellTabGO.GetComponent<RectTransform>();
-            str.anchorMin = new Vector2(0.515f, 0);
-            str.anchorMax = new Vector2(1f, 1);
-            str.sizeDelta = Vector2.zero;
+            GameObject sellTabGO = ProceduralUIFactory.CreateButton("Tab_Sell", tabsGO.transform,
+                new Vector2(0.515f, 0f), new Vector2(1f, 1f), "SELL CROPS", inactiveTabColor, 13f,
+                Vector2.zero, Vector2.zero, out sellTabButton, out TextMeshProUGUI sttTmp);
             sellTabImage = sellTabGO.GetComponent<Image>();
-            sellTabImage.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            sellTabImage.type = Image.Type.Sliced;
-            sellTabImage.color = inactiveTabColor;
-            sellTabButton = sellTabGO.GetComponent<Button>();
-
-            GameObject sttGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            sttGO.transform.SetParent(sellTabGO.transform, false);
-            var sttRect = sttGO.GetComponent<RectTransform>();
-            sttRect.anchorMin = Vector2.zero;
-            sttRect.anchorMax = Vector2.one;
-            sttRect.sizeDelta = Vector2.zero;
-            var sttTmp = sttGO.GetComponent<TextMeshProUGUI>();
-            sttTmp.text = "SELL CROPS";
-            sttTmp.fontSize = 13;
+            ProceduralUIFactory.ApplyRoundedBar(sellTabImage, inactiveTabColor);
             sttTmp.fontStyle = FontStyles.Bold;
-            sttTmp.alignment = TextAlignmentOptions.Center;
-            sttTmp.color = Color.white;
-            sttTmp.raycastTarget = false;
 
             // 7. Scroll View Area for Items (Right Wide Plank Column)
             GameObject scrollGO = new GameObject("ItemScrollView", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
             scrollGO.transform.SetParent(cardGO.transform, false);
-            var srt = scrollGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(srt, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
-            var sBg = scrollGO.GetComponent<Image>();
-            sBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            sBg.type = Image.Type.Sliced;
-            sBg.color = WoodenBoardStyle.DarkOakOverlay;
+            WoodenBoardStyle.SetAnchorRegion(scrollGO.GetComponent<RectTransform>(),
+                WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
+            ProceduralUIFactory.ApplyRoundedBar(scrollGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakOverlay);
 
             scrollRect = scrollGO.GetComponent<ScrollRect>();
             scrollRect.horizontal = false;
             scrollRect.vertical = true;
             scrollRect.scrollSensitivity = 25f;
 
-            // Viewport
             GameObject vpGO = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
             vpGO.transform.SetParent(scrollGO.transform, false);
             var vprt = vpGO.GetComponent<RectTransform>();
-            vprt.anchorMin = Vector2.zero;
-            vprt.anchorMax = Vector2.one;
-            vprt.sizeDelta = Vector2.zero;
+            ProceduralUIFactory.StretchFull(vprt);
             scrollRect.viewport = vprt;
 
-            // Buy Content
-            GameObject buyContentGO = new GameObject("BuyContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-            buyContentGO.transform.SetParent(vpGO.transform, false);
-            var bcrt = buyContentGO.GetComponent<RectTransform>();
-            bcrt.anchorMin = new Vector2(0, 1);
-            bcrt.anchorMax = new Vector2(1, 1);
-            bcrt.pivot = new Vector2(0.5f, 1);
-            bcrt.sizeDelta = Vector2.zero;
-
-            var bvlg = buyContentGO.GetComponent<VerticalLayoutGroup>();
-            bvlg.padding = new RectOffset(8, 8, 8, 8);
-            bvlg.spacing = 8;
-            bvlg.childControlWidth = true;
-            bvlg.childControlHeight = false;
-            bvlg.childForceExpandWidth = true;
-            bvlg.childForceExpandHeight = false;
-
-            var bcsf = buyContentGO.GetComponent<ContentSizeFitter>();
-            bcsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            buyContentContainer = buyContentGO.transform;
+            RectTransform bcrt = ProceduralUIFactory.CreateScrollContent("BuyContent", vpGO.transform, 8, 8, 8f);
+            buyContentContainer = bcrt;
             scrollRect.content = bcrt;
 
-            // Sell Content
-            GameObject sellContentGO = new GameObject("SellContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-            sellContentGO.transform.SetParent(vpGO.transform, false);
-            var scrt = sellContentGO.GetComponent<RectTransform>();
-            scrt.anchorMin = new Vector2(0, 1);
-            scrt.anchorMax = new Vector2(1, 1);
-            scrt.pivot = new Vector2(0.5f, 1);
-            scrt.sizeDelta = Vector2.zero;
-
-            var svlg = sellContentGO.GetComponent<VerticalLayoutGroup>();
-            svlg.padding = new RectOffset(8, 8, 8, 8);
-            svlg.spacing = 8;
-            svlg.childControlWidth = true;
-            svlg.childControlHeight = false;
-            svlg.childForceExpandWidth = true;
-            svlg.childForceExpandHeight = false;
-
-            var scsf = sellContentGO.GetComponent<ContentSizeFitter>();
-            scsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            sellContentContainer = sellContentGO.transform;
-            sellContentGO.SetActive(false);
+            RectTransform scrt = ProceduralUIFactory.CreateScrollContent("SellContent", vpGO.transform, 8, 8, 8f);
+            sellContentContainer = scrt;
+            scrt.gameObject.SetActive(false);
 
             // 8. Bottom Return Bar (at Bottom of Left Column)
-            GameObject bottomBarGO = new GameObject("BottomBar", typeof(RectTransform));
-            bottomBarGO.transform.SetParent(cardGO.transform, false);
-            var bbRect = bottomBarGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(bbRect,
+            GameObject bottomBarGO = ProceduralUIFactory.CreateContainer("BottomBar", cardGO.transform, Vector2.zero, Vector2.one);
+            WoodenBoardStyle.SetAnchorRegion(bottomBarGO.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, WoodenBoardStyle.LeftPaneMin.y),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.138f),
                 10f, 4f, 10f, 2f);
 
-            // Close Shop Button
-            GameObject closeBtnGO = new GameObject("Btn_CloseShop", typeof(RectTransform), typeof(Image), typeof(Button));
-            closeBtnGO.transform.SetParent(bottomBarGO.transform, false);
-            var cbr = closeBtnGO.GetComponent<RectTransform>();
-            cbr.anchorMin = Vector2.zero;
-            cbr.anchorMax = Vector2.one;
-            cbr.sizeDelta = Vector2.zero;
-            closeBtnGO.GetComponent<Image>().sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            closeBtnGO.GetComponent<Image>().type = Image.Type.Sliced;
-            closeBtnGO.GetComponent<Image>().color = WoodenBoardStyle.BtnSecondary;
-            bottomCloseButton = closeBtnGO.GetComponent<Button>();
-
-            GameObject cbTextGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            cbTextGO.transform.SetParent(closeBtnGO.transform, false);
-            var cbtr = cbTextGO.GetComponent<RectTransform>();
-            cbtr.anchorMin = Vector2.zero;
-            cbtr.anchorMax = Vector2.one;
-            cbtr.sizeDelta = Vector2.zero;
-            var cbTmp = cbTextGO.GetComponent<TextMeshProUGUI>();
-            cbTmp.text = "CLOSE SHOP (ESC)";
-            cbTmp.fontSize = 14;
+            GameObject closeBtnGO = ProceduralUIFactory.CreateButton("Btn_CloseShop", bottomBarGO.transform,
+                Vector2.zero, Vector2.one, "CLOSE SHOP (ESC)", WoodenBoardStyle.BtnSecondary, 14f,
+                Vector2.zero, Vector2.zero, out bottomCloseButton, out TextMeshProUGUI cbTmp);
+            ProceduralUIFactory.ApplyRoundedBar(closeBtnGO.GetComponent<Image>(), WoodenBoardStyle.BtnSecondary);
             cbTmp.fontStyle = FontStyles.Bold;
-            cbTmp.alignment = TextAlignmentOptions.Center;
-            cbTmp.color = Color.white;
-            cbTmp.raycastTarget = false;
 
             ResolveReferencesAndBind();
             shopPanel.SetActive(false);
         }
 
+        private static GameObject CreateShopRowCard(Transform parent, string name, Color bgColor, float height, bool raycastTarget = false)
+        {
+            GameObject rowGO = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup));
+            rowGO.transform.SetParent(parent, false);
+            ProceduralUIFactory.ApplyRoundedBar(rowGO.GetComponent<Image>(), bgColor);
+            rowGO.GetComponent<Image>().raycastTarget = raycastTarget;
+            ProceduralUIFactory.ConfigureHorizontalLayout(rowGO.GetComponent<HorizontalLayoutGroup>(),
+                10, 8, 10f, TextAnchor.MiddleLeft, true, true, false, false);
+            ProceduralUIFactory.EnsureLayoutSize(rowGO.transform, flexibleWidth: 1f, minHeight: height, preferredHeight: height);
+            return rowGO;
+        }
+
+        private static TextMeshProUGUI CreateShopRowInfoLabel(Transform rowTransform, float minHeight, float preferredHeight)
+        {
+            var infoTmp = ProceduralUIFactory.CreateLabel("Info", rowTransform, Vector2.zero, Vector2.one,
+                string.Empty, 14f, Color.white, TextAlignmentOptions.MidlineLeft);
+            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
+            ProceduralUIFactory.EnsureLayoutSize(infoTmp.transform, minWidth: 140f, flexibleWidth: 1f, minHeight: minHeight, preferredHeight: preferredHeight);
+            return infoTmp;
+        }
+
         private void BuildBuyRow(Transform parent, ItemData item, int playerGold)
         {
-            GameObject rowGO = new GameObject($"BuyRow_{item.itemName}", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
-
-            var rowImg = rowGO.GetComponent<Image>();
-            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowImg.type = Image.Type.Sliced;
-            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
-            rowImg.raycastTarget = false;
-
-            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.padding = new RectOffset(10, 10, 8, 8);
-            rowLayout.spacing = 10;
-            rowLayout.childAlignment = TextAnchor.MiddleLeft;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = false;
-            rowLayout.childForceExpandHeight = false;
-
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 64;
-            rowElem.preferredHeight = 64;
-            rowElem.flexibleWidth = 1;
-
+            GameObject rowGO = CreateShopRowCard(parent, $"BuyRow_{item.itemName}", WoodenBoardStyle.DarkOakSubtle, 64f);
             CreateItemIcon(rowGO.transform, item.itemIcon);
-
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
+            TextMeshProUGUI infoTmp = CreateShopRowInfoLabel(rowGO.transform, 44f, 48f);
 
             int ownedCount = MerchantCatalogPresenter.CountOwnedInSlots(
                 playerInventory != null ? playerInventory.slots : null,
@@ -970,19 +650,6 @@ namespace FeaturesEconomy
             }
 
             infoTmp.text = ShopPricingFormatter.FormatBuyRowInfo(in descriptor, ownedCount, isEquipped);
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140;
-            infoElem.preferredWidth = -1;
-            infoElem.flexibleWidth = 1;
-            infoElem.minHeight = 44;
-            infoElem.preferredHeight = 48;
 
             bool canAfford1 = ShopPricingFormatter.CanAfford(playerGold, descriptor.BuyPrice, 1);
             UnityEngine.Events.UnityAction buy1Action = () => TryBuyItem(item, 1);
@@ -1034,101 +701,37 @@ namespace FeaturesEconomy
             bool isMax = farming != null ? farming.IsFullyExpanded : (curPlots >= maxPlots);
             int cost = FeaturesWorkbench.Core.EquipmentUpgradeEvaluator.GetLandExpansionCost(curPlots);
 
-            GameObject rowGO = new GameObject("BuyRow_LandExpansionDeed", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
+            GameObject rowGO = CreateShopRowCard(parent, "BuyRow_LandExpansionDeed", new Color(0.12f, 0.18f, 0.14f, 0.90f), 68f, true);
+            rowGO.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 68f);
 
-            RectTransform rowRT = rowGO.GetComponent<RectTransform>();
-            rowRT.sizeDelta = new Vector2(0f, 68f);
+            var iconImg = ProceduralUIFactory.CreateImage("Icon", rowGO.transform, Vector2.zero, Vector2.one, false, true);
+            ProceduralUIFactory.ApplyRoundedBar(iconImg, new Color(0.35f, 0.85f, 0.45f, 1f));
+            ProceduralUIFactory.EnsureLayoutSize(iconImg.transform, 44f, 44f, 0f, 44f, 44f);
 
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 68f;
-            rowElem.preferredHeight = 68f;
-            rowElem.flexibleWidth = 1f;
-
-            Image rowBg = rowGO.GetComponent<Image>();
-            rowBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowBg.type = Image.Type.Sliced;
-            rowBg.color = new Color(0.12f, 0.18f, 0.14f, 0.90f);
-
-            var layout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = false;
-            layout.spacing = 10f;
-            layout.padding = new RectOffset(10, 10, 8, 8);
-
-            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-            iconGO.transform.SetParent(rowGO.transform, false);
-            var iconElem = iconGO.AddComponent<LayoutElement>();
-            iconElem.minWidth = 44f;
-            iconElem.preferredWidth = 44f;
-            iconElem.flexibleWidth = 0f;
-            iconElem.minHeight = 44f;
-            iconElem.preferredHeight = 44f;
-            var iconImg = iconGO.GetComponent<Image>();
-            iconImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            iconImg.type = Image.Type.Sliced;
-            iconImg.color = new Color(0.35f, 0.85f, 0.45f, 1f);
-
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140f;
-            infoElem.preferredWidth = -1f;
-            infoElem.flexibleWidth = 1f;
-            infoElem.minHeight = 48f;
-            infoElem.preferredHeight = 52f;
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-
+            TextMeshProUGUI infoTmp = CreateShopRowInfoLabel(rowGO.transform, 48f, 52f);
             string statusBadge = isMax
                 ? "<color=#38C773>[MAX EXPANSION]</color>"
                 : "<color=#FFD54F>[+2 FARMLAND PLOTS]</color>";
             infoTmp.text = $"<b>Land Expansion Deed</b> {statusBadge}\n" +
                            $"<color=#FFD700>{cost:N0} G</color>  <size=11><color=#A0AAB8>Unlocks 2 arable soil plots ({curPlots}/{maxPlots} Plots Active)</color></size>";
 
-            GameObject btnGO = new GameObject("BtnBuyDeed", typeof(RectTransform), typeof(Image), typeof(Button));
-            btnGO.transform.SetParent(rowGO.transform, false);
-            var btnElem = btnGO.AddComponent<LayoutElement>();
-            btnElem.minWidth = 144f;
-            btnElem.preferredWidth = 144f;
-            btnElem.flexibleWidth = 0f;
-            btnElem.minHeight = 38f;
-            btnElem.preferredHeight = 38f;
-            var btnImg = btnGO.GetComponent<Image>();
-            btnImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            btnImg.type = Image.Type.Sliced;
-            var btn = btnGO.GetComponent<Button>();
+            bool canAfford = playerGold >= cost && !isMax;
+            Color btnColor = isMax
+                ? new Color(0.2f, 0.2f, 0.2f, 0.5f)
+                : (canAfford ? new Color(0.18f, 0.65f, 0.35f, 1f) : new Color(0.3f, 0.3f, 0.35f, 0.5f));
+            string btnLabel = ShopPricingFormatter.FormatLandDeedButtonLabel(isMax, canAfford, cost);
 
-            GameObject btnTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            btnTxtGO.transform.SetParent(btnGO.transform, false);
-            var btnTxtRT = btnTxtGO.GetComponent<RectTransform>();
-            btnTxtRT.anchorMin = Vector2.zero;
-            btnTxtRT.anchorMax = Vector2.one;
-            btnTxtRT.sizeDelta = Vector2.zero;
-            var btnTmp = btnTxtGO.GetComponent<TextMeshProUGUI>();
-            btnTmp.fontSize = 13;
+            GameObject btnGO = ProceduralUIFactory.CreateButton("BtnBuyDeed", rowGO.transform, Vector2.zero, Vector2.one,
+                btnLabel, btnColor, 13f, Vector2.zero, Vector2.zero, out Button btn, out TextMeshProUGUI btnTmp);
+            ProceduralUIFactory.ApplyRoundedBar(btnGO.GetComponent<Image>(), btnColor);
+            ProceduralUIFactory.EnsureLayoutSize(btnGO.transform, 144f, 144f, 0f, 38f, 38f);
+            btn.interactable = canAfford;
+
             btnTmp.enableAutoSizing = true;
             btnTmp.fontSizeMin = 10f;
             btnTmp.fontSizeMax = 13f;
             btnTmp.fontStyle = FontStyles.Bold;
-            btnTmp.alignment = TextAlignmentOptions.Center;
             btnTmp.textWrappingMode = TextWrappingModes.NoWrap;
-            btnTmp.raycastTarget = false;
-
-            bool canAfford = playerGold >= cost && !isMax;
-            btn.interactable = canAfford;
-            btnImg.color = isMax
-                ? new Color(0.2f, 0.2f, 0.2f, 0.5f)
-                : (canAfford ? new Color(0.18f, 0.65f, 0.35f, 1f) : new Color(0.3f, 0.3f, 0.35f, 0.5f));
-            btnTmp.text = ShopPricingFormatter.FormatLandDeedButtonLabel(isMax, canAfford, cost);
 
             btn.onClick.RemoveListener(HandlePurchaseLandDeedClicked);
             btn.onClick.AddListener(HandlePurchaseLandDeedClicked);
@@ -1137,49 +740,12 @@ namespace FeaturesEconomy
 
         private void CreateSellRow(Transform parent, ItemData item, int ownedCount)
         {
-            GameObject rowGO = new GameObject($"SellRow_{item.itemName}", typeof(RectTransform), typeof(Image));
-            rowGO.transform.SetParent(parent, false);
-
-            var rowImg = rowGO.GetComponent<Image>();
-            rowImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rowImg.type = Image.Type.Sliced;
-            rowImg.color = WoodenBoardStyle.DarkOakSubtle;
-            rowImg.raycastTarget = false;
-
-            var rowLayout = rowGO.AddComponent<HorizontalLayoutGroup>();
-            rowLayout.padding = new RectOffset(10, 10, 8, 8);
-            rowLayout.spacing = 10;
-            rowLayout.childAlignment = TextAnchor.MiddleLeft;
-            rowLayout.childControlWidth = true;
-            rowLayout.childControlHeight = true;
-            rowLayout.childForceExpandWidth = false;
-            rowLayout.childForceExpandHeight = false;
-
-            var rowElem = rowGO.AddComponent<LayoutElement>();
-            rowElem.minHeight = 64;
-            rowElem.preferredHeight = 64;
-            rowElem.flexibleWidth = 1;
-
+            GameObject rowGO = CreateShopRowCard(parent, $"SellRow_{item.itemName}", WoodenBoardStyle.DarkOakSubtle, 64f);
             CreateItemIcon(rowGO.transform, item.itemIcon);
 
             int unitPrice = ResolveSellUnitPrice(item);
-            GameObject infoGO = new GameObject("Info", typeof(RectTransform), typeof(TextMeshProUGUI));
-            infoGO.transform.SetParent(rowGO.transform, false);
-            var infoTmp = infoGO.GetComponent<TextMeshProUGUI>();
+            TextMeshProUGUI infoTmp = CreateShopRowInfoLabel(rowGO.transform, 44f, 48f);
             infoTmp.text = ShopPricingFormatter.FormatSellRowInfo(item.itemName, ownedCount, unitPrice);
-            infoTmp.fontSize = 14;
-            infoTmp.color = Color.white;
-            infoTmp.alignment = TextAlignmentOptions.MidlineLeft;
-            infoTmp.textWrappingMode = TextWrappingModes.Normal;
-            infoTmp.overflowMode = TextOverflowModes.Ellipsis;
-            infoTmp.raycastTarget = false;
-
-            var infoElem = infoGO.AddComponent<LayoutElement>();
-            infoElem.minWidth = 140;
-            infoElem.preferredWidth = -1;
-            infoElem.flexibleWidth = 1;
-            infoElem.minHeight = 44;
-            infoElem.preferredHeight = 48;
 
             UnityEngine.Events.UnityAction sell1Action = () => TrySellItem(item, 1);
             CreateResponsiveButton(rowGO.transform, "Sell 1", 80, new Color(0.75f, 0.45f, 0.15f, 1f), true, sell1Action, _sellDynamicButtonBindings);
@@ -1205,41 +771,18 @@ namespace FeaturesEconomy
 
         private static void ShowEmptyState(Transform parent, string message)
         {
-            GameObject emptyGO = new GameObject("EmptyState", typeof(RectTransform), typeof(TextMeshProUGUI));
-            emptyGO.transform.SetParent(parent, false);
-            var rect = emptyGO.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(520, 100);
-            var emptyElem = emptyGO.AddComponent<LayoutElement>();
-            emptyElem.minHeight = 100f;
-            emptyElem.preferredHeight = 100f;
-            emptyElem.flexibleWidth = 1f;
-
-            var tmp = emptyGO.GetComponent<TextMeshProUGUI>();
-            tmp.text = message;
-            tmp.fontSize = 16;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = WoodenBoardStyle.TextMutedWarm;
-            tmp.raycastTarget = false;
+            var tmp = ProceduralUIFactory.CreateLabel("EmptyState", parent, Vector2.zero, Vector2.one,
+                message, 16f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center, wordWrap: false);
+            tmp.rectTransform.sizeDelta = new Vector2(520f, 100f);
+            ProceduralUIFactory.EnsureLayoutSize(tmp.transform, flexibleWidth: 1f, minHeight: 100f, preferredHeight: 100f);
         }
 
         private static void CreateItemIcon(Transform parent, Sprite icon)
         {
-            GameObject iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-            iconGO.transform.SetParent(parent, false);
-            var img = iconGO.GetComponent<Image>();
+            var img = ProceduralUIFactory.CreateImage("Icon", parent, Vector2.zero, Vector2.one);
             img.sprite = icon;
-            img.preserveAspect = true;
-            img.raycastTarget = false;
-            if (icon == null)
-            {
-                img.color = new Color(0.2f, 0.25f, 0.35f, 0.8f);
-            }
-            var elem = iconGO.AddComponent<LayoutElement>();
-            elem.minWidth = 44;
-            elem.preferredWidth = 44;
-            elem.flexibleWidth = 0;
-            elem.minHeight = 44;
-            elem.preferredHeight = 44;
+            if (icon == null) img.color = new Color(0.2f, 0.25f, 0.35f, 0.8f);
+            ProceduralUIFactory.EnsureLayoutSize(img.transform, 44f, 44f, 0f, 44f, 44f);
         }
 
         private struct ButtonResult
@@ -1258,15 +801,11 @@ namespace FeaturesEconomy
             UnityEngine.Events.UnityAction onClick,
             List<ButtonListenerBinding> bindingTracker = null)
         {
-            GameObject btnGO = new GameObject($"Btn_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
-            btnGO.transform.SetParent(parent, false);
+            GameObject btnGO = ProceduralUIFactory.CreateButton($"Btn_{label}", parent, Vector2.zero, Vector2.one,
+                label, bgColor, 13f, Vector2.zero, Vector2.zero, out Button btn, out TextMeshProUGUI tmp);
             var img = btnGO.GetComponent<Image>();
-            img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            img.type = Image.Type.Sliced;
-            img.color = bgColor;
-            img.raycastTarget = true;
+            ProceduralUIFactory.ApplyRoundedBar(img, bgColor);
 
-            var btn = btnGO.GetComponent<Button>();
             btn.interactable = interactable;
             btn.transition = Selectable.Transition.ColorTint;
 
@@ -1290,31 +829,14 @@ namespace FeaturesEconomy
                 }
             }
 
-            var elem = btnGO.AddComponent<LayoutElement>();
-            elem.minWidth = width;
-            elem.preferredWidth = width;
-            elem.flexibleWidth = 0;
-            elem.minHeight = 36;
-            elem.preferredHeight = 36;
+            ProceduralUIFactory.EnsureLayoutSize(btnGO.transform, width, width, 0f, 36f, 36f);
 
-            GameObject textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textGO.transform.SetParent(btnGO.transform, false);
-            var textRect = textGO.GetComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.sizeDelta = Vector2.zero;
-
-            var tmp = textGO.GetComponent<TextMeshProUGUI>();
-            tmp.text = label;
-            tmp.fontSize = 13;
             tmp.enableAutoSizing = true;
             tmp.fontSizeMin = 10f;
             tmp.fontSizeMax = 13f;
             tmp.fontStyle = FontStyles.Bold;
-            tmp.alignment = TextAlignmentOptions.Center;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.color = interactable ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
-            tmp.raycastTarget = false;
 
             return new ButtonResult { btn = btn, img = img, tmp = tmp };
         }
