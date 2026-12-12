@@ -2,7 +2,8 @@
     "name": "FarmBeware.Features.Common",
     "rootNamespace": "FeaturesCommon",
     "references": [
-        "FarmBeware.Core.Runtime"
+        "FarmBeware.Core.Runtime",
+        "Unity.TextMeshPro"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

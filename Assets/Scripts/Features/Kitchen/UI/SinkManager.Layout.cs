@@ -3,6 +3,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 
 public partial class SinkManager
 {
@@ -14,9 +15,7 @@ public partial class SinkManager
             return;
         }
 
-        Transform existing = transform.Find("LeftContent/Btn_RefillWater")
-            ?? transform.Find("Btn_RefillWater")
-            ?? transform.Find("TopBar/Btn_RefillWater");
+        Transform existing = FindFirstTransform(transform, "LeftContent/Btn_RefillWater", "Btn_RefillWater", "TopBar/Btn_RefillWater");
         if (existing != null)
         {
             refillWaterButton = existing.GetComponent<Button>();
@@ -26,29 +25,17 @@ public partial class SinkManager
             return;
         }
 
-        Transform targetParent = transform.Find("LeftContent") ?? transform.Find("TopBar") ?? transform;
+        Transform targetParent = FindFirstTransform(transform, "LeftContent", "TopBar");
+        if (targetParent == null) targetParent = transform;
 
-        var btnGO = new GameObject("Btn_RefillWater", typeof(RectTransform), typeof(Image), typeof(Button));
-        btnGO.transform.SetParent(targetParent, false);
-
-        refillWaterButton = btnGO.GetComponent<Button>();
-        BindRefillWaterButtonListener();
-
-        var textGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-        textGO.transform.SetParent(btnGO.transform, false);
-        var textRT = textGO.GetComponent<RectTransform>();
-        textRT.anchorMin = Vector2.zero;
-        textRT.anchorMax = Vector2.one;
-        textRT.offsetMin = new Vector2(6f, 2f);
-        textRT.offsetMax = new Vector2(-6f, -2f);
-
-        refillWaterButtonText = textGO.GetComponent<TextMeshProUGUI>();
-        refillWaterButtonText.text = "Refill Water (100L)";
+        ProceduralUIFactory.CreateButton(
+            "Btn_RefillWater", targetParent, Vector2.zero, Vector2.one,
+            "Refill Water (100L)", Color.white, 11.5f,
+            new Vector2(6f, 2f), new Vector2(-6f, -2f),
+            out refillWaterButton, out refillWaterButtonText);
         refillWaterButtonText.fontStyle = FontStyles.Bold;
-        refillWaterButtonText.alignment = TextAlignmentOptions.Center;
-        refillWaterButtonText.color = Color.white;
-        refillWaterButtonText.raycastTarget = false;
 
+        BindRefillWaterButtonListener();
         StyleRefillWaterButtonRect();
         UpdateRefillButtonState();
     }
@@ -59,34 +46,23 @@ public partial class SinkManager
         if (refillWaterButton.TryGetComponent<RectTransform>(out var rt))
         {
             Transform leftParent = transform.Find("LeftContent");
-            if (leftParent != null && rt.parent != leftParent)
-            {
-                rt.SetParent(leftParent, false);
-            }
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 10f);
-            rt.sizeDelta = new Vector2(-16f, 42f);
+            if (leftParent != null && rt.parent != leftParent) rt.SetParent(leftParent, false);
+            ProceduralUIFactory.SetAnchoredRect(rt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(-16f, 42f));
         }
 
         if (refillWaterButton.TryGetComponent<Image>(out var img))
         {
             _refillButtonImage = img;
-            img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            img.type = Image.Type.Sliced;
-            img.color = new Color(0.12f, 0.42f, 0.65f, 1f);
+            ProceduralUIFactory.ApplyRoundedBar(img, new Color(0.12f, 0.42f, 0.65f, 1f));
         }
 
         if (refillWaterButtonText != null)
         {
-            refillWaterButtonText.fontSize = 11.5f;
+            ProceduralUIFactory.ConfigureLabel(refillWaterButtonText, null, 11.5f, Color.white, refillWaterButtonText.alignment, refillWaterButtonText.fontStyle);
             refillWaterButtonText.enableAutoSizing = true;
             refillWaterButtonText.fontSizeMin = 9.5f;
             refillWaterButtonText.fontSizeMax = 12f;
             refillWaterButtonText.textWrappingMode = TextWrappingModes.Normal;
-            refillWaterButtonText.color = Color.white;
-            refillWaterButtonText.raycastTarget = false;
         }
     }
 
@@ -98,26 +74,14 @@ public partial class SinkManager
     {
         if (TryGetComponent<RectTransform>(out var boardRt))
         {
-            boardRt.anchorMin = new Vector2(0.5f, 0.5f);
-            boardRt.anchorMax = new Vector2(0.5f, 0.5f);
-            boardRt.pivot = new Vector2(0.5f, 0.5f);
-            boardRt.anchoredPosition = Vector2.zero;
-            boardRt.sizeDelta = new Vector2(1240f, 694f);
+            ProceduralUIFactory.SetAnchoredRect(boardRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1240f, 694f));
         }
 
-        var bgImg = GetComponent<Image>() ?? gameObject.AddComponent<Image>();
+        if (!TryGetComponent<Image>(out var bgImg)) bgImg = gameObject.AddComponent<Image>();
         WoodenBoardStyle.ApplyBoardBackground(bgImg);
         bgImg.raycastTarget = true;
 
-        var plaqueTmp = WoodenBoardStyle.EnsurePlaqueTitle<TextMeshProUGUI>(transform);
-        if (plaqueTmp != null)
-        {
-            plaqueTmp.text = "KITCHEN SINK";
-            plaqueTmp.fontSize = 21f;
-            plaqueTmp.fontStyle = FontStyles.Bold;
-            plaqueTmp.alignment = TextAlignmentOptions.Center;
-        }
-
+        ProceduralUIFactory.EnsureWoodenPlaqueTitle(transform, "KITCHEN SINK", 21f);
         ApplyCloseButtonTheme();
 
         Transform topBarTr = transform.Find("TopBar");
@@ -132,7 +96,7 @@ public partial class SinkManager
     {
         if (closeButton == null)
         {
-            Transform cbTr = transform.Find("CloseButton") ?? transform.Find("TopBar/CloseButton");
+            Transform cbTr = FindFirstTransform(transform, "CloseButton", "TopBar/CloseButton");
             if (cbTr != null) closeButton = cbTr.GetComponent<Button>();
         }
         if (closeButton == null) return;
@@ -140,28 +104,14 @@ public partial class SinkManager
         if (closeButton.TryGetComponent<RectTransform>(out var cRt))
         {
             if (cRt.parent != transform) cRt.SetParent(transform, false);
-            cRt.anchorMin = WoodenBoardStyle.CloseButtonAnchor;
-            cRt.anchorMax = WoodenBoardStyle.CloseButtonAnchor;
-            cRt.pivot = new Vector2(0.5f, 0.5f);
-            cRt.anchoredPosition = Vector2.zero;
-            cRt.sizeDelta = new Vector2(36f, 36f);
+            ProceduralUIFactory.SetAnchoredRect(cRt, WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
         }
         if (closeButton.TryGetComponent<Image>(out var cImg))
         {
-            cImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            cImg.type = Image.Type.Sliced;
-            cImg.color = WoodenBoardStyle.BtnDanger;
+            ProceduralUIFactory.ApplyRoundedBar(cImg, WoodenBoardStyle.BtnDanger);
         }
         var cTmp = closeButton.GetComponentInChildren<TextMeshProUGUI>(true);
-        if (cTmp != null)
-        {
-            cTmp.text = "X";
-            cTmp.fontSize = 18f;
-            cTmp.fontStyle = FontStyles.Bold;
-            cTmp.alignment = TextAlignmentOptions.Center;
-            cTmp.color = Color.white;
-            cTmp.raycastTarget = false;
-        }
+        ProceduralUIFactory.ConfigureLabel(cTmp, "X", 18f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
     }
 
     private static void ApplyLeftPaneTheme(Transform leftTr)
@@ -172,9 +122,7 @@ public partial class SinkManager
             WoodenBoardStyle.LeftPaneMin, WoodenBoardStyle.LeftPaneMax, 8f, 8f, 8f, 8f);
         if (leftTr.TryGetComponent<Image>(out var lImg))
         {
-            lImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            lImg.type = Image.Type.Sliced;
-            lImg.color = WoodenBoardStyle.DarkOakOverlay;
+            ProceduralUIFactory.ApplyRoundedBar(lImg, WoodenBoardStyle.DarkOakOverlay);
         }
 
         Transform invLabelTr = leftTr.Find("PlayerInventoryLabel");
@@ -182,20 +130,11 @@ public partial class SinkManager
         {
             if (invLabelTr.TryGetComponent<RectTransform>(out var ilRt))
             {
-                ilRt.anchorMin = new Vector2(0f, 1f);
-                ilRt.anchorMax = new Vector2(1f, 1f);
-                ilRt.pivot = new Vector2(0.5f, 1f);
-                ilRt.anchoredPosition = new Vector2(0f, -6f);
-                ilRt.sizeDelta = new Vector2(-16f, 26f);
+                ProceduralUIFactory.SetAnchoredRect(ilRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(-16f, 26f));
             }
             if (invLabelTr.TryGetComponent<TextMeshProUGUI>(out var ilTmp))
             {
-                ilTmp.text = "PLAYER INVENTORY";
-                ilTmp.fontSize = 14f;
-                ilTmp.fontStyle = FontStyles.Bold;
-                ilTmp.alignment = TextAlignmentOptions.Center;
-                ilTmp.color = WoodenBoardStyle.TextGoldAccent;
-                ilTmp.raycastTarget = false;
+                ProceduralUIFactory.ConfigureLabel(ilTmp, "PLAYER INVENTORY", 14f, WoodenBoardStyle.TextGoldAccent, TextAlignmentOptions.Center, FontStyles.Bold);
             }
         }
 
@@ -204,11 +143,7 @@ public partial class SinkManager
         {
             if (gridTr.TryGetComponent<RectTransform>(out var gRt))
             {
-                gRt.anchorMin = new Vector2(0.5f, 1f);
-                gRt.anchorMax = new Vector2(0.5f, 1f);
-                gRt.pivot = new Vector2(0.5f, 1f);
-                gRt.anchoredPosition = new Vector2(0f, -36f);
-                gRt.sizeDelta = new Vector2(252f, 252f);
+                ProceduralUIFactory.SetAnchoredRect(gRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(252f, 252f));
             }
             if (gridTr.TryGetComponent<GridLayoutGroup>(out var glg))
             {
@@ -226,26 +161,15 @@ public partial class SinkManager
 
         if (descPanelTr.TryGetComponent<RectTransform>(out var dpRt))
         {
-            dpRt.anchorMin = new Vector2(0f, 0f);
-            dpRt.anchorMax = new Vector2(1f, 0f);
-            dpRt.pivot = new Vector2(0.5f, 0f);
-            dpRt.anchoredPosition = new Vector2(0f, 58f);
-            dpRt.sizeDelta = new Vector2(-16f, 150f);
+            ProceduralUIFactory.SetAnchoredRect(dpRt, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 58f), new Vector2(-16f, 150f));
         }
         if (descPanelTr.TryGetComponent<Image>(out var dpImg))
         {
-            dpImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            dpImg.type = Image.Type.Sliced;
-            dpImg.color = WoodenBoardStyle.DarkOakSubtle;
+            ProceduralUIFactory.ApplyRoundedBar(dpImg, WoodenBoardStyle.DarkOakSubtle);
         }
         if (descPanelTr.TryGetComponent<VerticalLayoutGroup>(out var dVlg))
         {
-            dVlg.padding = new RectOffset(10, 10, 8, 8);
-            dVlg.spacing = 4f;
-            dVlg.childControlWidth = true;
-            dVlg.childControlHeight = true;
-            dVlg.childForceExpandWidth = true;
-            dVlg.childForceExpandHeight = false;
+            ProceduralUIFactory.ConfigureVerticalLayout(dVlg, 10, 8, 4f, true, true, true, false);
         }
 
         Transform nameTr = descPanelTr.Find("ItemNameText");
@@ -253,13 +177,9 @@ public partial class SinkManager
         {
             if (nameTr.TryGetComponent<TextMeshProUGUI>(out var nTmp))
             {
-                nTmp.fontSize = 13f;
-                nTmp.fontStyle = FontStyles.Bold;
-                nTmp.color = WoodenBoardStyle.TextGoldAccent;
-                nTmp.raycastTarget = false;
+                ProceduralUIFactory.ConfigureLabel(nTmp, null, 13f, WoodenBoardStyle.TextGoldAccent, nTmp.alignment, FontStyles.Bold);
             }
-            var nLe = nameTr.GetComponent<LayoutElement>() ?? nameTr.gameObject.AddComponent<LayoutElement>();
-            nLe.preferredHeight = 22f;
+            ProceduralUIFactory.EnsureLayoutHeight(nameTr, preferredHeight: 22f);
         }
 
         Transform dTextTr = descPanelTr.Find("DescriptionText");
@@ -273,9 +193,7 @@ public partial class SinkManager
                 dTmp.overflowMode = TextOverflowModes.Ellipsis;
                 dTmp.raycastTarget = false;
             }
-            var dLe = dTextTr.GetComponent<LayoutElement>() ?? dTextTr.gameObject.AddComponent<LayoutElement>();
-            dLe.minHeight = 72f;
-            dLe.flexibleHeight = 1f;
+            ProceduralUIFactory.EnsureLayoutHeight(dTextTr, minHeight: 72f, flexibleHeight: 1f);
         }
     }
 
@@ -287,18 +205,12 @@ public partial class SinkManager
             WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
         if (rightTr.TryGetComponent<Image>(out var rImg))
         {
-            rImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            rImg.type = Image.Type.Sliced;
-            rImg.color = WoodenBoardStyle.DarkOakOverlay;
+            ProceduralUIFactory.ApplyRoundedBar(rImg, WoodenBoardStyle.DarkOakOverlay);
         }
         if (rightTr.TryGetComponent<VerticalLayoutGroup>(out var rVlg))
         {
-            rVlg.padding = new RectOffset(16, 16, 14, 14);
             rVlg.childAlignment = TextAnchor.MiddleCenter;
-            rVlg.childControlWidth = true;
-            rVlg.childControlHeight = true;
-            rVlg.childForceExpandWidth = true;
-            rVlg.childForceExpandHeight = true;
+            ProceduralUIFactory.ConfigureVerticalLayout(rVlg, 16, 14, rVlg.spacing, true, true, true, true);
         }
 
         Transform procTr = rightTr.Find("ProcessContainer");
@@ -306,56 +218,28 @@ public partial class SinkManager
 
         if (procTr.TryGetComponent<Image>(out var pImg))
         {
-            pImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            pImg.type = Image.Type.Sliced;
-            pImg.color = WoodenBoardStyle.DarkOakSubtle;
+            ProceduralUIFactory.ApplyRoundedBar(pImg, WoodenBoardStyle.DarkOakSubtle);
         }
         if (procTr.TryGetComponent<VerticalLayoutGroup>(out var pVlg))
         {
-            pVlg.padding = new RectOffset(20, 20, 14, 14);
-            pVlg.spacing = 10f;
-            pVlg.childControlWidth = true;
-            pVlg.childControlHeight = true;
-            pVlg.childForceExpandWidth = true;
-            pVlg.childForceExpandHeight = false;
+            ProceduralUIFactory.ConfigureVerticalLayout(pVlg, 20, 14, 10f, true, true, true, false);
         }
 
-        var secTitle = procTr.Find("SectionTitle")?.GetComponent<TextMeshProUGUI>();
-        if (secTitle != null)
-        {
-            secTitle.text = "WASHING PROCESS";
-            secTitle.color = WoodenBoardStyle.TextGoldAccent;
-        }
-
+        ApplyTmpColor(procTr, "SectionTitle", WoodenBoardStyle.TextGoldAccent, "WASHING PROCESS");
         StyleSinkSlotColumn(procTr.Find("SlotRow/InputColumn"), "InputSlot", "InputLabel", "Dirty", WoodenBoardStyle.TextMutedWarm);
         StyleSinkSlotColumn(procTr.Find("SlotRow/OutputColumn"), "OutputSlot", "OutputLabel", "Clean", WoodenBoardStyle.TextGoldAccent);
+        ApplyTmpColor(procTr, "FlowIndicator/ArrowDown", WoodenBoardStyle.TextGoldAccent);
+        ApplyTmpColor(procTr, "FlowIndicator/FlowLabel", WoodenBoardStyle.TextMutedWarm, "Wash Process");
 
-        var arrowTmp = procTr.Find("FlowIndicator/ArrowDown")?.GetComponent<TextMeshProUGUI>();
-        if (arrowTmp != null) arrowTmp.color = WoodenBoardStyle.TextGoldAccent;
-
-        var flowTmp = procTr.Find("FlowIndicator/FlowLabel")?.GetComponent<TextMeshProUGUI>();
-        if (flowTmp != null)
+        Transform progBgTr = procTr.Find("ProgressSection/ProgressBg");
+        if (progBgTr != null && progBgTr.TryGetComponent<Image>(out var progBg))
         {
-            flowTmp.text = "Wash Process";
-            flowTmp.color = WoodenBoardStyle.TextMutedWarm;
+            ProceduralUIFactory.ApplyRoundedBar(progBg, WoodenBoardStyle.DarkOakInput);
         }
 
-        var progBg = procTr.Find("ProgressSection/ProgressBg")?.GetComponent<Image>();
-        if (progBg != null)
-        {
-            progBg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            progBg.type = Image.Type.Sliced;
-            progBg.color = WoodenBoardStyle.DarkOakInput;
-        }
-
-        var pct = procTr.Find("ProgressSection/ProgressInfo/PercentText")?.GetComponent<TextMeshProUGUI>();
-        if (pct != null) pct.color = WoodenBoardStyle.TextCream;
-
-        var tTxt = procTr.Find("ProgressSection/ProgressInfo/TimeText")?.GetComponent<TextMeshProUGUI>();
-        if (tTxt != null) tTxt.color = WoodenBoardStyle.TextMutedWarm;
-
-        var stTxt = procTr.Find("ProgressSection/StatusText")?.GetComponent<TextMeshProUGUI>();
-        if (stTxt != null) stTxt.color = WoodenBoardStyle.TextCream;
+        ApplyTmpColor(procTr, "ProgressSection/ProgressInfo/PercentText", WoodenBoardStyle.TextCream);
+        ApplyTmpColor(procTr, "ProgressSection/ProgressInfo/TimeText", WoodenBoardStyle.TextMutedWarm);
+        ApplyTmpColor(procTr, "ProgressSection/StatusText", WoodenBoardStyle.TextCream);
     }
 
     private static void StyleSinkSlotColumn(Transform colTr, string slotName, string innerLabelName, string englishLabel, Color labelColor)
@@ -364,22 +248,34 @@ public partial class SinkManager
         Transform slotTr = colTr.Find(slotName);
         if (slotTr != null && slotTr.TryGetComponent<Image>(out var sImg))
         {
-            sImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            sImg.type = Image.Type.Sliced;
-            sImg.color = WoodenBoardStyle.DarkOakInput;
+            ProceduralUIFactory.ApplyRoundedBar(sImg, WoodenBoardStyle.DarkOakInput);
         }
-        var innerTmp = slotTr?.Find(innerLabelName)?.GetComponent<TextMeshProUGUI>();
-        if (innerTmp != null)
+        ApplyTmpColor(slotTr, innerLabelName, labelColor, englishLabel);
+        ApplyTmpColor(colTr, "SlotLabel", labelColor, englishLabel);
+    }
+
+    private static void ApplyTmpColor(Transform root, string path, Color color, string text = null)
+    {
+        if (root == null) return;
+        Transform tr = root.Find(path);
+        if (tr != null && tr.TryGetComponent<TextMeshProUGUI>(out var tmp))
         {
-            innerTmp.text = englishLabel;
-            innerTmp.color = labelColor;
+            if (text != null) tmp.text = text;
+            tmp.color = color;
         }
-        var outerTmp = colTr.Find("SlotLabel")?.GetComponent<TextMeshProUGUI>();
-        if (outerTmp != null)
+    }
+
+    private static Transform FindFirstTransform(Transform root, string p1, string p2, string p3 = null)
+    {
+        if (root == null) return null;
+        Transform tr = root.Find(p1);
+        if (tr != null) return tr;
+        if (p2 != null)
         {
-            outerTmp.text = englishLabel;
-            outerTmp.color = labelColor;
+            tr = root.Find(p2);
+            if (tr != null) return tr;
         }
+        return p3 != null ? root.Find(p3) : null;
     }
 
     private void CreateSlotUI(InventorySlot slot, int index)
@@ -387,80 +283,29 @@ public partial class SinkManager
         var slotGO = new GameObject($"Slot_{index}", typeof(RectTransform), typeof(Image), typeof(Button));
         slotGO.transform.SetParent(playerInventoryGrid, false);
         slotGO.GetComponent<RectTransform>().sizeDelta = new Vector2(56f, 56f);
+        ProceduralUIFactory.ApplyRoundedBar(slotGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakInput);
 
-        var slotImg = slotGO.GetComponent<Image>();
-        slotImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-        slotImg.type = Image.Type.Sliced;
-        slotImg.color = WoodenBoardStyle.DarkOakInput;
-
-        var iconGO = new GameObject("Icon", typeof(RectTransform), typeof(Image));
-        iconGO.transform.SetParent(slotGO.transform, false);
-        var iconRT = iconGO.GetComponent<RectTransform>();
-        iconRT.anchorMin = new Vector2(0.09f, 0.09f);
-        iconRT.anchorMax = new Vector2(0.91f, 0.91f);
-        iconRT.sizeDelta = Vector2.zero;
-
-        var iconImg = iconGO.GetComponent<Image>();
-        iconImg.preserveAspect = true;
-        iconImg.raycastTarget = false;
+        var iconImg = ProceduralUIFactory.CreateImage("Icon", slotGO.transform, new Vector2(0.09f, 0.09f), new Vector2(0.91f, 0.91f));
         ApplySlotSprite(iconImg, slot.item);
 
         if (slot.quantity > 1)
         {
-            var qtyGO = new GameObject("Qty", typeof(RectTransform), typeof(TextMeshProUGUI));
-            qtyGO.transform.SetParent(slotGO.transform, false);
-            var qtyRT = qtyGO.GetComponent<RectTransform>();
-            qtyRT.anchorMin = Vector2.zero;
-            qtyRT.anchorMax = Vector2.one;
-            qtyRT.sizeDelta = Vector2.zero;
-
-            var qtyTMP = qtyGO.GetComponent<TextMeshProUGUI>();
-            qtyTMP.text = slot.quantity.ToString();
-            qtyTMP.fontSize = 14;
-            qtyTMP.color = Color.white;
-            qtyTMP.alignment = TextAlignmentOptions.BottomRight;
+            ProceduralUIFactory.CreateLabel("Qty", slotGO.transform, Vector2.zero, Vector2.one,
+                slot.quantity.ToString(), 14f, Color.white, TextAlignmentOptions.BottomRight);
         }
 
         if (slot.item != null && IsDirty(slot.item))
         {
-            var dirtyGO = new GameObject("DirtyBadge", typeof(RectTransform), typeof(Image));
-            dirtyGO.transform.SetParent(slotGO.transform, false);
-            var dirtyRT = dirtyGO.GetComponent<RectTransform>();
-            dirtyRT.anchorMin = new Vector2(0.65f, 0.65f);
-            dirtyRT.anchorMax = new Vector2(1f, 1f);
-            dirtyRT.sizeDelta = Vector2.zero;
-            dirtyGO.GetComponent<Image>().color = new Color(1f, 0.5f, 0f, 0.9f);
-
-            var dirtyLabel = new GameObject("!", typeof(RectTransform), typeof(TextMeshProUGUI));
-            dirtyLabel.transform.SetParent(dirtyGO.transform, false);
-            var dirtyLabelRT = dirtyLabel.GetComponent<RectTransform>();
-            dirtyLabelRT.anchorMin = Vector2.zero;
-            dirtyLabelRT.anchorMax = Vector2.one;
-            dirtyLabelRT.sizeDelta = Vector2.zero;
-
-            var dirtyTMP = dirtyLabel.GetComponent<TextMeshProUGUI>();
-            dirtyTMP.text = "!";
-            dirtyTMP.fontSize = 16;
-            dirtyTMP.fontStyle = FontStyles.Bold;
-            dirtyTMP.color = Color.white;
-            dirtyTMP.alignment = TextAlignmentOptions.Center;
+            var dirtyGO = ProceduralUIFactory.CreatePanel("DirtyBadge", slotGO.transform,
+                new Vector2(0.65f, 0.65f), new Vector2(1f, 1f), new Color(1f, 0.5f, 0f, 0.9f), true);
+            ProceduralUIFactory.CreateLabel("!", dirtyGO.transform, Vector2.zero, Vector2.one,
+                "!", 16f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
         }
 
         if (index < 4)
         {
-            var hbGO = new GameObject("HotbarBadge", typeof(RectTransform), typeof(TextMeshProUGUI));
-            hbGO.transform.SetParent(slotGO.transform, false);
-            var hbRT = hbGO.GetComponent<RectTransform>();
-            hbRT.anchorMin = new Vector2(0f, 0.65f);
-            hbRT.anchorMax = new Vector2(0.45f, 1f);
-            hbRT.sizeDelta = Vector2.zero;
-
-            var hbTMP = hbGO.GetComponent<TextMeshProUGUI>();
-            hbTMP.text = $"H{index + 1}";
-            hbTMP.fontSize = 12;
-            hbTMP.fontStyle = FontStyles.Bold;
-            hbTMP.color = new Color(0.35f, 0.85f, 1f, 0.95f);
-            hbTMP.alignment = TextAlignmentOptions.TopLeft;
+            ProceduralUIFactory.CreateLabel("HotbarBadge", slotGO.transform, new Vector2(0f, 0.65f), new Vector2(0.45f, 1f),
+                $"H{index + 1}", 12f, new Color(0.35f, 0.85f, 1f, 0.95f), TextAlignmentOptions.TopLeft, FontStyles.Bold);
         }
 
         int hoverIndex = index;

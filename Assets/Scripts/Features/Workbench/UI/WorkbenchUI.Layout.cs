@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesWorkbench.Core;
 
 namespace FeaturesWorkbench.UI
@@ -23,36 +24,25 @@ namespace FeaturesWorkbench.UI
                 Destroy(transform.GetChild(i).gameObject);
             }
 
-            panelRoot = new GameObject("WorkbenchRoot", typeof(RectTransform));
-            panelRoot.transform.SetParent(transform, false);
-            StretchFull(panelRoot.GetComponent<RectTransform>());
+            panelRoot = ProceduralUIFactory.CreateContainer("WorkbenchRoot", transform, Vector2.zero, Vector2.one);
 
             // 1. Tactical Darkened Backdrop
             var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
             backdrop.transform.SetParent(panelRoot.transform, false);
-            StretchFull(backdrop.GetComponent<RectTransform>());
+            ProceduralUIFactory.StretchFull(backdrop.GetComponent<RectTransform>());
             backdrop.GetComponent<Image>().color = ColBackdrop;
             BindButtonListener(backdrop.GetComponent<Button>(), Close);
 
             // 2. Two-Column Rustic Wooden Board Container (16:9 ratio matching 1024x572)
-            var borderFrame = CreatePanel("DialogBorder", panelRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), ColWindowBorder);
+            var borderFrame = ProceduralUIFactory.CreatePanel("DialogBorder", panelRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), ColWindowBorder);
             borderFrame.GetComponent<RectTransform>().sizeDelta = new Vector2(1280f, 715f);
 
-            var dialog = CreatePanel("Dialog", borderFrame.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white);
+            var dialog = ProceduralUIFactory.CreatePanel("Dialog", borderFrame.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white, true);
             dialog.GetComponent<RectTransform>().sizeDelta = new Vector2(1280f, 715f);
-            var dialogImg = dialog.GetComponent<Image>();
-            WoodenBoardStyle.ApplyBoardBackground(dialogImg);
-            dialogImg.raycastTarget = true;
+            WoodenBoardStyle.ApplyBoardBackground(dialog.GetComponent<Image>());
 
             // 3. Plaque Title + Close Button on Top Rim
-            var plaqueTmp = WoodenBoardStyle.EnsurePlaqueTitle<TextMeshProUGUI>(dialog.transform);
-            if (plaqueTmp != null)
-            {
-                plaqueTmp.text = "HOMESTEAD WORKBENCH";
-                plaqueTmp.fontSize = 20f;
-                plaqueTmp.fontStyle = FontStyles.Bold;
-                plaqueTmp.alignment = TextAlignmentOptions.Center;
-            }
+            ProceduralUIFactory.EnsureWoodenPlaqueTitle(dialog.transform, "HOMESTEAD WORKBENCH", 20f);
 
             var closeBtnObj = CreateButton(dialog.transform, WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "<b>X</b>", Close, ColAccentCrimson, 16f);
             closeBtnObj.name = "CloseX";
@@ -89,7 +79,7 @@ namespace FeaturesWorkbench.UI
             // =================================================================
             // TAB 01 CONTENT: WEAPONRY & DOCTRINE TREE (Left Pane / Right Pane)
             // =================================================================
-            weaponTabContent = CreateContainer("WeaponTabContent", dialog.transform, Vector2.zero, Vector2.one);
+            weaponTabContent = ProceduralUIFactory.CreateContainer("WeaponTabContent", dialog.transform, Vector2.zero, Vector2.one);
 
             // Left Column: Weapon Calibration Card (Top) + Arsenal Loadout Foundry (Bottom)
             var wpLeftTop = CreateCard("WeaponCalibrationCard", weaponTabContent.transform,
@@ -98,12 +88,8 @@ namespace FeaturesWorkbench.UI
             CreateLabel("SectionTag", wpLeftTop.transform, new Vector2(0.05f, 0.87f), new Vector2(0.95f, 0.96f),
                 "<color=#F5AE2E><b>WEAPON CALIBRATION</b></color>", 11.5f, TextAlignmentOptions.MidlineLeft);
 
-            var iconFrame = CreatePanel("WeaponIconFrame", wpLeftTop.transform, new Vector2(0.05f, 0.50f), new Vector2(0.28f, 0.84f), WoodenBoardStyle.DarkOakInput);
-            var iconInner = new GameObject("WeaponIcon", typeof(RectTransform), typeof(Image));
-            iconInner.transform.SetParent(iconFrame.transform, false);
-            SetAnchors(iconInner.GetComponent<RectTransform>(), new Vector2(0.1f, 0.1f), new Vector2(0.9f, 0.9f));
-            weaponIconImage = iconInner.GetComponent<Image>();
-            weaponIconImage.preserveAspect = true;
+            var iconFrame = ProceduralUIFactory.CreatePanel("WeaponIconFrame", wpLeftTop.transform, new Vector2(0.05f, 0.50f), new Vector2(0.28f, 0.84f), WoodenBoardStyle.DarkOakInput);
+            weaponIconImage = ProceduralUIFactory.CreateImage("WeaponIcon", iconFrame.transform, new Vector2(0.1f, 0.1f), new Vector2(0.9f, 0.9f), true, true);
 
             weaponPipBarText = CreateLabel("WeaponPipBar", wpLeftTop.transform, new Vector2(0.31f, 0.74f), new Vector2(0.96f, 0.85f),
                 "", 11.5f, TextAlignmentOptions.MidlineLeft);
@@ -174,10 +160,10 @@ namespace FeaturesWorkbench.UI
                 float yMax = 0.73f - (row * 0.19f);
                 float yMin = yMax - 0.172f;
 
-                var nodeCard = CreatePanel($"NodeCard_{i + 1}", wpRight.transform, new Vector2(xMin, yMin), new Vector2(xMax, yMax), ColCardSubtle);
+                var nodeCard = ProceduralUIFactory.CreatePanel($"NodeCard_{i + 1}", wpRight.transform, new Vector2(xMin, yMin), new Vector2(xMax, yMax), ColCardSubtle);
                 nodeCardBackgrounds[i] = nodeCard.GetComponent<Image>();
 
-                var accent = CreatePanel("AccentBar", nodeCard.transform, new Vector2(0f, 0f), new Vector2(0.018f, 1f), ColAccentAmber);
+                var accent = ProceduralUIFactory.CreatePanel("AccentBar", nodeCard.transform, new Vector2(0f, 0f), new Vector2(0.018f, 1f), ColAccentAmber);
                 nodeAccentBars[i] = accent.GetComponent<Image>();
 
                 nodeCardTexts[i] = CreateLabel("NodeText", nodeCard.transform, new Vector2(0.045f, 0.06f), new Vector2(0.97f, 0.94f),
@@ -211,7 +197,7 @@ namespace FeaturesWorkbench.UI
             // =================================================================
             // TAB 02 CONTENT: ARMOR & COMBAT SETS (Left Pane / Right Pane)
             // =================================================================
-            armorTabContent = CreateContainer("ArmorTabContent", dialog.transform, Vector2.zero, Vector2.one);
+            armorTabContent = ProceduralUIFactory.CreateContainer("ArmorTabContent", dialog.transform, Vector2.zero, Vector2.one);
 
             var arLeftTop = CreateCard("ArmorCalibrationCard", armorTabContent.transform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, 0.425f),
@@ -255,10 +241,10 @@ namespace FeaturesWorkbench.UI
                 float yMax = 0.83f - (i * 0.16f);
                 float yMin = yMax - 0.142f;
 
-                var bpRow = CreatePanel($"BlueprintRow_{i}", arRight.transform, new Vector2(0.03f, yMin), new Vector2(0.97f, yMax), ColCardSubtle);
-                CreatePanel("LeftAccent", bpRow.transform, new Vector2(0f, 0f), new Vector2(0.012f, 1f), ColAccentViolet);
+                var bpRow = ProceduralUIFactory.CreatePanel($"BlueprintRow_{i}", arRight.transform, new Vector2(0.03f, yMin), new Vector2(0.97f, yMax), ColCardSubtle);
+                ProceduralUIFactory.CreatePanel("LeftAccent", bpRow.transform, new Vector2(0f, 0f), new Vector2(0.012f, 1f), ColAccentViolet);
 
-                var badgeObj = CreatePanel("StatusBadge", bpRow.transform, new Vector2(0.56f, 0.56f), new Vector2(0.71f, 0.88f), ColTabInactive);
+                var badgeObj = ProceduralUIFactory.CreatePanel("StatusBadge", bpRow.transform, new Vector2(0.56f, 0.56f), new Vector2(0.71f, 0.88f), ColTabInactive);
                 setBlueprints[i].StatusBadgeBg = badgeObj.GetComponent<Image>();
                 setBlueprints[i].StatusBadgeText = CreateLabel("BadgeTxt", badgeObj.transform, Vector2.zero, Vector2.one,
                     "UNFORGED", 10.5f, TextAlignmentOptions.Center);
@@ -277,7 +263,7 @@ namespace FeaturesWorkbench.UI
             // =================================================================
             // TAB 03 CONTENT: FARMLAND EXPANSION & HOMESTEAD LOGISTICS
             // =================================================================
-            farmlandTabContent = CreateContainer("FarmlandTabContent", dialog.transform, Vector2.zero, Vector2.one);
+            farmlandTabContent = ProceduralUIFactory.CreateContainer("FarmlandTabContent", dialog.transform, Vector2.zero, Vector2.one);
 
             var flBanner = CreateCard("FarmlandBanner", farmlandTabContent.transform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, 0.34f),
@@ -303,52 +289,14 @@ namespace FeaturesWorkbench.UI
                 new Vector2(WoodenBoardStyle.RightPaneMin.x + 0.004f, WoodenBoardStyle.RightPaneMin.y + 0.004f),
                 new Vector2(WoodenBoardStyle.RightPaneMax.x - 0.004f, 0.772f));
 
-            var scrollGO = new GameObject("LogisticsScrollView", typeof(RectTransform), typeof(Image), typeof(Mask), typeof(ScrollRect));
-            scrollGO.transform.SetParent(logisticsCard.transform, false);
-            var scrollRT = scrollGO.GetComponent<RectTransform>();
-            scrollRT.anchorMin = new Vector2(0.02f, 0.03f);
-            scrollRT.anchorMax = new Vector2(0.98f, 0.97f);
-            scrollRT.offsetMin = Vector2.zero;
-            scrollRT.offsetMax = Vector2.zero;
-            scrollGO.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.01f);
-            scrollGO.GetComponent<Mask>().showMaskGraphic = false;
-
-            var contentGO = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-            contentGO.transform.SetParent(scrollGO.transform, false);
-            var contentRT = contentGO.GetComponent<RectTransform>();
-            contentRT.anchorMin = new Vector2(0f, 1f);
-            contentRT.anchorMax = new Vector2(1f, 1f);
-            contentRT.pivot = new Vector2(0.5f, 1f);
-            contentRT.offsetMin = Vector2.zero;
-            contentRT.offsetMax = Vector2.zero;
-
-            var vlg = contentGO.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 10f;
-            vlg.padding = new RectOffset(6, 6, 6, 6);
-            vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
-            vlg.childForceExpandWidth = true;
-            vlg.childForceExpandHeight = false;
-
-            contentGO.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            var scrollRect = scrollGO.GetComponent<ScrollRect>();
-            scrollRect.viewport = scrollRT;
-            scrollRect.content = contentRT;
-            scrollRect.horizontal = false;
-            scrollRect.vertical = true;
-            scrollRect.scrollSensitivity = 24f;
+            ProceduralUIFactory.CreateVerticalScrollView("LogisticsScrollView", logisticsCard.transform,
+                new Vector2(0.02f, 0.03f), new Vector2(0.98f, 0.97f), out RectTransform contentRT, 10f, 6, 6, 24f);
 
             for (int i = 0; i < 5; i++)
             {
                 int capturedIdx = i;
-                var rowGO = new GameObject($"LogisticsUpgradeRow_{i}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-                rowGO.transform.SetParent(contentGO.transform, false);
-                var rowBg = rowGO.GetComponent<Image>();
-                rowBg.color = ColCardSubtle;
-                var rowLE = rowGO.GetComponent<LayoutElement>();
-                rowLE.minHeight = 96f;
-                rowLE.preferredHeight = 96f;
+                var rowGO = ProceduralUIFactory.CreatePanel($"LogisticsUpgradeRow_{i}", contentRT, Vector2.zero, Vector2.one, ColCardSubtle, true);
+                ProceduralUIFactory.EnsureLayoutHeight(rowGO.transform, 96f, 96f);
 
                 logisticsCardTexts[i] = CreateLabel("RowLabel", rowGO.transform, new Vector2(0.03f, 0.08f), new Vector2(0.64f, 0.92f),
                     "", 13f, TextAlignmentOptions.MidlineLeft);
@@ -364,7 +312,7 @@ namespace FeaturesWorkbench.UI
             // =================================================================
             // TAB 04 CONTENT: BIO-CATALYST NIGHT OVERDRIVE REACTOR
             // =================================================================
-            overdriveTabContent = CreateContainer("OverdriveTabContent", dialog.transform, Vector2.zero, Vector2.one);
+            overdriveTabContent = ProceduralUIFactory.CreateContainer("OverdriveTabContent", dialog.transform, Vector2.zero, Vector2.one);
 
             var odBanner = CreateCard("OverdriveBanner", overdriveTabContent.transform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x + 0.004f, WoodenBoardStyle.LeftPaneMin.y + 0.004f),
@@ -391,7 +339,7 @@ namespace FeaturesWorkbench.UI
             // =================================================================
             // REUSABLE SPECIALIZATION SWITCH / RESET CONFIRMATION OVERLAY
             // =================================================================
-            specConfirmOverlay = CreateContainer("SpecConfirmOverlay", dialog.transform, Vector2.zero, Vector2.one);
+            specConfirmOverlay = ProceduralUIFactory.CreateContainer("SpecConfirmOverlay", dialog.transform, Vector2.zero, Vector2.one);
             var overlayDim = specConfirmOverlay.AddComponent<Image>();
             overlayDim.color = new Color(0.02f, 0.01f, 0.01f, 0.78f);
             overlayDim.raycastTarget = true;
@@ -425,65 +373,11 @@ namespace FeaturesWorkbench.UI
         // =====================================================================
         // CLEAN UI PRIMITIVE HELPERS
         // =====================================================================
-        private static void StretchFull(RectTransform rt)
-        {
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-        }
+        private static GameObject CreateCard(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax) =>
+            ProceduralUIFactory.CreateBorderedCard(name, parent, anchorMin, anchorMax, ColCardBorder, ColCardBg);
 
-        private static void SetAnchors(RectTransform rt, Vector2 min, Vector2 max)
-        {
-            rt.anchorMin = min;
-            rt.anchorMax = max;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-        }
-
-        private static GameObject CreateContainer(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            SetAnchors(go.GetComponent<RectTransform>(), anchorMin, anchorMax);
-            return go;
-        }
-
-        private static GameObject CreatePanel(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Color bgColor)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            SetAnchors(go.GetComponent<RectTransform>(), anchorMin, anchorMax);
-            var img = go.GetComponent<Image>();
-            img.color = bgColor;
-            img.raycastTarget = false;
-            return go;
-        }
-
-        private static GameObject CreateCard(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax)
-        {
-            var border = CreatePanel(name + "_Border", parent, anchorMin, anchorMax, ColCardBorder);
-            var inner = CreatePanel(name, border.transform, Vector2.zero, Vector2.one, ColCardBg);
-            var rt = inner.GetComponent<RectTransform>();
-            rt.offsetMin = new Vector2(1f, 1f);
-            rt.offsetMax = new Vector2(-1f, -1f);
-            return inner;
-        }
-
-        private static TextMeshProUGUI CreateLabel(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, float fontSize, TextAlignmentOptions align)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
-            go.transform.SetParent(parent, false);
-            SetAnchors(go.GetComponent<RectTransform>(), anchorMin, anchorMax);
-            var tmp = go.GetComponent<TextMeshProUGUI>();
-            tmp.text = text;
-            tmp.fontSize = fontSize;
-            tmp.color = ColTextPrimary;
-            tmp.alignment = align;
-            tmp.raycastTarget = false;
-            tmp.textWrappingMode = TextWrappingModes.Normal;
-            return tmp;
-        }
+        private static TextMeshProUGUI CreateLabel(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, float fontSize, TextAlignmentOptions align) =>
+            ProceduralUIFactory.CreateLabel(name, parent, anchorMin, anchorMax, text, fontSize, ColTextPrimary, align);
 
         private Button CreateNavTab(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, UnityEngine.Events.UnityAction onClick, out TextMeshProUGUI labelOut, out Image indicatorOut)
         {
@@ -491,40 +385,18 @@ namespace FeaturesWorkbench.UI
             var btn = go.GetComponent<Button>();
             labelOut = go.GetComponentInChildren<TextMeshProUGUI>();
 
-            var ind = CreatePanel("ActiveIndicator", go.transform, new Vector2(0f, 0f), new Vector2(1f, 0.08f), ColAccentAmber);
+            var ind = ProceduralUIFactory.CreatePanel("ActiveIndicator", go.transform, new Vector2(0f, 0f), new Vector2(1f, 0.08f), ColAccentAmber);
             indicatorOut = ind.GetComponent<Image>();
             return btn;
         }
 
         private GameObject CreateButton(Transform parent, Vector2 anchorMin, Vector2 anchorMax, string text, UnityEngine.Events.UnityAction onClick, Color bgColor, float fontSize = 13f)
         {
-            var btnObj = new GameObject("Btn_" + text.Substring(0, Mathf.Min(12, text.Length)).Replace(" ", ""), typeof(RectTransform), typeof(Image), typeof(Button));
-            btnObj.transform.SetParent(parent, false);
-            SetAnchors(btnObj.GetComponent<RectTransform>(), anchorMin, anchorMax);
-
-            var img = btnObj.GetComponent<Image>();
-            img.color = bgColor;
-            img.raycastTarget = true;
-
-            var btn = btnObj.GetComponent<Button>();
-            btn.targetGraphic = img;
+            string btnName = "Btn_" + text.Substring(0, Mathf.Min(12, text.Length)).Replace(" ", "");
+            var btnObj = ProceduralUIFactory.CreateButton(
+                btnName, parent, anchorMin, anchorMax, text, bgColor, fontSize,
+                new Vector2(8f, 2f), new Vector2(-8f, -2f), out Button btn, out _);
             BindButtonListener(btn, onClick);
-
-            var textObj = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textObj.transform.SetParent(btnObj.transform, false);
-            var trt = textObj.GetComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(8f, 2f);
-            trt.offsetMax = new Vector2(-8f, -2f);
-
-            var tmp = textObj.GetComponent<TextMeshProUGUI>();
-            tmp.text = text;
-            tmp.fontSize = fontSize;
-            tmp.color = Color.white;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.raycastTarget = false;
-
             return btnObj;
         }
 
