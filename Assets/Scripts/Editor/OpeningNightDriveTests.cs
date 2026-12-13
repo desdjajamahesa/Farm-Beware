@@ -309,6 +309,7 @@ namespace FarmBeware.EditorTests
                 "Assets/Scripts/Features/Storyline/Core/OpeningNightDriveBeatModel.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/NightDriveAudioController.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/NightDriveTreadmillStage.cs",
+                "Assets/Scripts/Features/Storyline/Cutscenes/OpeningTruckArrivalSequence.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/OpeningVignetteOverlayUI.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/OpeningCutsceneController.cs"
             };
@@ -324,6 +325,11 @@ namespace FarmBeware.EditorTests
                 Assert.IsFalse(Regex.IsMatch(src, @"\bCamera\.main\b"), $"{runtimeFiles[i]} must not use Camera.main.");
                 Assert.IsFalse(Regex.IsMatch(src, @"\bswitch\s*\("), $"{runtimeFiles[i]} must avoid switch statements.");
                 Assert.IsFalse(Regex.IsMatch(src, @"\.material\s*[=.]"), $"{runtimeFiles[i]} must not clone materials via .material.");
+                if (src.Contains("using UnityEngine;"))
+                {
+                    Assert.IsFalse(Regex.IsMatch(src, @"\?\?"), $"{runtimeFiles[i]} must not use '??' on UnityEngine files (UNT0007).");
+                    Assert.IsFalse(Regex.IsMatch(src, @"\?\.\s*(?:GetComponent|Find|transform|gameObject)"), $"{runtimeFiles[i]} must not use '?.' on UnityEngine.Object.");
+                }
                 Assert.IsFalse(src.Contains("RemoveAllListeners()"), $"{runtimeFiles[i]} must not call RemoveAllListeners().");
             }
 
@@ -665,6 +671,50 @@ namespace FarmBeware.EditorTests
             {
                 UnityEngine.Object.DestroyImmediate(hostGo);
                 UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void TruckArrivalSequence_KinematicMath_StartToStopMonotonicDecelerationAndPauseSafe()
+        {
+            Vector3 start = OpeningTruckArrivalSequence.DefaultRoadStartPosition;
+            Vector3 stop = OpeningTruckArrivalSequence.DefaultGateStopPosition;
+            float dist = Vector3.Distance(start, stop);
+            float dur = OpeningTruckArrivalSequence.DriveInDuration;
+
+            Assert.Less(Vector3.Distance(OpeningTruckArrivalSequence.EvaluateTruckPosition(start, stop, 0f), start), 0.0001f);
+            Assert.Less(Vector3.Distance(OpeningTruckArrivalSequence.EvaluateTruckPosition(start, stop, 1f), stop), 0.0001f);
+
+            float prevX = start.x - 0.001f;
+            float prevSpeed = float.MaxValue;
+            for (int step = 0; step <= 10; step++)
+            {
+                float u = step / 10f;
+                Vector3 pos = OpeningTruckArrivalSequence.EvaluateTruckPosition(start, stop, u);
+                float speed = OpeningTruckArrivalSequence.EvaluateSpeedMetersPerSecond(u, dist, dur);
+                Assert.Greater(pos.x, prevX, $"Truck X must advance monotonically at u={u}.");
+                Assert.LessOrEqual(speed, prevSpeed, $"Truck speed must decrease monotonically at u={u}.");
+                prevX = pos.x;
+                prevSpeed = speed;
+            }
+            Assert.AreEqual(0f, OpeningTruckArrivalSequence.EvaluateSpeedMetersPerSecond(1f, dist, dur), 0.0001f);
+
+            // Pause-safe (unscaledDt == 0f freezes state without shifting truck or fade)
+            var hostGo = new GameObject("TestArrivalPauseHost");
+            try
+            {
+                var arrival = hostGo.AddComponent<OpeningTruckArrivalSequence>();
+                arrival.BeginArrival(null, null, null, null, start, stop, OpeningTruckArrivalSequence.DefaultRoadRotationEuler);
+                TruckArrivalPhase phaseBefore = arrival.Phase;
+                float speedBefore = arrival.CurrentSpeedMps;
+                arrival.TickArrival(0f, null);
+                Assert.AreEqual(phaseBefore, arrival.Phase);
+                Assert.AreEqual(speedBefore, arrival.CurrentSpeedMps, 0.0001f);
+                arrival.TeardownArrival();
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
             }
         }
 

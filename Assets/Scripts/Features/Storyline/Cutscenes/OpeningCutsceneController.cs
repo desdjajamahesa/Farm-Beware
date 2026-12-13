@@ -95,10 +95,10 @@ namespace FeaturesStoryline.Cutscenes
         private CachedServiceRef<NightDriveTreadmillStage> _stageRef;
         private CachedServiceRef<OpeningVignetteOverlayUI> _overlayRef;
         private CachedServiceRef<NightDriveAudioController> _audioRef;
+        private CachedServiceRef<OpeningTruckArrivalSequence> _arrivalRef;
 
         private float _skipHoldTimer = 0f;
         private bool _isCutscenePlaying = false;
-        private bool _hasSwitchedToGateSilenceView = false;
         private NightDrivePhase _lastObservedPhase = NightDrivePhase.Inactive;
         private int _lastObservedChoiceIndex = -1;
         private Action _onCompleteCallback;
@@ -106,6 +106,7 @@ namespace FeaturesStoryline.Cutscenes
         public OpeningNightDriveBeatModel ActiveBeatModel => _beatModel;
         public NightDriveTreadmillStage ActiveStage => _stageRef.Resolve();
         public NightDriveAudioController ActiveAudioController => _audioRef.Resolve();
+        public OpeningTruckArrivalSequence ActiveArrivalSequence => _arrivalRef.Resolve();
 
         public bool IsOpeningCutscenePlaying => _isCutscenePlaying;
         public bool IsBossFocusActive => _guard.IsBossFocusActive();
@@ -155,9 +156,12 @@ namespace FeaturesStoryline.Cutscenes
             UnwireOverlayCallbacks();
             NightDriveAudioController audioCtrl = _audioRef.Resolve();
             if (audioCtrl != null) audioCtrl.StopImmediate(restoreDayNightAmbience: true);
+            OpeningTruckArrivalSequence arrival = _arrivalRef.Resolve();
+            if (arrival != null && arrival.IsActive) arrival.TeardownArrival();
             _stageRef.Clear();
             _overlayRef.Clear();
             _audioRef.Clear();
+            _arrivalRef.Clear();
             _guard.ClearCaches();
         }
 
@@ -205,6 +209,7 @@ namespace FeaturesStoryline.Cutscenes
             _stageRef.Clear();
             _overlayRef.Clear();
             _audioRef.Clear();
+            _arrivalRef.Clear();
             _guard.ClearCaches();
 
             if (_instance == this)
@@ -240,10 +245,32 @@ namespace FeaturesStoryline.Cutscenes
             if (skipEval.Triggered) { SkipCurrentCutscene(); return; }
             if (isPauseLocked) return;
 
+            OpeningTruckArrivalSequence arrival = ResolveArrival(allowCreate: false);
+            bool holdingForDriveIn = arrival != null && arrival.IsHoldingBeat7;
+
             if (overlay != null)
             {
                 overlay.PollInputGlyphs();
-                overlay.PollGameplayInputs(_beatModel);
+                if (!holdingForDriveIn) overlay.PollGameplayInputs(_beatModel);
+            }
+
+            if (_beatModel.CurrentBeatIndex == 7)
+            {
+                if (arrival == null) arrival = ResolveArrival(allowCreate: true);
+                if (arrival != null && arrival.Phase == TruckArrivalPhase.Inactive)
+                {
+                    GameObject pObj = CutsceneCameraAndHudGuard.ResolvePlayerGameObject(
+                        _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded));
+                    arrival.BeginArrival(stage, overlay, targetCanvas, pObj,
+                        vehicleRoadStartPosition, vehicleGateStopPosition, vehicleRoadRotationEuler);
+                    holdingForDriveIn = arrival.IsHoldingBeat7;
+                }
+            }
+
+            if (holdingForDriveIn)
+            {
+                arrival.TickArrival(dt, audioCtrl);
+                return;
             }
 
             _beatModel.Tick(dt, isPauseMenuLocked: false);
@@ -260,23 +287,31 @@ namespace FeaturesStoryline.Cutscenes
                     audioCtrl.PlayGroundRumble();
                     if (stage != null) stage.TriggerHeadlightFlicker();
                 }
-                audioCtrl.TickAudio(_beatModel.CurrentBeatIndex, phase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, sideVisible, dt);
+                if (arrival == null || !arrival.IsActive)
+                {
+                    audioCtrl.TickAudio(_beatModel.CurrentBeatIndex, phase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, sideVisible, dt);
+                }
             }
             else if (_beatModel.ConsumeBeat4TeethCuePending() && stage != null)
             {
                 stage.TriggerHeadlightFlicker();
             }
 
-            if (phase == NightDrivePhase.EngineOffSilence && !_hasSwitchedToGateSilenceView)
+            if (arrival != null && arrival.IsActive)
             {
-                TransitionToGateSilenceArrival(stage, audioCtrl);
+                if (phase == NightDrivePhase.ArrivalDeceleration)
+                {
+                    _beatModel.EnterEngineOffSilenceImmediate();
+                    arrival.EnterSilenceHold(overlay, audioCtrl);
+                }
+                arrival.TickArrival(dt, audioCtrl);
             }
             else if (stage != null && stage.IsStageActive)
             {
                 stage.TickStage(_beatModel.WrappedScrollPhase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, dt, _beatModel.CurrentBeatIndex);
             }
 
-            if (overlay != null)
+            if (overlay != null && (arrival == null || arrival.Phase != TruckArrivalPhase.SilenceHold))
             {
                 overlay.SyncFromModel();
                 overlay.TickVisualPulse(dt);
@@ -313,8 +348,10 @@ namespace FeaturesStoryline.Cutscenes
             _onCompleteCallback = onComplete;
             _guard.State.TryBeginSession("OpeningCutscene");
             _isCutscenePlaying = true; // Must precede EnterVehicle so DrivingHUD stays suppressed
-            _hasSwitchedToGateSilenceView = false;
             _skipHoldTimer = 0f;
+
+            OpeningTruckArrivalSequence prevArrival = ResolveArrival(allowCreate: false);
+            if (prevArrival != null && prevArrival.IsActive) prevArrival.TeardownArrival();
 
             _guard.DismissActiveDialogueIfOpen();
             OnCutsceneStarted?.Invoke();
@@ -371,25 +408,6 @@ namespace FeaturesStoryline.Cutscenes
 
         public void RevealGameplayHUD() => SetGameplayHUDVisible(true);
 
-        private void TransitionToGateSilenceArrival(NightDriveTreadmillStage stage, NightDriveAudioController audioCtrl)
-        {
-            _hasSwitchedToGateSilenceView = true;
-            if (stage != null) stage.TeardownStage();
-            NightDriveTreadmillStage.ParkTruckAndDismount(vehicleGateStopPosition, vehicleRoadRotationEuler);
-            RepositionPlayerAtGate();
-
-            Camera cam = CameraCacheUtility.Main;
-            if (cam != null)
-            {
-                cam.orthographic = false;
-                cam.fieldOfView = 45f;
-                cam.transform.position = gateArrivalPosition + new Vector3(-3.4f, 2.3f, 4.4f);
-                cam.transform.LookAt(gateArrivalPosition + Vector3.up * 1.0f, Vector3.up);
-            }
-
-            if (audioCtrl != null) audioCtrl.TriggerIgnitionOff();
-        }
-
         private void CompleteCutscene(bool isSkipped = false)
         {
             _isCutscenePlaying = false;
@@ -430,6 +448,9 @@ namespace FeaturesStoryline.Cutscenes
             OpeningVignetteOverlayUI overlay = ResolveOverlay(allowCreate: false);
             if (overlay != null) overlay.Hide();
 
+            OpeningTruckArrivalSequence arrival = ResolveArrival(allowCreate: false);
+            if (arrival != null) arrival.TeardownArrival();
+
             NightDriveTreadmillStage stage = ResolveStage(allowCreate: false);
             if (stage != null) stage.TeardownStage();
 
@@ -442,31 +463,18 @@ namespace FeaturesStoryline.Cutscenes
             }
         }
 
-        private NightDriveTreadmillStage ResolveStage(bool allowCreate = true)
-        {
-            NightDriveTreadmillStage stage = _stageRef.Resolve();
-            if (stage != null) return stage;
-            if (!TryGetComponent(out stage) && allowCreate) stage = gameObject.AddComponent<NightDriveTreadmillStage>();
-            if (stage != null) _stageRef.Set(stage);
-            return stage;
-        }
+        private NightDriveTreadmillStage ResolveStage(bool allowCreate = true) => ResolveSubComponent(ref _stageRef, allowCreate);
+        private OpeningVignetteOverlayUI ResolveOverlay(bool allowCreate = true) => ResolveSubComponent(ref _overlayRef, allowCreate);
+        private NightDriveAudioController ResolveAudio(bool allowCreate = true) => ResolveSubComponent(ref _audioRef, allowCreate);
+        private OpeningTruckArrivalSequence ResolveArrival(bool allowCreate = true) => ResolveSubComponent(ref _arrivalRef, allowCreate);
 
-        private OpeningVignetteOverlayUI ResolveOverlay(bool allowCreate = true)
+        private T ResolveSubComponent<T>(ref CachedServiceRef<T> cache, bool allowCreate) where T : Component
         {
-            OpeningVignetteOverlayUI overlay = _overlayRef.Resolve();
-            if (overlay != null) return overlay;
-            if (!TryGetComponent(out overlay) && allowCreate) overlay = gameObject.AddComponent<OpeningVignetteOverlayUI>();
-            if (overlay != null) _overlayRef.Set(overlay);
-            return overlay;
-        }
-
-        private NightDriveAudioController ResolveAudio(bool allowCreate = true)
-        {
-            NightDriveAudioController audioCtrl = _audioRef.Resolve();
-            if (audioCtrl != null) return audioCtrl;
-            if (!TryGetComponent(out audioCtrl) && allowCreate) audioCtrl = gameObject.AddComponent<NightDriveAudioController>();
-            if (audioCtrl != null) _audioRef.Set(audioCtrl);
-            return audioCtrl;
+            T comp = cache.Resolve();
+            if (comp != null) return comp;
+            if (!TryGetComponent(out comp) && allowCreate) comp = gameObject.AddComponent<T>();
+            if (comp != null) cache.Set(comp);
+            return comp;
         }
 
         private void WireOverlayCallbacks(OpeningVignetteOverlayUI overlay)

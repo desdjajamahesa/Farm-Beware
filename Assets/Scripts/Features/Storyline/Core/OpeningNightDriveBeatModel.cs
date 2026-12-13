@@ -157,6 +157,13 @@ namespace FeaturesStoryline.Core
             _beat4TeethCharEnd = 0;
         }
 
+        public void EnterEngineOffSilenceImmediate()
+        {
+            CurrentSpeedMps = 0f;
+            _phaseTimer = 0f;
+            Phase = NightDrivePhase.EngineOffSilence;
+        }
+
         public void Tick(float rawUnscaledDeltaTime, bool isPauseMenuLocked)
         {
             if (isPauseMenuLocked || Phase == NightDrivePhase.Inactive || Phase == NightDrivePhase.Completed || rawUnscaledDeltaTime <= 0f)

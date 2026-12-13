@@ -244,23 +244,51 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(3, facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
             Assert.AreEqual(6, model.CurrentBeatIndex);
 
-            // 5. Beat 6 -> Beat 7 -> ArrivalDeceleration (1.8s) + EngineOffSilence (1.8s)
+            // 5. Beat 6 -> Bridge CrossfadeOut -> DrivingIn (real road motion) -> ParkedBeat7 -> EngineOffSilence (1.8s)
             yield return WaitRealSeconds(0.15f);
             Assert.IsTrue(model.TrySubmit()); // finish Beat 6 voices
             yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // advance to Beat 7
+            Assert.IsTrue(model.TrySubmit()); // advance to Beat 7 -> triggers OpeningTruckArrivalSequence
             Assert.AreEqual(7, model.CurrentBeatIndex);
+
+            yield return WaitUntilReal(() =>
+                ctrl.ActiveArrivalSequence != null &&
+                ctrl.ActiveArrivalSequence.Phase == TruckArrivalPhase.DrivingIn, 3.0f);
+
+            OpeningTruckArrivalSequence arrival = ctrl.ActiveArrivalSequence;
+            Assert.IsFalse(stage.IsStageActive, "Treadmill stage must tear down once road arrival begins.");
+
+            GameObject truck = GameObject.Find("OldFarmPickup_Truck");
+            Assert.IsNotNull(truck);
+            float minObservedX = float.MaxValue;
+            float maxObservedX = float.MinValue;
+            int motionFrames = 0;
+            float driveDeadline = Time.realtimeSinceStartup + 8.0f;
+            while (arrival.Phase == TruckArrivalPhase.DrivingIn && Time.realtimeSinceStartup < driveDeadline)
+            {
+                float tx = truck.transform.position.x;
+                if (tx < minObservedX) minObservedX = tx;
+                if (tx > maxObservedX) maxObservedX = tx;
+                motionFrames++;
+                yield return null;
+            }
+
+            Assert.AreEqual(TruckArrivalPhase.ParkedBeat7, arrival.Phase, "Arrival must reach ParkedBeat7 after smooth drive-in.");
+            Assert.GreaterOrEqual(motionFrames, 4, "Truck arrival must animate across multiple frames rather than teleporting.");
+            Assert.Less(minObservedX, 5.0f, $"Truck should begin near (-2.00, 0.04, 53.50); observed minX={minObservedX}.");
+            Assert.Greater(maxObservedX - minObservedX, 5.0f, $"Truck should travel smoothly forward; minX={minObservedX}, maxX={maxObservedX}.");
+            Assert.Less(Vector3.Distance(truck.transform.position, new Vector3(20.40f, 0.04f, 53.50f)), 0.25f);
 
             yield return WaitRealSeconds(0.15f);
             Assert.IsTrue(model.TrySubmit()); // finish Beat 7 voice
             yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // enter ArrivalDeceleration
-            Assert.AreEqual(NightDrivePhase.ArrivalDeceleration, model.Phase);
+            Assert.IsTrue(model.TrySubmit()); // advance -> enters EngineOffSilence / SilenceHold
 
-            // Wait through 1.8s deceleration + 1.8s silence + handoff completion while Time.timeScale == 0f
-            yield return WaitUntilReal(() => completed, 7.5f);
+            // Wait through 1.8s silence + handoff completion while Time.timeScale == 0f
+            yield return WaitUntilReal(() => completed, 5.0f);
             yield return null;
 
+            Assert.IsFalse(arrival.IsActive, "Arrival sequence must be torn down after completion.");
             AssertCleanHandoffAndTeardown(ctrl, stage, audioCtrl, facts, snap, completed, expectedChoiceId: 3);
         }
 
@@ -298,6 +326,66 @@ namespace FarmBeware.PlayModeTests
             yield return null;
 
             AssertCleanHandoffAndTeardown(ctrl, stage, audioCtrl, facts, snap, completed, expectedChoiceId: 1);
+        }
+
+        [UnityTest]
+        public IEnumerator PlayMode_NightDriveVignette_SkipMidTruckArrivalDriveIn_IdempotentTeardownAndCleanRestore()
+        {
+            yield return LoadMainSceneAndResetToDay0();
+
+            EnvironmentSnapshot snap = CaptureEnvironmentSnapshot();
+            OpeningCutsceneController ctrl = OpeningCutsceneController.Instance;
+            Assert.IsNotNull(ctrl, "OpeningCutsceneController must exist in MainScene.");
+            INarrativeFactBoard facts = ServiceLocator.Resolve<INarrativeFactBoard>();
+            Assert.IsNotNull(facts);
+
+            bool completed = false;
+            ctrl.PlayOpeningCutscene(() => completed = true);
+
+            OpeningNightDriveBeatModel model = ctrl.ActiveBeatModel;
+            NightDriveTreadmillStage stage = ctrl.ActiveStage;
+            NightDriveAudioController audioCtrl = ctrl.ActiveAudioController;
+
+            yield return WaitUntilReal(() => model.CurrentBeatIndex >= 1 && model.Phase == NightDrivePhase.TypingPrimary, 5f);
+            for (int beat = 1; beat <= 4; beat++)
+            {
+                yield return WaitRealSeconds(0.15f);
+                Assert.IsTrue(model.TrySubmit());
+                yield return WaitRealSeconds(0.15f);
+                Assert.IsTrue(model.TrySubmit());
+            }
+
+            // Beat 5: pick SubsoilSurveySlip (index 1 -> id 2)
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit());
+            Assert.IsTrue(model.TrySelectChoiceIndex(1));
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit());
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit());
+            Assert.AreEqual(6, model.CurrentBeatIndex);
+
+            // Beat 6 -> Bridge into DrivingIn
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit());
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit());
+
+            yield return WaitUntilReal(() =>
+                ctrl.ActiveArrivalSequence != null &&
+                ctrl.ActiveArrivalSequence.Phase == TruckArrivalPhase.DrivingIn &&
+                ctrl.ActiveArrivalSequence.DriveNormalizedTime >= 0.15f, 4.0f);
+
+            GameObject truck = GameObject.Find("OldFarmPickup_Truck");
+            Assert.IsNotNull(truck);
+            Assert.Less(truck.transform.position.x, 18.0f, "Truck should still be driving in before Skip is pressed.");
+
+            ctrl.SkipCurrentCutscene();
+            yield return null;
+            yield return null;
+
+            Assert.IsFalse(ctrl.ActiveArrivalSequence.IsActive, "Arrival sequence must be inactive after mid-drive-in Skip.");
+            AssertCleanHandoffAndTeardown(ctrl, stage, audioCtrl, facts, snap, completed, expectedChoiceId: 2);
         }
 
         private static IEnumerator LoadMainSceneAndResetToDay0()
