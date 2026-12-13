@@ -251,7 +251,7 @@ namespace Player
 
             if (GUILayout.Button(outfitMgr.isHatEquipped ? "Unequip Hat (Test Base Crop Timer)" : "Equip Hat (+5% Crop Growth)"))
             {
-                outfitMgr.SetHatActive(!outfitMgr.isHatEquipped);
+                outfitMgr.SetHatEquipped(!outfitMgr.isHatEquipped);
                 _lastStatus = $"Hat equipped = {outfitMgr.isHatEquipped}";
             }
 

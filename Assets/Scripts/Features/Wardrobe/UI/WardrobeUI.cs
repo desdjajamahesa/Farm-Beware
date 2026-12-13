@@ -29,6 +29,10 @@ namespace FeaturesWardrobe
         [SerializeField] private Button cancelButton;
         [SerializeField] private Button toggleHatButton;
 
+        [Header("Hat Toggle Visuals")]
+        [SerializeField] private Color hatEquippedColor = new Color(0.24f, 0.50f, 0.28f, 1f);
+        [SerializeField] private Color hatUnequippedColor = new Color(0.20f, 0.20f, 0.25f, 1f);
+
         private List<ItemSlot> itemSlots = new List<ItemSlot>();
         private OutfitData initialOutfit;
         private bool initialHatEquipped = true;
@@ -36,6 +40,7 @@ namespace FeaturesWardrobe
         private bool previewHatEquipped = true;
         private bool isSaved = false;
 
+        public bool PreviewHatEquipped => previewHatEquipped;
         public System.Action OnWardrobeClosed;
 
         private void Awake()
@@ -48,11 +53,16 @@ namespace FeaturesWardrobe
         {
             WireActionButtons();
             CreateToggleHatButtonIfMissing();
+            UpdateToggleHatButtonVisual();
         }
 
         private void CreateToggleHatButtonIfMissing()
         {
-            if (toggleHatButton != null) return;
+            if (toggleHatButton != null)
+            {
+                UpdateToggleHatButtonVisual();
+                return;
+            }
             var toggleHatBtnTransform = transform.Find("ToggleHatButton");
             if (toggleHatBtnTransform == null)
             {
@@ -72,9 +82,9 @@ namespace FeaturesWardrobe
                         toggleHatBtnRect.sizeDelta = cancelBtnRect.sizeDelta;
                     }
                     var tmp = toggleHatBtnGO.GetComponentInChildren<TMPro.TextMeshProUGUI>();
-                    if (tmp != null) tmp.text = "Toggle Hat";
+                    if (tmp != null) tmp.text = "Straw Hat: Equipped";
                     var txt = toggleHatBtnGO.GetComponentInChildren<Text>();
-                    if (txt != null) txt.text = "Toggle Hat";
+                    if (txt != null) txt.text = "Straw Hat: Equipped";
                     var btn = toggleHatBtnGO.GetComponent<Button>();
                     if (btn != null)
                     {
@@ -84,12 +94,14 @@ namespace FeaturesWardrobe
                     }
                 }
             }
+            UpdateToggleHatButtonVisual();
         }
 
         private void OnEnable()
         {
             CaptureInitialState();
             WireActionButtons();
+            UpdateToggleHatButtonVisual();
             RefreshItemGrid();
         }
 
@@ -101,10 +113,19 @@ namespace FeaturesWardrobe
             }
         }
 
+        private PlayerOutfit ResolvePlayerOutfit()
+        {
+            if (WardrobeManager.Instance != null && WardrobeManager.Instance.PlayerOutfitProp != null)
+                return WardrobeManager.Instance.PlayerOutfitProp;
+            if (PlayerOutfit.Instance != null)
+                return PlayerOutfit.Instance;
+            return FindFirstObjectByType<PlayerOutfit>(FindObjectsInactive.Include);
+        }
+
         private void CaptureInitialState()
         {
             isSaved = false;
-            var po = PlayerOutfit.Instance;
+            var po = ResolvePlayerOutfit();
             if (po != null)
             {
                 initialOutfit = po.CurrentOutfit;
@@ -116,17 +137,18 @@ namespace FeaturesWardrobe
 
         private void RevertToInitialState()
         {
-            var po = PlayerOutfit.Instance;
+            var po = ResolvePlayerOutfit();
             if (po != null)
             {
                 po.currentOutfit = initialOutfit;
-                po.isHatEquipped = initialHatEquipped;
                 if (initialOutfit != null)
                 {
                     po.ApplyOutfit(initialOutfit);
                 }
-                po.SetHatActive(initialHatEquipped);
+                po.SetHatEquipped(initialHatEquipped, save: false);
+                previewHatEquipped = initialHatEquipped;
             }
+            UpdateToggleHatButtonVisual();
         }
 
         private void InitializeReferences()
@@ -181,13 +203,12 @@ namespace FeaturesWardrobe
 
         private void OnSaveClicked()
         {
-            var po = PlayerOutfit.Instance;
+            var po = ResolvePlayerOutfit();
             if (po != null)
             {
                 po.currentOutfit = previewOutfit != null ? previewOutfit : initialOutfit;
-                po.isHatEquipped = previewHatEquipped;
                 po.ApplyOutfit(po.currentOutfit);
-                po.SetHatActive(po.isHatEquipped);
+                po.SetHatEquipped(previewHatEquipped, save: false);
                 po.SaveWardrobe();
             }
             isSaved = true;
@@ -208,19 +229,7 @@ namespace FeaturesWardrobe
 
         public void RefreshItemGrid()
         {
-            PlayerOutfit playerOutfit = null;
-            if (WardrobeManager.Instance != null)
-            {
-                playerOutfit = WardrobeManager.Instance.PlayerOutfitProp;
-            }
-            if (playerOutfit == null)
-            {
-                playerOutfit = PlayerOutfit.Instance;
-            }
-            if (playerOutfit == null)
-            {
-                playerOutfit = FindFirstObjectByType<PlayerOutfit>(FindObjectsInactive.Include);
-            }
+            PlayerOutfit playerOutfit = ResolvePlayerOutfit();
 
             if (itemGridContent == null)
             {
@@ -323,7 +332,7 @@ namespace FeaturesWardrobe
                     btn.onClick.RemoveAllListeners();
                     btn.onClick.AddListener(() =>
                     {
-                        var po = PlayerOutfit.Instance;
+                        var po = ResolvePlayerOutfit();
                         if (po != null)
                         {
                             previewOutfit = capturedOutfit;
@@ -382,10 +391,38 @@ namespace FeaturesWardrobe
 
         private void OnToggleHatClicked()
         {
-            var po = PlayerOutfit.Instance;
-            if (po == null) return;
             previewHatEquipped = !previewHatEquipped;
-            po.SetHatActive(previewHatEquipped);
+            var po = ResolvePlayerOutfit();
+            if (po != null)
+            {
+                po.SetHatActive(previewHatEquipped);
+            }
+            UpdateToggleHatButtonVisual();
+        }
+
+        private void UpdateToggleHatButtonVisual()
+        {
+            if (toggleHatButton == null) return;
+
+            string label = previewHatEquipped ? "Straw Hat: Equipped" : "Straw Hat: Unequipped";
+            var tmp = toggleHatButton.GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
+            if (tmp != null)
+            {
+                tmp.text = label;
+            }
+            else
+            {
+                var txt = toggleHatButton.GetComponentInChildren<Text>(true);
+                if (txt != null)
+                {
+                    txt.text = label;
+                }
+            }
+
+            if (toggleHatButton.gameObject.TryGetComponent<Image>(out Image btnImg))
+            {
+                btnImg.color = previewHatEquipped ? hatEquippedColor : hatUnequippedColor;
+            }
         }
 
         private void OnDestroy()

@@ -41,9 +41,11 @@ namespace FeaturesWardrobe
         private bool previewingDefault;
 
         private SkinnedMeshRenderer[] characterRenderers;
+        private Transform _cachedHatTransform;
 
         public event System.Action<OutfitData> OnOutfitChanged;
         public event System.Action<OutfitData> OnPreviewChanged;
+        public event System.Action<bool> OnHatChanged;
 
         public OutfitData CurrentOutfit => currentOutfit;
         public OutfitData PreviewOutfit => previewOutfit;
@@ -149,6 +151,7 @@ namespace FeaturesWardrobe
 
         private void CacheCharacterRenderers()
         {
+            _cachedHatTransform = null;
             if (characterModel != null)
                 characterRenderers = characterModel.GetComponentsInChildren<SkinnedMeshRenderer>(true);
         }
@@ -180,6 +183,7 @@ namespace FeaturesWardrobe
             previewOutfit = null;
             previewingDefault = false;
             ApplyOutfit(currentOutfit);
+            SetHatActive(isHatEquipped);
             OnOutfitChanged?.Invoke(currentOutfit);
         }
 
@@ -210,13 +214,24 @@ namespace FeaturesWardrobe
             if (outfit == null || !unlockedOutfits.Contains(outfit)) return;
             currentOutfit = outfit;
             ApplyOutfit(currentOutfit);
+            SetHatActive(isHatEquipped);
             OnOutfitChanged?.Invoke(currentOutfit);
+        }
+
+        public void SetHatEquipped(bool equipped, bool save = false)
+        {
+            isHatEquipped = equipped;
+            SetHatActive(equipped);
+            if (save)
+            {
+                SaveWardrobe();
+            }
+            OnHatChanged?.Invoke(isHatEquipped);
         }
 
         public void ToggleHat()
         {
-            isHatEquipped = !isHatEquipped;
-            SetHatActive(isHatEquipped);
+            SetHatEquipped(!isHatEquipped, save: false);
         }
 
         #region Save/Load
@@ -420,13 +435,22 @@ namespace FeaturesWardrobe
             var root = characterModel != null ? characterModel : FindCharacterModel();
             if (root == null) return;
 
-            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            if (_cachedHatTransform == null || !_cachedHatTransform.IsChildOf(root.transform))
             {
-                if (t.name == "hat")
+                _cachedHatTransform = null;
+                foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 {
-                    t.gameObject.SetActive(active);
-                    return;
+                    if (t != null && t.name == "hat")
+                    {
+                        _cachedHatTransform = t;
+                        break;
+                    }
                 }
+            }
+
+            if (_cachedHatTransform != null)
+            {
+                _cachedHatTransform.gameObject.SetActive(active);
             }
         }
 

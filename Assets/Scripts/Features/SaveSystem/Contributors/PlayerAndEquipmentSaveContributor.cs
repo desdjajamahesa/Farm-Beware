@@ -370,7 +370,7 @@ namespace FeaturesSaveSystem.Contributors
                     outfit.EquipOutfit(loaded);
                 }
             }
-            outfit.SetHatActive(data.isHatEquipped);
+            outfit.SetHatEquipped(data.isHatEquipped);
         }
     }
 }

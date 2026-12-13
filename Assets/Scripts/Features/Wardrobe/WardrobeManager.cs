@@ -166,19 +166,10 @@ namespace FeaturesWardrobe
             if (playerOutfit != null && playerOutfit.currentOutfit != null)
             {
                 playerOutfit.ApplyOutfit(playerOutfit.currentOutfit);
-                // Direct hat toggle — no OutfitMeshSwapper dependency.
-                var player = GameObject.Find("Player");
-                if (player != null)
-                {
-                    foreach (var t in player.GetComponentsInChildren<Transform>(true))
-                    {
-                        if (t.name == "hat")
-                        {
-                            t.gameObject.SetActive(playerOutfit.isHatEquipped);
-                            break;
-                        }
-                    }
-                }
+            }
+            if (playerOutfit != null)
+            {
+                playerOutfit.SetHatActive(playerOutfit.isHatEquipped);
             }
 
             // --- FIX: Initialize currentOutfit before UI is built ---
