@@ -3,7 +3,6 @@
     "rootNamespace": "FeaturesCamera",
     "references": [
         "FarmBeware.Core.Runtime",
-        "FarmBeware.Rendering.Runtime",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

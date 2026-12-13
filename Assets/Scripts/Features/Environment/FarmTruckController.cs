@@ -1,5 +1,4 @@
 using UnityEngine;
-using FeaturesInteraction;
 using FeaturesTime;
 
 namespace FeaturesEnvironment

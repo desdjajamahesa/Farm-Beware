@@ -1,5 +1,6 @@
-using System;
 using UnityEngine;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -9,6 +10,7 @@ using FeaturesTime;
 using FeaturesTime.Atmosphere;
 using FeaturesCombat;
 using FeaturesFarming;
+#endif
 
 namespace FarmBeware.Features.Storyline.Sandbox
 {
@@ -47,6 +49,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
         #endregion
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         #region Telemetry Fields (Zero-GC Caching)
 
         private float _fpsAccumulator;
@@ -104,7 +107,7 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
         private void PollKeyboardHotkeys()
         {
-#if (UNITY_EDITOR || DEVELOPMENT_BUILD) && ENABLE_INPUT_SYSTEM
+#if ENABLE_INPUT_SYSTEM
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
 
@@ -286,9 +289,19 @@ namespace FarmBeware.Features.Storyline.Sandbox
                 ? NightBrawlManager.Instance.CalculateRandomSpawnPoint()
                 : new Vector3(21.9f, 0.08f, 64.6f);
 
-            EnemyBase enemy = EnemyObjectPool.Instance != null
-                ? EnemyObjectPool.Instance.Spawn(type, spawnPos)
-                : EnemyPrefabFactory.CreateEnemy(type, spawnPos)?.GetComponent<EnemyBase>();
+            EnemyBase enemy = null;
+            if (EnemyObjectPool.Instance != null)
+            {
+                enemy = EnemyObjectPool.Instance.Spawn(type, spawnPos);
+            }
+            else
+            {
+                GameObject spawnedObj = EnemyPrefabFactory.CreateEnemy(type, spawnPos);
+                if (spawnedObj != null)
+                {
+                    enemy = spawnedObj.GetComponent<EnemyBase>();
+                }
+            }
 
             if (enemy != null && NightBrawlManager.Instance != null)
             {
@@ -430,7 +443,10 @@ namespace FarmBeware.Features.Storyline.Sandbox
                 PlantWaterer.Instance.RefillWater(-1f);
             }
 
-            var waterService = player.GetComponent<IWaterService>() ?? ServiceLocator.Resolve<IWaterService>();
+            if (!player.TryGetComponent<IWaterService>(out var waterService))
+            {
+                waterService = ServiceLocator.Resolve<IWaterService>();
+            }
             if (waterService != null)
             {
                 waterService.RefillWater(100f);
@@ -498,7 +514,6 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
         private void OnGUI()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!showDashboard)
             {
                 if (GUI.Button(new Rect(20f, 20f, 140f, 28f), "Open QA Debug (F1)"))
@@ -510,7 +525,6 @@ namespace FarmBeware.Features.Storyline.Sandbox
 
             InitializeStyles();
             windowRect = GUI.Window(99201, windowRect, DrawDashboardWindow, "Storyline Sandbox QA Debugger (F1)");
-#endif
         }
 
         private void DrawDashboardWindow(int windowId)
@@ -691,5 +705,6 @@ namespace FarmBeware.Features.Storyline.Sandbox
         }
 
         #endregion
+#endif
     }
 }
