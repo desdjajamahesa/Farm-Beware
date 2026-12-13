@@ -3,7 +3,9 @@ using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.AI;
 using FarmBeware.Core.Runtime;
+using FeaturesCamera;
 using FeaturesStoryline.Core;
+using FeaturesTime.Atmosphere;
 
 namespace FeaturesStoryline.Cutscenes
 {
@@ -52,6 +54,10 @@ namespace FeaturesStoryline.Cutscenes
 
         private readonly Light[] _headlights = new Light[4];
         private readonly float[] _headlightBaseIntensities = new float[4];
+        private readonly float[] _headlightStageIntensities = new float[4];
+        private readonly float[] _headlightBaseRanges = new float[4];
+        private readonly float[] _headlightBaseSpotAngles = new float[4];
+        private readonly Quaternion[] _headlightBaseLocalRots = new Quaternion[4];
         private int _headlightCount;
         private Light _fallbackHeadlightLeft;
         private Light _fallbackHeadlightRight;
@@ -62,6 +68,9 @@ namespace FeaturesStoryline.Cutscenes
 
         private GameObject _truckObj;
         private IVehicleActor _truckVehicle;
+        private Behaviour _truckVehicleBehaviour;
+        private bool _prevVehicleBehaviourEnabled;
+        private bool _hasVehicleBehaviourSnapshot;
         private Rigidbody _truckRb;
         private NavMeshObstacle _truckNavObstacle;
         private bool _hasTruckPhysicsSnapshot;
@@ -70,6 +79,10 @@ namespace FeaturesStoryline.Cutscenes
         private RigidbodyInterpolation _prevTruckInterpolation;
         private bool _prevTruckNavEnabled;
         private bool _prevTruckNavCarving;
+
+        private Behaviour _isoCamBehaviour;
+        private bool _prevIsoCamEnabled;
+        private bool _hasIsoCamSnapshot;
 
         private Transform _visualBodyRoot;
         private Vector3 _bodyBaseLocalPos;
@@ -97,6 +110,11 @@ namespace FeaturesStoryline.Cutscenes
         private float _prevDirLightIntensity;
         private Quaternion _prevDirLightRot;
         private bool _prevDirLightEnabled;
+        private DayNightLightingController _dayNightLighting;
+        private Features.Time.Atmosphere.LightingAndAtmosphereDirector _atmosphereDirector;
+        private Camera _atmosphereCamera;
+        private Color _prevCamBgColor;
+        private bool _hasCamBgSnapshot;
 
         private Vector3 _wideCamBaseLocalPos;
         private Quaternion _wideCamBaseLocalRot;
@@ -148,6 +166,12 @@ namespace FeaturesStoryline.Cutscenes
         public void TickStage(float wrappedPhase, float currentSpeedMps, bool useCloseCamera, float unscaledDt, int currentBeatIndex = 0)
         {
             if (!_isStageActive) return;
+
+            Camera mainCam = CameraCacheUtility.Main;
+            if (mainCam != null && mainCam.orthographic)
+            {
+                mainCam.orthographic = false;
+            }
 
             UpdateTreadmillTransforms(wrappedPhase);
 
@@ -232,6 +256,13 @@ namespace FeaturesStoryline.Cutscenes
                     _cinemachineBrain.enabled = false;
                 }
             }
+
+            if (_hasIsoCamSnapshot && _isoCamBehaviour != null)
+            {
+                _isoCamBehaviour.enabled = _prevIsoCamEnabled;
+            }
+            _hasIsoCamSnapshot = false;
+            _isoCamBehaviour = null;
 
             if (_stageRoot != null)
             {
@@ -330,22 +361,22 @@ namespace FeaturesStoryline.Cutscenes
             _stageRoot.transform.position = StageOrigin;
             _stageRoot.transform.rotation = Quaternion.identity;
 
-            // Ground plane under the road corridor
+            // Ground plane well below road strip to avoid URP Deferred+ SSAO Z-fighting
             GameObject ground = CreateFallbackBox(
                 "NightGroundBed",
                 _stageRoot.transform,
-                new Vector3(0f, -0.15f, 0f),
+                new Vector3(0f, -0.25f, 0f),
                 new Vector3(LoopSpanMeters + 16f, 0.30f, 44f),
-                new Color(0.03f, 0.04f, 0.05f, 1f));
+                new Color(0.14f, 0.16f, 0.13f, 1f));
             ground.isStatic = false;
 
-            // Road surface strip
+            // Road surface strip cleanly separated above ground plane (bottom -0.05, top +0.01)
             CreateFallbackBox(
                 "NightRoadStrip",
                 _stageRoot.transform,
                 new Vector3(0f, -0.02f, 0f),
-                new Vector3(LoopSpanMeters + 16f, 0.05f, 5.2f),
-                new Color(0.08f, 0.07f, 0.06f, 1f));
+                new Vector3(LoopSpanMeters + 16f, 0.06f, 5.4f),
+                new Color(0.30f, 0.26f, 0.22f, 1f));
 
             // Discover scene foliage templates (zero Editor-only API usage)
             GameObject pineTemplate = null;
@@ -365,13 +396,12 @@ namespace FeaturesStoryline.Cutscenes
                 CreateGuardrailPostPair(offset, -3.2f);
             }
 
-            // Layer B: 16 midground pines/oaks/bushes flanking the corridor
+            // Layer B: 16 midground pines/oaks/bushes on the far side of the road (never clipping camera behind Z < 0)
             const int midgroundCount = 16;
             for (int i = 0; i < midgroundCount; i++)
             {
                 float offset = (i + 0.35f) * (LoopSpanMeters / midgroundCount);
-                bool farSide = (i % 2) == 0;
-                float z = farSide ? (7.2f + (i % 4) * 1.9f) : (-7.5f - (i % 3) * 2.1f);
+                float z = 5.8f + (i % 4) * 2.1f;
                 float scale = 0.85f + (i % 4) * 0.14f;
 
                 GameObject template = (i % 3 == 0 && oakTemplate != null)
@@ -388,29 +418,30 @@ namespace FeaturesStoryline.Cutscenes
                 });
             }
 
-            // Layer C: 5 foreground silhouette trunks passing between camera and truck
+            // Layer C: 5 slim foreground silhouette trunks passing between wide camera (-8.2) and road (-4.85)
             const int foregroundCount = 5;
             for (int i = 0; i < foregroundCount; i++)
             {
                 float offset = (i + 0.15f) * (LoopSpanMeters / foregroundCount);
-                GameObject fg = SpawnPooledFoliage($"ForegroundSilhouette_{i}", pineTemplate, 1.35f, new Color(0.01f, 0.015f, 0.02f, 1f), isForegroundSilhouette: true);
+                float trunkWidth = 0.30f + (i % 3) * 0.04f;
+                GameObject fg = CreateForegroundTrunkSilhouette($"ForegroundSilhouette_{i}", trunkWidth, 9.5f, new Color(0.015f, 0.02f, 0.03f, 1f));
                 _pooledProps.Add(new PooledProp
                 {
                     Transform = fg.transform,
                     BaseOffsetX = offset,
                     LocalY = 0f,
-                    LocalZ = -4.1f - (i % 2) * 0.45f
+                    LocalZ = -4.85f - (i % 2) * 0.35f
                 });
             }
 
-            // Two Cinemachine 3.1.7 cameras
-            _wideCamBaseLocalPos = new Vector3(4.35f, 2.05f, -5.85f);
-            _wideCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.35f, 1.05f, 0.1f) - _wideCamBaseLocalPos, Vector3.up);
-            _wideVcam = CreateVcam("VCam_WideSideTracking", _wideCamBaseLocalPos, _wideCamBaseLocalRot, 40f, 20);
+            // Two Cinemachine 3.1.7 cameras framed so the pickup sits left-center and headlight beams sweep right
+            _wideCamBaseLocalPos = new Vector3(3.80f, 2.25f, -8.20f);
+            _wideCamBaseLocalRot = Quaternion.LookRotation(new Vector3(2.80f, 0.95f, 0.20f) - _wideCamBaseLocalPos, Vector3.up);
+            _wideVcam = CreateVcam("VCam_WideSideTracking", _wideCamBaseLocalPos, _wideCamBaseLocalRot, 42f, 20);
 
-            _closeCamBaseLocalPos = new Vector3(1.70f, 1.60f, -2.95f);
-            _closeCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.35f, 1.08f, 0.05f) - _closeCamBaseLocalPos, Vector3.up);
-            _closeVcam = CreateVcam("VCam_CabinThreeQuarterClose", _closeCamBaseLocalPos, _closeCamBaseLocalRot, 32f, 10);
+            _closeCamBaseLocalPos = new Vector3(1.85f, 1.62f, -3.15f);
+            _closeCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.20f, 1.08f, 0.05f) - _closeCamBaseLocalPos, Vector3.up);
+            _closeVcam = CreateVcam("VCam_CabinThreeQuarterClose", _closeCamBaseLocalPos, _closeCamBaseLocalRot, 34f, 10);
 
             BuildStageLightingAndDustMotes();
 
@@ -473,14 +504,14 @@ namespace FeaturesStoryline.Cutscenes
             var go = new GameObject(objName);
             go.transform.SetParent(_stageRoot.transform, false);
             go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.Euler(6f, 90f, 0f);
+            go.transform.localRotation = Quaternion.Euler(11f, 90f, 0f);
 
             var spot = go.AddComponent<Light>();
             spot.type = LightType.Spot;
             spot.color = new Color(1.0f, 0.94f, 0.80f, 1f);
-            spot.range = 24f;
-            spot.spotAngle = 48f;
-            spot.intensity = 4.5f;
+            spot.range = 38f;
+            spot.spotAngle = 60f;
+            spot.intensity = 34f;
             spot.shadows = LightShadows.None;
             spot.enabled = false;
             return spot;
@@ -521,7 +552,7 @@ namespace FeaturesStoryline.Cutscenes
                 {
                     if (_headlights[i] != null)
                     {
-                        _headlights[i].intensity = _headlightBaseIntensities[i] * multiplier;
+                        _headlights[i].intensity = _headlightStageIntensities[i] * multiplier;
                     }
                 }
             }
@@ -534,6 +565,9 @@ namespace FeaturesStoryline.Cutscenes
                 if (_headlights[i] != null)
                 {
                     _headlights[i].intensity = _headlightBaseIntensities[i];
+                    _headlights[i].range = _headlightBaseRanges[i];
+                    _headlights[i].spotAngle = _headlightBaseSpotAngles[i];
+                    _headlights[i].transform.localRotation = _headlightBaseLocalRots[i];
                     if (_headlights[i] == _fallbackHeadlightLeft || _headlights[i] == _fallbackHeadlightRight)
                     {
                         _headlights[i].enabled = false;
@@ -541,6 +575,10 @@ namespace FeaturesStoryline.Cutscenes
                 }
                 _headlights[i] = null;
                 _headlightBaseIntensities[i] = 0f;
+                _headlightStageIntensities[i] = 0f;
+                _headlightBaseRanges[i] = 0f;
+                _headlightBaseSpotAngles[i] = 0f;
+                _headlightBaseLocalRots[i] = Quaternion.identity;
             }
             _headlightCount = 0;
         }
@@ -572,17 +610,30 @@ namespace FeaturesStoryline.Cutscenes
             var post = CreateFallbackBox(
                 "RoadsidePost",
                 _stageRoot.transform,
-                new Vector3(0f, 0.45f, z),
+                new Vector3(0f, 0.46f, z),
                 new Vector3(0.22f, 0.90f, 0.22f),
-                new Color(0.20f, 0.15f, 0.10f, 1f));
+                new Color(0.32f, 0.25f, 0.18f, 1f));
 
             _pooledProps.Add(new PooledProp
             {
                 Transform = post.transform,
                 BaseOffsetX = offsetX,
-                LocalY = 0.45f,
+                LocalY = 0.46f,
                 LocalZ = z
             });
+        }
+
+        private GameObject CreateForegroundTrunkSilhouette(string propName, float width, float height, Color tint)
+        {
+            var root = new GameObject(propName);
+            root.transform.SetParent(_stageRoot.transform, false);
+            CreateFallbackBox(
+                "Trunk",
+                root.transform,
+                new Vector3(0f, height * 0.5f, 0f),
+                new Vector3(width, height, width),
+                tint);
+            return root;
         }
 
         private GameObject SpawnPooledFoliage(string propName, GameObject template, float scale, Color tint, bool isForegroundSilhouette)
@@ -658,7 +709,7 @@ namespace FeaturesStoryline.Cutscenes
             _fallbackLitMat.name = "NightDriveStage_SharedFallback";
             if (_fallbackLitMat.HasProperty("_Smoothness"))
             {
-                _fallbackLitMat.SetFloat("_Smoothness", 0.08f);
+                _fallbackLitMat.SetFloat("_Smoothness", 0.16f);
             }
             return _fallbackLitMat;
         }
@@ -745,6 +796,21 @@ namespace FeaturesStoryline.Cutscenes
             Camera mainCam = CameraCacheUtility.Main;
             if (mainCam != null)
             {
+                mainCam.orthographic = false;
+
+                IsometricCameraController isoCam = null;
+                if (!mainCam.TryGetComponent(out isoCam))
+                {
+                    isoCam = FindFirstObjectByType<IsometricCameraController>(FindObjectsInactive.Exclude);
+                }
+                if (isoCam != null)
+                {
+                    _isoCamBehaviour = isoCam;
+                    _prevIsoCamEnabled = isoCam.enabled;
+                    _hasIsoCamSnapshot = true;
+                    isoCam.enabled = false;
+                }
+
                 if (!mainCam.TryGetComponent(out _cinemachineBrain))
                 {
                     _cinemachineBrain = mainCam.gameObject.AddComponent<CinemachineBrain>();
@@ -784,6 +850,8 @@ namespace FeaturesStoryline.Cutscenes
         {
             _truckObj = GameObject.Find("OldFarmPickup_Truck");
             _truckVehicle = null;
+            _truckVehicleBehaviour = null;
+            _hasVehicleBehaviourSnapshot = false;
             _truckRb = null;
             _truckNavObstacle = null;
             _hasTruckPhysicsSnapshot = false;
@@ -801,8 +869,11 @@ namespace FeaturesStoryline.Cutscenes
                 _prevTruckUseGravity = _truckRb.useGravity;
                 _prevTruckInterpolation = _truckRb.interpolation;
 
-                _truckRb.linearVelocity = Vector3.zero;
-                _truckRb.angularVelocity = Vector3.zero;
+                if (!_truckRb.isKinematic)
+                {
+                    _truckRb.linearVelocity = Vector3.zero;
+                    _truckRb.angularVelocity = Vector3.zero;
+                }
                 _truckRb.isKinematic = true;
                 _truckRb.useGravity = false;
                 _truckRb.interpolation = RigidbodyInterpolation.None;
@@ -831,6 +902,23 @@ namespace FeaturesStoryline.Cutscenes
             else
             {
                 _truckObj.transform.SetPositionAndRotation(stageTruckPos, stageRot);
+            }
+
+            _truckVehicleBehaviour = _truckVehicle as Behaviour;
+            if (_truckVehicleBehaviour != null)
+            {
+                _prevVehicleBehaviourEnabled = _truckVehicleBehaviour.enabled;
+                _hasVehicleBehaviourSnapshot = true;
+                _truckVehicleBehaviour.enabled = false;
+            }
+
+            AudioSource[] truckAudioSources = _truckObj.GetComponentsInChildren<AudioSource>(true);
+            for (int i = 0; i < truckAudioSources.Length; i++)
+            {
+                if (truckAudioSources[i] != null && truckAudioSources[i].isPlaying)
+                {
+                    truckAudioSources[i].Stop();
+                }
             }
 
             _visualBodyRoot = _truckObj.transform.Find("Cabin_And_Greenhouse");
@@ -871,6 +959,16 @@ namespace FeaturesStoryline.Cutscenes
                     {
                         _headlights[_headlightCount] = l;
                         _headlightBaseIntensities[_headlightCount] = l.intensity;
+                        _headlightBaseRanges[_headlightCount] = l.range;
+                        _headlightBaseSpotAngles[_headlightCount] = l.spotAngle;
+                        _headlightBaseLocalRots[_headlightCount] = l.transform.localRotation;
+
+                        Vector3 baseEuler = l.transform.localRotation.eulerAngles;
+                        l.intensity = 34f;
+                        l.range = 38f;
+                        l.spotAngle = 60f;
+                        l.transform.localRotation = Quaternion.Euler(11f, baseEuler.y, 0f);
+                        _headlightStageIntensities[_headlightCount] = 34f;
                         _headlightCount++;
                     }
                 }
@@ -881,17 +979,25 @@ namespace FeaturesStoryline.Cutscenes
                 if (_fallbackHeadlightLeft != null)
                 {
                     _fallbackHeadlightLeft.enabled = true;
-                    _fallbackHeadlightLeft.intensity = 4.5f;
+                    _fallbackHeadlightLeft.intensity = 34f;
                     _headlights[_headlightCount] = _fallbackHeadlightLeft;
-                    _headlightBaseIntensities[_headlightCount] = 4.5f;
+                    _headlightBaseIntensities[_headlightCount] = 34f;
+                    _headlightStageIntensities[_headlightCount] = 34f;
+                    _headlightBaseRanges[_headlightCount] = _fallbackHeadlightLeft.range;
+                    _headlightBaseSpotAngles[_headlightCount] = _fallbackHeadlightLeft.spotAngle;
+                    _headlightBaseLocalRots[_headlightCount] = _fallbackHeadlightLeft.transform.localRotation;
                     _headlightCount++;
                 }
                 if (_fallbackHeadlightRight != null)
                 {
                     _fallbackHeadlightRight.enabled = true;
-                    _fallbackHeadlightRight.intensity = 4.5f;
+                    _fallbackHeadlightRight.intensity = 34f;
                     _headlights[_headlightCount] = _fallbackHeadlightRight;
-                    _headlightBaseIntensities[_headlightCount] = 4.5f;
+                    _headlightBaseIntensities[_headlightCount] = 34f;
+                    _headlightStageIntensities[_headlightCount] = 34f;
+                    _headlightBaseRanges[_headlightCount] = _fallbackHeadlightRight.range;
+                    _headlightBaseSpotAngles[_headlightCount] = _fallbackHeadlightRight.spotAngle;
+                    _headlightBaseLocalRots[_headlightCount] = _fallbackHeadlightRight.transform.localRotation;
                     _headlightCount++;
                 }
             }
@@ -916,13 +1022,23 @@ namespace FeaturesStoryline.Cutscenes
                 _wheels[i] = null;
             }
 
+            if (_hasVehicleBehaviourSnapshot && _truckVehicleBehaviour != null)
+            {
+                _truckVehicleBehaviour.enabled = _prevVehicleBehaviourEnabled;
+            }
+            _hasVehicleBehaviourSnapshot = false;
+            _truckVehicleBehaviour = null;
+
             if (_hasTruckPhysicsSnapshot && _truckRb != null)
             {
                 _truckRb.isKinematic = _prevTruckKinematic;
                 _truckRb.useGravity = _prevTruckUseGravity;
                 _truckRb.interpolation = _prevTruckInterpolation;
-                _truckRb.linearVelocity = Vector3.zero;
-                _truckRb.angularVelocity = Vector3.zero;
+                if (!_truckRb.isKinematic)
+                {
+                    _truckRb.linearVelocity = Vector3.zero;
+                    _truckRb.angularVelocity = Vector3.zero;
+                }
             }
             _hasTruckPhysicsSnapshot = false;
 
@@ -965,6 +1081,27 @@ namespace FeaturesStoryline.Cutscenes
                 _hasAtmosphereSnapshot = true;
             }
 
+            _dayNightLighting = FindFirstObjectByType<DayNightLightingController>(FindObjectsInactive.Exclude);
+            if (_dayNightLighting != null)
+            {
+                _dayNightLighting.SetCutsceneAtmosphereOverride(true);
+            }
+
+            _atmosphereDirector = Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance;
+            if (_atmosphereDirector != null)
+            {
+                _atmosphereDirector.SetCutsceneAtmosphereOverride(true);
+            }
+
+            Camera mainCam = CameraCacheUtility.Main;
+            if (mainCam != null)
+            {
+                _atmosphereCamera = mainCam;
+                _prevCamBgColor = mainCam.backgroundColor;
+                _hasCamBgSnapshot = true;
+                mainCam.backgroundColor = new Color(0.02f, 0.03f, 0.06f, 1f);
+            }
+
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.09f, 0.12f, 0.20f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.05f, 0.07f, 0.12f, 1f);
@@ -1004,6 +1141,25 @@ namespace FeaturesStoryline.Cutscenes
                 _directionalLight.intensity = _prevDirLightIntensity;
                 _directionalLight.transform.rotation = _prevDirLightRot;
                 _directionalLight.enabled = _prevDirLightEnabled;
+            }
+
+            if (_hasCamBgSnapshot && _atmosphereCamera != null)
+            {
+                _atmosphereCamera.backgroundColor = _prevCamBgColor;
+            }
+            _hasCamBgSnapshot = false;
+            _atmosphereCamera = null;
+
+            if (_dayNightLighting != null)
+            {
+                _dayNightLighting.SetCutsceneAtmosphereOverride(false);
+                _dayNightLighting = null;
+            }
+
+            if (_atmosphereDirector != null)
+            {
+                _atmosphereDirector.SetCutsceneAtmosphereOverride(false);
+                _atmosphereDirector = null;
             }
 
             _hasAtmosphereSnapshot = false;

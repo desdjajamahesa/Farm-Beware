@@ -181,7 +181,8 @@ namespace FeaturesStoryline.Cutscenes
                 clearSubtitle: false,
                 explicitCanvas: targetCanvas,
                 enforceDay0Suppression: true,
-                fallbackGlobalFind: false);
+                fallbackGlobalFind: false,
+                allowSceneSearch: false);
 
             EnsureFadeCleared();
             OnCutsceneEnded?.Invoke();

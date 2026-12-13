@@ -1,4 +1,5 @@
 using System.Collections;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 
 namespace FeaturesTime.Atmosphere
@@ -60,6 +61,19 @@ namespace FeaturesTime.Atmosphere
 
         private Camera mainCamera;
         private Coroutine transitionCoroutine;
+        private bool _isCutsceneAtmosphereOverridden;
+
+        public bool IsCutsceneAtmosphereOverridden => _isCutsceneAtmosphereOverridden;
+
+        public void SetCutsceneAtmosphereOverride(bool active)
+        {
+            _isCutsceneAtmosphereOverridden = active;
+            if (active && transitionCoroutine != null)
+            {
+                StopCoroutine(transitionCoroutine);
+                transitionCoroutine = null;
+            }
+        }
 
         private void Awake()
         {
@@ -75,13 +89,15 @@ namespace FeaturesTime.Atmosphere
                 }
             }
 
-            mainCamera = Camera.main;
+            mainCamera = CameraCacheUtility.Main;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.fogMode = FogMode.Linear;
         }
 
         private void Start()
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             // If centralized director is managing lighting, yield control entirely
             if (LightingAndAtmosphereDirector.Instance != null)
             {
@@ -122,6 +138,8 @@ namespace FeaturesTime.Atmosphere
 
         private void HandlePhaseChanged(TimeManager.DayPhase newPhase)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             // If centralized director is managing lighting, yield control to prevent race conditions
             if (LightingAndAtmosphereDirector.Instance != null)
             {
@@ -169,7 +187,7 @@ namespace FeaturesTime.Atmosphere
             float startFogStart = RenderSettings.fogStartDistance;
             float startFogEnd = RenderSettings.fogEndDistance;
 
-            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null) mainCamera = CameraCacheUtility.Main;
             Color startCamBg = mainCamera != null ? mainCamera.backgroundColor : targetCamBg;
             float targetCamOrtho = isNight ? nightCameraOrthoSize : dayCameraOrthoSize;
             float startCamOrtho = mainCamera != null ? mainCamera.orthographicSize : targetCamOrtho;
@@ -237,6 +255,8 @@ namespace FeaturesTime.Atmosphere
 
         public void ApplyPresetInstant(TimeManager.DayPhase phase)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             // Safe Proxy: Delegate to Centralized Director if available
             if (LightingAndAtmosphereDirector.Instance != null)
             {
@@ -269,7 +289,7 @@ namespace FeaturesTime.Atmosphere
             RenderSettings.fogStartDistance = isNight ? nightFogStart : dayFogStart;
             RenderSettings.fogEndDistance = isNight ? nightFogEnd : dayFogEnd;
 
-            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null) mainCamera = CameraCacheUtility.Main;
             if (mainCamera != null)
             {
                 mainCamera.backgroundColor = isNight ? nightCameraBackground : dayCameraBackground;

@@ -562,6 +562,112 @@ namespace FarmBeware.EditorTests
             }
         }
 
+        [Test]
+        public void CutsceneGuard_TeardownWithoutSceneSearch_RestoresCachedPanelsWithZeroAssertions()
+        {
+            var logs = new List<string>();
+            void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Assert || type == LogType.Error || type == LogType.Exception)
+                {
+                    logs.Add($"[{type}] {condition}");
+                }
+            }
+
+            var canvasGo = new GameObject("TestGuardCanvas", typeof(Canvas));
+            var hotbarPanel = new GameObject("HUD_HotbarPanel");
+            hotbarPanel.transform.SetParent(canvasGo.transform, false);
+            hotbarPanel.SetActive(true);
+
+            var guard = new CutsceneCameraAndHudGuard();
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                Canvas canvas = canvasGo.GetComponent<Canvas>();
+
+                Assert.IsTrue(guard.State.TryBeginSession("TestCutsceneLock"));
+                guard.SetGameplayHudVisible(false, explicitCanvas: canvas, enforceDay0Suppression: false, fallbackGlobalFind: false);
+                Assert.IsFalse(hotbarPanel.activeSelf);
+
+                // Restore on non-Day0 suppression with allowSceneSearch = false restores cached list cleanly
+                guard.ExecuteIdempotentTeardown(
+                    forceWhenInactive: true,
+                    cleanupActors: null,
+                    releaseLocks: null,
+                    restoreClipPlanes: false,
+                    clearSubtitle: false,
+                    explicitCanvas: canvas,
+                    enforceDay0Suppression: false,
+                    fallbackGlobalFind: false,
+                    allowSceneSearch: false);
+                Assert.IsTrue(hotbarPanel.activeSelf, "Cached HUD panel must be restored even when allowSceneSearch == false.");
+
+                // Re-arm and test Day 0 suppression teardown without explicit canvas (OnDisable / quit path)
+                Assert.IsTrue(guard.State.TryBeginSession("TestCutsceneLock"));
+                guard.SetGameplayHudVisible(false, explicitCanvas: canvas, enforceDay0Suppression: false, fallbackGlobalFind: false);
+                guard.ExecuteIdempotentTeardown(
+                    forceWhenInactive: true,
+                    cleanupActors: null,
+                    releaseLocks: null,
+                    restoreClipPlanes: false,
+                    clearSubtitle: false,
+                    explicitCanvas: null,
+                    enforceDay0Suppression: true,
+                    fallbackGlobalFind: false,
+                    allowSceneSearch: false);
+
+                Assert.IsEmpty(logs, "Teardown with allowSceneSearch=false must emit zero assertions or errors:\n" + string.Join("\n", logs));
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+                guard.ClearCaches();
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void OverlayUI_Beat1State_SkipGaugeHiddenAndChoicePanelInactive()
+        {
+            var canvasGo = new GameObject("TestBeat1OverlayCanvas", typeof(Canvas));
+            var hostGo = new GameObject("TestBeat1OverlayHost");
+            try
+            {
+                Canvas canvas = canvasGo.GetComponent<Canvas>();
+                OpeningVignetteOverlayUI overlay = hostGo.AddComponent<OpeningVignetteOverlayUI>();
+                var model = new OpeningNightDriveBeatModel();
+                model.Begin();
+
+                overlay.BindModel(model, canvas);
+                overlay.Show(canvas);
+
+                // Advance past ColdOpenRoll (2.2s) into Beat 1 TypingPrimary
+                model.Tick(2.3f, isPauseMenuLocked: false);
+                overlay.SyncFromModel();
+
+                Assert.AreEqual(1, model.CurrentBeatIndex);
+                Assert.AreEqual(NightDrivePhase.TypingPrimary, model.Phase);
+                Assert.AreEqual(0f, overlay.SkipFillAmount, 0.0001f);
+                Assert.IsNotNull(overlay.SkipFillImage);
+                Assert.IsNotNull(overlay.SkipFillImage.sprite, "SkipRingFill must use a valid cached sprite (no null-sprite solid box).");
+                Assert.IsFalse(overlay.SkipFillImage.enabled, "SkipRingFill must remain disabled when hold progress is 0.");
+                Assert.IsNotNull(overlay.ChoicePanelRoot);
+                Assert.IsFalse(overlay.ChoicePanelRoot.activeSelf, "Beat 5 KeepsakeChoicePanel must remain inactive on Beat 1.");
+
+                overlay.UpdateSkipProgress(0.5f);
+                Assert.IsTrue(overlay.SkipFillImage.enabled);
+                Assert.AreEqual(0.5f, overlay.SkipFillAmount, 0.001f);
+
+                overlay.UpdateSkipProgress(0f);
+                Assert.IsFalse(overlay.SkipFillImage.enabled);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
         private static void AssertNoForbiddenLore(string text, string label)
         {
             if (string.IsNullOrEmpty(text)) return;

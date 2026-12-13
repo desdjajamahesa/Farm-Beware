@@ -11,6 +11,7 @@ using FeaturesStoryline;
 using FeaturesStoryline.Core;
 using FeaturesStoryline.Cutscenes;
 using FeaturesTime;
+using FeaturesTime.Atmosphere;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -49,6 +50,13 @@ namespace FarmBeware.PlayModeTests
             public Rigidbody TruckRb;
             public bool TruckKinematic;
             public bool TruckUseGravity;
+            public ArcadeVehicleController TruckVehicle;
+            public bool TruckVehicleWasEnabled;
+            public Light[] TruckSpotlights;
+            public float[] SpotIntensities;
+            public float[] SpotRanges;
+            public float[] SpotAngles;
+            public Quaternion[] SpotLocalRotations;
         }
 
         [UnitySetUp]
@@ -94,6 +102,11 @@ namespace FarmBeware.PlayModeTests
                 Night1CutsceneController.Instance.IsNight1CutscenePlaying)
             {
                 Night1CutsceneController.Instance.SkipCurrentCutscene();
+            }
+
+            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            {
+                DayTransitionUI.Instance.CancelTransition();
             }
 
             UIModalHelper.ClearAllPauseLocks();
@@ -158,6 +171,27 @@ namespace FarmBeware.PlayModeTests
             yield return WaitUntilReal(() => model.CurrentBeatIndex >= 1 && model.Phase == NightDrivePhase.TypingPrimary, 5f);
             Assert.AreEqual(1, model.CurrentBeatIndex);
             Assert.AreEqual(NightDrivePhase.TypingPrimary, model.Phase);
+
+            // Live Beat 1 stage, UI gauge, and lighting/vehicle isolation checks
+            OpeningVignetteOverlayUI overlay = UnityEngine.Object.FindFirstObjectByType<OpeningVignetteOverlayUI>();
+            Assert.IsNotNull(overlay, "OpeningVignetteOverlayUI must exist during Beat 1.");
+            Assert.AreEqual(0f, overlay.SkipFillAmount, 0.0001f);
+            Assert.IsNotNull(overlay.SkipFillImage);
+            Assert.IsNotNull(overlay.SkipFillImage.sprite);
+            Assert.IsFalse(overlay.SkipFillImage.enabled);
+            Assert.IsNotNull(overlay.ChoicePanelRoot);
+            Assert.IsFalse(overlay.ChoicePanelRoot.activeSelf);
+
+            Assert.IsTrue(snap.TruckVehicle == null || !snap.TruckVehicle.enabled, "ArcadeVehicleController must be suspended during stage.");
+            DayNightLightingController dnlc = UnityEngine.Object.FindFirstObjectByType<DayNightLightingController>(FindObjectsInactive.Exclude);
+            Assert.IsTrue(dnlc == null || dnlc.IsCutsceneAtmosphereOverridden, "DayNightLightingController override must be active during stage.");
+            Assert.IsTrue(LightingAndAtmosphereDirector.Instance == null ||
+                          LightingAndAtmosphereDirector.Instance.IsCutsceneAtmosphereOverridden,
+                          "LightingAndAtmosphereDirector override must be active during stage.");
+            Camera beat1Cam = CameraCacheUtility.Main;
+            Assert.IsNotNull(beat1Cam);
+            Assert.IsFalse(beat1Cam.orthographic, "Cutscene camera must remain perspective during Beat 1.");
+            AssertNoStrayActiveGraphicsAtBeat1(overlay);
 
             // 2. Two-press Submit rule during Beat 1 typing: 1st completes voice, 2nd advances to Beat 2
             yield return WaitRealSeconds(0.15f);
@@ -288,6 +322,11 @@ namespace FarmBeware.PlayModeTests
                 yield return null;
             }
 
+            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            {
+                DayTransitionUI.Instance.CancelTransition();
+            }
+
             if (StorylineManager.Instance != null)
             {
                 StorylineManager.Instance.ResetStorylineState();
@@ -351,6 +390,36 @@ namespace FarmBeware.PlayModeTests
                 snap.TruckRb = rb;
                 snap.TruckKinematic = rb.isKinematic;
                 snap.TruckUseGravity = rb.useGravity;
+            }
+            if (truck != null && truck.TryGetComponent<ArcadeVehicleController>(out var avc))
+            {
+                snap.TruckVehicle = avc;
+                snap.TruckVehicleWasEnabled = avc.enabled;
+            }
+            if (truck != null)
+            {
+                Light[] truckLights = truck.GetComponentsInChildren<Light>(true);
+                var spots = new List<Light>(4);
+                for (int i = 0; i < truckLights.Length; i++)
+                {
+                    if (truckLights[i] != null && truckLights[i].type == LightType.Spot)
+                    {
+                        spots.Add(truckLights[i]);
+                    }
+                }
+                snap.TruckSpotlights = spots.ToArray();
+                snap.SpotIntensities = new float[snap.TruckSpotlights.Length];
+                snap.SpotRanges = new float[snap.TruckSpotlights.Length];
+                snap.SpotAngles = new float[snap.TruckSpotlights.Length];
+                snap.SpotLocalRotations = new Quaternion[snap.TruckSpotlights.Length];
+                for (int i = 0; i < snap.TruckSpotlights.Length; i++)
+                {
+                    Light s = snap.TruckSpotlights[i];
+                    snap.SpotIntensities[i] = s.intensity;
+                    snap.SpotRanges[i] = s.range;
+                    snap.SpotAngles[i] = s.spotAngle;
+                    snap.SpotLocalRotations[i] = s.transform.localRotation;
+                }
             }
 
             return snap;
@@ -419,7 +488,29 @@ namespace FarmBeware.PlayModeTests
                     Assert.AreEqual(snap.TruckKinematic, snap.TruckRb.isKinematic, "Truck Rigidbody.isKinematic must be restored.");
                     Assert.AreEqual(snap.TruckUseGravity, snap.TruckRb.useGravity, "Truck Rigidbody.useGravity must be restored.");
                 }
+                if (snap.TruckVehicle != null)
+                {
+                    Assert.AreEqual(snap.TruckVehicleWasEnabled, snap.TruckVehicle.enabled, "ArcadeVehicleController.enabled must be restored.");
+                }
+                if (snap.TruckSpotlights != null)
+                {
+                    for (int i = 0; i < snap.TruckSpotlights.Length; i++)
+                    {
+                        Light s = snap.TruckSpotlights[i];
+                        if (s == null) continue;
+                        Assert.AreEqual(snap.SpotIntensities[i], s.intensity, 0.02f, $"Spotlight {s.name} intensity mismatch");
+                        Assert.AreEqual(snap.SpotRanges[i], s.range, 0.02f, $"Spotlight {s.name} range mismatch");
+                        Assert.AreEqual(snap.SpotAngles[i], s.spotAngle, 0.02f, $"Spotlight {s.name} spotAngle mismatch");
+                        Assert.Less(Quaternion.Angle(snap.SpotLocalRotations[i], s.transform.localRotation), 0.1f, $"Spotlight {s.name} rotation mismatch");
+                    }
+                }
             }
+
+            DayNightLightingController dnlc = UnityEngine.Object.FindFirstObjectByType<DayNightLightingController>(FindObjectsInactive.Exclude);
+            Assert.IsTrue(dnlc == null || !dnlc.IsCutsceneAtmosphereOverridden, "DayNightLightingController override must be cleared after handoff.");
+            Assert.IsTrue(LightingAndAtmosphereDirector.Instance == null ||
+                          !LightingAndAtmosphereDirector.Instance.IsCutsceneAtmosphereOverridden,
+                          "LightingAndAtmosphereDirector override must be cleared after handoff.");
 
             // Player outside gate
             GameObject player = GameObject.FindWithTag("Player");
@@ -447,6 +538,45 @@ namespace FarmBeware.PlayModeTests
             Assert.IsTrue(audioCtrl == null || audioCtrl.AreAllSourcesStopped, "All NightDriveAudioController sources must stop cleanly on completion.");
 
             Assert.IsEmpty(_unexpectedErrorLogs, "Unexpected errors during NightDrive PlayMode test:\n" + string.Join("\n", _unexpectedErrorLogs));
+        }
+
+        private static void AssertNoStrayActiveGraphicsAtBeat1(OpeningVignetteOverlayUI overlay)
+        {
+            Graphic[] graphics = UnityEngine.Object.FindObjectsByType<Graphic>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            Transform overlayTr = overlay != null && overlay.OverlayRoot != null ? overlay.OverlayRoot.transform : null;
+            var stray = new List<string>();
+
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                Graphic g = graphics[i];
+                if (g == null || !g.enabled || g.color.a < 0.02f) continue;
+                if (overlayTr != null && g.transform.IsChildOf(overlayTr)) continue;
+
+                Canvas parentCanvas = g.canvas;
+                if (parentCanvas != null && (!parentCanvas.enabled || !parentCanvas.gameObject.activeInHierarchy)) continue;
+                if (g.TryGetComponent<CanvasGroup>(out var selfCg) && selfCg.alpha < 0.02f) continue;
+
+                bool ancestorGroupHidden = false;
+                Transform cursor = g.transform.parent;
+                while (cursor != null)
+                {
+                    if (cursor.TryGetComponent<CanvasGroup>(out var cg) && cg.alpha < 0.02f)
+                    {
+                        ancestorGroupHidden = true;
+                        break;
+                    }
+                    cursor = cursor.parent;
+                }
+                if (ancestorGroupHidden) continue;
+
+                RectTransform rt = g.rectTransform;
+                string path = g.name;
+                Transform p = g.transform.parent;
+                while (p != null) { path = p.name + "/" + path; p = p.parent; }
+                stray.Add($"{path} ({g.GetType().Name}) col=({g.color.r:F2},{g.color.g:F2},{g.color.b:F2},{g.color.a:F2}) anc=({rt.anchorMin}->{rt.anchorMax}) pos={rt.anchoredPosition} sz={rt.sizeDelta}");
+            }
+
+            Assert.IsEmpty(stray, "Unexpected visible graphics active during Beat 1:\n" + string.Join("\n", stray));
         }
 
         private static void AssertColorClose(Color expected, Color actual, string label)

@@ -135,6 +135,18 @@ namespace Features.Time.Atmosphere
         private float currentNightHighlightWeight = -1f;
         public float CurrentNightHighlightWeight => Mathf.Max(0f, currentNightHighlightWeight);
 
+        private bool _isCutsceneAtmosphereOverridden;
+        public bool IsCutsceneAtmosphereOverridden => _isCutsceneAtmosphereOverridden;
+
+        public void SetCutsceneAtmosphereOverride(bool active)
+        {
+            _isCutsceneAtmosphereOverridden = active;
+            if (!active)
+            {
+                InvalidateRenderSettingsCache();
+            }
+        }
+
         #endregion
 
         #region Unity Lifecycle
@@ -264,6 +276,7 @@ namespace Features.Time.Atmosphere
 
         private void HandleMinuteChanged(int minute)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
             if (registeredTimeService != null && registeredTimeService.UseContinuousTime)
             {
                 EvaluateSunParameters(registeredTimeService.CurrentHour);
@@ -273,6 +286,7 @@ namespace Features.Time.Atmosphere
         private void HandlePhaseChanged(int day, DayPhase phase)
         {
             currentPhase = phase;
+            if (_isCutsceneAtmosphereOverridden) return;
 
             if (phase == DayPhase.Night)
             {
@@ -299,6 +313,8 @@ namespace Features.Time.Atmosphere
         /// </summary>
         public void EvaluateSunParameters(float hour)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             if (sunLight == null || outdoorLighting == null || shelterLantern == null)
             {
                 ResolveComponents();
@@ -533,6 +549,8 @@ namespace Features.Time.Atmosphere
         /// </summary>
         public void ApplyPresetInstant(DayPhase phase)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             if (sunLight == null || outdoorLighting == null || shelterLantern == null || volumeController == null || safeZoneLighting == null)
             {
                 ResolveComponents();
@@ -612,6 +630,8 @@ namespace Features.Time.Atmosphere
         /// </summary>
         public void ApplyPresetInstant(TimeManager.DayPhase phase)
         {
+            if (_isCutsceneAtmosphereOverridden) return;
+
             if (registeredTimeService == null)
             {
                 registeredTimeService = ServiceLocator.Resolve<ITimeService>();

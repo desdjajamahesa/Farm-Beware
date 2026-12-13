@@ -480,9 +480,12 @@ namespace FeaturesStoryline.Core
             bool visible,
             Canvas explicitCanvas,
             bool enforceDay0Suppression,
-            bool fallbackGlobalFind)
+            bool fallbackGlobalFind,
+            bool allowSceneSearch = true)
         {
-            GameObject canvas = ResolveHudCanvasGameObject(explicitCanvas, fallbackGlobalFind);
+            bool canSearchScene = allowSceneSearch &&
+                                  UnityEngine.SceneManagement.SceneManager.GetActiveScene().isLoaded;
+            GameObject canvas = ResolveHudCanvasGameObject(explicitCanvas, fallbackGlobalFind, canSearchScene);
 
             if (visible && CutscenePlaybackGuardModel.ShouldSuppressGameplayHudOnRestore(ResolveCurrentDay(), enforceDay0Suppression))
             {
@@ -491,12 +494,17 @@ namespace FeaturesStoryline.Core
 
             if (!visible)
             {
-                HideGameplayHudPanels(canvas, fallbackGlobalFind);
+                if (!canSearchScene)
+                {
+                    return;
+                }
+
+                HideGameplayHudPanels(canvas, fallbackGlobalFind, canSearchScene);
                 State.MarkHudSuppressed();
                 return;
             }
 
-            RestoreGameplayHudPanels(canvas, fallbackGlobalFind);
+            RestoreGameplayHudPanels(canvas, fallbackGlobalFind, canSearchScene);
         }
 
         public void RecordStoryBeatAndFacts(NarrativeFactKey primaryFlag, int heartrootTruthLevel, string beatId)
@@ -555,7 +563,8 @@ namespace FeaturesStoryline.Core
             bool clearSubtitle,
             Canvas explicitCanvas,
             bool enforceDay0Suppression,
-            bool fallbackGlobalFind)
+            bool fallbackGlobalFind,
+            bool allowSceneSearch = true)
         {
             var plan = State.BeginIdempotentExit(forceWhenInactive);
             if (!plan.ShouldRunExit)
@@ -582,7 +591,7 @@ namespace FeaturesStoryline.Core
                     {
                         if (plan.RestoreHud || forceWhenInactive)
                         {
-                            SetGameplayHudVisible(true, explicitCanvas, enforceDay0Suppression, fallbackGlobalFind);
+                            SetGameplayHudVisible(true, explicitCanvas, enforceDay0Suppression, fallbackGlobalFind, allowSceneSearch);
                         }
                     }
                     finally
@@ -721,7 +730,7 @@ namespace FeaturesStoryline.Core
             return closest;
         }
 
-        private GameObject ResolveHudCanvasGameObject(Canvas explicitCanvas, bool fallbackGlobalFind)
+        private GameObject ResolveHudCanvasGameObject(Canvas explicitCanvas, bool fallbackGlobalFind, bool canSearchScene)
         {
             if (explicitCanvas != null)
             {
@@ -732,6 +741,11 @@ namespace FeaturesStoryline.Core
             if (letterbox != null && letterbox.TargetCanvas != null)
             {
                 return letterbox.TargetCanvas.gameObject;
+            }
+
+            if (!canSearchScene)
+            {
+                return null;
             }
 
             if (fallbackGlobalFind)
@@ -748,13 +762,23 @@ namespace FeaturesStoryline.Core
             return GameObject.Find("UI_Canvas");
         }
 
-        private void HideGameplayHudPanels(GameObject canvas, bool fallbackGlobalFind)
+        private void HideGameplayHudPanels(GameObject canvas, bool fallbackGlobalFind, bool canSearchScene)
         {
+            if (!canSearchScene)
+            {
+                return;
+            }
+
+            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            {
+                DayTransitionUI.Instance.CancelTransition();
+            }
+
             _hiddenHudPanels.Clear();
 
             for (int i = 0; i < GameplayHudPanelNames.Length; i++)
             {
-                Transform panelTransform = FindHudPanelTransform(canvas, GameplayHudPanelNames[i], fallbackGlobalFind);
+                Transform panelTransform = FindHudPanelTransform(canvas, GameplayHudPanelNames[i], fallbackGlobalFind, canSearchScene);
                 if (panelTransform != null && panelTransform.gameObject.activeSelf)
                 {
                     _hiddenHudPanels.Add(panelTransform.gameObject);
@@ -817,21 +841,26 @@ namespace FeaturesStoryline.Core
             SuppressDialogueAndModals();
         }
 
-        private void RestoreGameplayHudPanels(GameObject canvas, bool fallbackGlobalFind)
+        private void RestoreGameplayHudPanels(GameObject canvas, bool fallbackGlobalFind, bool canSearchScene)
         {
             for (int i = 0; i < _hiddenHudPanels.Count; i++)
             {
                 GameObject panel = _hiddenHudPanels[i];
-                if (panel != null)
+                if (panel != null && panel.scene.isLoaded)
                 {
                     panel.SetActive(true);
                 }
             }
             _hiddenHudPanels.Clear();
 
+            if (!canSearchScene)
+            {
+                return;
+            }
+
             for (int i = 0; i < GameplayHudPanelNames.Length; i++)
             {
-                Transform panelTransform = FindHudPanelTransform(canvas, GameplayHudPanelNames[i], fallbackGlobalFind);
+                Transform panelTransform = FindHudPanelTransform(canvas, GameplayHudPanelNames[i], fallbackGlobalFind, canSearchScene);
                 if (panelTransform != null && !panelTransform.gameObject.activeSelf)
                 {
                     panelTransform.gameObject.SetActive(true);
@@ -841,7 +870,7 @@ namespace FeaturesStoryline.Core
             SyncHotbarVisibility();
         }
 
-        private static Transform FindHudPanelTransform(GameObject canvas, string panelName, bool fallbackGlobalFind)
+        private static Transform FindHudPanelTransform(GameObject canvas, string panelName, bool fallbackGlobalFind, bool canSearchScene)
         {
             if (canvas != null)
             {
@@ -852,7 +881,7 @@ namespace FeaturesStoryline.Core
                 }
             }
 
-            if (fallbackGlobalFind)
+            if (fallbackGlobalFind && canSearchScene)
             {
                 GameObject found = GameObject.Find(panelName);
                 if (found != null)

@@ -1,4 +1,5 @@
 using System;
+using FarmBeware.Core.Runtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -76,6 +77,9 @@ namespace FeaturesStoryline.Cutscenes
         public TextMeshProUGUI PrimaryVoiceText => _primaryVoiceText;
         public TextMeshProUGUI SideQuoteText => _sideQuoteText;
         public TextMeshProUGUI AdvancePromptText => _advancePromptText;
+        public float SkipFillAmount => _skipFillImage != null ? _skipFillImage.fillAmount : 0f;
+        public Image SkipFillImage => _skipFillImage;
+        public GameObject ChoicePanelRoot => _choiceRoot;
 
         public event Action<int> OnChoiceRowClicked;
         public event Action OnConfirmClicked;
@@ -181,7 +185,9 @@ namespace FeaturesStoryline.Cutscenes
         {
             if (_skipFillImage != null)
             {
-                _skipFillImage.fillAmount = Mathf.Clamp01(progress);
+                float clamped = Mathf.Clamp01(progress);
+                _skipFillImage.fillAmount = clamped;
+                _skipFillImage.enabled = clamped > 0.001f;
             }
         }
 
@@ -356,6 +362,8 @@ namespace FeaturesStoryline.Cutscenes
         internal void HandleChoiceCardPointerEntered(int index)
         {
             if (_model == null || _model.Phase != NightDrivePhase.ChoiceSelect) return;
+            Mouse mouse = Mouse.current;
+            if (mouse == null || mouse.delta.ReadValue().sqrMagnitude <= 0.25f) return;
             if (_model.TrySelectChoiceIndex(index))
             {
                 SyncFromModel();
@@ -840,6 +848,8 @@ namespace FeaturesStoryline.Cutscenes
                 FontStyles.Bold,
                 raycastTarget: false);
 
+            Sprite ringSprite = ProceduralUIAssetCache.GetRingSprite();
+
             var fillBg = ProceduralUIFactory.CreateImage(
                 "SkipRingBg",
                 skipContainer.transform,
@@ -847,6 +857,7 @@ namespace FeaturesStoryline.Cutscenes
                 new Vector2(0.98f, 0.85f),
                 preserveAspect: true,
                 raycastTarget: false);
+            fillBg.sprite = ringSprite;
             fillBg.color = new Color(0.2f, 0.22f, 0.28f, 0.65f);
 
             _skipFillImage = ProceduralUIFactory.CreateImage(
@@ -856,12 +867,14 @@ namespace FeaturesStoryline.Cutscenes
                 new Vector2(0.98f, 0.85f),
                 preserveAspect: true,
                 raycastTarget: false);
+            _skipFillImage.sprite = ringSprite;
             _skipFillImage.color = MarginLabelGold;
             _skipFillImage.type = Image.Type.Filled;
             _skipFillImage.fillMethod = Image.FillMethod.Radial360;
             _skipFillImage.fillOrigin = (int)Image.Origin360.Top;
             _skipFillImage.fillClockwise = true;
             _skipFillImage.fillAmount = 0f;
+            _skipFillImage.enabled = false;
         }
     }
 }
