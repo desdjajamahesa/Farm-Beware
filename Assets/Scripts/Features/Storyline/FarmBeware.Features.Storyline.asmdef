@@ -14,7 +14,8 @@
         "FarmBeware.Rendering.Runtime",
         "Unity.TextMeshPro",
         "Unity.InputSystem",
-        "Unity.Timeline"
+        "Unity.Timeline",
+        "Unity.Cinemachine"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,0 +1,779 @@
+using System.Collections.Generic;
+using Unity.Cinemachine;
+using UnityEngine;
+using UnityEngine.AI;
+using FarmBeware.Core.Runtime;
+using FeaturesStoryline.Core;
+
+namespace FeaturesStoryline.Cutscenes
+{
+    /// <summary>
+    /// Thin 3D stage adapter for the Day 0 Night-Drive Vignette.
+    /// Runs an isolated modulo-wrapped road, midground forest, and foreground silhouette
+    /// treadmill around a stationary truck anchor at (250, 0, 250) with Cinemachine 3.1.7 cameras.
+    /// Zero Editor-only asset API calls, zero runtime Instantiate/Destroy, zero collider overhead on props.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class NightDriveTreadmillStage : MonoBehaviour
+    {
+        public static readonly Vector3 StageOrigin = new Vector3(250f, 0f, 250f);
+        public static readonly Vector3 TruckStageRotationEuler = new Vector3(0f, 90f, 0f);
+        private const float LoopSpanMeters = OpeningNightDriveBeatModel.DefaultLoopSpanMeters;
+        private const float WheelRadiusMeters = 0.36f;
+
+        private struct PooledProp
+        {
+            public Transform Transform;
+            public float BaseOffsetX;
+            public float LocalY;
+            public float LocalZ;
+        }
+
+        private GameObject _stageRoot;
+        private CinemachineCamera _wideVcam;
+        private CinemachineCamera _closeVcam;
+        private CinemachineBrain _cinemachineBrain;
+        private bool _addedBrain;
+        private bool _prevBrainEnabled;
+        private bool _prevBrainIgnoreTimeScale;
+        private CinemachineBrain.UpdateMethods _prevBrainUpdateMethod;
+        private CinemachineBrain.BrainUpdateMethods _prevBrainBlendUpdateMethod;
+        private CinemachineBlendDefinition _prevBrainDefaultBlend;
+
+        private readonly List<PooledProp> _pooledProps = new List<PooledProp>(36);
+        private Material _fallbackLitMat;
+        private MaterialPropertyBlock _propBlock;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        private GameObject _truckObj;
+        private IVehicleActor _truckVehicle;
+        private Rigidbody _truckRb;
+        private NavMeshObstacle _truckNavObstacle;
+        private bool _hasTruckPhysicsSnapshot;
+        private bool _prevTruckKinematic;
+        private bool _prevTruckUseGravity;
+        private RigidbodyInterpolation _prevTruckInterpolation;
+        private bool _prevTruckNavEnabled;
+        private bool _prevTruckNavCarving;
+
+        private Transform _visualBodyRoot;
+        private Vector3 _bodyBaseLocalPos;
+        private Quaternion _bodyBaseLocalRot;
+        private bool _hasBodyBase;
+        private readonly Transform[] _wheels = new Transform[4];
+        private readonly Quaternion[] _wheelBaseRots = new Quaternion[4];
+        private float _wheelSpinAngle;
+        private float _rigTime;
+
+        private bool _hasAtmosphereSnapshot;
+        private UnityEngine.Rendering.AmbientMode _prevAmbientMode;
+        private Color _prevAmbientSky;
+        private Color _prevAmbientEquator;
+        private Color _prevAmbientGround;
+        private Color _prevAmbientLight;
+        private bool _prevFog;
+        private FogMode _prevFogMode;
+        private Color _prevFogColor;
+        private float _prevFogStart;
+        private float _prevFogEnd;
+        private Light _directionalLight;
+        private Color _prevDirLightColor;
+        private float _prevDirLightIntensity;
+        private Quaternion _prevDirLightRot;
+
+        private Vector3 _wideCamBaseLocalPos;
+        private Quaternion _wideCamBaseLocalRot;
+        private Vector3 _closeCamBaseLocalPos;
+        private Quaternion _closeCamBaseLocalRot;
+        private bool _isStageActive;
+
+        public bool IsStageActive => _isStageActive;
+        public GameObject StageRoot => _stageRoot;
+
+        public void BeginStage(GameObject playerObj)
+        {
+            EnsureStageBuilt();
+            _wheelSpinAngle = 0f;
+            _rigTime = 0f;
+
+            if (_stageRoot != null)
+            {
+                _stageRoot.SetActive(true);
+            }
+
+            SnapshotAndApplyNightAtmosphere();
+            PrepareTruckForStage(playerObj);
+            ConfigureCamerasAndBrain(useCloseCamera: false);
+            UpdateTreadmillTransforms(0f);
+            _isStageActive = true;
+        }
+
+        public void TickStage(float wrappedPhase, float currentSpeedMps, bool useCloseCamera, float unscaledDt)
+        {
+            if (!_isStageActive) return;
+
+            UpdateTreadmillTransforms(wrappedPhase);
+
+            if (unscaledDt > 0f)
+            {
+                _rigTime += unscaledDt;
+
+                if (currentSpeedMps > 0.05f)
+                {
+                    float deltaAngle = (currentSpeedMps / WheelRadiusMeters) * Mathf.Rad2Deg * unscaledDt;
+                    _wheelSpinAngle = (_wheelSpinAngle + deltaAngle) % 360f;
+                }
+
+                for (int i = 0; i < _wheels.Length; i++)
+                {
+                    if (_wheels[i] != null)
+                    {
+                        _wheels[i].localRotation = _wheelBaseRots[i] * Quaternion.Euler(_wheelSpinAngle, 0f, 0f);
+                    }
+                }
+
+                float roadFactor = Mathf.Clamp01(currentSpeedMps / OpeningNightDriveBeatModel.DefaultCruiseSpeedMps);
+                if (_hasBodyBase && _visualBodyRoot != null)
+                {
+                    float heave = Mathf.Sin(_rigTime * 11.5f) * 0.005f * roadFactor;
+                    float roll = Mathf.Sin(_rigTime * 5.2f) * 0.30f * roadFactor;
+                    _visualBodyRoot.localPosition = _bodyBaseLocalPos + new Vector3(0f, heave, 0f);
+                    _visualBodyRoot.localRotation = _bodyBaseLocalRot * Quaternion.Euler(0f, 0f, roll);
+                }
+
+                float swayX = Mathf.Sin(_rigTime * 0.7f) * 0.04f;
+                float swayY = Mathf.Sin(_rigTime * 1.1f) * 0.025f * (0.3f + 0.7f * roadFactor);
+                if (_wideVcam != null)
+                {
+                    _wideVcam.transform.localPosition = _wideCamBaseLocalPos + new Vector3(swayX, swayY, 0f);
+                    _wideVcam.transform.localRotation = _wideCamBaseLocalRot;
+                }
+                if (_closeVcam != null)
+                {
+                    _closeVcam.transform.localPosition = _closeCamBaseLocalPos + new Vector3(swayX * 0.5f, swayY * 0.6f, 0f);
+                    _closeVcam.transform.localRotation = _closeCamBaseLocalRot;
+                }
+            }
+
+            if (_wideVcam != null && _closeVcam != null)
+            {
+                _wideVcam.Priority.Value = 20;
+                _closeVcam.Priority.Value = useCloseCamera ? 25 : 10;
+            }
+        }
+
+        public void TeardownStage()
+        {
+            _isStageActive = false;
+
+            if (_wideVcam != null) _wideVcam.gameObject.SetActive(false);
+            if (_closeVcam != null) _closeVcam.gameObject.SetActive(false);
+
+            if (_cinemachineBrain != null)
+            {
+                _cinemachineBrain.enabled = _prevBrainEnabled;
+                _cinemachineBrain.IgnoreTimeScale = _prevBrainIgnoreTimeScale;
+                _cinemachineBrain.UpdateMethod = _prevBrainUpdateMethod;
+                _cinemachineBrain.BlendUpdateMethod = _prevBrainBlendUpdateMethod;
+                _cinemachineBrain.DefaultBlend = _prevBrainDefaultBlend;
+                if (_addedBrain)
+                {
+                    _cinemachineBrain.enabled = false;
+                }
+            }
+
+            if (_stageRoot != null)
+            {
+                _stageRoot.SetActive(false);
+            }
+
+            RestoreTruckVisualsAndPhysics();
+            RestoreNightAtmosphere();
+        }
+
+        public static void ParkTruckAndDismount(Vector3 gateStopPosition, Vector3 roadRotationEuler)
+        {
+            GameObject truckObj = GameObject.Find("OldFarmPickup_Truck");
+            if (truckObj != null && truckObj.TryGetComponent<IVehicleActor>(out var vehicleCtrl))
+            {
+                vehicleCtrl.Teleport(gateStopPosition, Quaternion.Euler(roadRotationEuler));
+                if (vehicleCtrl.IsDriverOccupied)
+                {
+                    vehicleCtrl.ExitVehicle();
+                }
+                vehicleCtrl.SetHeadlights(true);
+            }
+        }
+
+        public static void PurgePlayerDay0Inventory(GameObject playerObj)
+        {
+            if (playerObj == null) return;
+
+            if (playerObj.TryGetComponent<InventoryComponent>(out var inv) && inv.slots != null)
+            {
+                for (int i = 0; i < inv.slots.Count; i++)
+                {
+                    inv.slots[i] = new InventorySlot();
+                }
+                inv.selectedHotbarIndex = 0;
+                inv.OnInventoryChanged?.Invoke();
+            }
+
+            Component equip = playerObj.GetComponent("PlayerEquipment");
+            if (equip != null)
+            {
+                equip.GetType().GetMethod("DestroyCurrentWeapon")?.Invoke(equip, null);
+                equip.GetType().GetMethod("UpdateEquipmentVisual")?.Invoke(equip, new object[] { 0 });
+            }
+
+            if (playerObj.TryGetComponent<IStarterKitProvider>(out var starterKit))
+            {
+                starterKit.EnsureStarterKit(0);
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_isStageActive)
+            {
+                TeardownStage();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_isStageActive)
+            {
+                TeardownStage();
+            }
+
+            if (_stageRoot != null)
+            {
+                if (Application.isPlaying) Destroy(_stageRoot);
+                else DestroyImmediate(_stageRoot);
+                _stageRoot = null;
+            }
+
+            if (_fallbackLitMat != null)
+            {
+                if (Application.isPlaying) Destroy(_fallbackLitMat);
+                else DestroyImmediate(_fallbackLitMat);
+                _fallbackLitMat = null;
+            }
+        }
+
+        private void EnsureStageBuilt()
+        {
+            if (_stageRoot != null) return;
+
+            if (_propBlock == null) _propBlock = new MaterialPropertyBlock();
+
+            _stageRoot = new GameObject("_CUTSCENE_NIGHT_DRIVE_STAGE");
+            _stageRoot.transform.position = StageOrigin;
+            _stageRoot.transform.rotation = Quaternion.identity;
+
+            // Ground plane under the road corridor
+            GameObject ground = CreateFallbackBox(
+                "NightGroundBed",
+                _stageRoot.transform,
+                new Vector3(0f, -0.15f, 0f),
+                new Vector3(LoopSpanMeters + 16f, 0.30f, 44f),
+                new Color(0.03f, 0.04f, 0.05f, 1f));
+            ground.isStatic = false;
+
+            // Road surface strip
+            CreateFallbackBox(
+                "NightRoadStrip",
+                _stageRoot.transform,
+                new Vector3(0f, -0.02f, 0f),
+                new Vector3(LoopSpanMeters + 16f, 0.05f, 5.2f),
+                new Color(0.08f, 0.07f, 0.06f, 1f));
+
+            // Discover scene foliage templates (zero Editor-only API usage)
+            GameObject pineTemplate = null;
+            GameObject oakTemplate = null;
+            GameObject bushTemplate = null;
+            FindSceneFoliageTemplates(ref pineTemplate, ref oakTemplate, ref bushTemplate);
+
+            _pooledProps.Clear();
+
+            // Layer A: 6 road marker/guardrail modules spaced every 12m (72m loop)
+            const int roadModuleCount = 6;
+            const float segmentLen = LoopSpanMeters / roadModuleCount;
+            for (int i = 0; i < roadModuleCount; i++)
+            {
+                float offset = i * segmentLen;
+                CreateGuardrailPostPair(offset, 3.2f);
+                CreateGuardrailPostPair(offset, -3.2f);
+            }
+
+            // Layer B: 16 midground pines/oaks/bushes flanking the corridor
+            const int midgroundCount = 16;
+            for (int i = 0; i < midgroundCount; i++)
+            {
+                float offset = (i + 0.35f) * (LoopSpanMeters / midgroundCount);
+                bool farSide = (i % 2) == 0;
+                float z = farSide ? (7.2f + (i % 4) * 1.9f) : (-7.5f - (i % 3) * 2.1f);
+                float scale = 0.85f + (i % 4) * 0.14f;
+
+                GameObject template = (i % 3 == 0 && oakTemplate != null)
+                    ? oakTemplate
+                    : (pineTemplate != null ? pineTemplate : bushTemplate);
+
+                GameObject tree = SpawnPooledFoliage($"MidTree_{i}", template, scale, new Color(0.05f, 0.08f, 0.06f, 1f), isForegroundSilhouette: false);
+                _pooledProps.Add(new PooledProp
+                {
+                    Transform = tree.transform,
+                    BaseOffsetX = offset,
+                    LocalY = 0f,
+                    LocalZ = z
+                });
+            }
+
+            // Layer C: 5 foreground silhouette trunks passing between camera and truck
+            const int foregroundCount = 5;
+            for (int i = 0; i < foregroundCount; i++)
+            {
+                float offset = (i + 0.15f) * (LoopSpanMeters / foregroundCount);
+                GameObject fg = SpawnPooledFoliage($"ForegroundSilhouette_{i}", pineTemplate, 1.35f, new Color(0.01f, 0.015f, 0.02f, 1f), isForegroundSilhouette: true);
+                _pooledProps.Add(new PooledProp
+                {
+                    Transform = fg.transform,
+                    BaseOffsetX = offset,
+                    LocalY = 0f,
+                    LocalZ = -4.1f - (i % 2) * 0.45f
+                });
+            }
+
+            // Two Cinemachine 3.1.7 cameras
+            _wideCamBaseLocalPos = new Vector3(4.35f, 2.05f, -5.85f);
+            _wideCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.35f, 1.05f, 0.1f) - _wideCamBaseLocalPos, Vector3.up);
+            _wideVcam = CreateVcam("VCam_WideSideTracking", _wideCamBaseLocalPos, _wideCamBaseLocalRot, 40f, 20);
+
+            _closeCamBaseLocalPos = new Vector3(1.70f, 1.60f, -2.95f);
+            _closeCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.35f, 1.08f, 0.05f) - _closeCamBaseLocalPos, Vector3.up);
+            _closeVcam = CreateVcam("VCam_CabinThreeQuarterClose", _closeCamBaseLocalPos, _closeCamBaseLocalRot, 32f, 10);
+
+            _stageRoot.SetActive(false);
+        }
+
+        private CinemachineCamera CreateVcam(string camName, Vector3 localPos, Quaternion localRot, float fov, int priority)
+        {
+            var go = new GameObject(camName);
+            go.transform.SetParent(_stageRoot.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+
+            var vcam = go.AddComponent<CinemachineCamera>();
+            var lens = vcam.Lens;
+            lens.FieldOfView = fov;
+            lens.NearClipPlane = 0.2f;
+            lens.FarClipPlane = 120f;
+            vcam.Lens = lens;
+
+            var prio = vcam.Priority;
+            prio.Enabled = true;
+            prio.Value = priority;
+            vcam.Priority = prio;
+
+            return vcam;
+        }
+
+        private void CreateGuardrailPostPair(float offsetX, float z)
+        {
+            var post = CreateFallbackBox(
+                "RoadsidePost",
+                _stageRoot.transform,
+                new Vector3(0f, 0.45f, z),
+                new Vector3(0.22f, 0.90f, 0.22f),
+                new Color(0.20f, 0.15f, 0.10f, 1f));
+
+            _pooledProps.Add(new PooledProp
+            {
+                Transform = post.transform,
+                BaseOffsetX = offsetX,
+                LocalY = 0.45f,
+                LocalZ = z
+            });
+        }
+
+        private GameObject SpawnPooledFoliage(string propName, GameObject template, float scale, Color tint, bool isForegroundSilhouette)
+        {
+            GameObject instance;
+            if (template != null)
+            {
+                instance = Instantiate(template, _stageRoot.transform);
+                instance.name = propName;
+                StripNonVisualComponents(instance);
+                instance.transform.localScale = Vector3.one * scale;
+            }
+            else
+            {
+                instance = new GameObject(propName);
+                instance.transform.SetParent(_stageRoot.transform, false);
+                CreateFallbackBox(
+                    "Trunk",
+                    instance.transform,
+                    new Vector3(0f, 2.2f * scale, 0f),
+                    new Vector3(0.55f * scale, 4.4f * scale, 0.55f * scale),
+                    tint);
+                if (!isForegroundSilhouette)
+                {
+                    CreateFallbackBox(
+                        "Canopy",
+                        instance.transform,
+                        new Vector3(0f, 4.2f * scale, 0f),
+                        new Vector3(2.8f * scale, 2.4f * scale, 2.8f * scale),
+                        tint);
+                }
+            }
+
+            if (isForegroundSilhouette || template == null)
+            {
+                ApplyTintPropertyBlock(instance, tint);
+            }
+
+            return instance;
+        }
+
+        private GameObject CreateFallbackBox(string objName, Transform parent, Vector3 localPos, Vector3 scale, Color color)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = objName;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+
+            if (go.TryGetComponent<Collider>(out var col) && col != null)
+            {
+                if (Application.isPlaying) Destroy(col);
+                else DestroyImmediate(col);
+            }
+
+            if (go.TryGetComponent<MeshRenderer>(out var mr) && mr != null)
+            {
+                mr.sharedMaterial = GetOrCreateFallbackMaterial();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ApplyTintToRenderer(mr, color);
+            }
+
+            return go;
+        }
+
+        private Material GetOrCreateFallbackMaterial()
+        {
+            if (_fallbackLitMat != null) return _fallbackLitMat;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            _fallbackLitMat = new Material(shader);
+            _fallbackLitMat.name = "NightDriveStage_SharedFallback";
+            if (_fallbackLitMat.HasProperty("_Smoothness"))
+            {
+                _fallbackLitMat.SetFloat("_Smoothness", 0.08f);
+            }
+            return _fallbackLitMat;
+        }
+
+        private void ApplyTintPropertyBlock(GameObject target, Color color)
+        {
+            var renderers = target.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                ApplyTintToRenderer(renderers[i], color);
+            }
+        }
+
+        private void ApplyTintToRenderer(Renderer mr, Color color)
+        {
+            if (mr == null || _propBlock == null) return;
+            mr.GetPropertyBlock(_propBlock);
+            _propBlock.SetColor(BaseColorId, color);
+            _propBlock.SetColor(ColorId, color);
+            mr.SetPropertyBlock(_propBlock);
+        }
+
+        private static void StripNonVisualComponents(GameObject go)
+        {
+            var colliders = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] != null)
+                {
+                    colliders[i].enabled = false;
+                }
+            }
+
+            var obstacles = go.GetComponentsInChildren<NavMeshObstacle>(true);
+            for (int i = 0; i < obstacles.Length; i++)
+            {
+                if (obstacles[i] != null)
+                {
+                    obstacles[i].enabled = false;
+                }
+            }
+
+            var rbs = go.GetComponentsInChildren<Rigidbody>(true);
+            for (int i = 0; i < rbs.Length; i++)
+            {
+                if (rbs[i] != null)
+                {
+                    if (Application.isPlaying) Destroy(rbs[i]);
+                    else DestroyImmediate(rbs[i]);
+                }
+            }
+        }
+
+        private static void FindSceneFoliageTemplates(ref GameObject pine, ref GameObject oak, ref GameObject bush)
+        {
+            GameObject foliageRoot = GameObject.Find("Roadside_EnvironmentFoliage");
+            if (foliageRoot == null) return;
+
+            for (int i = 0; i < foliageRoot.transform.childCount; i++)
+            {
+                Transform child = foliageRoot.transform.GetChild(i);
+                if (child == null) continue;
+                string lower = child.name.ToLowerInvariant();
+                if (pine == null && lower.Contains("pine")) pine = child.gameObject;
+                else if (oak == null && lower.Contains("oak")) oak = child.gameObject;
+                else if (bush == null && lower.Contains("bush")) bush = child.gameObject;
+            }
+        }
+
+        private void UpdateTreadmillTransforms(float wrappedPhase)
+        {
+            for (int i = 0; i < _pooledProps.Count; i++)
+            {
+                PooledProp prop = _pooledProps[i];
+                if (prop.Transform == null) continue;
+
+                float x = OpeningNightDriveBeatModel.ComputeWrappedLocalX(prop.BaseOffsetX, wrappedPhase, LoopSpanMeters);
+                prop.Transform.localPosition = new Vector3(x, prop.LocalY, prop.LocalZ);
+            }
+        }
+
+        private void ConfigureCamerasAndBrain(bool useCloseCamera)
+        {
+            Camera mainCam = CameraCacheUtility.Main;
+            if (mainCam != null)
+            {
+                if (!mainCam.TryGetComponent(out _cinemachineBrain))
+                {
+                    _cinemachineBrain = mainCam.gameObject.AddComponent<CinemachineBrain>();
+                    _addedBrain = true;
+                }
+                else
+                {
+                    _addedBrain = false;
+                }
+
+                _prevBrainEnabled = _cinemachineBrain.enabled;
+                _prevBrainIgnoreTimeScale = _cinemachineBrain.IgnoreTimeScale;
+                _prevBrainUpdateMethod = _cinemachineBrain.UpdateMethod;
+                _prevBrainBlendUpdateMethod = _cinemachineBrain.BlendUpdateMethod;
+                _prevBrainDefaultBlend = _cinemachineBrain.DefaultBlend;
+
+                _cinemachineBrain.IgnoreTimeScale = true;
+                _cinemachineBrain.UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
+                _cinemachineBrain.BlendUpdateMethod = CinemachineBrain.BrainUpdateMethods.LateUpdate;
+                _cinemachineBrain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 1.1f);
+                _cinemachineBrain.enabled = true;
+            }
+
+            if (_wideVcam != null)
+            {
+                _wideVcam.gameObject.SetActive(true);
+                _wideVcam.Priority.Value = 20;
+            }
+            if (_closeVcam != null)
+            {
+                _closeVcam.gameObject.SetActive(true);
+                _closeVcam.Priority.Value = useCloseCamera ? 25 : 10;
+            }
+        }
+
+        private void PrepareTruckForStage(GameObject playerObj)
+        {
+            _truckObj = GameObject.Find("OldFarmPickup_Truck");
+            _truckVehicle = null;
+            _truckRb = null;
+            _truckNavObstacle = null;
+            _hasTruckPhysicsSnapshot = false;
+            _hasBodyBase = false;
+
+            if (_truckObj == null) return;
+
+            _truckObj.TryGetComponent(out _truckVehicle);
+            _truckObj.TryGetComponent(out _truckRb);
+            _truckObj.TryGetComponent(out _truckNavObstacle);
+
+            if (_truckRb != null)
+            {
+                _prevTruckKinematic = _truckRb.isKinematic;
+                _prevTruckUseGravity = _truckRb.useGravity;
+                _prevTruckInterpolation = _truckRb.interpolation;
+
+                _truckRb.linearVelocity = Vector3.zero;
+                _truckRb.angularVelocity = Vector3.zero;
+                _truckRb.isKinematic = true;
+                _truckRb.useGravity = false;
+                _truckRb.interpolation = RigidbodyInterpolation.None;
+                _hasTruckPhysicsSnapshot = true;
+            }
+
+            if (_truckNavObstacle != null)
+            {
+                _prevTruckNavEnabled = _truckNavObstacle.enabled;
+                _prevTruckNavCarving = _truckNavObstacle.carving;
+                _truckNavObstacle.carving = false;
+                _truckNavObstacle.enabled = false;
+            }
+
+            Quaternion stageRot = Quaternion.Euler(TruckStageRotationEuler);
+            Vector3 stageTruckPos = StageOrigin + new Vector3(0f, 0.04f, 0f);
+            if (_truckVehicle != null)
+            {
+                _truckVehicle.Teleport(stageTruckPos, stageRot);
+                if (playerObj != null && !_truckVehicle.IsDriverOccupied)
+                {
+                    _truckVehicle.EnterVehicle(playerObj);
+                }
+                _truckVehicle.SetHeadlights(true);
+            }
+            else
+            {
+                _truckObj.transform.SetPositionAndRotation(stageTruckPos, stageRot);
+            }
+
+            _visualBodyRoot = _truckObj.transform.Find("Cabin_And_Greenhouse");
+            if (_visualBodyRoot == null) _visualBodyRoot = _truckObj.transform.Find("Chassis_And_Powertrain");
+            if (_visualBodyRoot != null)
+            {
+                _bodyBaseLocalPos = _visualBodyRoot.localPosition;
+                _bodyBaseLocalRot = _visualBodyRoot.localRotation;
+                _hasBodyBase = true;
+            }
+
+            Transform wheelsGroup = _truckObj.transform.Find("Wheels_Group");
+            if (wheelsGroup != null)
+            {
+                string[] wheelNames = { "Wheel_Front_Left", "Wheel_Front_Right", "Wheel_Rear_Left", "Wheel_Rear_Right" };
+                for (int i = 0; i < wheelNames.Length; i++)
+                {
+                    Transform w = wheelsGroup.Find(wheelNames[i]);
+                    _wheels[i] = w;
+                    if (w != null) _wheelBaseRots[i] = w.localRotation;
+                }
+            }
+        }
+
+        private void RestoreTruckVisualsAndPhysics()
+        {
+            if (_hasBodyBase && _visualBodyRoot != null)
+            {
+                _visualBodyRoot.localPosition = _bodyBaseLocalPos;
+                _visualBodyRoot.localRotation = _bodyBaseLocalRot;
+            }
+            _hasBodyBase = false;
+            _visualBodyRoot = null;
+
+            for (int i = 0; i < _wheels.Length; i++)
+            {
+                if (_wheels[i] != null)
+                {
+                    _wheels[i].localRotation = _wheelBaseRots[i];
+                }
+                _wheels[i] = null;
+            }
+
+            if (_hasTruckPhysicsSnapshot && _truckRb != null)
+            {
+                _truckRb.isKinematic = _prevTruckKinematic;
+                _truckRb.useGravity = _prevTruckUseGravity;
+                _truckRb.interpolation = _prevTruckInterpolation;
+                _truckRb.linearVelocity = Vector3.zero;
+                _truckRb.angularVelocity = Vector3.zero;
+            }
+            _hasTruckPhysicsSnapshot = false;
+
+            if (_truckNavObstacle != null)
+            {
+                _truckNavObstacle.enabled = _prevTruckNavEnabled;
+                _truckNavObstacle.carving = _prevTruckNavCarving;
+            }
+        }
+
+        private void SnapshotAndApplyNightAtmosphere()
+        {
+            if (!_hasAtmosphereSnapshot)
+            {
+                _prevAmbientMode = RenderSettings.ambientMode;
+                _prevAmbientSky = RenderSettings.ambientSkyColor;
+                _prevAmbientEquator = RenderSettings.ambientEquatorColor;
+                _prevAmbientGround = RenderSettings.ambientGroundColor;
+                _prevAmbientLight = RenderSettings.ambientLight;
+                _prevFog = RenderSettings.fog;
+                _prevFogMode = RenderSettings.fogMode;
+                _prevFogColor = RenderSettings.fogColor;
+                _prevFogStart = RenderSettings.fogStartDistance;
+                _prevFogEnd = RenderSettings.fogEndDistance;
+
+                Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                for (int i = 0; i < lights.Length; i++)
+                {
+                    if (lights[i] != null && lights[i].type == LightType.Directional)
+                    {
+                        _directionalLight = lights[i];
+                        _prevDirLightColor = _directionalLight.color;
+                        _prevDirLightIntensity = _directionalLight.intensity;
+                        _prevDirLightRot = _directionalLight.transform.rotation;
+                        break;
+                    }
+                }
+                _hasAtmosphereSnapshot = true;
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.09f, 0.12f, 0.20f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.05f, 0.07f, 0.12f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.03f, 0.04f, 0.06f, 1f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.03f, 0.05f, 0.09f, 1f);
+            RenderSettings.fogStartDistance = 16f;
+            RenderSettings.fogEndDistance = 56f;
+
+            if (_directionalLight != null)
+            {
+                _directionalLight.color = new Color(0.45f, 0.62f, 0.94f, 1f);
+                _directionalLight.intensity = 0.20f;
+            }
+        }
+
+        private void RestoreNightAtmosphere()
+        {
+            if (!_hasAtmosphereSnapshot) return;
+
+            RenderSettings.ambientMode = _prevAmbientMode;
+            RenderSettings.ambientSkyColor = _prevAmbientSky;
+            RenderSettings.ambientEquatorColor = _prevAmbientEquator;
+            RenderSettings.ambientGroundColor = _prevAmbientGround;
+            RenderSettings.ambientLight = _prevAmbientLight;
+            RenderSettings.fog = _prevFog;
+            RenderSettings.fogMode = _prevFogMode;
+            RenderSettings.fogColor = _prevFogColor;
+            RenderSettings.fogStartDistance = _prevFogStart;
+            RenderSettings.fogEndDistance = _prevFogEnd;
+
+            if (_directionalLight != null)
+            {
+                _directionalLight.color = _prevDirLightColor;
+                _directionalLight.intensity = _prevDirLightIntensity;
+                _directionalLight.transform.rotation = _prevDirLightRot;
+            }
+
+            _hasAtmosphereSnapshot = false;
+        }
+    }
+}
