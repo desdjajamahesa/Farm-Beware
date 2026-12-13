@@ -41,10 +41,10 @@
 - **Scoped State & Token Safety**: Never mutate global state flags (`isInputLocked`, `timeScale`, camera priority) without guaranteed cleanup in `try...finally` or scoped token services.
 - **Clean Diff Gate**: Check `git status` before commit; never stage unintended scene or prefab changes.
 
-### 2.6 Post-Wave 4 Architecture Anti-Regression Guardrails
+### 2.6 Post-Wave 5 Architecture Anti-Regression Guardrails
 - **Zero New `.Instance` Sprawl (DIP):** Resolve cross-module services via `ServiceLocator.TryResolve<TSub>()` using narrow `M0.3` ISP sub-interfaces (`IStorylineQuery`/`JournalService`/`Dispatcher`/`Persistence`, `IPlayerInputLockService`/`LocomotionService`/`VitalsSnapshot`/`ActionFeedback`, `IDayNightClockReader`/`Events`/`Controller`, `IAchievementQuery`/`RewardActions`/`Persistence`). For `MonoBehaviour` references, use `CachedServiceRef<T>` (`Clear()` + unsubscribe events in `OnDisable()`/`OnDestroy()`).
-- **Zero Hot-Path & Unity Null-Operator Traps:** Enforce `0` runtime `using System.Linq;`, `0` `Camera.main` (always `CameraCacheUtility.Main`), `0` per-frame `GetComponent*` or heap allocations in `Update`/`FixedUpdate`/`LateUpdate`, and `0` `UNT0007`/`UNT0008` (`?.`/`??` on `UnityEngine.Object` — always use explicit `!= null` and `TryGetComponent`).
-- **Modular OCP Extension (Save & Cutscenes):** Never re-bloat `SaveSystemManager.StateCapture.cs`; extend persistence only via a new `ISaveStateContributor` with deterministic `CaptureOrder` & `HydrationOrder` in `SaveStateOrchestrator` (preserving all `GameSaveData` `JsonUtility` field names). Reuse `CutsceneCameraAndHudGuard` / `CutscenePlaybackGuardModel` for any cutscene sequence.
+- **Zero Hot-Path, Material-Leak & Unity Null-Operator Traps:** Enforce `0` runtime `using System.Linq;`, `0` `Camera.main` (always `CameraCacheUtility.Main`), `0` per-frame `GetComponent*` or heap allocations in `Update`/`FixedUpdate`/`LateUpdate` (use cached `Animator.StringToHash` IDs, `MaterialPropertyBlock` / shared materials instead of `.material` cloning, and dirty-checked UI strings), and `0` `UNT0007`/`UNT0008` (`?.`/`??` on `UnityEngine.Object` — always use explicit `!= null` and `TryGetComponent`).
+- **Modular OCP Extension (Save & Cutscenes):** Never re-bloat `SaveSystemManager.StateCapture.cs`; extend persistence only via a new `ISaveStateContributor` with deterministic `CaptureOrder` & `HydrationOrder` in `SaveStateOrchestrator` (preserving all `GameSaveData` `JsonUtility` field names). Reuse `CutsceneCameraAndHudGuard` / `CutscenePlaybackGuardModel` for any cutscene sequence, and guard fade/door coroutines with `WaitForSecondsRealtime`, `try...finally`, and `OnDisable`/`OnDestroy` lock release (`DoorInteractable`/`FadeManager`).
 - **Shared Procedural uGUI & Runtime Modal Bootstrap:** Reuse `ProceduralUIFactory` (`Assets/Scripts/Features/Common/UI/ProceduralUIFactory.cs`) for procedural uGUI layouts (keeping `FarmBeware.Core.Runtime` free of `Unity.TextMeshPro`), and keep `DailyReportModalUI` runtime-bootstrapped via `DailyEconomyManager` with `FadeManager` layering safe from input softlocks.
 - **Binary Scene & Player Build Safety:** Verify `0` Missing Scripts via Unity API (`GameObjectUtility.GetMonoBehavioursWithMissingScriptCount`), revert `ProjectSettings/EditorSettings.asset` after PlayMode test runs, and verify `!UNITY_EDITOR` compilation via `PlayerBuildInterface.CompilePlayerScripts` before release or push.
 
@@ -74,8 +74,8 @@
         - Execute project test suite via Unity MCP:
           `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
         - Or run tests via `run_tests` MCP tool:
-          - `EditMode` (`FarmBeware.Editor.Tests`): `169/169` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `71` `M01..M43`).
-          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `53/53` Passed (`0` failures, `0` skipped).
+          - `EditMode` (`FarmBeware.Editor.Tests`): `175/175` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `77` `M01..M53`).
+          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `58/58` Passed (`0` failures, `0` skipped, including real-scene `MainScene.unity` smoke gate).
      3. **Autonomous Auto-Healing:**
         - If any compilation error or test failure occurs, autonomously diagnose and resolve it immediately before concluding the turn.
 

@@ -53,8 +53,8 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **Log Monitoring**: Inspect console via `read_console` (target: 0 errors, 0 warnings).
 - **Audit Suites**:
   - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
-  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`169/169` passing)
-  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`53/53` passing; revert `ProjectSettings/EditorSettings.asset` afterward if mutated)
+  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`175/175` passing)
+  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`58/58` passing; revert `ProjectSettings/EditorSettings.asset` afterward if mutated)
 
 ---
 

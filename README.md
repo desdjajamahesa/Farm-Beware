@@ -157,12 +157,12 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
 ├── FarmBeware.Editor.Tools          (Assets/Editor/ Idempotent Asset Migrators)
-├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 + M01..M43 71 = 169 EditMode)
-└── FarmBeware.PlayMode.Tests        (53 PlayMode Regression & Smoke Tests)
+├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 + M01..M53 77 = 175 EditMode)
+└── FarmBeware.PlayMode.Tests        (58 PlayMode Regression & Real-Scene Smoke Tests)
 ```
 
 - **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **169/169** `FarmBeware.Editor.Tests` (`EditMode`), and **53/53** `FarmBeware.PlayMode.Tests` (`PlayMode`).
+- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **175/175** `FarmBeware.Editor.Tests` (`EditMode`), and **58/58** `FarmBeware.PlayMode.Tests` (`PlayMode`, including real-scene `MainScene.unity` smoke gate).
 
 ---
 
