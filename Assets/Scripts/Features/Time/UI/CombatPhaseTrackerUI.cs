@@ -1,8 +1,10 @@
+using System;
 using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesTime;
 using FeaturesRendering.Lighting;
 
@@ -35,8 +37,8 @@ namespace FeaturesTime.UI
         [SerializeField] private TextMeshProUGUI activityDetailText;
 
         [Header("Phase Colors")]
-        [SerializeField] private Color dayBadgeColor = new Color(0.09f, 0.07f, 0.05f, 0.94f); // Warm Espresso Oak
-        [SerializeField] private Color nightBadgeColor = new Color(0.16f, 0.05f, 0.07f, 0.95f); // Deep Crimson Oak
+        [SerializeField] private Color dayBadgeColor = new Color(0.094f, 0.082f, 0.071f, 0.90f); // Warm Dark Charcoal
+        [SerializeField] private Color nightBadgeColor = new Color(0.15f, 0.06f, 0.07f, 0.92f); // Deep Crimson Charcoal
 
         [Header("Clock Display Settings")]
         [Tooltip("Mode tampilan interval jam digital (FullStep60s = 60s real / 40m game, HalfStep30s = 30s real / 20m game).")]
@@ -112,14 +114,14 @@ namespace FeaturesTime.UI
 
         private void NormalizeLegacyPhaseColors()
         {
-            // Override bright yellow legacy color serialized in MainScene.unity
-            if (dayBadgeColor.r > 0.45f && dayBadgeColor.g > 0.35f)
+            // Normalize legacy scene-serialized fill colors to unified warm dark charcoal / crimson charcoal
+            if (dayBadgeColor.r > 0.45f || dayBadgeColor.b < 0.06f)
             {
-                dayBadgeColor = new Color(0.09f, 0.07f, 0.05f, 0.94f);
+                dayBadgeColor = new Color(0.094f, 0.082f, 0.071f, 0.90f);
             }
-            if (nightBadgeColor.r > 0.45f)
+            if (nightBadgeColor.r > 0.45f || nightBadgeColor.a > 0.93f)
             {
-                nightBadgeColor = new Color(0.16f, 0.05f, 0.07f, 0.95f);
+                nightBadgeColor = new Color(0.15f, 0.06f, 0.07f, 0.92f);
             }
         }
 
@@ -441,11 +443,18 @@ namespace FeaturesTime.UI
         {
             if (activityHeaderBadgeText != null)
             {
-                activityHeaderBadgeText.text = $"ACTIVITY: {entry.timeRangeText}";
+                string nextHeader = $"ACTIVITY • {entry.timeRangeText}";
+                if (!string.Equals(activityHeaderBadgeText.text, nextHeader, StringComparison.Ordinal))
+                {
+                    activityHeaderBadgeText.text = nextHeader;
+                }
             }
             if (activityDetailText != null)
             {
-                activityDetailText.text = entry.activityDescription;
+                if (!string.Equals(activityDetailText.text, entry.activityDescription, StringComparison.Ordinal))
+                {
+                    activityDetailText.text = entry.activityDescription;
+                }
             }
         }
 
@@ -522,18 +531,18 @@ namespace FeaturesTime.UI
                 dayText.gameObject.SetActive(true);
                 int day = GetResolvedCurrentDay();
                 dayText.text = $"DAY {day}";
-                dayText.color = isNight ? new Color(1f, 0.55f, 0.55f) : new Color(1f, 0.84f, 0.25f);
+                dayText.color = isNight ? new Color(1f, 0.58f, 0.58f) : new Color(0.902f, 0.773f, 0.529f, 1f);
             }
 
             if (phaseText != null)
             {
-                phaseText.text = isNight ? "• NIGHT" : "• DAY";
-                phaseText.color = isNight ? new Color(1f, 0.52f, 0.52f) : new Color(0.75f, 0.96f, 0.78f);
+                phaseText.text = isNight ? "NIGHT" : string.Empty;
+                phaseText.color = isNight ? new Color(1f, 0.52f, 0.52f) : new Color(0.957f, 0.945f, 0.918f, 0.85f);
             }
 
             if (clockText != null)
             {
-                clockText.color = isNight ? new Color(1f, 0.86f, 0.86f) : new Color(1f, 0.97f, 0.90f);
+                clockText.color = isNight ? new Color(1f, 0.88f, 0.88f) : new Color(0.957f, 0.945f, 0.918f, 1f);
             }
 
             if (phaseBadgeBackground != null)
@@ -543,14 +552,12 @@ namespace FeaturesTime.UI
             if (phaseBadgeOutline != null)
             {
                 phaseBadgeOutline.effectColor = isNight
-                    ? new Color(0.92f, 0.28f, 0.30f, 0.92f)
-                    : new Color(0.83f, 0.65f, 0.29f, 0.90f);
+                    ? new Color(0.90f, 0.30f, 0.32f, 0.90f)
+                    : new Color(0.722f, 0.596f, 0.345f, 0.88f);
             }
             if (phaseAccentBar != null)
             {
-                phaseAccentBar.color = isNight
-                    ? new Color(0.94f, 0.26f, 0.30f, 1f)
-                    : new Color(0.96f, 0.76f, 0.26f, 1f);
+                phaseAccentBar.gameObject.SetActive(false);
             }
             if (phaseIconImage != null)
             {
@@ -559,7 +566,7 @@ namespace FeaturesTime.UI
                     : ProceduralUIAssetCache.GetSunIconSprite();
                 phaseIconImage.color = isNight
                     ? new Color(0.75f, 0.86f, 1f, 1f)
-                    : new Color(1f, 0.84f, 0.32f, 1f);
+                    : new Color(0.902f, 0.773f, 0.529f, 1f);
             }
 
             float curHour = DayNightTimeManager.Instance != null ? DayNightTimeManager.Instance.CurrentHour : 6f;
@@ -571,13 +578,13 @@ namespace FeaturesTime.UI
                 {
                     waveText.gameObject.SetActive(true);
                     waveText.text = totalWaves > 1 ? $"Wave {currentWave} / {totalWaves}" : "Beware of Monsters!";
-                    waveText.color = new Color(1f, 0.70f, 0.70f);
+                    waveText.color = new Color(1f, 0.72f, 0.72f);
                 }
                 else
                 {
                     waveText.gameObject.SetActive(true);
                     waveText.text = "Safe & Farming";
-                    waveText.color = new Color(0.70f, 0.92f, 0.75f);
+                    waveText.color = new Color(0.957f, 0.945f, 0.918f, 0.92f);
                 }
             }
 
@@ -712,26 +719,24 @@ namespace FeaturesTime.UI
 
         private void ApplyCohesiveTrackerStyling()
         {
+            Color borderGold = new Color(0.722f, 0.596f, 0.345f, 0.88f);
+            Color cardCharcoal = dayBadgeColor;
+            Color warmGoldText = new Color(0.902f, 0.773f, 0.529f, 1f);
+            Color ivoryText = new Color(0.957f, 0.945f, 0.918f, 1f);
+
             if (TryGetComponent<RectTransform>(out var rootRt))
             {
-                rootRt.sizeDelta = new Vector2(340f, 90f);
-                rootRt.anchoredPosition = new Vector2(-20f, -20f);
+                ProceduralUIFactory.SetAnchoredRect(rootRt,
+                    Vector2.one, Vector2.one, Vector2.one,
+                    new Vector2(-20f, -20f), new Vector2(272f, 82f));
             }
 
             if (phaseBadgeBackground != null)
             {
-                phaseBadgeBackground.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
-                phaseBadgeBackground.type = Image.Type.Sliced;
-                phaseBadgeBackground.color = dayBadgeColor;
-
+                ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                    phaseBadgeBackground, cardCharcoal, borderGold, borderThickness: 1.6f, addShadow: true);
                 phaseBadgeOutlineTarget = phaseBadgeBackground;
-                phaseBadgeOutline = phaseBadgeBackground.GetComponent<Outline>() ?? phaseBadgeBackground.gameObject.AddComponent<Outline>();
-                phaseBadgeOutline.effectColor = new Color(0.83f, 0.65f, 0.29f, 0.90f);
-                phaseBadgeOutline.effectDistance = new Vector2(1.5f, -1.5f);
-
-                var shadow = phaseBadgeBackground.GetComponent<Shadow>() ?? phaseBadgeBackground.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
-                shadow.effectDistance = new Vector2(2f, -3f);
+                phaseBadgeBackground.TryGetComponent<Outline>(out phaseBadgeOutline);
 
                 Transform badgeTr = phaseBadgeBackground.transform;
                 EnsureTrackerDecorations(badgeTr);
@@ -740,35 +745,42 @@ namespace FeaturesTime.UI
             if (dayText != null)
             {
                 var rt = dayText.rectTransform;
-                rt.anchorMin = new Vector2(0.14f, 0.54f);
-                rt.anchorMax = new Vector2(0.40f, 0.92f);
+                rt.anchorMin = new Vector2(0.17f, 0.52f);
+                rt.anchorMax = new Vector2(0.54f, 0.90f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                dayText.fontSize = 15f;
+                dayText.fontSize = 15.5f;
                 dayText.fontStyle = FontStyles.Bold;
+                dayText.color = warmGoldText;
+                dayText.alignment = TextAlignmentOptions.Left;
             }
 
             if (phaseText != null)
             {
                 var rt = phaseText.rectTransform;
-                rt.anchorMin = new Vector2(0.40f, 0.54f);
-                rt.anchorMax = new Vector2(0.64f, 0.92f);
+                rt.anchorMin = new Vector2(0.42f, 0.54f);
+                rt.anchorMax = new Vector2(0.58f, 0.90f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                phaseText.fontSize = 13.5f;
+                phaseText.fontSize = 11.5f;
                 phaseText.fontStyle = FontStyles.Bold;
             }
 
             if (clockText != null)
             {
                 var rt = clockText.rectTransform;
-                rt.anchorMin = new Vector2(0.62f, 0.46f);
-                rt.anchorMax = new Vector2(0.95f, 0.94f);
+                rt.anchorMin = new Vector2(0.54f, 0.44f);
+                rt.anchorMax = new Vector2(0.94f, 0.92f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
                 clockText.fontSize = 24f;
                 clockText.fontStyle = FontStyles.Bold;
-                var clkOutline = clockText.GetComponent<Outline>() ?? clockText.gameObject.AddComponent<Outline>();
+                clockText.color = ivoryText;
+                clockText.alignment = TextAlignmentOptions.Right;
+                if (!clockText.TryGetComponent<Outline>(out var clkOutline))
+                {
+                    clkOutline = clockText.gameObject.AddComponent<Outline>();
+                }
                 clkOutline.effectColor = new Color(0.04f, 0.03f, 0.02f, 0.95f);
                 clkOutline.effectDistance = new Vector2(1.2f, -1.2f);
             }
@@ -776,100 +788,86 @@ namespace FeaturesTime.UI
             if (waveText != null)
             {
                 var rt = waveText.rectTransform;
-                rt.anchorMin = new Vector2(0.14f, 0.16f);
-                rt.anchorMax = new Vector2(0.64f, 0.50f);
+                rt.anchorMin = new Vector2(0.17f, 0.18f);
+                rt.anchorMax = new Vector2(0.62f, 0.50f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                waveText.fontSize = 13f;
+                waveText.fontSize = 12f;
                 waveText.fontStyle = FontStyles.Bold;
+                waveText.color = new Color(0.957f, 0.945f, 0.918f, 0.92f);
+                waveText.alignment = TextAlignmentOptions.Left;
             }
 
             if (enemiesText != null)
             {
                 var rt = enemiesText.rectTransform;
-                rt.anchorMin = new Vector2(0.62f, 0.16f);
-                rt.anchorMax = new Vector2(0.95f, 0.50f);
+                rt.anchorMin = new Vector2(0.60f, 0.18f);
+                rt.anchorMax = new Vector2(0.94f, 0.46f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                enemiesText.fontSize = 13f;
+                enemiesText.fontSize = 11.5f;
                 enemiesText.fontStyle = FontStyles.Bold;
+                enemiesText.alignment = TextAlignmentOptions.Right;
             }
 
             if (activityCardRoot != null)
             {
                 if (activityCardRoot.TryGetComponent<RectTransform>(out var actRt))
                 {
-                    actRt.anchoredPosition = new Vector2(0f, -8f);
-                    actRt.sizeDelta = new Vector2(0f, 74f);
+                    // Row 1 Left: 12px left of Day & Clock Card, flush top-Y and matching 82px height
+                    ProceduralUIFactory.SetAnchoredRect(actRt,
+                        new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(1f, 1f),
+                        new Vector2(-12f, 0f), new Vector2(284f, 82f));
                 }
                 if (activityCardRoot.TryGetComponent<Image>(out var actImg))
                 {
-                    actImg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
-                    actImg.type = Image.Type.Sliced;
-                    actImg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
-                    var actOutline = actImg.GetComponent<Outline>() ?? actImg.gameObject.AddComponent<Outline>();
-                    actOutline.effectColor = new Color(0.83f, 0.65f, 0.29f, 0.65f);
-                    actOutline.effectDistance = new Vector2(1.2f, -1.2f);
+                    ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                        actImg, cardCharcoal, borderGold, borderThickness: 1.6f, addShadow: true);
                 }
 
-                if (activityCardRoot.transform.Find("ActivityAccentBar") == null)
+                Transform actAccent = activityCardRoot.transform.Find("ActivityAccentBar");
+                if (actAccent != null)
                 {
-                    var barGO = new GameObject("ActivityAccentBar", typeof(RectTransform), typeof(Image));
-                    barGO.transform.SetParent(activityCardRoot.transform, false);
-                    var barRt = barGO.GetComponent<RectTransform>();
-                    barRt.anchorMin = new Vector2(0f, 0.12f);
-                    barRt.anchorMax = new Vector2(0f, 0.88f);
-                    barRt.pivot = new Vector2(0f, 0.5f);
-                    barRt.anchoredPosition = new Vector2(4f, 0f);
-                    barRt.sizeDelta = new Vector2(4f, 0f);
-                    var barImg = barGO.GetComponent<Image>();
-                    barImg.color = new Color(0.96f, 0.76f, 0.26f, 1f);
-                    barImg.raycastTarget = false;
+                    actAccent.gameObject.SetActive(false);
                 }
             }
 
             if (activityHeaderBadgeText != null)
             {
                 var rt = activityHeaderBadgeText.rectTransform;
-                rt.anchorMin = new Vector2(0.055f, 0.62f);
-                rt.anchorMax = new Vector2(0.96f, 0.94f);
+                rt.anchorMin = new Vector2(0.055f, 0.60f);
+                rt.anchorMax = new Vector2(0.945f, 0.92f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                activityHeaderBadgeText.fontSize = 13f;
+                activityHeaderBadgeText.fontSize = 12f;
+                activityHeaderBadgeText.fontStyle = FontStyles.Bold;
+                activityHeaderBadgeText.color = warmGoldText;
+                activityHeaderBadgeText.alignment = TextAlignmentOptions.Left;
             }
 
             if (activityDetailText != null)
             {
                 var rt = activityDetailText.rectTransform;
-                rt.anchorMin = new Vector2(0.055f, 0.08f);
-                rt.anchorMax = new Vector2(0.96f, 0.60f);
+                rt.anchorMin = new Vector2(0.055f, 0.10f);
+                rt.anchorMax = new Vector2(0.945f, 0.58f);
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
-                activityDetailText.fontSize = 13f;
+                activityDetailText.fontSize = 12.5f;
                 activityDetailText.lineSpacing = 2f;
+                activityDetailText.color = ivoryText;
+                activityDetailText.textWrappingMode = TextWrappingModes.Normal;
+                activityDetailText.overflowMode = TextOverflowModes.Ellipsis;
+                activityDetailText.alignment = TextAlignmentOptions.TopLeft;
             }
         }
 
         private void EnsureTrackerDecorations(Transform badgeTr)
         {
             Transform accentTr = badgeTr.Find("PhaseAccentBar");
-            if (accentTr == null)
+            if (accentTr != null)
             {
-                var go = new GameObject("PhaseAccentBar", typeof(RectTransform), typeof(Image));
-                go.transform.SetParent(badgeTr, false);
-                var rt = go.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0f, 0.12f);
-                rt.anchorMax = new Vector2(0f, 0.88f);
-                rt.pivot = new Vector2(0f, 0.5f);
-                rt.anchoredPosition = new Vector2(4f, 0f);
-                rt.sizeDelta = new Vector2(4f, 0f);
-                accentTr = go.transform;
-            }
-            phaseAccentBar = accentTr.GetComponent<Image>();
-            if (phaseAccentBar != null)
-            {
-                phaseAccentBar.color = new Color(0.96f, 0.76f, 0.26f, 1f);
-                phaseAccentBar.raycastTarget = false;
+                phaseAccentBar = accentTr.GetComponent<Image>();
+                accentTr.gameObject.SetActive(false);
             }
 
             Transform iconTr = badgeTr.Find("PhaseIcon");
@@ -877,20 +875,20 @@ namespace FeaturesTime.UI
             {
                 var go = new GameObject("PhaseIcon", typeof(RectTransform), typeof(Image));
                 go.transform.SetParent(badgeTr, false);
-                var rt = go.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.045f, 0.52f);
-                rt.anchorMax = new Vector2(0.045f, 0.52f);
-                rt.pivot = new Vector2(0f, 0.5f);
-                rt.anchoredPosition = Vector2.zero;
-                rt.sizeDelta = new Vector2(24f, 24f);
                 iconTr = go.transform;
+            }
+            if (iconTr.TryGetComponent<RectTransform>(out var iconRt))
+            {
+                ProceduralUIFactory.SetAnchoredRect(iconRt,
+                    new Vector2(0f, 0.54f), new Vector2(0f, 0.54f), new Vector2(0f, 0.5f),
+                    new Vector2(14f, 0f), new Vector2(26f, 26f));
             }
             phaseIconImage = iconTr.GetComponent<Image>();
             if (phaseIconImage != null)
             {
                 phaseIconImage.sprite = ProceduralUIAssetCache.GetSunIconSprite();
                 phaseIconImage.preserveAspect = true;
-                phaseIconImage.color = new Color(1f, 0.84f, 0.32f, 1f);
+                phaseIconImage.color = new Color(0.902f, 0.773f, 0.529f, 1f);
                 phaseIconImage.raycastTarget = false;
             }
 
@@ -900,11 +898,11 @@ namespace FeaturesTime.UI
                 var trackGO = new GameObject("DayProgressTrack", typeof(RectTransform), typeof(Image));
                 trackGO.transform.SetParent(badgeTr, false);
                 var trt = trackGO.GetComponent<RectTransform>();
-                trt.anchorMin = new Vector2(0.05f, 0.05f);
-                trt.anchorMax = new Vector2(0.95f, 0.05f);
+                trt.anchorMin = new Vector2(0.05f, 0.08f);
+                trt.anchorMax = new Vector2(0.95f, 0.08f);
                 trt.pivot = new Vector2(0.5f, 0f);
                 trt.anchoredPosition = Vector2.zero;
-                trt.sizeDelta = new Vector2(0f, 4f);
+                trt.sizeDelta = new Vector2(0f, 3f);
                 var trackImg = trackGO.GetComponent<Image>();
                 trackImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
                 trackImg.type = Image.Type.Sliced;
@@ -921,7 +919,7 @@ namespace FeaturesTime.UI
                 var fimg = fillGO.GetComponent<Image>();
                 fimg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
                 fimg.type = Image.Type.Sliced;
-                fimg.color = new Color(0.95f, 0.78f, 0.28f, 1f);
+                fimg.color = new Color(0.902f, 0.773f, 0.529f, 1f);
                 fimg.raycastTarget = false;
 
                 // Dusk Bell marker at 16:00 (10/12 of daytime = 0.8333)
@@ -937,6 +935,12 @@ namespace FeaturesTime.UI
                 dimg.raycastTarget = false;
 
                 trackTr = trackGO.transform;
+            }
+            else if (trackTr.TryGetComponent<RectTransform>(out var existingTrt))
+            {
+                existingTrt.anchorMin = new Vector2(0.05f, 0.08f);
+                existingTrt.anchorMax = new Vector2(0.95f, 0.08f);
+                existingTrt.sizeDelta = new Vector2(0f, 3f);
             }
 
             dayProgressTrackGO = trackTr.gameObject;
@@ -976,45 +980,45 @@ namespace FeaturesTime.UI
             activityCardRoot = new GameObject("ActivityCard", typeof(RectTransform), typeof(Image));
             activityCardRoot.transform.SetParent(transform, false);
             RectTransform cardRt = activityCardRoot.GetComponent<RectTransform>();
-            cardRt.anchorMin = new Vector2(0f, 0f);
-            cardRt.anchorMax = new Vector2(1f, 0f);
-            cardRt.pivot = new Vector2(0.5f, 1f);
-            cardRt.anchoredPosition = new Vector2(0f, -8f);
-            cardRt.sizeDelta = new Vector2(0f, 74f);
+            ProceduralUIFactory.SetAnchoredRect(cardRt,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(1f, 1f),
+                new Vector2(-12f, 0f), new Vector2(284f, 82f));
 
             Image bg = activityCardRoot.GetComponent<Image>();
             bg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
             bg.type = Image.Type.Sliced;
-            bg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
+            bg.color = dayBadgeColor;
 
             GameObject headerObj = new GameObject("ActivityHeader", typeof(RectTransform), typeof(TextMeshProUGUI));
             headerObj.transform.SetParent(activityCardRoot.transform, false);
             RectTransform headerRt = headerObj.GetComponent<RectTransform>();
-            headerRt.anchorMin = new Vector2(0.05f, 0.60f);
-            headerRt.anchorMax = new Vector2(0.95f, 0.94f);
+            headerRt.anchorMin = new Vector2(0.055f, 0.60f);
+            headerRt.anchorMax = new Vector2(0.945f, 0.92f);
             headerRt.offsetMin = Vector2.zero;
             headerRt.offsetMax = Vector2.zero;
             activityHeaderBadgeText = headerObj.GetComponent<TextMeshProUGUI>();
             activityHeaderBadgeText.fontSize = 12f;
             activityHeaderBadgeText.fontStyle = FontStyles.Bold;
-            activityHeaderBadgeText.color = new Color(1f, 0.78f, 0.20f);
+            activityHeaderBadgeText.color = new Color(0.902f, 0.773f, 0.529f, 1f);
             activityHeaderBadgeText.alignment = TextAlignmentOptions.Left;
-            activityHeaderBadgeText.text = "ACTIVITY: 06:00 - 06:40";
+            activityHeaderBadgeText.text = "ACTIVITY • 06:00 - 06:40";
 
             GameObject detailObj = new GameObject("ActivityDetail", typeof(RectTransform), typeof(TextMeshProUGUI));
             detailObj.transform.SetParent(activityCardRoot.transform, false);
             RectTransform detailRt = detailObj.GetComponent<RectTransform>();
-            detailRt.anchorMin = new Vector2(0.05f, 0.08f);
-            detailRt.anchorMax = new Vector2(0.95f, 0.60f);
+            detailRt.anchorMin = new Vector2(0.055f, 0.10f);
+            detailRt.anchorMax = new Vector2(0.945f, 0.58f);
             detailRt.offsetMin = Vector2.zero;
             detailRt.offsetMax = Vector2.zero;
             activityDetailText = detailObj.GetComponent<TextMeshProUGUI>();
-            activityDetailText.fontSize = 11.5f;
-            activityDetailText.color = new Color(0.95f, 0.96f, 0.98f);
+            activityDetailText.fontSize = 12.5f;
+            activityDetailText.color = new Color(0.957f, 0.945f, 0.918f, 1f);
             activityDetailText.textWrappingMode = TextWrappingModes.Normal;
             activityDetailText.overflowMode = TextOverflowModes.Ellipsis;
             activityDetailText.alignment = TextAlignmentOptions.TopLeft;
             activityDetailText.text = "Collect overnight harvest, sell, plant Taro/Corn + Sweet Potato";
+
+            ApplyCohesiveTrackerStyling();
         }
 
         private void CreateProceduralClockText(Transform parent)
@@ -1022,15 +1026,15 @@ namespace FeaturesTime.UI
             GameObject clockObj = new GameObject("ClockText", typeof(RectTransform), typeof(TextMeshProUGUI));
             clockObj.transform.SetParent(parent, false);
             RectTransform clockRt = clockObj.GetComponent<RectTransform>();
-            clockRt.anchorMin = new Vector2(0.58f, 0.50f);
-            clockRt.anchorMax = new Vector2(0.95f, 0.94f);
+            clockRt.anchorMin = new Vector2(0.54f, 0.44f);
+            clockRt.anchorMax = new Vector2(0.94f, 0.92f);
             clockRt.offsetMin = Vector2.zero;
             clockRt.offsetMax = Vector2.zero;
             clockText = clockObj.GetComponent<TextMeshProUGUI>();
-            clockText.fontSize = 18f;
+            clockText.fontSize = 24f;
             clockText.fontStyle = FontStyles.Bold;
             clockText.alignment = TextAlignmentOptions.Right;
-            clockText.color = new Color(0.98f, 0.98f, 1f);
+            clockText.color = new Color(0.957f, 0.945f, 0.918f, 1f);
             clockText.text = "06:00";
         }
 
@@ -1040,9 +1044,11 @@ namespace FeaturesTime.UI
             if (rootRt == null)
                 rootRt = gameObject.AddComponent<RectTransform>();
 
-            rootRt.sizeDelta = new Vector2(340f, 90f);
+            ProceduralUIFactory.SetAnchoredRect(rootRt,
+                Vector2.one, Vector2.one, Vector2.one,
+                new Vector2(-20f, -20f), new Vector2(272f, 82f));
 
-            // Background Badge (Warm Dark-Oak container)
+            // Background Badge (Warm Dark Charcoal container)
             GameObject badgeObj = new GameObject("TrackerBadge", typeof(RectTransform), typeof(Image));
             badgeObj.transform.SetParent(transform, false);
             RectTransform badgeRt = badgeObj.GetComponent<RectTransform>();
@@ -1055,39 +1061,39 @@ namespace FeaturesTime.UI
             phaseBadgeBackground.type = Image.Type.Sliced;
             phaseBadgeBackground.color = dayBadgeColor;
 
-            // Day Text (Top-left pill / tag)
+            // Day Text (Left top)
             GameObject dayObj = new GameObject("DayText", typeof(RectTransform), typeof(TextMeshProUGUI));
             dayObj.transform.SetParent(badgeObj.transform, false);
             RectTransform dayRt = dayObj.GetComponent<RectTransform>();
-            dayRt.anchorMin = new Vector2(0.05f, 0.52f);
-            dayRt.anchorMax = new Vector2(0.32f, 0.92f);
+            dayRt.anchorMin = new Vector2(0.17f, 0.52f);
+            dayRt.anchorMax = new Vector2(0.54f, 0.90f);
             dayRt.offsetMin = Vector2.zero;
             dayRt.offsetMax = Vector2.zero;
             dayText = dayObj.GetComponent<TextMeshProUGUI>();
-            dayText.fontSize = 13.5f;
+            dayText.fontSize = 15.5f;
             dayText.fontStyle = FontStyles.Bold;
             dayText.alignment = TextAlignmentOptions.Left;
-            dayText.color = new Color(1f, 0.84f, 0.25f);
+            dayText.color = new Color(0.902f, 0.773f, 0.529f, 1f);
             int initialDay = DayNightTimeManager.Instance != null 
                 ? DayNightTimeManager.Instance.CurrentDay 
                 : (TimeManager.Instance != null ? TimeManager.Instance.currentDay : 1);
             dayText.text = $"DAY {initialDay}";
             dayObj.SetActive(true);
 
-            // Phase Text (Adjacent to Day Text)
+            // Phase Text (Preserved for contract safety)
             GameObject phaseObj = new GameObject("PhaseText", typeof(RectTransform), typeof(TextMeshProUGUI));
             phaseObj.transform.SetParent(badgeObj.transform, false);
             RectTransform phaseRt = phaseObj.GetComponent<RectTransform>();
-            phaseRt.anchorMin = new Vector2(0.32f, 0.52f);
-            phaseRt.anchorMax = new Vector2(0.58f, 0.92f);
+            phaseRt.anchorMin = new Vector2(0.42f, 0.54f);
+            phaseRt.anchorMax = new Vector2(0.58f, 0.90f);
             phaseRt.offsetMin = Vector2.zero;
             phaseRt.offsetMax = Vector2.zero;
             phaseText = phaseObj.GetComponent<TextMeshProUGUI>();
-            phaseText.fontSize = 13.5f;
+            phaseText.fontSize = 11.5f;
             phaseText.fontStyle = FontStyles.Bold;
             phaseText.alignment = TextAlignmentOptions.Left;
-            phaseText.color = new Color(0.95f, 0.96f, 0.98f);
-            phaseText.text = "DAY";
+            phaseText.color = new Color(0.957f, 0.945f, 0.918f, 0.85f);
+            phaseText.text = string.Empty;
 
             // Clock Text (Top-right: HH:mm)
             CreateProceduralClockText(badgeObj.transform);
@@ -1096,21 +1102,21 @@ namespace FeaturesTime.UI
             GameObject waveObj = new GameObject("WaveText", typeof(RectTransform), typeof(TextMeshProUGUI));
             waveObj.transform.SetParent(badgeObj.transform, false);
             RectTransform waveRt = waveObj.GetComponent<RectTransform>();
-            waveRt.anchorMin = new Vector2(0.05f, 0.08f);
-            waveRt.anchorMax = new Vector2(0.60f, 0.44f);
+            waveRt.anchorMin = new Vector2(0.17f, 0.18f);
+            waveRt.anchorMax = new Vector2(0.62f, 0.50f);
             waveRt.offsetMin = Vector2.zero;
             waveRt.offsetMax = Vector2.zero;
             waveText = waveObj.GetComponent<TextMeshProUGUI>();
-            waveText.fontSize = 11.5f;
-            waveText.color = new Color(0.70f, 0.92f, 0.75f);
+            waveText.fontSize = 12f;
+            waveText.color = new Color(0.957f, 0.945f, 0.918f, 0.92f);
             waveText.alignment = TextAlignmentOptions.Left;
             waveText.text = "Safe & Farming";
 
             GameObject enemyObj = new GameObject("EnemyText", typeof(RectTransform), typeof(TextMeshProUGUI));
             enemyObj.transform.SetParent(badgeObj.transform, false);
             RectTransform enemyRt = enemyObj.GetComponent<RectTransform>();
-            enemyRt.anchorMin = new Vector2(0.60f, 0.08f);
-            enemyRt.anchorMax = new Vector2(0.95f, 0.44f);
+            enemyRt.anchorMin = new Vector2(0.60f, 0.18f);
+            enemyRt.anchorMax = new Vector2(0.94f, 0.46f);
             enemyRt.offsetMin = Vector2.zero;
             enemyRt.offsetMax = Vector2.zero;
             enemiesText = enemyObj.GetComponent<TextMeshProUGUI>();

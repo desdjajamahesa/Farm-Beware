@@ -69,6 +69,70 @@ namespace FeaturesCommon.UI
             return inner;
         }
 
+        public static void ApplyRoundedBorderedCardStyle(
+            Image bgImage, Color fillColor, Color borderColor, float borderThickness = 1.6f, bool addShadow = true)
+        {
+            if (bgImage == null) return;
+            bgImage.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
+            bgImage.type = Image.Type.Sliced;
+            bgImage.color = fillColor;
+
+            if (!bgImage.TryGetComponent<Outline>(out var outline))
+            {
+                outline = bgImage.gameObject.AddComponent<Outline>();
+            }
+            outline.effectColor = borderColor;
+            outline.effectDistance = new Vector2(borderThickness, -borderThickness);
+
+            if (addShadow)
+            {
+                if (!bgImage.TryGetComponent<Shadow>(out var shadow))
+                {
+                    shadow = bgImage.gameObject.AddComponent<Shadow>();
+                }
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.45f);
+                shadow.effectDistance = new Vector2(2f, -3f);
+            }
+        }
+
+        public static Image EnsureHairlineDivider(
+            Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
+            Color color, float height = 1f, float padLeft = 12f, float padRight = 12f)
+        {
+            if (parent == null) return null;
+            Transform existing = parent.Find(name);
+            GameObject go;
+            if (existing != null)
+            {
+                go = existing.gameObject;
+            }
+            else
+            {
+                go = new GameObject(name, typeof(RectTransform), typeof(Image));
+                go.transform.SetParent(parent, false);
+            }
+
+            if (!go.TryGetComponent<RectTransform>(out var rt))
+            {
+                rt = go.AddComponent<RectTransform>();
+            }
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(0f, height);
+            rt.offsetMin = new Vector2(padLeft, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(-padRight, rt.offsetMax.y);
+
+            if (!go.TryGetComponent<Image>(out var img))
+            {
+                img = go.AddComponent<Image>();
+            }
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
         public static Image CreateImage(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, bool preserveAspect = true, bool raycastTarget = false)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));

@@ -616,8 +616,8 @@ namespace FarmBeware.Logic.Quests
                     string seedMark = HasSweetPotatoSeed ? "<color=#80FF80>[OK]</color>" : "<color=#FFA0A0>[  ]</color>";
 
                     return $"Take farming tools from Storage Chest:\n" +
-                           $"{hoeMark} Hoe  {watererMark} Waterer\n" +
-                           $"{bottleMark} Bottle  {seedMark} Sweet Potato Seed";
+                           $"{hoeMark} Hoe <color=#6E655A>|</color> {watererMark} Waterer\n" +
+                           $"{bottleMark} Bottle <color=#6E655A>|</color> {seedMark} Sweet Potato Seed";
 
                 case QuestStage.PlantingCrop:
                     return "Till soil with Hoe & plant seeds:\n" +

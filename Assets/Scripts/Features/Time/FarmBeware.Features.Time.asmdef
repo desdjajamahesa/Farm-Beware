@@ -4,6 +4,7 @@
     "references": [
         "FarmBeware.Core.Runtime",
         "FarmBeware.Rendering.Runtime",
+        "FarmBeware.Features.Common",
         "Unity.TextMeshPro",
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",

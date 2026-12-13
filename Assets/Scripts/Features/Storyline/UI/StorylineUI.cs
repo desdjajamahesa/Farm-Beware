@@ -817,7 +817,7 @@ namespace FeaturesStoryline.UI
             var dlgRT = dialoguePanel.GetComponent<RectTransform>();
             if (dlgRT != null)
             {
-                dlgRT.anchoredPosition = new Vector2(0f, 115f); // Above the hotbar
+                dlgRT.anchoredPosition = new Vector2(0f, DialoguePanelBottomY);
             }
 
             dialoguePanel.transform.SetAsLastSibling();
@@ -833,18 +833,19 @@ namespace FeaturesStoryline.UI
                 dialoguePortraitImage.sprite = portrait;
                 dialoguePortraitImage.enabled = hasPortrait;
             }
-            float textLeftMargin = hasPortrait ? 138f : 24f;
+            string resolvedSpeaker = string.IsNullOrEmpty(speaker) ? "Ucup" : speaker;
             if (dialogueSpeakerText != null)
             {
-                var spkRT = dialogueSpeakerText.rectTransform;
-                spkRT.offsetMin = new Vector2(textLeftMargin, spkRT.offsetMin.y);
-                dialogueSpeakerText.text = string.IsNullOrEmpty(speaker) ? "Ucup" : speaker;
+                dialogueSpeakerText.text = resolvedSpeaker;
+                UpdateSpeakerNameplateWidth(resolvedSpeaker);
             }
 
+            float textLeftMargin = hasPortrait ? 148f : 28f;
             if (dialogueBodyText != null)
             {
                 var bodyRT = dialogueBodyText.rectTransform;
-                bodyRT.offsetMin = new Vector2(textLeftMargin, bodyRT.offsetMin.y);
+                bodyRT.offsetMin = new Vector2(textLeftMargin, 54f);
+                bodyRT.offsetMax = new Vector2(-28f, -30f);
                 dialogueBodyText.text = message;
                 dialogueBodyText.maxVisibleCharacters = 0;
                 dialogueBodyText.rectTransform.anchorMax = new Vector2(1f, dialogueBodyText.rectTransform.anchorMax.y);

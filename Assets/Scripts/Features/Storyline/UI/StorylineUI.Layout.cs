@@ -94,6 +94,22 @@ namespace FeaturesStoryline.UI
             if (bannerBodyText != null) { bannerBodyText.fontSize = 18f; bannerBodyText.text = ""; }
         }
 
+        internal const float DialoguePanelBottomY = 162f;
+        internal const float DialoguePanelWidth = 920f;
+        internal const float DialoguePanelHeight = 184f;
+
+        private static readonly Color DialoguePanelBgColor = new Color(0.094f, 0.082f, 0.071f, 0.90f);
+        private static readonly Color DialogueGoldBorderColor = new Color(0.722f, 0.596f, 0.345f, 0.88f);
+        private static readonly Color DialogueSpeakerTabBgColor = new Color(0.145f, 0.122f, 0.094f, 0.96f);
+        private static readonly Color DialogueSpeakerTabBorderColor = new Color(0.769f, 0.643f, 0.384f, 0.92f);
+        private static readonly Color DialogueSpeakerTextColor = new Color(0.902f, 0.773f, 0.529f, 1f);
+        private static readonly Color DialogueBodyTextColor = new Color(0.957f, 0.945f, 0.918f, 1f);
+        private static readonly Color DialogueContinueBgColor = new Color(0.306f, 0.490f, 0.369f, 0.96f);
+        private static readonly Color DialogueContinueBorderColor = new Color(0.72f, 0.86f, 0.76f, 0.82f);
+
+        private RectTransform _dialogueSpeakerTabRt;
+        private TextMeshProUGUI _dialogueContinueText;
+
         private void EnsureDialoguePanel()
         {
             if (dialoguePanel == null)
@@ -106,37 +122,29 @@ namespace FeaturesStoryline.UI
                 else
                 {
                     dialoguePanel = ProceduralUIFactory.CreatePanel("StoryDialoguePanel", targetCanvas.transform,
-                        Vector2.zero, Vector2.one, new Color(0.06f, 0.08f, 0.10f, 0.95f), true);
+                        Vector2.zero, Vector2.one, DialoguePanelBgColor, true);
                     ProceduralUIFactory.SetAnchoredRect(dialoguePanel.GetComponent<RectTransform>(),
-                        new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 115f), new Vector2(920f, 200f));
+                        new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(0f, DialoguePanelBottomY), new Vector2(DialoguePanelWidth, DialoguePanelHeight));
 
                     dialogueSpeakerText = CreateOffsetLabel("DialogueSpeaker", dialoguePanel.transform,
-                        new Vector2(0f, 0.7f), Vector2.one, new Vector2(24f, 0f), new Vector2(-24f, -10f),
-                        24f, new Color(0.95f, 0.75f, 0.35f), TextAlignmentOptions.TopLeft, FontStyles.Bold);
+                        new Vector2(0f, 1f), new Vector2(0f, 1f), Vector2.zero, Vector2.zero,
+                        18f, DialogueSpeakerTextColor, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
                     dialogueBodyText = CreateOffsetLabel("DialogueBody", dialoguePanel.transform,
-                        Vector2.zero, new Vector2(1f, 0.7f), new Vector2(24f, 16f), new Vector2(-120f, 0f),
-                        21f, Color.white, TextAlignmentOptions.TopLeft);
+                        Vector2.zero, Vector2.one, new Vector2(28f, 54f), new Vector2(-28f, -30f),
+                        20f, DialogueBodyTextColor, TextAlignmentOptions.TopLeft);
 
                     var btnGO = ProceduralUIFactory.CreateButton("DialogueButton", dialoguePanel.transform,
-                        Vector2.zero, Vector2.one, "Continue [SPACE] >", new Color(0.2f, 0.45f, 0.3f), 12f,
+                        Vector2.zero, Vector2.one, "Continue [SPACE] >", DialogueContinueBgColor, 14.5f,
                         Vector2.zero, Vector2.zero, out dialogueContinueButton, out _);
-                    ProceduralUIFactory.SetAnchoredRect(btnGO.GetComponent<RectTransform>(),
-                        new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-20f, 20f), new Vector2(140f, 36f));
                     dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
                 }
             }
 
             if (dialoguePanel == null) return;
-            if (dialoguePanel.TryGetComponent<RectTransform>(out var rt))
-            {
-                rt.anchoredPosition = new Vector2(0f, 115f);
-                rt.sizeDelta = new Vector2(920f, 200f);
-            }
 
             if (dialogueSpeakerText == null) dialogueSpeakerText = FindChildComponent<TextMeshProUGUI>(dialoguePanel.transform, "DialogueSpeaker");
             if (dialogueBodyText == null) dialogueBodyText = FindChildComponent<TextMeshProUGUI>(dialoguePanel.transform, "DialogueBody");
-            if (dialogueSpeakerText != null) dialogueSpeakerText.fontSize = 24f;
-            if (dialogueBodyText != null) dialogueBodyText.fontSize = 21f;
 
             if (dialogueContinueButton == null) dialogueContinueButton = FindChildComponent<Button>(dialoguePanel.transform, "DialogueButton");
             if (dialogueContinueButton != null)
@@ -145,13 +153,6 @@ namespace FeaturesStoryline.UI
                 dialogueContinueButton.onClick.RemoveListener(HandleContinueClicked);
                 dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
             }
-
-            var btnTxt = FindChildComponent<TextMeshProUGUI>(dialoguePanel.transform, "DialogueButton/Text");
-            if (btnTxt == null && dialogueContinueButton != null)
-            {
-                btnTxt = dialogueContinueButton.GetComponentInChildren<TextMeshProUGUI>();
-            }
-            if (btnTxt != null) btnTxt.text = "Continue [SPACE] >";
 
             EnsureCanvasOverlay(dialoguePanel, 500);
 
@@ -166,17 +167,182 @@ namespace FeaturesStoryline.UI
                 else
                 {
                     dialoguePortraitContainer = ProceduralUIFactory.CreatePanel("DialoguePortraitContainer", dialoguePanel.transform,
-                        Vector2.zero, Vector2.one, new Color(0.14f, 0.18f, 0.22f, 0.92f), true);
-                    ProceduralUIFactory.SetAnchoredRect(dialoguePortraitContainer.GetComponent<RectTransform>(),
-                        new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(104f, 104f));
-
+                        Vector2.zero, Vector2.one, DialogueSpeakerTabBgColor, true);
                     dialoguePortraitImage = ProceduralUIFactory.CreateImage("DialoguePortrait", dialoguePortraitContainer.transform,
                         Vector2.zero, Vector2.one, preserveAspect: true, raycastTarget: true);
                     ProceduralUIFactory.StretchFull(dialoguePortraitImage.rectTransform, new Vector2(6f, 6f), new Vector2(-6f, -6f));
                 }
             }
+
+            ApplyDialoguePanelTheme();
+
             if (dialoguePortraitContainer != null) dialoguePortraitContainer.SetActive(false);
             dialoguePanel.SetActive(false);
+        }
+
+        private void ApplyDialoguePanelTheme()
+        {
+            if (dialoguePanel == null) return;
+
+            if (dialoguePanel.TryGetComponent<RectTransform>(out var rt))
+            {
+                ProceduralUIFactory.SetAnchoredRect(rt,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, DialoguePanelBottomY), new Vector2(DialoguePanelWidth, DialoguePanelHeight));
+            }
+
+            if (dialoguePanel.TryGetComponent<Image>(out var panelBg))
+            {
+                ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                    panelBg, DialoguePanelBgColor, DialogueGoldBorderColor, borderThickness: 1.8f, addShadow: true);
+            }
+
+            Transform existingTab = dialoguePanel.transform.Find("DialogueSpeakerTab");
+            GameObject tabGO;
+            if (existingTab != null)
+            {
+                tabGO = existingTab.gameObject;
+            }
+            else
+            {
+                tabGO = ProceduralUIFactory.CreatePanel("DialogueSpeakerTab", dialoguePanel.transform,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), DialogueSpeakerTabBgColor, raycastTarget: false);
+            }
+
+            if (tabGO.TryGetComponent<RectTransform>(out _dialogueSpeakerTabRt))
+            {
+                ProceduralUIFactory.SetAnchoredRect(_dialogueSpeakerTabRt,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                    new Vector2(24f, 0f), new Vector2(148f, 36f));
+            }
+
+            if (tabGO.TryGetComponent<Image>(out var tabBg))
+            {
+                ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                    tabBg, DialogueSpeakerTabBgColor, DialogueSpeakerTabBorderColor, borderThickness: 1.5f, addShadow: false);
+                tabBg.raycastTarget = false;
+            }
+
+            if (dialogueSpeakerText != null)
+            {
+                if (_dialogueSpeakerTabRt != null)
+                {
+                    int tabIndex = _dialogueSpeakerTabRt.GetSiblingIndex();
+                    dialogueSpeakerText.transform.SetSiblingIndex(tabIndex + 1);
+                }
+
+                ProceduralUIFactory.SetAnchoredRect(dialogueSpeakerText.rectTransform,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                    new Vector2(42f, 0f), new Vector2(112f, 32f));
+                dialogueSpeakerText.fontSize = 18f;
+                dialogueSpeakerText.fontStyle = FontStyles.Bold;
+                dialogueSpeakerText.color = DialogueSpeakerTextColor;
+                dialogueSpeakerText.alignment = TextAlignmentOptions.MidlineLeft;
+                dialogueSpeakerText.textWrappingMode = TextWrappingModes.NoWrap;
+                dialogueSpeakerText.overflowMode = TextOverflowModes.Overflow;
+                dialogueSpeakerText.raycastTarget = false;
+                UpdateSpeakerNameplateWidth(dialogueSpeakerText.text);
+            }
+
+            if (dialogueBodyText != null)
+            {
+                RectTransform bodyRt = dialogueBodyText.rectTransform;
+                ProceduralUIFactory.StretchFull(bodyRt, new Vector2(28f, 54f), new Vector2(-28f, -30f));
+                dialogueBodyText.fontSize = 20f;
+                dialogueBodyText.lineSpacing = 6f;
+                dialogueBodyText.color = DialogueBodyTextColor;
+                dialogueBodyText.alignment = TextAlignmentOptions.TopLeft;
+                dialogueBodyText.textWrappingMode = TextWrappingModes.Normal;
+                dialogueBodyText.overflowMode = TextOverflowModes.Ellipsis;
+                dialogueBodyText.raycastTarget = false;
+            }
+
+            if (dialoguePortraitContainer != null)
+            {
+                if (dialoguePortraitContainer.TryGetComponent<RectTransform>(out var portraitRt))
+                {
+                    ProceduralUIFactory.SetAnchoredRect(portraitRt,
+                        new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                        new Vector2(24f, -4f), new Vector2(106f, 106f));
+                }
+                if (dialoguePortraitContainer.TryGetComponent<Image>(out var portraitBg))
+                {
+                    ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                        portraitBg, DialogueSpeakerTabBgColor, DialogueSpeakerTabBorderColor, borderThickness: 1.5f, addShadow: false);
+                }
+            }
+
+            if (dialogueContinueButton != null)
+            {
+                GameObject btnGO = dialogueContinueButton.gameObject;
+                if (btnGO.TryGetComponent<RectTransform>(out var btnRt))
+                {
+                    ProceduralUIFactory.SetAnchoredRect(btnRt,
+                        new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                        new Vector2(-20f, 14f), new Vector2(212f, 38f));
+                }
+
+                if (btnGO.TryGetComponent<Image>(out var btnBg))
+                {
+                    ProceduralUIFactory.ApplyRoundedBar(btnBg, DialogueContinueBgColor);
+                    if (!btnBg.TryGetComponent<Outline>(out var btnOutline))
+                    {
+                        btnOutline = btnBg.gameObject.AddComponent<Outline>();
+                    }
+                    btnOutline.effectColor = DialogueContinueBorderColor;
+                    btnOutline.effectDistance = new Vector2(1.2f, -1.2f);
+                }
+
+                if (!btnGO.TryGetComponent<HorizontalLayoutGroup>(out var hlg))
+                {
+                    hlg = btnGO.AddComponent<HorizontalLayoutGroup>();
+                }
+                ProceduralUIFactory.ConfigureHorizontalLayout(
+                    hlg, 18, 6, 0f, TextAnchor.MiddleCenter,
+                    controlWidth: true, controlHeight: true, forceExpandWidth: false, forceExpandHeight: true);
+
+                ProceduralUIFactory.EnsureLayoutSize(btnGO.transform, minWidth: 208f, minHeight: 38f);
+
+                if (!btnGO.TryGetComponent<ContentSizeFitter>(out var fitter))
+                {
+                    fitter = btnGO.AddComponent<ContentSizeFitter>();
+                }
+                fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+                fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
+
+                _dialogueContinueText = FindChildComponent<TextMeshProUGUI>(btnGO.transform, "Text");
+                if (_dialogueContinueText == null)
+                {
+                    _dialogueContinueText = btnGO.GetComponentInChildren<TextMeshProUGUI>(true);
+                }
+                if (_dialogueContinueText != null)
+                {
+                    ProceduralUIFactory.StretchFull(_dialogueContinueText.rectTransform);
+                    ProceduralUIFactory.ConfigureLabel(
+                        _dialogueContinueText, "Continue [SPACE] >", 14.5f,
+                        DialogueBodyTextColor, TextAlignmentOptions.Center, FontStyles.Bold, raycastTarget: false);
+                    _dialogueContinueText.textWrappingMode = TextWrappingModes.NoWrap;
+                    _dialogueContinueText.overflowMode = TextOverflowModes.Overflow;
+                }
+
+                if (btnRt != null)
+                {
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(btnRt);
+                }
+            }
+        }
+
+        internal void UpdateSpeakerNameplateWidth(string speakerName)
+        {
+            if (dialogueSpeakerText == null) return;
+            string sample = string.IsNullOrEmpty(speakerName) ? "Ucup" : speakerName;
+            Vector2 pref = dialogueSpeakerText.GetPreferredValues(sample);
+            float tabWidth = Mathf.Clamp(pref.x + 36f, 116f, 380f);
+            if (_dialogueSpeakerTabRt != null)
+            {
+                _dialogueSpeakerTabRt.sizeDelta = new Vector2(tabWidth, 36f);
+            }
+            dialogueSpeakerText.rectTransform.sizeDelta = new Vector2(tabWidth - 36f, 32f);
         }
 
         private void EnsureOverlayPanel()

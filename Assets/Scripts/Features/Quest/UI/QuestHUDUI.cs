@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
 using FarmBeware.Logic.Quests;
+using FeaturesCommon.UI;
 using FeaturesTime.UI;
 
 namespace FarmBeware.Features.Quest.UI
@@ -19,6 +20,10 @@ namespace FarmBeware.Features.Quest.UI
         [SerializeField] private TextMeshProUGUI questDetailText;
 
         private bool _isSubscribed = false;
+        private Image _questAccentBar;
+        private Image _storyAccentBar;
+        private Image _storyDividerLine;
+        private RectTransform _questAccentBarRt;
         private INarrativeObjectiveService _objectiveService;
         private FeaturesTime.DayNightTimeManager _subscribedDayNight;
         private ITimeService _subscribedTimeService;
@@ -292,24 +297,25 @@ namespace FarmBeware.Features.Quest.UI
 
             if (questHeaderBadgeText != null)
             {
-                string statusTag;
+                string titleLabel;
                 if (model.CurrentStage >= QuestStage.EnterKitchen)
                 {
-                    statusTag = model.CurrentStage == QuestStage.CookingQuestCompleted ? "• COMPLETED" : "• HOME COOKING";
+                    titleLabel = model.CurrentStage == QuestStage.CookingQuestCompleted ? "COMPLETED" : "HOME COOKING";
                 }
                 else
                 {
-                    statusTag = model.IsCompleted ? "• COMPLETED" : "• FIRST STEPS";
+                    titleLabel = model.IsCompleted ? "COMPLETED" : "FIRST STEPS";
                 }
-                questHeaderBadgeText.text = $"• SIDE QUEST {statusTag} [Q]";
+                questHeaderBadgeText.text = $"<size=78%><color=#8BA6B8>SIDE QUEST</color></size>  {titleLabel}<pos=86%><color=#E6C587>[Q]</color>";
                 questHeaderBadgeText.color = (model.CurrentStage == QuestStage.Completed || model.CurrentStage == QuestStage.CookingQuestCompleted)
-                    ? new Color(1f, 0.84f, 0.25f)
-                    : new Color(0.40f, 0.85f, 1f);
+                    ? new Color(0.902f, 0.773f, 0.529f, 1f)
+                    : new Color(0.353f, 0.663f, 0.902f, 1f);
             }
 
             if (questDetailText != null)
             {
                 string baseText = model.GetFormattedObjectiveDetails();
+                bool hasActiveStory = false;
 
                 if (_objectiveService != null && _objectiveService.ActiveObjectives.Count > 0)
                 {
@@ -326,12 +332,32 @@ namespace FarmBeware.Features.Quest.UI
 
                     if (activeStoryObj != null)
                     {
-                        questDetailText.text = $"{baseText}\n<color=#38BDF8>• STORY:</color> {activeStoryObj.title} ({activeStoryObj.currentCount}/{activeStoryObj.targetCount})";
+                        hasActiveStory = true;
+                        UpdateStorySegmentDecorations(true);
+                        questDetailText.text = $"{baseText}\n<color=#E6C587>• STORY:</color> {activeStoryObj.title} ({activeStoryObj.currentCount}/{activeStoryObj.targetCount})";
                         return;
                     }
                 }
 
+                UpdateStorySegmentDecorations(hasActiveStory);
                 questDetailText.text = baseText;
+            }
+        }
+
+        private void UpdateStorySegmentDecorations(bool showStorySegment)
+        {
+            if (_storyDividerLine != null && _storyDividerLine.gameObject.activeSelf != showStorySegment)
+            {
+                _storyDividerLine.gameObject.SetActive(showStorySegment);
+            }
+            if (_storyAccentBar != null && _storyAccentBar.gameObject.activeSelf != showStorySegment)
+            {
+                _storyAccentBar.gameObject.SetActive(showStorySegment);
+            }
+            if (_questAccentBarRt != null)
+            {
+                _questAccentBarRt.anchorMin = new Vector2(0f, showStorySegment ? 0.28f : 0.10f);
+                _questAccentBarRt.anchorMax = new Vector2(0f, 0.90f);
             }
         }
 
@@ -358,58 +384,100 @@ namespace FarmBeware.Features.Quest.UI
 
         private void ApplyCardLayout()
         {
+            Color charcoalFill = new Color(0.094f, 0.082f, 0.071f, 0.90f);
+            Color goldBorder = new Color(0.722f, 0.596f, 0.345f, 0.88f);
+            Color skyBlue = new Color(0.353f, 0.663f, 0.902f, 1f);
+            Color warmGold = new Color(0.902f, 0.773f, 0.529f, 1f);
+            Color ivory = new Color(0.957f, 0.945f, 0.918f, 1f);
+
             if (questCardRoot != null && questCardRoot.TryGetComponent<RectTransform>(out var cardRt))
             {
-                cardRt.anchoredPosition = new Vector2(0f, -86f);
-                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, Mathf.Max(cardRt.sizeDelta.y, 124f));
+                // Row 2 Right: directly below Day & Clock Card (10px gap, matching width 272px)
+                ProceduralUIFactory.SetAnchoredRect(cardRt,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, -10f), new Vector2(0f, 126f));
             }
             if (questCardRoot != null && questCardRoot.TryGetComponent<Image>(out var bg))
             {
-                bg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
-                bg.type = Image.Type.Sliced;
-                bg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
+                ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                    bg, charcoalFill, goldBorder, borderThickness: 1.6f, addShadow: true);
 
-                var outline = bg.GetComponent<Outline>() ?? bg.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(0.25f, 0.72f, 0.92f, 0.65f);
-                outline.effectDistance = new Vector2(1.2f, -1.2f);
-
-                var shadow = bg.GetComponent<Shadow>() ?? bg.gameObject.AddComponent<Shadow>();
-                shadow.effectColor = new Color(0f, 0f, 0f, 0.50f);
-                shadow.effectDistance = new Vector2(2f, -3f);
-
-                if (questCardRoot.transform.Find("QuestAccentBar") == null)
+                Transform existingAccent = questCardRoot.transform.Find("QuestAccentBar");
+                GameObject barGO;
+                if (existingAccent != null)
                 {
-                    var barGO = new GameObject("QuestAccentBar", typeof(RectTransform), typeof(Image));
-                    barGO.transform.SetParent(questCardRoot.transform, false);
-                    var barRt = barGO.GetComponent<RectTransform>();
-                    barRt.anchorMin = new Vector2(0f, 0.10f);
-                    barRt.anchorMax = new Vector2(0f, 0.90f);
-                    barRt.pivot = new Vector2(0f, 0.5f);
-                    barRt.anchoredPosition = new Vector2(4f, 0f);
-                    barRt.sizeDelta = new Vector2(4f, 0f);
-                    var barImg = barGO.GetComponent<Image>();
-                    barImg.color = new Color(0.22f, 0.74f, 0.97f, 1f);
-                    barImg.raycastTarget = false;
+                    barGO = existingAccent.gameObject;
                 }
+                else
+                {
+                    barGO = new GameObject("QuestAccentBar", typeof(RectTransform), typeof(Image));
+                    barGO.transform.SetParent(questCardRoot.transform, false);
+                }
+                if (barGO.TryGetComponent<RectTransform>(out _questAccentBarRt))
+                {
+                    ProceduralUIFactory.SetAnchoredRect(_questAccentBarRt,
+                        new Vector2(0f, 0.10f), new Vector2(0f, 0.90f), new Vector2(0f, 0.5f),
+                        new Vector2(6f, 0f), new Vector2(3f, 0f));
+                }
+                if (barGO.TryGetComponent<Image>(out _questAccentBar))
+                {
+                    _questAccentBar.color = skyBlue;
+                    _questAccentBar.raycastTarget = false;
+                }
+
+                Transform existingStoryBar = questCardRoot.transform.Find("StoryAccentBar");
+                GameObject storyBarGO;
+                if (existingStoryBar != null)
+                {
+                    storyBarGO = existingStoryBar.gameObject;
+                }
+                else
+                {
+                    storyBarGO = new GameObject("StoryAccentBar", typeof(RectTransform), typeof(Image));
+                    storyBarGO.transform.SetParent(questCardRoot.transform, false);
+                }
+                if (storyBarGO.TryGetComponent<RectTransform>(out var storyBarRt))
+                {
+                    ProceduralUIFactory.SetAnchoredRect(storyBarRt,
+                        new Vector2(0f, 0.08f), new Vector2(0f, 0.22f), new Vector2(0f, 0.5f),
+                        new Vector2(6f, 0f), new Vector2(3f, 0f));
+                }
+                if (storyBarGO.TryGetComponent<Image>(out _storyAccentBar))
+                {
+                    _storyAccentBar.color = warmGold;
+                    _storyAccentBar.raycastTarget = false;
+                }
+
+                _storyDividerLine = ProceduralUIFactory.EnsureHairlineDivider(
+                    questCardRoot.transform, "QuestStoryDivider",
+                    new Vector2(0f, 0.25f), new Vector2(1f, 0.25f),
+                    new Color(0.722f, 0.596f, 0.345f, 0.35f), height: 1f, padLeft: 14f, padRight: 12f);
+
+                UpdateStorySegmentDecorations(false);
             }
             if (questHeaderBadgeText != null)
             {
                 RectTransform headerRt = questHeaderBadgeText.rectTransform;
-                headerRt.anchorMin = new Vector2(0.055f, 0.74f);
-                headerRt.anchorMax = new Vector2(0.96f, 0.96f);
+                headerRt.anchorMin = new Vector2(0.06f, 0.76f);
+                headerRt.anchorMax = new Vector2(0.95f, 0.95f);
                 headerRt.offsetMin = Vector2.zero;
                 headerRt.offsetMax = Vector2.zero;
-                questHeaderBadgeText.fontSize = 13.5f;
+                questHeaderBadgeText.fontSize = 12.5f;
+                questHeaderBadgeText.fontStyle = FontStyles.Bold;
+                questHeaderBadgeText.color = skyBlue;
+                questHeaderBadgeText.alignment = TextAlignmentOptions.MidlineLeft;
+                questHeaderBadgeText.richText = true;
             }
             if (questDetailText != null)
             {
                 RectTransform detailRt = questDetailText.rectTransform;
-                detailRt.anchorMin = new Vector2(0.055f, 0.06f);
-                detailRt.anchorMax = new Vector2(0.96f, 0.72f);
+                detailRt.anchorMin = new Vector2(0.06f, 0.06f);
+                detailRt.anchorMax = new Vector2(0.95f, 0.74f);
                 detailRt.offsetMin = Vector2.zero;
                 detailRt.offsetMax = Vector2.zero;
-                questDetailText.fontSize = 13f;
-                questDetailText.lineSpacing = 4f;
+                questDetailText.fontSize = 12f;
+                questDetailText.lineSpacing = 3f;
+                questDetailText.color = ivory;
             }
         }
 
@@ -435,7 +503,11 @@ namespace FarmBeware.Features.Quest.UI
 
         private static void HandleQuestCardClicked()
         {
-            QuestLogUI.EnsureInstance()?.ToggleQuestLog();
+            var questLog = QuestLogUI.EnsureInstance();
+            if (questLog != null)
+            {
+                questLog.ToggleQuestLog();
+            }
         }
 
         public void BuildProceduralQuestUI()
@@ -444,51 +516,49 @@ namespace FarmBeware.Features.Quest.UI
             questCardRoot.transform.SetParent(transform, false);
 
             RectTransform cardRt = questCardRoot.GetComponent<RectTransform>();
-            cardRt.anchorMin = new Vector2(0f, 0f);
-            cardRt.anchorMax = new Vector2(1f, 0f);
-            cardRt.pivot = new Vector2(0.5f, 1f);
-            // Positioned 4px below ActivityCard
-            cardRt.anchoredPosition = new Vector2(0f, -86f);
-            cardRt.sizeDelta = new Vector2(0f, 124f);
+            ProceduralUIFactory.SetAnchoredRect(cardRt,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -10f), new Vector2(0f, 126f));
 
             Image bg = questCardRoot.GetComponent<Image>();
             bg.sprite = ProceduralUIAssetCache.GetBeveledPanelSprite();
             bg.type = Image.Type.Sliced;
-            bg.color = new Color(0.08f, 0.06f, 0.05f, 0.93f);
+            bg.color = new Color(0.094f, 0.082f, 0.071f, 0.90f);
             bg.raycastTarget = true;
 
             GameObject headerObj = new GameObject("QuestHeader", typeof(RectTransform), typeof(TextMeshProUGUI));
             headerObj.transform.SetParent(questCardRoot.transform, false);
             RectTransform headerRt = headerObj.GetComponent<RectTransform>();
-            headerRt.anchorMin = new Vector2(0.055f, 0.74f);
-            headerRt.anchorMax = new Vector2(0.96f, 0.96f);
+            headerRt.anchorMin = new Vector2(0.06f, 0.76f);
+            headerRt.anchorMax = new Vector2(0.95f, 0.95f);
             headerRt.offsetMin = Vector2.zero;
             headerRt.offsetMax = Vector2.zero;
             questHeaderBadgeText = headerObj.GetComponent<TextMeshProUGUI>();
-            questHeaderBadgeText.fontSize = 13.5f;
+            questHeaderBadgeText.fontSize = 12.5f;
             questHeaderBadgeText.fontStyle = FontStyles.Bold;
-            questHeaderBadgeText.color = new Color(0.40f, 0.88f, 1f);
-            questHeaderBadgeText.alignment = TextAlignmentOptions.Left;
+            questHeaderBadgeText.color = new Color(0.353f, 0.663f, 0.902f, 1f);
+            questHeaderBadgeText.alignment = TextAlignmentOptions.MidlineLeft;
+            questHeaderBadgeText.richText = true;
             questHeaderBadgeText.raycastTarget = false;
-            questHeaderBadgeText.text = "• SIDE QUEST • FIRST STEPS [Q]";
+            questHeaderBadgeText.text = "<size=78%><color=#8BA6B8>SIDE QUEST</color></size>  FIRST STEPS<pos=86%><color=#E6C587>[Q]</color>";
 
             GameObject detailObj = new GameObject("QuestDetail", typeof(RectTransform), typeof(TextMeshProUGUI));
             detailObj.transform.SetParent(questCardRoot.transform, false);
             RectTransform detailRt = detailObj.GetComponent<RectTransform>();
-            detailRt.anchorMin = new Vector2(0.055f, 0.06f);
-            detailRt.anchorMax = new Vector2(0.96f, 0.72f);
+            detailRt.anchorMin = new Vector2(0.06f, 0.06f);
+            detailRt.anchorMax = new Vector2(0.95f, 0.74f);
             detailRt.offsetMin = Vector2.zero;
             detailRt.offsetMax = Vector2.zero;
             questDetailText = detailObj.GetComponent<TextMeshProUGUI>();
-            questDetailText.fontSize = 13f;
-            questDetailText.lineSpacing = 4f;
-            questDetailText.color = new Color(0.96f, 0.94f, 0.90f);
+            questDetailText.fontSize = 12f;
+            questDetailText.lineSpacing = 3f;
+            questDetailText.color = new Color(0.957f, 0.945f, 0.918f, 1f);
             questDetailText.richText = true;
             questDetailText.textWrappingMode = TextWrappingModes.Normal;
             questDetailText.overflowMode = TextOverflowModes.Ellipsis;
             questDetailText.alignment = TextAlignmentOptions.TopLeft;
             questDetailText.raycastTarget = false;
-            questDetailText.text = "Take farming tools from Storage Chest:\n<color=#FFA0A0>[  ]</color> Hoe  <color=#FFA0A0>[  ]</color> Waterer\n<color=#FFA0A0>[  ]</color> Bottle  <color=#FFA0A0>[  ]</color> Sweet Potato Seed";
+            questDetailText.text = "Take farming tools from Storage Chest:\n<color=#FFA0A0>[  ]</color> Hoe <color=#6E655A>|</color> <color=#FFA0A0>[  ]</color> Waterer\n<color=#FFA0A0>[  ]</color> Bottle <color=#6E655A>|</color> <color=#FFA0A0>[  ]</color> Sweet Potato Seed";
 
             ApplyCardLayout();
             AttachQuestCardClickHandler();

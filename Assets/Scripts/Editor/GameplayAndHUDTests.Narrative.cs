@@ -577,9 +577,10 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                if (Mathf.Abs(questCard.anchoredPosition.y - (-86f)) > 0.1f)
+                // Horizontal-first layout: ActivityCard sits left of Day/Clock; QuestCard sits 10px directly below Day/Clock
+                if (Mathf.Abs(questCard.anchoredPosition.y - (-10f)) > 0.1f)
                 {
-                    Debug.LogError($"[Test 62] QuestCard anchoredPosition.y is {questCard.anchoredPosition.y}, expected -86f!");
+                    Debug.LogError($"[Test 62] QuestCard anchoredPosition.y is {questCard.anchoredPosition.y}, expected -10f!");
                     return false;
                 }
 
