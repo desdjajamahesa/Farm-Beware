@@ -399,8 +399,7 @@ namespace FarmBeware.Features.Vehicles
             if (_occupantPlayerRb != null)
             {
                 _originalPlayerInterpolation = _occupantPlayerRb.interpolation;
-                _occupantPlayerRb.linearVelocity = Vector3.zero;
-                _occupantPlayerRb.angularVelocity = Vector3.zero;
+                ResetDynamicBodyVelocities(_occupantPlayerRb);
                 _occupantPlayerRb.isKinematic = true;
                 _occupantPlayerRb.interpolation = RigidbodyInterpolation.None;
                 _occupantPlayerRb.detectCollisions = false;
@@ -531,11 +530,7 @@ namespace FarmBeware.Features.Vehicles
 
             // 0. Immediately bring vehicle to a complete, safe halt (Parking Brake)
             if (_rb == null) _rb = GetComponent<Rigidbody>();
-            if (_rb != null)
-            {
-                _rb.linearVelocity = Vector3.zero;
-                _rb.angularVelocity = Vector3.zero;
-            }
+            ResetDynamicBodyVelocities(_rb);
             _currentSpeedMps = 0f;
             _currentSteerAngle = 0f;
 
@@ -582,8 +577,7 @@ namespace FarmBeware.Features.Vehicles
                 _occupantPlayerRb.isKinematic = false;
                 _occupantPlayerRb.interpolation = _originalPlayerInterpolation;
                 _occupantPlayerRb.detectCollisions = true;
-                _occupantPlayerRb.linearVelocity = Vector3.zero;
-                _occupantPlayerRb.angularVelocity = Vector3.zero;
+                ResetDynamicBodyVelocities(_occupantPlayerRb);
             }
 
             if (_playerControl != null)
@@ -703,6 +697,15 @@ namespace FarmBeware.Features.Vehicles
             return _cachedOccupantAnimator;
         }
 
+        private static void ResetDynamicBodyVelocities(Rigidbody body)
+        {
+            if (body != null && !body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+        }
+
         /// <summary>
         /// Instantly teleports the vehicle to target position and rotation, resetting all PhysX velocities.
         /// Also repositions seated occupant Rigidbody if occupied.
@@ -712,8 +715,7 @@ namespace FarmBeware.Features.Vehicles
             if (_rb == null) _rb = GetComponent<Rigidbody>();
             if (_rb != null)
             {
-                _rb.linearVelocity = Vector3.zero;
-                _rb.angularVelocity = Vector3.zero;
+                ResetDynamicBodyVelocities(_rb);
                 _rb.position = position;
                 _rb.rotation = rotation;
             }
@@ -763,11 +765,7 @@ namespace FarmBeware.Features.Vehicles
                 _currentRoll = 0f;
                 _lastForwardSpeed = 0f;
 
-                if (_rb != null)
-                {
-                    _rb.linearVelocity = Vector3.zero;
-                    _rb.angularVelocity = Vector3.zero;
-                }
+                ResetDynamicBodyVelocities(_rb);
 
                 // Synchronize occupant player Rigidbody if occupied
                 if (_isDriverOccupied && _occupantPlayer != null)
@@ -795,6 +793,8 @@ namespace FarmBeware.Features.Vehicles
                 if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) steerInput -= 1f;
                 handbrake = Keyboard.current.spaceKey.isPressed;
             }
+
+            if (_rb == null || _rb.isKinematic) return;
 
             float dt = Time.fixedDeltaTime;
 

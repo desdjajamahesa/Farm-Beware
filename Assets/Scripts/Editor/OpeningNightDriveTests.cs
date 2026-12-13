@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using FarmBeware.Core.Runtime;
+using FarmBeware.Features.Vehicles;
 using FeaturesSaveSystem;
 using FeaturesStoryline;
 using FeaturesStoryline.Core;
@@ -11,6 +12,7 @@ using FeaturesStoryline.Cutscenes;
 using FeaturesStoryline.Data;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 namespace FarmBeware.EditorTests
@@ -715,6 +717,41 @@ namespace FarmBeware.EditorTests
             finally
             {
                 UnityEngine.Object.DestroyImmediate(hostGo);
+            }
+        }
+
+        [Test]
+        public void ArcadeVehicleController_TeleportOnKinematicRigidbody_EmitsZeroWarnings()
+        {
+            var logs = new List<string>();
+            void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Warning || type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
+                {
+                    logs.Add($"[{type}] {condition}");
+                }
+            }
+
+            var truckGo = new GameObject("TestKinematicTruck", typeof(Rigidbody), typeof(ArcadeVehicleController));
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                var rb = truckGo.GetComponent<Rigidbody>();
+                rb.isKinematic = true;
+                var vehicle = truckGo.GetComponent<ArcadeVehicleController>();
+
+                Vector3 targetPos = new Vector3(20.40f, 0.04f, 53.50f);
+                Quaternion targetRot = Quaternion.Euler(0f, 90f, 0f);
+                vehicle.Teleport(targetPos, targetRot);
+
+                Assert.Less(Vector3.Distance(truckGo.transform.position, targetPos), 0.001f);
+                Assert.IsEmpty(logs, "Teleport on kinematic Rigidbody must emit zero warnings/errors:\n" + string.Join("\n", logs));
+                LogAssert.NoUnexpectedReceived();
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+                UnityEngine.Object.DestroyImmediate(truckGo);
             }
         }
 
