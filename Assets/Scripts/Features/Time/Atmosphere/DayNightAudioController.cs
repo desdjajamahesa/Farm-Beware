@@ -12,6 +12,12 @@ namespace FeaturesTime.Atmosphere
     {
         public static DayNightAudioController Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+        }
+
         [Header("Audio Clips (Opsional)")]
         [SerializeField] private AudioClip dayAmbienceClip;
         [SerializeField] private AudioClip nightAmbienceClip;
@@ -120,6 +126,79 @@ namespace FeaturesTime.Atmosphere
             {
                 DayNightTimeManager.Instance.OnDuskWarning -= PlayDuskBell;
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (crossfadeCoroutine != null)
+            {
+                StopCoroutine(crossfadeCoroutine);
+                crossfadeCoroutine = null;
+            }
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
+        public void SuspendAmbienceForCutscene(float fadeDuration = 0.35f)
+        {
+            if (crossfadeCoroutine != null)
+            {
+                StopCoroutine(crossfadeCoroutine);
+                crossfadeCoroutine = null;
+            }
+
+            if (fadeDuration <= 0.01f || !isActiveAndEnabled)
+            {
+                if (daySource != null) daySource.volume = 0f;
+                if (nightSource != null) nightSource.volume = 0f;
+                return;
+            }
+
+            crossfadeCoroutine = StartCoroutine(UnscaledVolumeFadeRoutine(0f, 0f, fadeDuration));
+        }
+
+        public void CrossfadeResumeAmbience(float fadeDuration = 1.2f)
+        {
+            if (crossfadeCoroutine != null)
+            {
+                StopCoroutine(crossfadeCoroutine);
+                crossfadeCoroutine = null;
+            }
+
+            bool isNight = TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night;
+            float targetDay = (isNight || daySource == null || daySource.clip == null) ? 0f : maxVolume;
+            float targetNight = (!isNight || nightSource == null || nightSource.clip == null) ? 0f : maxVolume;
+
+            if (fadeDuration <= 0.01f || !isActiveAndEnabled)
+            {
+                if (daySource != null) daySource.volume = targetDay;
+                if (nightSource != null) nightSource.volume = targetNight;
+                return;
+            }
+
+            crossfadeCoroutine = StartCoroutine(UnscaledVolumeFadeRoutine(targetDay, targetNight, fadeDuration));
+        }
+
+        private IEnumerator UnscaledVolumeFadeRoutine(float targetDayVol, float targetNightVol, float duration)
+        {
+            float startDayVol = daySource != null ? daySource.volume : 0f;
+            float startNightVol = nightSource != null ? nightSource.volume : 0f;
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / Mathf.Max(0.01f, duration));
+                if (daySource != null) daySource.volume = Mathf.Lerp(startDayVol, targetDayVol, t);
+                if (nightSource != null) nightSource.volume = Mathf.Lerp(startNightVol, targetNightVol, t);
+                yield return null;
+            }
+
+            if (daySource != null) daySource.volume = targetDayVol;
+            if (nightSource != null) nightSource.volume = targetNightVol;
+            crossfadeCoroutine = null;
         }
 
         public void PlayDuskBell()

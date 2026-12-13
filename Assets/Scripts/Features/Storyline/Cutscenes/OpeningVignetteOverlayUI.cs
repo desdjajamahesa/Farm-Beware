@@ -61,11 +61,16 @@ namespace FeaturesStoryline.Cutscenes
         private int _lastBoundBeatVersion = -1;
         private int _lastPrimaryVisible = -1;
         private int _lastSideVisible = -1;
+        private int _lastTypewriterSeq = -1;
         private NightDrivePhase _lastPhase = NightDrivePhase.Inactive;
         private int _lastSelectedChoice = -1;
         private bool _isGamepadActive;
         private bool _isHierarchyBuilt;
         private bool _stickNavNeutral = true;
+        private CanvasGroup _choiceCanvasGroup;
+        private bool _choicePulseActive;
+        private float _choicePulseTimer;
+        private const float ChoicePulseDuration = 0.22f;
 
         public GameObject OverlayRoot => _overlayRoot;
         public TextMeshProUGUI PrimaryVoiceText => _primaryVoiceText;
@@ -75,6 +80,7 @@ namespace FeaturesStoryline.Cutscenes
         public event Action<int> OnChoiceRowClicked;
         public event Action OnConfirmClicked;
         public event Action OnBackClicked;
+        public event Action<char> OnTypewriterCharRevealed;
 
         public void EnsureBuilt(Canvas explicitCanvas = null)
         {
@@ -120,14 +126,17 @@ namespace FeaturesStoryline.Cutscenes
             _lastBoundBeatVersion = -1;
             _lastPrimaryVisible = -1;
             _lastSideVisible = -1;
+            _lastTypewriterSeq = model != null ? model.TypewriterRevealSequence : -1;
             _lastPhase = NightDrivePhase.Inactive;
             _lastSelectedChoice = -1;
+            ResetChoicePulseVisual();
         }
 
         public void Show(Canvas explicitCanvas = null)
         {
             EnsureBuilt(explicitCanvas);
             WireChoiceButtonListeners();
+            ResetChoicePulseVisual();
             if (_overlayRoot != null && !_overlayRoot.activeSelf)
             {
                 _overlayRoot.SetActive(true);
@@ -138,11 +147,34 @@ namespace FeaturesStoryline.Cutscenes
 
         public void Hide()
         {
+            ResetChoicePulseVisual();
             if (_overlayRoot != null && _overlayRoot.activeSelf)
             {
                 _overlayRoot.SetActive(false);
             }
             _lastBoundBeatVersion = -1;
+            _lastTypewriterSeq = -1;
+        }
+
+        public void TickVisualPulse(float unscaledDt)
+        {
+            if (!_choicePulseActive || _choiceRoot == null || unscaledDt <= 0f) return;
+
+            _choicePulseTimer += unscaledDt;
+            float t = _choicePulseTimer / ChoicePulseDuration;
+            if (t >= 1f)
+            {
+                ResetChoicePulseVisual();
+                if (_choiceRoot.activeSelf) _choiceRoot.SetActive(false);
+                return;
+            }
+
+            float bump = 1f + 0.055f * Mathf.Sin(t * Mathf.PI);
+            _choiceRoot.transform.localScale = new Vector3(bump, bump, 1f);
+            if (_choiceCanvasGroup != null)
+            {
+                _choiceCanvasGroup.alpha = Mathf.Lerp(1f, 0f, t * t);
+            }
         }
 
         public void UpdateSkipProgress(float progress)
@@ -186,6 +218,13 @@ namespace FeaturesStoryline.Cutscenes
             {
                 _lastSideVisible = sVis;
                 _sideQuoteText.maxVisibleCharacters = sVis;
+            }
+
+            int seq = _model.TypewriterRevealSequence;
+            if (_lastTypewriterSeq != seq)
+            {
+                _lastTypewriterSeq = seq;
+                OnTypewriterCharRevealed?.Invoke(_model.LastRevealedChar);
             }
 
             NightDrivePhase phase = _model.Phase;
@@ -402,13 +441,14 @@ namespace FeaturesStoryline.Cutscenes
             }
 
             bool showChoices = phase == NightDrivePhase.ChoiceSelect || phase == NightDrivePhase.ChoiceConfirm;
-            if (_choiceRoot != null && _choiceRoot.activeSelf != showChoices)
-            {
-                _choiceRoot.SetActive(showChoices);
-            }
-
             if (showChoices)
             {
+                ResetChoicePulseVisual();
+                if (_choiceRoot != null && !_choiceRoot.activeSelf)
+                {
+                    _choiceRoot.SetActive(true);
+                }
+
                 bool isConfirm = phase == NightDrivePhase.ChoiceConfirm;
                 if (_choiceSelectGroup != null && _choiceSelectGroup.activeSelf != !isConfirm)
                 {
@@ -417,6 +457,17 @@ namespace FeaturesStoryline.Cutscenes
                 if (_choiceConfirmGroup != null && _choiceConfirmGroup.activeSelf != isConfirm)
                 {
                     _choiceConfirmGroup.SetActive(isConfirm);
+                }
+            }
+            else if (_choiceRoot != null && _choiceRoot.activeSelf)
+            {
+                if (_lastBoundBeatVersion >= 0 && _model != null && _model.ConfirmedChoiceId > 0 && !_choicePulseActive && _model.CurrentBeatIndex == 6)
+                {
+                    StartChoiceConfirmPulse();
+                }
+                else if (!_choicePulseActive)
+                {
+                    _choiceRoot.SetActive(false);
                 }
             }
 
@@ -561,6 +612,8 @@ namespace FeaturesStoryline.Cutscenes
                 new Vector2(0.95f, 0.80f),
                 new Color(0.03f, 0.04f, 0.06f, 0.82f),
                 raycastTarget: true);
+            _choiceCanvasGroup = _choiceRoot.AddComponent<CanvasGroup>();
+            _choiceCanvasGroup.alpha = 1f;
 
             ProceduralUIFactory.CreateLabel(
                 "ChoiceHeader",
@@ -701,6 +754,37 @@ namespace FeaturesStoryline.Cutscenes
             WireChoiceButtonListeners();
             _choiceConfirmGroup.SetActive(false);
             _choiceRoot.SetActive(false);
+        }
+
+        private void StartChoiceConfirmPulse()
+        {
+            if (_choiceRoot == null) return;
+            _choicePulseActive = true;
+            _choicePulseTimer = 0f;
+            if (_choiceCanvasGroup != null)
+            {
+                _choiceCanvasGroup.blocksRaycasts = false;
+                _choiceCanvasGroup.alpha = 1f;
+            }
+            if (_confirmAcceptButton != null && _confirmAcceptButton.TryGetComponent<Image>(out var btnImg))
+            {
+                btnImg.color = MarginLabelGold;
+            }
+        }
+
+        private void ResetChoicePulseVisual()
+        {
+            _choicePulseActive = false;
+            _choicePulseTimer = 0f;
+            if (_choiceRoot != null)
+            {
+                _choiceRoot.transform.localScale = Vector3.one;
+            }
+            if (_choiceCanvasGroup != null)
+            {
+                _choiceCanvasGroup.alpha = 1f;
+                _choiceCanvasGroup.blocksRaycasts = true;
+            }
         }
 
         private sealed class ChoiceCardHoverRelay : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler

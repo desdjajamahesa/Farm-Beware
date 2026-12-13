@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Playables;
@@ -95,12 +94,18 @@ namespace FeaturesStoryline.Cutscenes
         private readonly OpeningNightDriveBeatModel _beatModel = new OpeningNightDriveBeatModel();
         private CachedServiceRef<NightDriveTreadmillStage> _stageRef;
         private CachedServiceRef<OpeningVignetteOverlayUI> _overlayRef;
+        private CachedServiceRef<NightDriveAudioController> _audioRef;
 
         private float _skipHoldTimer = 0f;
         private bool _isCutscenePlaying = false;
         private bool _hasSwitchedToGateSilenceView = false;
+        private NightDrivePhase _lastObservedPhase = NightDrivePhase.Inactive;
+        private int _lastObservedChoiceIndex = -1;
         private Action _onCompleteCallback;
-        private Coroutine _audioFadeRoutine;
+
+        public OpeningNightDriveBeatModel ActiveBeatModel => _beatModel;
+        public NightDriveTreadmillStage ActiveStage => _stageRef.Resolve();
+        public NightDriveAudioController ActiveAudioController => _audioRef.Resolve();
 
         public bool IsOpeningCutscenePlaying => _isCutscenePlaying;
         public bool IsBossFocusActive => _guard.IsBossFocusActive();
@@ -148,8 +153,11 @@ namespace FeaturesStoryline.Cutscenes
         {
             base.OnDisable();
             UnwireOverlayCallbacks();
+            NightDriveAudioController audioCtrl = _audioRef.Resolve();
+            if (audioCtrl != null) audioCtrl.StopImmediate(restoreDayNightAmbience: true);
             _stageRef.Clear();
             _overlayRef.Clear();
+            _audioRef.Clear();
             _guard.ClearCaches();
         }
 
@@ -159,7 +167,9 @@ namespace FeaturesStoryline.Cutscenes
             _isCutscenePlaying = false;
             _skipHoldTimer = 0f;
             _guard.State.SkipHoldTimer = 0f;
-            StopAudioRoutine();
+            NightDriveAudioController audioCtrl = ResolveAudio(allowCreate: false);
+            if (audioCtrl != null) audioCtrl.StopImmediate(restoreDayNightAmbience: true);
+            if (audioSource != null && audioSource.isPlaying) audioSource.Stop();
             _beatModel.ResetToInactive();
 
             TeardownPresentationAndStage(cleanupGateActors: false);
@@ -193,6 +203,7 @@ namespace FeaturesStoryline.Cutscenes
             }
             _stageRef.Clear();
             _overlayRef.Clear();
+            _audioRef.Clear();
             _guard.ClearCaches();
 
             if (_instance == this)
@@ -216,6 +227,7 @@ namespace FeaturesStoryline.Cutscenes
 
             OpeningVignetteOverlayUI overlay = ResolveOverlay();
             NightDriveTreadmillStage stage = ResolveStage();
+            NightDriveAudioController audioCtrl = ResolveAudio(allowCreate: false);
 
             bool escPressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
             bool holdSkip = (Keyboard.current != null && Keyboard.current.tabKey.isPressed) ||
@@ -235,16 +247,39 @@ namespace FeaturesStoryline.Cutscenes
 
             _beatModel.Tick(dt, isPauseMenuLocked: false);
 
-            if (_beatModel.Phase == NightDrivePhase.EngineOffSilence && !_hasSwitchedToGateSilenceView)
+            NightDrivePhase phase = _beatModel.Phase;
+            bool sideVisible = (phase == NightDrivePhase.TypingSideQuote || phase == NightDrivePhase.WaitingAdvance) &&
+                               !string.IsNullOrEmpty(_beatModel.CurrentBeat.SideQuoteText);
+
+            if (audioCtrl != null)
             {
-                TransitionToGateSilenceArrival(stage);
+                DispatchBeatAndChoiceAudioCues(audioCtrl, phase);
+                if (_beatModel.ConsumeBeat4TeethCuePending())
+                {
+                    audioCtrl.PlayGroundRumble();
+                    if (stage != null) stage.TriggerHeadlightFlicker();
+                }
+                audioCtrl.TickAudio(_beatModel.CurrentBeatIndex, phase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, sideVisible, dt);
+            }
+            else if (_beatModel.ConsumeBeat4TeethCuePending() && stage != null)
+            {
+                stage.TriggerHeadlightFlicker();
+            }
+
+            if (phase == NightDrivePhase.EngineOffSilence && !_hasSwitchedToGateSilenceView)
+            {
+                TransitionToGateSilenceArrival(stage, audioCtrl);
             }
             else if (stage != null && stage.IsStageActive)
             {
-                stage.TickStage(_beatModel.WrappedScrollPhase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, dt);
+                stage.TickStage(_beatModel.WrappedScrollPhase, _beatModel.CurrentSpeedMps, _beatModel.UseCloseCabinCamera, dt, _beatModel.CurrentBeatIndex);
             }
 
-            if (overlay != null) overlay.SyncFromModel();
+            if (overlay != null)
+            {
+                overlay.SyncFromModel();
+                overlay.TickVisualPulse(dt);
+            }
             if (_beatModel.Phase == NightDrivePhase.Completed) CompleteCutscene(isSkipped: false);
         }
 
@@ -294,8 +329,14 @@ namespace FeaturesStoryline.Cutscenes
             SetGameplayHUDVisible(false);
 
             _beatModel.Begin(factBoard: ResolveFactBoard());
+            _lastObservedPhase = _beatModel.Phase;
+            _lastObservedChoiceIndex = _beatModel.SelectedChoiceIndex;
+
             NightDriveTreadmillStage stage = ResolveStage();
             if (stage != null) stage.BeginStage(playerObj);
+
+            NightDriveAudioController audioCtrl = ResolveAudio(allowCreate: true);
+            if (audioCtrl != null) audioCtrl.BeginAudio();
 
             OpeningVignetteOverlayUI overlay = ResolveOverlay();
             if (overlay != null)
@@ -305,8 +346,6 @@ namespace FeaturesStoryline.Cutscenes
                 overlay.Show(targetCanvas);
                 overlay.SyncFromModel();
             }
-
-            PlayAtmosphericAudio();
         }
 
         public void SkipCurrentCutscene()
@@ -331,7 +370,7 @@ namespace FeaturesStoryline.Cutscenes
 
         public void RevealGameplayHUD() => SetGameplayHUDVisible(true);
 
-        private void TransitionToGateSilenceArrival(NightDriveTreadmillStage stage)
+        private void TransitionToGateSilenceArrival(NightDriveTreadmillStage stage, NightDriveAudioController audioCtrl)
         {
             _hasSwitchedToGateSilenceView = true;
             if (stage != null) stage.TeardownStage();
@@ -347,11 +386,7 @@ namespace FeaturesStoryline.Cutscenes
                 cam.transform.LookAt(gateArrivalPosition + Vector3.up * 1.0f, Vector3.up);
             }
 
-            if (audioSource != null && audioSource.isPlaying)
-            {
-                StopAudioRoutine();
-                _audioFadeRoutine = StartCoroutine(RoutineAudioFadeOut(audioSource, 0.45f));
-            }
+            if (audioCtrl != null) audioCtrl.TriggerIgnitionOff();
         }
 
         private void CompleteCutscene(bool isSkipped = false)
@@ -359,7 +394,6 @@ namespace FeaturesStoryline.Cutscenes
             _isCutscenePlaying = false;
             _skipHoldTimer = 0f;
             _guard.State.SkipHoldTimer = 0f;
-            StopAudioRoutine();
 
             _guard.ExecuteIdempotentTeardown(
                 forceWhenInactive: true,
@@ -379,11 +413,9 @@ namespace FeaturesStoryline.Cutscenes
             _beatModel.EnsureFactCommitted(ResolveFactBoard(), isSkipped);
             _guard.RecordStoryBeatAndFacts(NarrativeFactKey.IntroCutsceneCompleted, 1, "PROLOGUE");
 
-            if (audioSource != null && audioSource.isPlaying)
-            {
-                if (isSkipped) audioSource.Stop();
-                else _audioFadeRoutine = StartCoroutine(RoutineAudioFadeOut(audioSource, 0.5f));
-            }
+            NightDriveAudioController audioCtrl = ResolveAudio(allowCreate: false);
+            if (audioCtrl != null) audioCtrl.CompleteAndCrossfadeToDayNight(isSkipped);
+            if (audioSource != null && audioSource.isPlaying) audioSource.Stop();
 
             OnCutsceneEnded?.Invoke();
             Action cb = _onCompleteCallback;
@@ -427,6 +459,15 @@ namespace FeaturesStoryline.Cutscenes
             return overlay;
         }
 
+        private NightDriveAudioController ResolveAudio(bool allowCreate = true)
+        {
+            NightDriveAudioController audioCtrl = _audioRef.Resolve();
+            if (audioCtrl != null) return audioCtrl;
+            if (!TryGetComponent(out audioCtrl) && allowCreate) audioCtrl = gameObject.AddComponent<NightDriveAudioController>();
+            if (audioCtrl != null) _audioRef.Set(audioCtrl);
+            return audioCtrl;
+        }
+
         private void WireOverlayCallbacks(OpeningVignetteOverlayUI overlay)
         {
             if (overlay == null) return;
@@ -436,6 +477,8 @@ namespace FeaturesStoryline.Cutscenes
             overlay.OnConfirmClicked += HandleConfirmClicked;
             overlay.OnBackClicked -= HandleBackClicked;
             overlay.OnBackClicked += HandleBackClicked;
+            overlay.OnTypewriterCharRevealed -= HandleTypewriterCharRevealed;
+            overlay.OnTypewriterCharRevealed += HandleTypewriterCharRevealed;
         }
 
         private void UnwireOverlayCallbacks()
@@ -445,6 +488,36 @@ namespace FeaturesStoryline.Cutscenes
             overlay.OnChoiceRowClicked -= HandleChoiceRowClicked;
             overlay.OnConfirmClicked -= HandleConfirmClicked;
             overlay.OnBackClicked -= HandleBackClicked;
+            overlay.OnTypewriterCharRevealed -= HandleTypewriterCharRevealed;
+        }
+
+        private void HandleTypewriterCharRevealed(char ch)
+        {
+            NightDriveAudioController audioCtrl = ResolveAudio(allowCreate: false);
+            if (audioCtrl != null) audioCtrl.NotifyTypewriterChar(ch);
+        }
+
+        private void DispatchBeatAndChoiceAudioCues(NightDriveAudioController audioCtrl, NightDrivePhase phase)
+        {
+            NightDrivePhase prevPhase = _lastObservedPhase;
+            int choiceIndex = _beatModel.SelectedChoiceIndex;
+
+            if (prevPhase != phase)
+            {
+                if (phase == NightDrivePhase.TypingSideQuote) audioCtrl.PlayPaperRustle();
+                else if (prevPhase == NightDrivePhase.ChoiceSelect && phase == NightDrivePhase.ChoiceConfirm) audioCtrl.PlayKeepsakeSelectionCue(_beatModel.SelectedChoice.ChoiceId);
+                else if (prevPhase == NightDrivePhase.ChoiceConfirm && phase == NightDrivePhase.ChoiceSelect) audioCtrl.PlayBackCue();
+                else if (prevPhase == NightDrivePhase.ChoiceConfirm && _beatModel.ConfirmedChoiceId > 0) audioCtrl.PlayConfirmCue();
+                _lastObservedPhase = phase;
+                _lastObservedChoiceIndex = choiceIndex;
+                return;
+            }
+
+            if (phase == NightDrivePhase.ChoiceSelect && _lastObservedChoiceIndex != choiceIndex)
+            {
+                audioCtrl.PlayKeepsakeSelectionCue(_beatModel.SelectedChoice.ChoiceId);
+                _lastObservedChoiceIndex = choiceIndex;
+            }
         }
 
         private void HandleChoiceRowClicked(int index)
@@ -502,43 +575,6 @@ namespace FeaturesStoryline.Cutscenes
             {
                 fm.SetFadeInstant(0f);
             }
-        }
-
-        private void PlayAtmosphericAudio()
-        {
-            if (audioSource == null) return;
-            StopAudioRoutine();
-            if (audioSource.clip == null)
-            {
-                AudioClip clip = Resources.Load<AudioClip>("Audio/OpeningDawnDrone");
-                audioSource.clip = clip != null ? clip : CutsceneProceduralAudioHelper.CreateDawnDroneClip();
-            }
-            if (audioSource.clip != null)
-            {
-                audioSource.volume = 0.55f;
-                audioSource.loop = true;
-                audioSource.Play();
-            }
-        }
-
-        private void StopAudioRoutine()
-        {
-            if (_audioFadeRoutine != null) { StopCoroutine(_audioFadeRoutine); _audioFadeRoutine = null; }
-        }
-
-        private IEnumerator RoutineAudioFadeOut(AudioSource src, float duration)
-        {
-            float startVol = src.volume;
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                src.volume = Mathf.Lerp(startVol, 0f, elapsed / Mathf.Max(0.01f, duration));
-                yield return null;
-            }
-            src.Stop();
-            src.volume = startVol;
-            _audioFadeRoutine = null;
         }
     }
 }

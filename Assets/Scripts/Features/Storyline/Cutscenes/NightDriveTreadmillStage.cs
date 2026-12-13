@@ -42,9 +42,23 @@ namespace FeaturesStoryline.Cutscenes
 
         private readonly List<PooledProp> _pooledProps = new List<PooledProp>(36);
         private Material _fallbackLitMat;
+        private Material _dustParticleMat;
         private MaterialPropertyBlock _propBlock;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        private const float FlickerDurationSeconds = 0.08f;
+        private const float CabinGlowMaxIntensity = 0.35f;
+
+        private readonly Light[] _headlights = new Light[4];
+        private readonly float[] _headlightBaseIntensities = new float[4];
+        private int _headlightCount;
+        private Light _fallbackHeadlightLeft;
+        private Light _fallbackHeadlightRight;
+        private Light _cabinGlowLight;
+        private float _cabinGlowIntensity;
+        private float _flickerTimer;
+        private ParticleSystem _dustMotesPs;
 
         private GameObject _truckObj;
         private IVehicleActor _truckVehicle;
@@ -77,10 +91,12 @@ namespace FeaturesStoryline.Cutscenes
         private Color _prevFogColor;
         private float _prevFogStart;
         private float _prevFogEnd;
+        private float _prevFogDensity;
         private Light _directionalLight;
         private Color _prevDirLightColor;
         private float _prevDirLightIntensity;
         private Quaternion _prevDirLightRot;
+        private bool _prevDirLightEnabled;
 
         private Vector3 _wideCamBaseLocalPos;
         private Quaternion _wideCamBaseLocalRot;
@@ -90,16 +106,31 @@ namespace FeaturesStoryline.Cutscenes
 
         public bool IsStageActive => _isStageActive;
         public GameObject StageRoot => _stageRoot;
+        public bool IsCinemachineBrainEnabled => _cinemachineBrain != null && _cinemachineBrain.enabled;
 
         public void BeginStage(GameObject playerObj)
         {
             EnsureStageBuilt();
             _wheelSpinAngle = 0f;
             _rigTime = 0f;
+            _flickerTimer = 0f;
+            _cabinGlowIntensity = 0f;
 
             if (_stageRoot != null)
             {
                 _stageRoot.SetActive(true);
+            }
+
+            if (_cabinGlowLight != null)
+            {
+                _cabinGlowLight.intensity = 0f;
+                _cabinGlowLight.enabled = false;
+            }
+
+            if (_dustMotesPs != null)
+            {
+                _dustMotesPs.Clear(true);
+                _dustMotesPs.Play(true);
             }
 
             SnapshotAndApplyNightAtmosphere();
@@ -109,7 +140,12 @@ namespace FeaturesStoryline.Cutscenes
             _isStageActive = true;
         }
 
-        public void TickStage(float wrappedPhase, float currentSpeedMps, bool useCloseCamera, float unscaledDt)
+        public void TriggerHeadlightFlicker()
+        {
+            _flickerTimer = FlickerDurationSeconds;
+        }
+
+        public void TickStage(float wrappedPhase, float currentSpeedMps, bool useCloseCamera, float unscaledDt, int currentBeatIndex = 0)
         {
             if (!_isStageActive) return;
 
@@ -118,6 +154,7 @@ namespace FeaturesStoryline.Cutscenes
             if (unscaledDt > 0f)
             {
                 _rigTime += unscaledDt;
+                UpdateHeadlightFlickerAndCabinGlow(unscaledDt, currentBeatIndex);
 
                 if (currentSpeedMps > 0.05f)
                 {
@@ -166,6 +203,19 @@ namespace FeaturesStoryline.Cutscenes
         public void TeardownStage()
         {
             _isStageActive = false;
+            _flickerTimer = 0f;
+            _cabinGlowIntensity = 0f;
+
+            RestoreHeadlightIntensities();
+            if (_cabinGlowLight != null)
+            {
+                _cabinGlowLight.intensity = 0f;
+                _cabinGlowLight.enabled = false;
+            }
+            if (_dustMotesPs != null)
+            {
+                _dustMotesPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
 
             if (_wideVcam != null) _wideVcam.gameObject.SetActive(false);
             if (_closeVcam != null) _closeVcam.gameObject.SetActive(false);
@@ -261,6 +311,13 @@ namespace FeaturesStoryline.Cutscenes
                 else DestroyImmediate(_fallbackLitMat);
                 _fallbackLitMat = null;
             }
+
+            if (_dustParticleMat != null)
+            {
+                if (Application.isPlaying) Destroy(_dustParticleMat);
+                else DestroyImmediate(_dustParticleMat);
+                _dustParticleMat = null;
+            }
         }
 
         private void EnsureStageBuilt()
@@ -355,7 +412,137 @@ namespace FeaturesStoryline.Cutscenes
             _closeCamBaseLocalRot = Quaternion.LookRotation(new Vector3(-0.35f, 1.08f, 0.05f) - _closeCamBaseLocalPos, Vector3.up);
             _closeVcam = CreateVcam("VCam_CabinThreeQuarterClose", _closeCamBaseLocalPos, _closeCamBaseLocalRot, 32f, 10);
 
+            BuildStageLightingAndDustMotes();
+
             _stageRoot.SetActive(false);
+        }
+
+        private void BuildStageLightingAndDustMotes()
+        {
+            var cabinGlowObj = new GameObject("CabinAmberGlow");
+            cabinGlowObj.transform.SetParent(_stageRoot.transform, false);
+            cabinGlowObj.transform.localPosition = new Vector3(0.15f, 1.35f, 0f);
+            _cabinGlowLight = cabinGlowObj.AddComponent<Light>();
+            _cabinGlowLight.type = LightType.Point;
+            _cabinGlowLight.color = new Color(1.0f, 0.72f, 0.36f, 1f);
+            _cabinGlowLight.range = 3.2f;
+            _cabinGlowLight.intensity = 0f;
+            _cabinGlowLight.shadows = LightShadows.None;
+            _cabinGlowLight.enabled = false;
+
+            _fallbackHeadlightLeft = CreateFallbackHeadlight("FallbackHeadlight_L", new Vector3(2.25f, 0.78f, 0.72f));
+            _fallbackHeadlightRight = CreateFallbackHeadlight("FallbackHeadlight_R", new Vector3(2.25f, 0.78f, -0.72f));
+
+            var dustObj = new GameObject("HeadlightDustMotes");
+            dustObj.transform.SetParent(_stageRoot.transform, false);
+            dustObj.transform.localPosition = new Vector3(2.4f, 0.75f, 0f);
+            dustObj.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+
+            _dustMotesPs = dustObj.AddComponent<ParticleSystem>();
+            var main = _dustMotesPs.main;
+            main.useUnscaledTime = true;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.maxParticles = 48;
+            main.startLifetime = 1.6f;
+            main.startSpeed = 4.5f;
+            main.startSize = 0.045f;
+            main.startColor = new Color(0.95f, 0.90f, 0.72f, 0.28f);
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+
+            var emission = _dustMotesPs.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 16f;
+
+            var shape = _dustMotesPs.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = 0.55f;
+
+            if (dustObj.TryGetComponent<ParticleSystemRenderer>(out var psRenderer))
+            {
+                psRenderer.sharedMaterial = GetOrCreateDustParticleMaterial();
+                psRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                psRenderer.receiveShadows = false;
+            }
+        }
+
+        private Light CreateFallbackHeadlight(string objName, Vector3 localPos)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(_stageRoot.transform, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = Quaternion.Euler(6f, 90f, 0f);
+
+            var spot = go.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.color = new Color(1.0f, 0.94f, 0.80f, 1f);
+            spot.range = 24f;
+            spot.spotAngle = 48f;
+            spot.intensity = 4.5f;
+            spot.shadows = LightShadows.None;
+            spot.enabled = false;
+            return spot;
+        }
+
+        private Material GetOrCreateDustParticleMaterial()
+        {
+            if (_dustParticleMat != null) return _dustParticleMat;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            _dustParticleMat = new Material(shader);
+            _dustParticleMat.name = "NightDriveDust_SharedParticleMat";
+            if (_dustParticleMat.HasProperty(BaseColorId))
+            {
+                _dustParticleMat.SetColor(BaseColorId, new Color(0.95f, 0.90f, 0.74f, 0.30f));
+            }
+            return _dustParticleMat;
+        }
+
+        private void UpdateHeadlightFlickerAndCabinGlow(float unscaledDt, int currentBeatIndex)
+        {
+            if (_cabinGlowLight != null)
+            {
+                float targetGlow = (currentBeatIndex >= 3 && currentBeatIndex <= 5) ? CabinGlowMaxIntensity : 0f;
+                _cabinGlowIntensity = Mathf.MoveTowards(_cabinGlowIntensity, targetGlow, unscaledDt * 0.9f);
+                _cabinGlowLight.intensity = _cabinGlowIntensity;
+                _cabinGlowLight.enabled = _cabinGlowIntensity > 0.002f;
+            }
+
+            if (_flickerTimer > 0f)
+            {
+                _flickerTimer -= unscaledDt;
+                float u = _flickerTimer > 0f ? 1f - (_flickerTimer / FlickerDurationSeconds) : 1f;
+                float multiplier = _flickerTimer > 0f ? (1f - (1.5f / 4.5f) * Mathf.Sin(u * Mathf.PI)) : 1f;
+                for (int i = 0; i < _headlightCount; i++)
+                {
+                    if (_headlights[i] != null)
+                    {
+                        _headlights[i].intensity = _headlightBaseIntensities[i] * multiplier;
+                    }
+                }
+            }
+        }
+
+        private void RestoreHeadlightIntensities()
+        {
+            for (int i = 0; i < _headlightCount; i++)
+            {
+                if (_headlights[i] != null)
+                {
+                    _headlights[i].intensity = _headlightBaseIntensities[i];
+                    if (_headlights[i] == _fallbackHeadlightLeft || _headlights[i] == _fallbackHeadlightRight)
+                    {
+                        _headlights[i].enabled = false;
+                    }
+                }
+                _headlights[i] = null;
+                _headlightBaseIntensities[i] = 0f;
+            }
+            _headlightCount = 0;
         }
 
         private CinemachineCamera CreateVcam(string camName, Vector3 localPos, Quaternion localRot, float fov, int priority)
@@ -666,6 +853,48 @@ namespace FeaturesStoryline.Cutscenes
                     if (w != null) _wheelBaseRots[i] = w.localRotation;
                 }
             }
+
+            CacheStageHeadlights();
+        }
+
+        private void CacheStageHeadlights()
+        {
+            RestoreHeadlightIntensities();
+
+            if (_truckObj != null)
+            {
+                Light[] truckLights = _truckObj.GetComponentsInChildren<Light>(true);
+                for (int i = 0; i < truckLights.Length && _headlightCount < _headlights.Length; i++)
+                {
+                    Light l = truckLights[i];
+                    if (l != null && l.type == LightType.Spot)
+                    {
+                        _headlights[_headlightCount] = l;
+                        _headlightBaseIntensities[_headlightCount] = l.intensity;
+                        _headlightCount++;
+                    }
+                }
+            }
+
+            if (_headlightCount == 0)
+            {
+                if (_fallbackHeadlightLeft != null)
+                {
+                    _fallbackHeadlightLeft.enabled = true;
+                    _fallbackHeadlightLeft.intensity = 4.5f;
+                    _headlights[_headlightCount] = _fallbackHeadlightLeft;
+                    _headlightBaseIntensities[_headlightCount] = 4.5f;
+                    _headlightCount++;
+                }
+                if (_fallbackHeadlightRight != null)
+                {
+                    _fallbackHeadlightRight.enabled = true;
+                    _fallbackHeadlightRight.intensity = 4.5f;
+                    _headlights[_headlightCount] = _fallbackHeadlightRight;
+                    _headlightBaseIntensities[_headlightCount] = 4.5f;
+                    _headlightCount++;
+                }
+            }
         }
 
         private void RestoreTruckVisualsAndPhysics()
@@ -718,6 +947,7 @@ namespace FeaturesStoryline.Cutscenes
                 _prevFogColor = RenderSettings.fogColor;
                 _prevFogStart = RenderSettings.fogStartDistance;
                 _prevFogEnd = RenderSettings.fogEndDistance;
+                _prevFogDensity = RenderSettings.fogDensity;
 
                 Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
                 for (int i = 0; i < lights.Length; i++)
@@ -728,6 +958,7 @@ namespace FeaturesStoryline.Cutscenes
                         _prevDirLightColor = _directionalLight.color;
                         _prevDirLightIntensity = _directionalLight.intensity;
                         _prevDirLightRot = _directionalLight.transform.rotation;
+                        _prevDirLightEnabled = _directionalLight.enabled;
                         break;
                     }
                 }
@@ -765,12 +996,14 @@ namespace FeaturesStoryline.Cutscenes
             RenderSettings.fogColor = _prevFogColor;
             RenderSettings.fogStartDistance = _prevFogStart;
             RenderSettings.fogEndDistance = _prevFogEnd;
+            RenderSettings.fogDensity = _prevFogDensity;
 
             if (_directionalLight != null)
             {
                 _directionalLight.color = _prevDirLightColor;
                 _directionalLight.intensity = _prevDirLightIntensity;
                 _directionalLight.transform.rotation = _prevDirLightRot;
+                _directionalLight.enabled = _prevDirLightEnabled;
             }
 
             _hasAtmosphereSnapshot = false;

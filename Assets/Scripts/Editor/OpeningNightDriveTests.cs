@@ -201,15 +201,19 @@ namespace FarmBeware.EditorTests
             {
                 var canvas = canvasGo.GetComponent<Canvas>();
                 var overlay = hostGo.AddComponent<OpeningVignetteOverlayUI>();
+                var audioCtrl = hostGo.AddComponent<NightDriveAudioController>();
+                audioCtrl.BeginAudio();
+                overlay.OnTypewriterCharRevealed += audioCtrl.NotifyTypewriterChar;
+
                 var model = new OpeningNightDriveBeatModel();
                 model.Begin();
 
                 overlay.BindModel(model, canvas);
                 overlay.Show(canvas);
 
-                // Advance out of ColdOpenRoll into Beat 1 TypingPrimary and warm up TMP mesh
+                // Advance out of ColdOpenRoll into Beat 1 TypingPrimary and warm up TMP mesh & audio tick path
                 overlay.SimulateFrame(2.3f);
-                overlay.SimulateFrame(0.05f);
+                overlay.SimulateFrame(0.08f);
                 Assert.AreEqual(NightDrivePhase.TypingPrimary, model.Phase);
 
                 long before = GC.GetAllocatedBytesForCurrentThread();
@@ -220,7 +224,7 @@ namespace FarmBeware.EditorTests
                 long after = GC.GetAllocatedBytesForCurrentThread();
                 long allocated = after - before;
 
-                Debug.Log($"[OpeningNightDriveTests] Active typewriter GC over 60 frames = {allocated} bytes.");
+                Debug.Log($"[OpeningNightDriveTests] Active typewriter + audio tick GC over 60 frames = {allocated} bytes.");
                 Assert.AreEqual(NightDrivePhase.TypingPrimary, model.Phase, "Test expects Beat 1 to stay actively typing during 60-frame window.");
                 Assert.AreEqual(0L, allocated, $"Active typewriter frames must allocate 0 bytes, got {allocated} bytes.");
             }
@@ -228,6 +232,53 @@ namespace FarmBeware.EditorTests
             {
                 UnityEngine.Object.DestroyImmediate(hostGo);
                 UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
+        public void ProceduralAudioClips_AllNightDriveGenerators_ProduceValidNonNaNPcmSamplesAndCleanUp()
+        {
+            AudioClip[] clips =
+            {
+                CutsceneProceduralAudioHelper.CreatePickupEngineLoopClip(),
+                CutsceneProceduralAudioHelper.CreateGravelTireLoopClip(),
+                CutsceneProceduralAudioHelper.CreateTypewriterTickClip(),
+                CutsceneProceduralAudioHelper.CreatePaperRustleClip(),
+                CutsceneProceduralAudioHelper.CreateBrassKeyClinkClip(),
+                CutsceneProceduralAudioHelper.CreateTwineStretchClip(),
+                CutsceneProceduralAudioHelper.CreateConfirmClickClip(),
+                CutsceneProceduralAudioHelper.CreateBackClickClip(),
+                CutsceneProceduralAudioHelper.CreateIgnitionOffClip()
+            };
+
+            try
+            {
+                for (int c = 0; c < clips.Length; c++)
+                {
+                    AudioClip clip = clips[c];
+                    Assert.IsNotNull(clip, $"AudioClip at index {c} is null.");
+                    Assert.Greater(clip.samples, 0, $"AudioClip '{clip.name}' has 0 samples.");
+                    Assert.Greater(clip.length, 0f, $"AudioClip '{clip.name}' has 0 duration.");
+
+                    float[] data = new float[clip.samples * clip.channels];
+                    Assert.IsTrue(clip.GetData(data, 0), $"Failed to read PCM data from '{clip.name}'.");
+                    float peak = 0f;
+                    for (int s = 0; s < data.Length; s++)
+                    {
+                        Assert.IsFalse(float.IsNaN(data[s]) || float.IsInfinity(data[s]), $"Invalid sample in '{clip.name}' at {s}.");
+                        float abs = Mathf.Abs(data[s]);
+                        if (abs > peak) peak = abs;
+                    }
+                    Assert.Greater(peak, 0.005f, $"AudioClip '{clip.name}' appears silent.");
+                    Assert.LessOrEqual(peak, 1.0f, $"AudioClip '{clip.name}' exceeded [-1, 1] PCM bounds.");
+                }
+            }
+            finally
+            {
+                for (int c = 0; c < clips.Length; c++)
+                {
+                    if (clips[c] != null) UnityEngine.Object.DestroyImmediate(clips[c]);
+                }
             }
         }
 
@@ -250,26 +301,30 @@ namespace FarmBeware.EditorTests
                 AssertNoForbiddenLore(c.InspectDetail, $"Choice[{i}].InspectDetail");
             }
 
-            // 2. Runtime static hygiene & M33b budget across Opening + new Stage 1 files
-            string[] stage1RuntimeFiles =
+            // 2. Runtime static hygiene & M33b budget across all Stage 1-3 Night-Drive runtime files
+            string[] runtimeFiles =
             {
+                "Assets/Scripts/Features/Storyline/Core/CutsceneProceduralAudioHelper.cs",
                 "Assets/Scripts/Features/Storyline/Core/OpeningNightDriveCatalog.cs",
                 "Assets/Scripts/Features/Storyline/Core/OpeningNightDriveBeatModel.cs",
+                "Assets/Scripts/Features/Storyline/Cutscenes/NightDriveAudioController.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/NightDriveTreadmillStage.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/OpeningVignetteOverlayUI.cs",
                 "Assets/Scripts/Features/Storyline/Cutscenes/OpeningCutsceneController.cs"
             };
 
-            for (int i = 0; i < stage1RuntimeFiles.Length; i++)
+            for (int i = 0; i < runtimeFiles.Length; i++)
             {
-                string fullPath = Path.Combine(ProjectRoot, stage1RuntimeFiles[i]);
-                Assert.IsTrue(File.Exists(fullPath), $"Missing Stage 1 file: {stage1RuntimeFiles[i]}");
+                string fullPath = Path.Combine(ProjectRoot, runtimeFiles[i]);
+                Assert.IsTrue(File.Exists(fullPath), $"Missing runtime file: {runtimeFiles[i]}");
                 string src = File.ReadAllText(fullPath);
 
-                Assert.IsFalse(src.Contains("using System.Linq;"), $"{stage1RuntimeFiles[i]} must not use System.Linq.");
-                Assert.IsFalse(src.Contains("AssetDatabase"), $"{stage1RuntimeFiles[i]} must not reference AssetDatabase.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\bCamera\.main\b"), $"{stage1RuntimeFiles[i]} must not use Camera.main.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\bswitch\s*\("), $"{stage1RuntimeFiles[i]} must avoid switch statements.");
+                Assert.IsFalse(src.Contains("using System.Linq;"), $"{runtimeFiles[i]} must not use System.Linq.");
+                Assert.IsFalse(src.Contains("AssetDatabase"), $"{runtimeFiles[i]} must not reference AssetDatabase.");
+                Assert.IsFalse(Regex.IsMatch(src, @"\bCamera\.main\b"), $"{runtimeFiles[i]} must not use Camera.main.");
+                Assert.IsFalse(Regex.IsMatch(src, @"\bswitch\s*\("), $"{runtimeFiles[i]} must avoid switch statements.");
+                Assert.IsFalse(Regex.IsMatch(src, @"\.material\s*[=.]"), $"{runtimeFiles[i]} must not clone materials via .material.");
+                Assert.IsFalse(src.Contains("RemoveAllListeners()"), $"{runtimeFiles[i]} must not call RemoveAllListeners().");
             }
 
             string openingPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Storyline/Cutscenes/OpeningCutsceneController.cs");

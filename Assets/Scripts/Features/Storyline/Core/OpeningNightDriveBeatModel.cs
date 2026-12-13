@@ -27,7 +27,8 @@ namespace FeaturesStoryline.Core
     {
         public const float DefaultCharsPerSecond = 34f;
         public const float SubmitDebounceSeconds = 0.12f;
-        public const float ArrivalDecelDuration = 1.6f;
+        public const float ArrivalDecelDuration = 1.8f;
+        public const float ArrivalMinRollSpeedMps = 2.5f;
         public const float EngineOffSilenceDuration = 1.8f;
         public const float DefaultLoopSpanMeters = 72.0f;
         public const float DefaultCruiseSpeedMps = 11.5f;
@@ -41,6 +42,8 @@ namespace FeaturesStoryline.Core
         private float _typePauseTimer;
         private float _submitDebounceTimer;
         private float _decelStartSpeed;
+        private int _beat4TeethCharEnd;
+        private bool _beat4TeethCuePending;
 
         public NightDrivePhase Phase { get; private set; }
         public int CurrentBeatIndex { get; private set; }
@@ -53,6 +56,9 @@ namespace FeaturesStoryline.Core
         public float CurrentSpeedMps { get; private set; }
         public float WrappedScrollPhase { get; private set; }
         public int BeatChangedVersion { get; private set; }
+        public char LastRevealedChar { get; private set; }
+        public int TypewriterRevealSequence { get; private set; }
+        public bool HasTriggeredBeat4TeethCue { get; private set; }
 
         public int BeatCount => _beats != null ? _beats.Length : 0;
         public int ChoiceCount => _choices != null ? _choices.Length : 0;
@@ -110,6 +116,11 @@ namespace FeaturesStoryline.Core
             WrappedScrollPhase = 0f;
             _submitDebounceTimer = 0f;
             _decelStartSpeed = DefaultCruiseSpeedMps;
+            LastRevealedChar = '\0';
+            TypewriterRevealSequence = 0;
+            HasTriggeredBeat4TeethCue = false;
+            _beat4TeethCuePending = false;
+            _beat4TeethCharEnd = 0;
 
             EnterBeat(0);
         }
@@ -117,6 +128,13 @@ namespace FeaturesStoryline.Core
         public void BindFactBoard(INarrativeFactBoard factBoard)
         {
             _factBoard = factBoard;
+        }
+
+        public bool ConsumeBeat4TeethCuePending()
+        {
+            if (!_beat4TeethCuePending) return false;
+            _beat4TeethCuePending = false;
+            return true;
         }
 
         public void ResetToInactive()
@@ -133,6 +151,10 @@ namespace FeaturesStoryline.Core
             _typeCharAccumulator = 0f;
             _typePauseTimer = 0f;
             _submitDebounceTimer = 0f;
+            LastRevealedChar = '\0';
+            HasTriggeredBeat4TeethCue = false;
+            _beat4TeethCuePending = false;
+            _beat4TeethCharEnd = 0;
         }
 
         public void Tick(float rawUnscaledDeltaTime, bool isPauseMenuLocked)
@@ -198,8 +220,9 @@ namespace FeaturesStoryline.Core
                 }
                 else
                 {
-                    float ease = 1f - t;
-                    CurrentSpeedMps = _decelStartSpeed * (ease * ease);
+                    float easeOut = 1f - (1f - t) * (1f - t);
+                    float startSpeed = _decelStartSpeed > ArrivalMinRollSpeedMps ? _decelStartSpeed : ArrivalMinRollSpeedMps;
+                    CurrentSpeedMps = startSpeed + (ArrivalMinRollSpeedMps - startSpeed) * easeOut;
                 }
                 return;
             }
@@ -236,6 +259,12 @@ namespace FeaturesStoryline.Core
                 _typeCharAccumulator = 0f;
                 _typePauseTimer = 0f;
                 _submitDebounceTimer = SubmitDebounceSeconds;
+
+                if (CurrentBeatIndex == 4 && !HasTriggeredBeat4TeethCue && _beat4TeethCharEnd > 0)
+                {
+                    HasTriggeredBeat4TeethCue = true;
+                    _beat4TeethCuePending = true;
+                }
 
                 if (CurrentBeat.Kind == NightDriveBeatKind.MicroInteraction)
                 {
@@ -431,6 +460,13 @@ namespace FeaturesStoryline.Core
             SideVisibleChars = 0;
             SideTotalChars = beat.SideQuoteText != null ? beat.SideQuoteText.Length : 0;
 
+            _beat4TeethCharEnd = 0;
+            if (index == 4 && !string.IsNullOrEmpty(beat.SideQuoteText))
+            {
+                int pos = beat.SideQuoteText.IndexOf("teeth", StringComparison.OrdinalIgnoreCase);
+                _beat4TeethCharEnd = pos >= 0 ? pos + 5 : beat.SideQuoteText.Length;
+            }
+
             if (beat.BeatIndex == 0 && CurrentBeatIndex == 0)
             {
                 CurrentSpeedMps = DefaultCruiseSpeedMps * beat.TargetNormalizedSpeed;
@@ -509,6 +545,8 @@ namespace FeaturesStoryline.Core
                 _typeCharAccumulator -= 1f;
                 char ch = text[PrimaryVisibleChars];
                 PrimaryVisibleChars++;
+                LastRevealedChar = ch;
+                TypewriterRevealSequence++;
 
                 float pause = GetPunctuationPause(ch);
                 if (pause > 0f && PrimaryVisibleChars < PrimaryTotalChars)
@@ -572,6 +610,14 @@ namespace FeaturesStoryline.Core
                 _typeCharAccumulator -= 1f;
                 char ch = text[SideVisibleChars];
                 SideVisibleChars++;
+                LastRevealedChar = ch;
+                TypewriterRevealSequence++;
+
+                if (CurrentBeatIndex == 4 && !HasTriggeredBeat4TeethCue && _beat4TeethCharEnd > 0 && SideVisibleChars >= _beat4TeethCharEnd)
+                {
+                    HasTriggeredBeat4TeethCue = true;
+                    _beat4TeethCuePending = true;
+                }
 
                 float pause = GetPunctuationPause(ch);
                 if (pause > 0f && SideVisibleChars < SideTotalChars)

@@ -177,7 +177,7 @@ namespace FeaturesStoryline.Core
                 preHoldSeconds: 0f,
                 sideDelaySeconds: 0f,
                 useCloseCabinCamera: false,
-                targetNormalizedSpeed: 0.25f)
+                targetNormalizedSpeed: 0.2174f)
         };
 
         public static readonly KeepsakeChoiceSpec[] DefaultChoices =
