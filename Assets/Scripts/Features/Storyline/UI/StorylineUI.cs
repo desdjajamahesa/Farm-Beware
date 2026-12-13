@@ -531,7 +531,7 @@ namespace FeaturesStoryline.UI
                 ? line.speaker
                 : (_queuedSourceBeat != null ? _queuedSourceBeat.speakerName : "Ucup");
             string text = _queuedSourceBeat != null
-                ? _queuedSourceBeat.FormatLineText(line.text, _queuedFactsSnapshot)
+                ? _queuedSourceBeat.FormatLineText(line.text, _queuedFactsSnapshot, index)
                 : line.text;
             if (line.voiceCue != null && typewriterAudioSource != null)
             {

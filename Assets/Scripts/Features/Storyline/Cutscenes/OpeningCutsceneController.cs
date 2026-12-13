@@ -293,7 +293,7 @@ namespace FeaturesStoryline.Cutscenes
             _guard.EnterCinematicCamera(40.0f, 0.2f, 120.0f);
             SetGameplayHUDVisible(false);
 
-            _beatModel.Begin();
+            _beatModel.Begin(factBoard: ResolveFactBoard());
             NightDriveTreadmillStage stage = ResolveStage();
             if (stage != null) stage.BeginStage(playerObj);
 
@@ -376,6 +376,7 @@ namespace FeaturesStoryline.Cutscenes
                 fallbackGlobalFind: false);
 
             EnsureFadeCleared();
+            _beatModel.EnsureFactCommitted(ResolveFactBoard(), isSkipped);
             _guard.RecordStoryBeatAndFacts(NarrativeFactKey.IntroCutsceneCompleted, 1, "PROLOGUE");
 
             if (audioSource != null && audioSource.isPlaying)
@@ -488,6 +489,11 @@ namespace FeaturesStoryline.Cutscenes
             playerObj.transform.position = gateArrivalPosition;
             playerObj.transform.rotation = Quaternion.Euler(gateArrivalRotationEuler);
             Physics.SyncTransforms();
+        }
+
+        private static INarrativeFactBoard ResolveFactBoard()
+        {
+            return ServiceLocator.TryResolve<INarrativeFactBoard>(out var facts) && facts != null ? facts : null;
         }
 
         private static void EnsureFadeCleared()

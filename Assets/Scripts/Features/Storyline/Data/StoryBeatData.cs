@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using FeaturesCombat;
 using FarmBeware.Core.Runtime;
+using FeaturesStoryline.Core;
 
 namespace FeaturesStoryline.Data
 {
@@ -170,7 +171,8 @@ namespace FeaturesStoryline.Data
         /// </summary>
         public string FormatNarrativeText(INarrativeFactBoard facts, string playerName = "Ucup")
         {
-            return FormatTokenString(narrativeText, facts, playerName);
+            string formatted = FormatTokenString(narrativeText, facts, playerName);
+            return OpeningNightDriveCatalog.ResolveDay1BeatText(beatId, formatted, facts, lineIndex: 0);
         }
 
         /// <summary>
@@ -179,7 +181,8 @@ namespace FeaturesStoryline.Data
         public string FormatHudBannerText(INarrativeFactBoard facts, string playerName = "Ucup")
         {
             string source = !string.IsNullOrEmpty(hudBannerText) ? hudBannerText : narrativeText;
-            return FormatTokenString(source, facts, playerName);
+            string formatted = FormatTokenString(source, facts, playerName);
+            return OpeningNightDriveCatalog.ResolveDay1BeatText(beatId, formatted, facts, lineIndex: 0);
         }
 
         /// <summary>
@@ -188,6 +191,15 @@ namespace FeaturesStoryline.Data
         public string FormatLineText(string rawText, INarrativeFactBoard facts, string playerName = "Ucup")
         {
             return FormatTokenString(rawText, facts, playerName);
+        }
+
+        /// <summary>
+        /// Formats dynamic token replacements and contextual keepsake reflections for a specific dialogue line index.
+        /// </summary>
+        public string FormatLineText(string rawText, INarrativeFactBoard facts, int lineIndex, string playerName = "Ucup")
+        {
+            string formatted = FormatTokenString(rawText, facts, playerName);
+            return OpeningNightDriveCatalog.ResolveDay1BeatText(beatId, formatted, facts, lineIndex);
         }
 
         private static string FormatTokenString(string text, INarrativeFactBoard facts, string playerName)

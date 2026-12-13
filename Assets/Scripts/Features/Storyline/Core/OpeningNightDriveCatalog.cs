@@ -1,3 +1,6 @@
+using System;
+using FarmBeware.Core.Runtime;
+
 namespace FeaturesStoryline.Core
 {
     public enum NightDriveBeatKind : byte
@@ -56,6 +59,34 @@ namespace FeaturesStoryline.Core
             Title = title ?? string.Empty;
             Tagline = tagline ?? string.Empty;
             InspectDetail = inspectDetail ?? string.Empty;
+        }
+    }
+
+    public enum IntroKeepsakeId : byte
+    {
+        Unset = 0,
+        BrassCabinKey = 1,
+        SubsoilSurveySlip = 2,
+        TiedSeedTwine = 3
+    }
+
+    public readonly struct KeepsakeNarrativeCallbackSpec
+    {
+        public readonly IntroKeepsakeId Keepsake;
+        public readonly string TargetDay1BeatId;
+        public readonly string Day0ArrivalLine;
+        public readonly string Day1ReflectionLine;
+
+        public KeepsakeNarrativeCallbackSpec(
+            IntroKeepsakeId keepsake,
+            string targetDay1BeatId,
+            string day0ArrivalLine,
+            string day1ReflectionLine)
+        {
+            Keepsake = keepsake;
+            TargetDay1BeatId = targetDay1BeatId ?? string.Empty;
+            Day0ArrivalLine = day0ArrivalLine ?? string.Empty;
+            Day1ReflectionLine = day1ReflectionLine ?? string.Empty;
         }
     }
 
@@ -167,5 +198,84 @@ namespace FeaturesStoryline.Core
                 tagline: "Prove clean food can still take root here.",
                 inspectDetail: "Coarse hemp twine knotted around three dried sweet potato tags. Smells faintly of cellar cedar and clean loam.")
         };
+
+        public static readonly KeepsakeNarrativeCallbackSpec[] KeepsakeCallbacks =
+        {
+            new KeepsakeNarrativeCallbackSpec(
+                keepsake: IntroKeepsakeId.Unset,
+                targetDay1BeatId: string.Empty,
+                day0ArrivalLine: "Cold mist already clings to the north fence. Grandfather's parcel is safe in my coat - head inside, lock up, and sleep until morning.",
+                day1ReflectionLine: "Morning light finally reaches the porch. Grandfather's homestead deed was tucked right inside the ledger box."),
+            new KeepsakeNarrativeCallbackSpec(
+                keepsake: IntroKeepsakeId.BrassCabinKey,
+                targetDay1BeatId: "D1_MANIFEST_FOUND",
+                day0ArrivalLine: "Grandfather's brass cabin key still feels heavy against my coat lining. Unlock the homestead, bolt the shutters tight, and sleep till first light.",
+                day1ReflectionLine: "Morning light finally reaches the porch. The notched brass cabin key from my coat turned the front deadbolt on the first try - and Grandfather's homestead deed was waiting inside the ledger box."),
+            new KeepsakeNarrativeCallbackSpec(
+                keepsake: IntroKeepsakeId.SubsoilSurveySlip,
+                targetDay1BeatId: "D1_FIRST_TILL",
+                day0ArrivalLine: "That folded subsoil survey slip rustles in my coat pocket as the hollow goes quiet. Get inside first - I'll trace the south flat readings at dawn.",
+                day1ReflectionLine: "Whoa - my hoe just struck damp copper-and-brass pipework under the south plot! That graphite depth reading on Grandfather's subsoil survey slip wasn't exaggerating: something massive runs beneath Greenhollow."),
+            new KeepsakeNarrativeCallbackSpec(
+                keepsake: IntroKeepsakeId.TiedSeedTwine,
+                targetDay1BeatId: "D1_FIRST_PLANT",
+                day0ArrivalLine: "The cedar-scented seed twine sits dry inside my coat pocket. Rest under a solid roof tonight; tomorrow we see if clean roots still hold here.",
+                day1ReflectionLine: "Sweet Potato slips pressed into warm loam - knotted row-straight just like Grandfather's tied seed twine. Water them well before Dusk.")
+        };
+
+        public static IntroKeepsakeId SanitizeKeepsakeId(int rawFactValue)
+        {
+            if (rawFactValue >= 1 && rawFactValue <= 3)
+            {
+                return (IntroKeepsakeId)rawFactValue;
+            }
+            return IntroKeepsakeId.Unset;
+        }
+
+        public static KeepsakeNarrativeCallbackSpec GetKeepsakeCallback(int rawFactValue)
+        {
+            return KeepsakeCallbacks[(int)SanitizeKeepsakeId(rawFactValue)];
+        }
+
+        public static string ResolveDay0ArrivalMonologue(int rawFactValue)
+        {
+            return GetKeepsakeCallback(rawFactValue).Day0ArrivalLine;
+        }
+
+        public static string ResolveDay0ArrivalMonologue(INarrativeFactBoard facts)
+        {
+            int raw = facts != null ? facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice) : 0;
+            return ResolveDay0ArrivalMonologue(raw);
+        }
+
+        public static string ResolveDay1BeatText(string beatId, string baseText, int rawFactValue, int lineIndex = 0)
+        {
+            if (string.IsNullOrEmpty(beatId) || lineIndex != 0)
+            {
+                return baseText ?? string.Empty;
+            }
+
+            IntroKeepsakeId keepsake = SanitizeKeepsakeId(rawFactValue);
+            if (keepsake == IntroKeepsakeId.Unset)
+            {
+                return baseText ?? string.Empty;
+            }
+
+            KeepsakeNarrativeCallbackSpec spec = KeepsakeCallbacks[(int)keepsake];
+            if (!string.IsNullOrEmpty(spec.TargetDay1BeatId) &&
+                string.Equals(beatId, spec.TargetDay1BeatId, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrEmpty(spec.Day1ReflectionLine))
+            {
+                return spec.Day1ReflectionLine;
+            }
+
+            return baseText ?? string.Empty;
+        }
+
+        public static string ResolveDay1BeatText(string beatId, string baseText, INarrativeFactBoard facts, int lineIndex = 0)
+        {
+            int raw = facts != null ? facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice) : 0;
+            return ResolveDay1BeatText(beatId, baseText, raw, lineIndex);
+        }
     }
 }

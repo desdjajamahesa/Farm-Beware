@@ -1,4 +1,5 @@
 using System;
+using FarmBeware.Core.Runtime;
 
 namespace FeaturesStoryline.Core
 {
@@ -30,10 +31,11 @@ namespace FeaturesStoryline.Core
         public const float EngineOffSilenceDuration = 1.8f;
         public const float DefaultLoopSpanMeters = 72.0f;
         public const float DefaultCruiseSpeedMps = 11.5f;
-        public const int DefaultSkipChoiceId = 1;
+        public const int DefaultSkipChoiceId = (int)IntroKeepsakeId.BrassCabinKey;
 
         private NightDriveBeatSpec[] _beats;
         private KeepsakeChoiceSpec[] _choices;
+        private INarrativeFactBoard _factBoard;
         private float _phaseTimer;
         private float _typeCharAccumulator;
         private float _typePauseTimer;
@@ -97,10 +99,11 @@ namespace FeaturesStoryline.Core
             return _choices[index];
         }
 
-        public void Begin(NightDriveBeatSpec[] beats = null, KeepsakeChoiceSpec[] choices = null)
+        public void Begin(NightDriveBeatSpec[] beats = null, KeepsakeChoiceSpec[] choices = null, INarrativeFactBoard factBoard = null)
         {
             _beats = (beats != null && beats.Length > 0) ? beats : OpeningNightDriveCatalog.DefaultBeats;
             _choices = (choices != null && choices.Length > 0) ? choices : OpeningNightDriveCatalog.DefaultChoices;
+            _factBoard = factBoard;
 
             SelectedChoiceIndex = 0;
             ConfirmedChoiceId = 0;
@@ -111,9 +114,15 @@ namespace FeaturesStoryline.Core
             EnterBeat(0);
         }
 
+        public void BindFactBoard(INarrativeFactBoard factBoard)
+        {
+            _factBoard = factBoard;
+        }
+
         public void ResetToInactive()
         {
             Phase = NightDrivePhase.Inactive;
+            _factBoard = null;
             CurrentBeatIndex = 0;
             PrimaryVisibleChars = 0;
             PrimaryTotalChars = 0;
@@ -263,7 +272,13 @@ namespace FeaturesStoryline.Core
             if (Phase == NightDrivePhase.ChoiceConfirm)
             {
                 _submitDebounceTimer = SubmitDebounceSeconds;
-                ConfirmedChoiceId = SelectedChoice.ChoiceId > 0 ? SelectedChoice.ChoiceId : DefaultSkipChoiceId;
+                int choiceId = (int)OpeningNightDriveCatalog.SanitizeKeepsakeId(SelectedChoice.ChoiceId);
+                if (choiceId == 0) choiceId = DefaultSkipChoiceId;
+                ConfirmedChoiceId = choiceId;
+                if (_factBoard != null)
+                {
+                    _factBoard.SetFact(NarrativeFactKey.IntroKeepsakeChoice, choiceId);
+                }
                 if (CurrentBeatIndex >= _beats.Length - 1)
                 {
                     BeginArrivalDeceleration();
@@ -317,12 +332,63 @@ namespace FeaturesStoryline.Core
 
         public void MarkSkipped()
         {
-            if (ConfirmedChoiceId <= 0)
+            int existingFact = _factBoard != null
+                ? (int)OpeningNightDriveCatalog.SanitizeKeepsakeId(_factBoard.GetFact(NarrativeFactKey.IntroKeepsakeChoice))
+                : 0;
+
+            if (ConfirmedChoiceId > 0)
+            {
+                if (_factBoard != null && existingFact == 0)
+                {
+                    _factBoard.SetFact(NarrativeFactKey.IntroKeepsakeChoice, ConfirmedChoiceId);
+                }
+            }
+            else if (existingFact > 0)
+            {
+                ConfirmedChoiceId = existingFact;
+            }
+            else
             {
                 ConfirmedChoiceId = DefaultSkipChoiceId;
+                if (_factBoard != null)
+                {
+                    _factBoard.SetFact(NarrativeFactKey.IntroKeepsakeChoice, DefaultSkipChoiceId);
+                }
             }
+
             CurrentSpeedMps = 0f;
             Phase = NightDrivePhase.Completed;
+        }
+
+        public void EnsureFactCommitted(INarrativeFactBoard fallbackFactBoard, bool isSkipped)
+        {
+            INarrativeFactBoard board = fallbackFactBoard != null ? fallbackFactBoard : _factBoard;
+            if (board == null)
+            {
+                return;
+            }
+
+            int existingFact = (int)OpeningNightDriveCatalog.SanitizeKeepsakeId(board.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
+            if (existingFact > 0)
+            {
+                if (ConfirmedChoiceId <= 0)
+                {
+                    ConfirmedChoiceId = existingFact;
+                }
+                return;
+            }
+
+            if (ConfirmedChoiceId > 0)
+            {
+                board.SetFact(NarrativeFactKey.IntroKeepsakeChoice, ConfirmedChoiceId);
+                return;
+            }
+
+            if (isSkipped)
+            {
+                ConfirmedChoiceId = DefaultSkipChoiceId;
+                board.SetFact(NarrativeFactKey.IntroKeepsakeChoice, DefaultSkipChoiceId);
+            }
         }
 
         public static float AdvanceWrappedPhase(float phase, float speedMps, float dt, float loopSpan = DefaultLoopSpanMeters)

@@ -18,12 +18,12 @@ namespace FeaturesStoryline.Cutscenes
     {
         private const string KbContinuePrompt = "[SPACE / CLICK] Continue";
         private const string GpContinuePrompt = "[A] Continue";
-        private const string KbSkipPrompt = "[ESC] / HOLD [TAB] SKIP";
-        private const string GpSkipPrompt = "HOLD [START] SKIP";
+        private const string KbSkipPrompt = "[ESC] / HOLD [TAB] TO SKIP";
+        private const string GpSkipPrompt = "HOLD [START] TO SKIP";
         private const string KbConfirmPrompt = "[SPACE / CLICK] Pocket Item   |   [BACKSPACE / RMB] Back";
         private const string GpConfirmPrompt = "[A] Pocket Item   |   [B] Back";
-        private const string KbSelectPrompt = "[W / S] Browse   |   [SPACE / CLICK] Inspect";
-        private const string GpSelectPrompt = "[D-PAD] Browse   |   [A] Inspect";
+        private const string KbSelectPrompt = "[A / D  or  1-3] Select   |   [SPACE / CLICK] Inspect";
+        private const string GpSelectPrompt = "[D-PAD / L-STICK] Select   |   [A] Inspect";
 
         private static readonly Color ScrimObsidian = new Color(0.02f, 0.03f, 0.05f, 0.68f);
         private static readonly Color PrimaryIvory = new Color(0.97f, 0.96f, 0.92f, 1f);
@@ -48,6 +48,7 @@ namespace FeaturesStoryline.Cutscenes
         private readonly TextMeshProUGUI[] _choiceTitles = new TextMeshProUGUI[3];
         private readonly TextMeshProUGUI[] _choiceTaglines = new TextMeshProUGUI[3];
         private TextMeshProUGUI _confirmTitleText;
+        private TextMeshProUGUI _confirmTaglineText;
         private TextMeshProUGUI _confirmDetailText;
         private Button _confirmAcceptButton;
         private Button _confirmBackButton;
@@ -126,6 +127,7 @@ namespace FeaturesStoryline.Cutscenes
         public void Show(Canvas explicitCanvas = null)
         {
             EnsureBuilt(explicitCanvas);
+            WireChoiceButtonListeners();
             if (_overlayRoot != null && !_overlayRoot.activeSelf)
             {
                 _overlayRoot.SetActive(true);
@@ -210,6 +212,8 @@ namespace FeaturesStoryline.Cutscenes
             Gamepad gp = Gamepad.current;
             if (gp != null && (gp.buttonSouth.wasPressedThisFrame || gp.buttonEast.wasPressedThisFrame ||
                                gp.dpad.up.wasPressedThisFrame || gp.dpad.down.wasPressedThisFrame ||
+                               gp.dpad.left.wasPressedThisFrame || gp.dpad.right.wasPressedThisFrame ||
+                               gp.leftStick.ReadValue().sqrMagnitude > 0.35f ||
                                gp.startButton.wasPressedThisFrame))
             {
                 nextGamepad = true;
@@ -245,28 +249,30 @@ namespace FeaturesStoryline.Cutscenes
                 int navDelta = 0;
                 if (kb != null)
                 {
-                    if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame) navDelta -= 1;
-                    if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame) navDelta += 1;
-                    if (kb.digit1Key.wasPressedThisFrame) model.TrySelectChoiceIndex(0);
-                    if (kb.digit2Key.wasPressedThisFrame) model.TrySelectChoiceIndex(1);
-                    if (kb.digit3Key.wasPressedThisFrame) model.TrySelectChoiceIndex(2);
+                    if (kb.wKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame ||
+                        kb.aKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame) navDelta -= 1;
+                    if (kb.sKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame ||
+                        kb.dKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame) navDelta += 1;
+                    if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) model.TrySelectChoiceIndex(0);
+                    if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) model.TrySelectChoiceIndex(1);
+                    if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) model.TrySelectChoiceIndex(2);
                 }
                 if (gp != null)
                 {
-                    if (gp.dpad.up.wasPressedThisFrame) navDelta -= 1;
-                    if (gp.dpad.down.wasPressedThisFrame) navDelta += 1;
-                    float stickY = gp.leftStick.y.ReadValue();
-                    if (_stickNavNeutral && stickY > 0.55f)
+                    if (gp.dpad.up.wasPressedThisFrame || gp.dpad.left.wasPressedThisFrame) navDelta -= 1;
+                    if (gp.dpad.down.wasPressedThisFrame || gp.dpad.right.wasPressedThisFrame) navDelta += 1;
+                    Vector2 stick = gp.leftStick.ReadValue();
+                    if (_stickNavNeutral && (stick.y > 0.55f || stick.x < -0.55f))
                     {
                         navDelta -= 1;
                         _stickNavNeutral = false;
                     }
-                    else if (_stickNavNeutral && stickY < -0.55f)
+                    else if (_stickNavNeutral && (stick.y < -0.55f || stick.x > 0.55f))
                     {
                         navDelta += 1;
                         _stickNavNeutral = false;
                     }
-                    else if (Mathf.Abs(stickY) < 0.25f)
+                    else if (Mathf.Abs(stick.x) < 0.25f && Mathf.Abs(stick.y) < 0.25f)
                     {
                         _stickNavNeutral = true;
                     }
@@ -283,7 +289,7 @@ namespace FeaturesStoryline.Cutscenes
                           UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
             bool clickSubmit = mouse != null && mouse.leftButton.wasPressedThisFrame && !overUi;
             bool submitPressed = clickSubmit ||
-                                 (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)) ||
+                                 (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) ||
                                  (gp != null && gp.buttonSouth.wasPressedThisFrame);
             if (submitPressed)
             {
@@ -291,8 +297,14 @@ namespace FeaturesStoryline.Cutscenes
             }
         }
 
+        private void OnDisable()
+        {
+            UnwireChoiceButtonListeners();
+        }
+
         private void OnDestroy()
         {
+            UnwireChoiceButtonListeners();
             if (_overlayRoot != null)
             {
                 if (Application.isPlaying) Destroy(_overlayRoot);
@@ -300,6 +312,40 @@ namespace FeaturesStoryline.Cutscenes
                 _overlayRoot = null;
             }
             _isHierarchyBuilt = false;
+        }
+
+        internal void HandleChoiceCardPointerEntered(int index)
+        {
+            if (_model == null || _model.Phase != NightDrivePhase.ChoiceSelect) return;
+            if (_model.TrySelectChoiceIndex(index))
+            {
+                SyncFromModel();
+            }
+        }
+
+        private void HandleChoiceButton0Clicked() => OnChoiceRowClicked?.Invoke(0);
+        private void HandleChoiceButton1Clicked() => OnChoiceRowClicked?.Invoke(1);
+        private void HandleChoiceButton2Clicked() => OnChoiceRowClicked?.Invoke(2);
+        private void HandleConfirmButtonClicked() => OnConfirmClicked?.Invoke();
+        private void HandleBackButtonClicked() => OnBackClicked?.Invoke();
+
+        private void WireChoiceButtonListeners()
+        {
+            UnwireChoiceButtonListeners();
+            if (_choiceButtons[0] != null) _choiceButtons[0].onClick.AddListener(HandleChoiceButton0Clicked);
+            if (_choiceButtons[1] != null) _choiceButtons[1].onClick.AddListener(HandleChoiceButton1Clicked);
+            if (_choiceButtons[2] != null) _choiceButtons[2].onClick.AddListener(HandleChoiceButton2Clicked);
+            if (_confirmAcceptButton != null) _confirmAcceptButton.onClick.AddListener(HandleConfirmButtonClicked);
+            if (_confirmBackButton != null) _confirmBackButton.onClick.AddListener(HandleBackButtonClicked);
+        }
+
+        private void UnwireChoiceButtonListeners()
+        {
+            if (_choiceButtons[0] != null) _choiceButtons[0].onClick.RemoveListener(HandleChoiceButton0Clicked);
+            if (_choiceButtons[1] != null) _choiceButtons[1].onClick.RemoveListener(HandleChoiceButton1Clicked);
+            if (_choiceButtons[2] != null) _choiceButtons[2].onClick.RemoveListener(HandleChoiceButton2Clicked);
+            if (_confirmAcceptButton != null) _confirmAcceptButton.onClick.RemoveListener(HandleConfirmButtonClicked);
+            if (_confirmBackButton != null) _confirmBackButton.onClick.RemoveListener(HandleBackButtonClicked);
         }
 
         private void BindCurrentBeatStrings()
@@ -401,6 +447,7 @@ namespace FeaturesStoryline.Cutscenes
 
             KeepsakeChoiceSpec activeSpec = _model.SelectedChoice;
             if (_confirmTitleText != null) _confirmTitleText.text = activeSpec.Title;
+            if (_confirmTaglineText != null) _confirmTaglineText.text = activeSpec.Tagline;
             if (_confirmDetailText != null) _confirmDetailText.text = activeSpec.InspectDetail;
         }
 
@@ -549,8 +596,8 @@ namespace FeaturesStoryline.Cutscenes
 
                 var btn = btnObj.GetComponent<Button>();
                 btn.targetGraphic = bg;
-                int capturedIdx = i;
-                btn.onClick.AddListener(() => OnChoiceRowClicked?.Invoke(capturedIdx));
+                var hoverRelay = btnObj.AddComponent<ChoiceCardHoverRelay>();
+                hoverRelay.Bind(this, i);
 
                 var title = ProceduralUIFactory.CreateLabel(
                     "Title",
@@ -592,8 +639,8 @@ namespace FeaturesStoryline.Cutscenes
             _confirmTitleText = ProceduralUIFactory.CreateLabel(
                 "ConfirmTitle",
                 _choiceConfirmGroup.transform,
-                new Vector2(0.02f, 0.72f),
-                new Vector2(0.98f, 0.94f),
+                new Vector2(0.02f, 0.76f),
+                new Vector2(0.98f, 0.96f),
                 string.Empty,
                 24f,
                 PrimaryIvory,
@@ -601,11 +648,23 @@ namespace FeaturesStoryline.Cutscenes
                 FontStyles.Bold,
                 raycastTarget: false);
 
+            _confirmTaglineText = ProceduralUIFactory.CreateLabel(
+                "ConfirmTagline",
+                _choiceConfirmGroup.transform,
+                new Vector2(0.02f, 0.63f),
+                new Vector2(0.98f, 0.75f),
+                string.Empty,
+                16f,
+                MarginLabelGold,
+                TextAlignmentOptions.TopLeft,
+                FontStyles.Italic,
+                raycastTarget: false);
+
             _confirmDetailText = ProceduralUIFactory.CreateLabel(
                 "ConfirmDetail",
                 _choiceConfirmGroup.transform,
-                new Vector2(0.02f, 0.28f),
-                new Vector2(0.98f, 0.68f),
+                new Vector2(0.02f, 0.26f),
+                new Vector2(0.98f, 0.61f),
                 string.Empty,
                 18f,
                 MarginAmber,
@@ -625,7 +684,6 @@ namespace FeaturesStoryline.Cutscenes
                 Vector2.zero,
                 out _confirmAcceptButton,
                 out _);
-            _confirmAcceptButton.onClick.AddListener(() => OnConfirmClicked?.Invoke());
 
             ProceduralUIFactory.CreateButton(
                 "BackChoiceBtn",
@@ -639,10 +697,30 @@ namespace FeaturesStoryline.Cutscenes
                 Vector2.zero,
                 out _confirmBackButton,
                 out _);
-            _confirmBackButton.onClick.AddListener(() => OnBackClicked?.Invoke());
 
+            WireChoiceButtonListeners();
             _choiceConfirmGroup.SetActive(false);
             _choiceRoot.SetActive(false);
+        }
+
+        private sealed class ChoiceCardHoverRelay : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler
+        {
+            private OpeningVignetteOverlayUI _owner;
+            private int _choiceIndex;
+
+            public void Bind(OpeningVignetteOverlayUI owner, int choiceIndex)
+            {
+                _owner = owner;
+                _choiceIndex = choiceIndex;
+            }
+
+            public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData)
+            {
+                if (_owner != null)
+                {
+                    _owner.HandleChoiceCardPointerEntered(_choiceIndex);
+                }
+            }
         }
 
         private void BuildPromptsAndSkipGauge()
@@ -663,7 +741,7 @@ namespace FeaturesStoryline.Cutscenes
             GameObject skipContainer = ProceduralUIFactory.CreateContainer(
                 "NightDriveSkipGauge",
                 _overlayRoot.transform,
-                new Vector2(0.74f, 0.91f),
+                new Vector2(0.66f, 0.91f),
                 new Vector2(0.97f, 0.97f));
 
             _skipPromptText = ProceduralUIFactory.CreateLabel(

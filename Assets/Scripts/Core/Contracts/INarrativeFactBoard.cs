@@ -40,6 +40,7 @@ namespace FarmBeware.Core.Runtime
         Day50CutsceneCompleted = 26,         // Whether Day 50 Heartroot discovery cutscene completed (0 or 1)
         Day100CutsceneCompleted = 27,        // Whether Day 100 Regulator repair epilogue cutscene completed (0 or 1)
         RangerVanguardKills = 28,            // Pre-Day 100 Ranger Vanguard defeats (Days 78-96)
+        IntroKeepsakeChoice = 29,            // Day 0 Night-Drive keepsake (0=Unset, 1=BrassCabinKey, 2=SubsoilSurveySlip, 3=TiedSeedTwine)
         MaxCount = 128
     }
 

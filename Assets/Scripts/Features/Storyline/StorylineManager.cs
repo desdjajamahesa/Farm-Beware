@@ -1285,7 +1285,11 @@ namespace FeaturesStoryline
             FlushDeferredNonModalBeats();
 
             int currentDay = GetCurrentGameDay();
-            if (currentDay >= 1 && !IsNightPhase() && !HasTriggered("D1_MANIFEST_FOUND") && _facts != null && _facts.GetFact(NarrativeFactKey.IntroCutsceneCompleted) == 1)
+            if (currentDay == 0 && !IsCutsceneActive() && !HasTriggered("D0_GATE_ARRIVAL") && _facts != null && _facts.GetFact(NarrativeFactKey.IntroCutsceneCompleted) == 1)
+            {
+                DispatchDay0GateArrivalMonologue();
+            }
+            else if (currentDay >= 1 && !IsNightPhase() && !HasTriggered("D1_MANIFEST_FOUND") && _facts != null && _facts.GetFact(NarrativeFactKey.IntroCutsceneCompleted) == 1)
             {
                 EvaluateTrigger(StoryTriggerType.Dawn, currentDay);
             }
@@ -1421,34 +1425,36 @@ namespace FeaturesStoryline
                 }
             }
 
-            var targetUI = ResolveStorylineUI(checkHasInstance: false);
-            if (targetUI == null)
-            {
-                targetUI = FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
-            }
+            var ui = ResolveOrCreateStorylineUI(createIfMissing: true);
+            if (ui != null) ui.DisplayBeat(beat, chainedBeatComplete);
+        }
 
-            if (targetUI != null)
+        private void DispatchDay0GateArrivalMonologue()
+        {
+            if (!Coordinator.RecordBeatTriggered("D0_GATE_ARRIVAL")) return;
+            OnBeatDispatched?.Invoke("D0_GATE_ARRIVAL");
+            var ui = ResolveOrCreateStorylineUI(createIfMissing: Application.isPlaying);
+            if (ui != null) ui.ShowBanner("Outside Greenhollow Gate", OpeningNightDriveCatalog.ResolveDay0ArrivalMonologue(_facts), 5.5f);
+        }
+
+        private StorylineUI ResolveOrCreateStorylineUI(bool createIfMissing)
+        {
+            var ui = ResolveStorylineUI(checkHasInstance: false);
+            if (ui == null) ui = FindFirstObjectByType<StorylineUI>(FindObjectsInactive.Include);
+            if (ui != null)
             {
-                if (!targetUI.gameObject.activeInHierarchy) targetUI.gameObject.SetActive(true);
-                targetUI.enabled = true;
-                targetUI.DisplayBeat(beat, chainedBeatComplete);
+                if (!ui.gameObject.activeInHierarchy) ui.gameObject.SetActive(true);
+                ui.enabled = true;
+                return ui;
             }
-            else
-            {
-                var canvas = GameObject.Find("UI_Canvas");
-                var uiGO = new GameObject("StorylineUI", typeof(StorylineUI));
-                if (canvas != null)
-                {
-                    uiGO.transform.SetParent(canvas.transform, false);
-                }
-                if (!Application.isPlaying)
-                {
-                    uiGO.hideFlags = HideFlags.DontSave;
-                }
-                var ui = uiGO.GetComponent<StorylineUI>();
-                _storylineUIRef.Set(ui);
-                ui.DisplayBeat(beat, chainedBeatComplete);
-            }
+            if (!createIfMissing) return null;
+            var canvas = GameObject.Find("UI_Canvas");
+            var uiGO = new GameObject("StorylineUI", typeof(StorylineUI));
+            if (canvas != null) uiGO.transform.SetParent(canvas.transform, false);
+            if (!Application.isPlaying) uiGO.hideFlags = HideFlags.DontSave;
+            ui = uiGO.GetComponent<StorylineUI>();
+            _storylineUIRef.Set(ui);
+            return ui;
         }
 
         /// <summary>

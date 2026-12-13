@@ -1,11 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using FarmBeware.Core.Runtime;
+using FeaturesSaveSystem;
+using FeaturesStoryline;
 using FeaturesStoryline.Core;
 using FeaturesStoryline.Cutscenes;
+using FeaturesStoryline.Data;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FarmBeware.EditorTests
 {
@@ -273,6 +279,232 @@ namespace FarmBeware.EditorTests
 
             Assert.Less(openingLoc, 600, $"OpeningCutsceneController.cs LOC must be < 600; got {openingLoc}.");
             Assert.Less(openingLoc + night1Loc, 1750, $"Combined controller LOC must be < 1750; got {openingLoc + night1Loc}.");
+        }
+
+        [Test]
+        public void NarrativeFactBoard_IntroKeepsakeChoice_RoundTripsThroughSavePayloadWithoutDtoChanges()
+        {
+            Assert.AreEqual(29, (int)NarrativeFactKey.IntroKeepsakeChoice);
+            Assert.IsNull(typeof(GameSaveData).GetField("introKeepsakeChoice"),
+                "GameSaveData DTO must NOT add a dedicated field; IntroKeepsakeChoice must live inside narrativeFacts[29].");
+
+            int[] testValues = { 0, 1, 2, 3 };
+            for (int i = 0; i < testValues.Length; i++)
+            {
+                int val = testValues[i];
+                var sourceFacts = new NarrativeFactBoard();
+                sourceFacts.SetFact(NarrativeFactKey.IntroKeepsakeChoice, val);
+
+                var saveData = new GameSaveData
+                {
+                    narrativeFacts = new int[(int)NarrativeFactKey.MaxCount]
+                };
+                sourceFacts.CopyRawFacts(saveData.narrativeFacts);
+
+                string json = JsonUtility.ToJson(saveData);
+                GameSaveData reloaded = JsonUtility.FromJson<GameSaveData>(json);
+                Assert.IsNotNull(reloaded);
+                Assert.IsNotNull(reloaded.narrativeFacts);
+                Assert.AreEqual((int)NarrativeFactKey.MaxCount, reloaded.narrativeFacts.Length);
+                Assert.AreEqual(val, reloaded.narrativeFacts[29]);
+
+                var targetFacts = new NarrativeFactBoard();
+                var coordinator = new StorylineCoordinatorCore(new StorylineEngine());
+                var payload = new StorylineSavePayload(
+                    chapter: 1,
+                    beats: null,
+                    journals: null,
+                    isComplete: false,
+                    facts: reloaded.narrativeFacts);
+                coordinator.RestoreFromPayload(payload, targetFacts, null);
+
+                Assert.AreEqual(val, targetFacts.GetFact(NarrativeFactKey.IntroKeepsakeChoice),
+                    $"Round-trip failed for IntroKeepsakeChoice={val}.");
+            }
+        }
+
+        [Test]
+        public void KeepsakeCallbacks_AllThreeChoices_ReturnDistinctCanonicalDay0AndDay1Lines()
+        {
+            var day0Set = new HashSet<string>(StringComparer.Ordinal);
+            var day1Set = new HashSet<string>(StringComparer.Ordinal);
+
+            for (int id = 0; id <= 3; id++)
+            {
+                KeepsakeNarrativeCallbackSpec spec = OpeningNightDriveCatalog.GetKeepsakeCallback(id);
+                Assert.IsFalse(string.IsNullOrEmpty(spec.Day0ArrivalLine), $"Day0ArrivalLine empty for id {id}");
+                Assert.IsFalse(string.IsNullOrEmpty(spec.Day1ReflectionLine), $"Day1ReflectionLine empty for id {id}");
+                AssertNoForbiddenLore(spec.Day0ArrivalLine, $"Keepsake[{id}].Day0ArrivalLine");
+                AssertNoForbiddenLore(spec.Day1ReflectionLine, $"Keepsake[{id}].Day1ReflectionLine");
+                Assert.IsTrue(day0Set.Add(spec.Day0ArrivalLine), $"Duplicate Day0ArrivalLine for id {id}");
+                Assert.IsTrue(day1Set.Add(spec.Day1ReflectionLine), $"Duplicate Day1ReflectionLine for id {id}");
+            }
+
+            List<JournalEntryData> journals = StoryDatabase.CreateDefaultJournalEntries();
+            List<StoryBeatData> beats = StoryDatabase.CreateDefaultStoryBeats(journals);
+            try
+            {
+                StoryBeatData manifest = beats.Find(b => b.beatId == "D1_MANIFEST_FOUND");
+                StoryBeatData firstTill = beats.Find(b => b.beatId == "D1_FIRST_TILL");
+                StoryBeatData firstPlant = beats.Find(b => b.beatId == "D1_FIRST_PLANT");
+                Assert.IsNotNull(manifest);
+                Assert.IsNotNull(firstTill);
+                Assert.IsNotNull(firstPlant);
+                Assert.Greater(manifest.dialogueLines.Length, 0);
+
+                var factsUnset = new NarrativeFactBoard();
+                string baseManifestLine0 = manifest.FormatLineText(manifest.dialogueLines[0].text, factsUnset, 0);
+                string baseTillText = firstTill.FormatNarrativeText(factsUnset);
+                string basePlantText = firstPlant.FormatHudBannerText(factsUnset);
+
+                // Choice 1 (BrassCabinKey) -> alters D1_MANIFEST_FOUND line 0 only
+                var facts1 = new NarrativeFactBoard();
+                facts1.SetFact(NarrativeFactKey.IntroKeepsakeChoice, 1);
+                string m1 = manifest.FormatLineText(manifest.dialogueLines[0].text, facts1, 0);
+                Assert.AreNotEqual(baseManifestLine0, m1);
+                Assert.IsTrue(m1.ToLowerInvariant().Contains("brass cabin key"));
+                Assert.AreEqual(baseTillText, firstTill.FormatNarrativeText(facts1));
+                Assert.AreEqual(basePlantText, firstPlant.FormatHudBannerText(facts1));
+                AssertNoForbiddenLore(m1, "D1_MANIFEST_FOUND[1]");
+
+                // Choice 2 (SubsoilSurveySlip) -> alters D1_FIRST_TILL only
+                var facts2 = new NarrativeFactBoard();
+                facts2.SetFact(NarrativeFactKey.IntroKeepsakeChoice, 2);
+                string t2 = firstTill.FormatNarrativeText(facts2);
+                Assert.AreNotEqual(baseTillText, t2);
+                Assert.IsTrue(t2.ToLowerInvariant().Contains("subsoil survey slip"));
+                Assert.AreEqual(baseManifestLine0, manifest.FormatLineText(manifest.dialogueLines[0].text, facts2, 0));
+                Assert.AreEqual(basePlantText, firstPlant.FormatHudBannerText(facts2));
+                AssertNoForbiddenLore(t2, "D1_FIRST_TILL[2]");
+
+                // Choice 3 (TiedSeedTwine) -> alters D1_FIRST_PLANT only
+                var facts3 = new NarrativeFactBoard();
+                facts3.SetFact(NarrativeFactKey.IntroKeepsakeChoice, 3);
+                string p3 = firstPlant.FormatHudBannerText(facts3);
+                Assert.AreNotEqual(basePlantText, p3);
+                Assert.IsTrue(p3.ToLowerInvariant().Contains("seed twine"));
+                Assert.AreEqual(baseManifestLine0, manifest.FormatLineText(manifest.dialogueLines[0].text, facts3, 0));
+                Assert.AreEqual(baseTillText, firstTill.FormatNarrativeText(facts3));
+                AssertNoForbiddenLore(p3, "D1_FIRST_PLANT[3]");
+            }
+            finally
+            {
+                for (int i = 0; i < beats.Count; i++) UnityEngine.Object.DestroyImmediate(beats[i]);
+                for (int i = 0; i < journals.Count; i++) UnityEngine.Object.DestroyImmediate(journals[i]);
+            }
+        }
+
+        [Test]
+        public void BeatModel_CommitChoiceAndSkipDefault_WritesFactOnlyWhenAppropriate()
+        {
+            // 1. Back from ChoiceConfirm must NOT write fact; Confirm writes exact id 2
+            var factsConfirm = new NarrativeFactBoard();
+            var modelConfirm = new OpeningNightDriveBeatModel();
+            modelConfirm.Begin(factBoard: factsConfirm);
+            modelConfirm.Tick(2.3f, isPauseMenuLocked: false);
+            for (int b = 1; b <= 4; b++)
+            {
+                modelConfirm.Tick(0.15f, false);
+                Assert.IsTrue(modelConfirm.TrySubmit());
+                modelConfirm.Tick(0.15f, false);
+                Assert.IsTrue(modelConfirm.TrySubmit());
+            }
+
+            modelConfirm.Tick(0.15f, false);
+            Assert.IsTrue(modelConfirm.TrySubmit());
+            Assert.AreEqual(NightDrivePhase.ChoiceSelect, modelConfirm.Phase);
+
+            Assert.IsTrue(modelConfirm.TrySelectChoiceIndex(1)); // choiceId = 2 (SubsoilSurveySlip)
+            modelConfirm.Tick(0.15f, false);
+            Assert.IsTrue(modelConfirm.TrySubmit());
+            Assert.AreEqual(NightDrivePhase.ChoiceConfirm, modelConfirm.Phase);
+            Assert.AreEqual(0, factsConfirm.GetFact(NarrativeFactKey.IntroKeepsakeChoice),
+                "Inspecting ChoiceConfirm must not write IntroKeepsakeChoice prematurely.");
+
+            Assert.IsTrue(modelConfirm.TryBack());
+            Assert.AreEqual(NightDrivePhase.ChoiceSelect, modelConfirm.Phase);
+            Assert.AreEqual(0, factsConfirm.GetFact(NarrativeFactKey.IntroKeepsakeChoice),
+                "Backing out to ChoiceSelect must keep IntroKeepsakeChoice at 0.");
+
+            modelConfirm.Tick(0.15f, false);
+            Assert.IsTrue(modelConfirm.TrySubmit());
+            modelConfirm.Tick(0.15f, false);
+            Assert.IsTrue(modelConfirm.TrySubmit());
+
+            Assert.AreEqual(2, factsConfirm.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
+            Assert.AreEqual(6, modelConfirm.CurrentBeatIndex);
+
+            // 2. Skip before Beat 5 when fact == 0 writes canonical default 1
+            var factsSkipDefault = new NarrativeFactBoard();
+            var modelSkipDefault = new OpeningNightDriveBeatModel();
+            modelSkipDefault.Begin(factBoard: factsSkipDefault);
+            modelSkipDefault.Tick(2.3f, false);
+            modelSkipDefault.MarkSkipped();
+            modelSkipDefault.EnsureFactCommitted(factsSkipDefault, isSkipped: true);
+            Assert.AreEqual(1, factsSkipDefault.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
+
+            // 3. Skip when fact already confirmed (e.g., 3) must NOT overwrite with default 1
+            var factsSkipPreserve = new NarrativeFactBoard();
+            factsSkipPreserve.SetFact(NarrativeFactKey.IntroKeepsakeChoice, 3);
+            var modelSkipPreserve = new OpeningNightDriveBeatModel();
+            modelSkipPreserve.Begin(factBoard: factsSkipPreserve);
+            modelSkipPreserve.MarkSkipped();
+            modelSkipPreserve.EnsureFactCommitted(factsSkipPreserve, isSkipped: true);
+            Assert.AreEqual(3, factsSkipPreserve.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
+        }
+
+        [Test]
+        public void OverlayUI_Beat5Listeners_UseNamedHandlersWithoutRemoveAllListeners()
+        {
+            string overlayPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Storyline/Cutscenes/OpeningVignetteOverlayUI.cs");
+            string src = File.ReadAllText(overlayPath);
+
+            Assert.IsFalse(src.Contains("RemoveAllListeners()"), "OpeningVignetteOverlayUI must NOT call RemoveAllListeners().");
+            Assert.IsTrue(src.Contains("RemoveListener("), "OpeningVignetteOverlayUI must call RemoveListener() symmetrically.");
+            Assert.IsTrue(src.Contains("AddListener("), "OpeningVignetteOverlayUI must call AddListener().");
+            Assert.IsTrue(src.Contains("private void OnDisable()"), "OpeningVignetteOverlayUI must unwire listeners in OnDisable().");
+            Assert.IsTrue(src.Contains("private void OnDestroy()"), "OpeningVignetteOverlayUI must unwire listeners in OnDestroy().");
+            Assert.IsFalse(Regex.IsMatch(src, @"onClick\.AddListener\(\s*\(\s*\)\s*=>"),
+                "OpeningVignetteOverlayUI must use named handlers instead of lambdas in AddListener.");
+            Assert.IsTrue(src.Contains("[ESC] / HOLD [TAB] TO SKIP"), "Skip prompt must accurately reflect [ESC] / HOLD [TAB] TO SKIP.");
+            Assert.IsFalse(src.Contains("HOLD [ESC]"), "Skip prompt must not contain misleading HOLD [ESC] text.");
+
+            var canvasGo = new GameObject("TestListenerCanvas", typeof(Canvas));
+            var hostGo = new GameObject("TestListenerHost");
+            try
+            {
+                var canvas = canvasGo.GetComponent<Canvas>();
+                var overlay = hostGo.AddComponent<OpeningVignetteOverlayUI>();
+                var model = new OpeningNightDriveBeatModel();
+                model.Begin();
+
+                overlay.BindModel(model, canvas);
+                overlay.Show(canvas);
+                overlay.Show(canvas); // Repeated Show must NOT duplicate button listeners
+
+                int clickedCount = 0;
+                int lastIdx = -1;
+                overlay.OnChoiceRowClicked += idx =>
+                {
+                    clickedCount++;
+                    lastIdx = idx;
+                };
+
+                var buttonsField = typeof(OpeningVignetteOverlayUI).GetField("_choiceButtons", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.IsNotNull(buttonsField);
+                var buttons = buttonsField.GetValue(overlay) as Button[];
+                Assert.IsNotNull(buttons);
+                Assert.AreEqual(3, buttons.Length);
+
+                buttons[1].onClick.Invoke();
+                Assert.AreEqual(1, clickedCount, "Repeated Show() must not attach duplicate choice listeners.");
+                Assert.AreEqual(1, lastIdx);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(hostGo);
+                UnityEngine.Object.DestroyImmediate(canvasGo);
+            }
         }
 
         private static void AssertNoForbiddenLore(string text, string label)
