@@ -203,7 +203,7 @@ namespace FeaturesStoryline.Cutscenes
                 IsometricCameraController.Instance.SnapToTarget();
             }
 
-            var mainCam = Camera.main;
+            var mainCam = CameraCacheUtility.Main;
             if (mainCam != null)
             {
                 bool isOrtho = true;

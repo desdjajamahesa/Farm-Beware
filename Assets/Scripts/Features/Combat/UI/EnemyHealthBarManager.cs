@@ -199,7 +199,7 @@ namespace FeaturesCombat.UI
                 }
                 else
                 {
-                    targetCamera = Camera.main;
+                    targetCamera = CameraCacheUtility.Main;
                 }
             }
         }

@@ -219,29 +219,7 @@ namespace FeaturesEconomy
 
             // 6. Highlightable (with highlight material auto-resolved)
             var highlightable = tableGO.AddComponent<Highlightable>();
-
-            // Attempt to find a highlight material from another Highlightable in the scene
-            Material highlightMat = null;
-            var existingHighlightables = FindObjectsByType<Highlightable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var h in existingHighlightables)
-            {
-                if (h != highlightable)
-                {
-                    // Access private field via reflection to copy the material
-                    var field = typeof(Highlightable).GetField("highlightMaterial",
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                    if (field != null)
-                    {
-                        var mat = field.GetValue(h) as Material;
-                        if (mat != null)
-                        {
-                            highlightMat = mat;
-                            break;
-                        }
-                    }
-                }
-            }
-
+            Material highlightMat = Highlightable.FindSceneHighlightMaterial(exclude: highlightable);
             if (highlightMat != null)
                 highlightable.SetHighlightMaterial(highlightMat);
 

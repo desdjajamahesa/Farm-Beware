@@ -197,6 +197,125 @@ namespace FeaturesCombat
             CompleteAttackRoutine(isRanged: false, clampSkillCooldown: true);
         }
 
+        private Vector3 _aimedOrigin;
+        private Vector3 _aimedDir;
+
+        private Vector3 ComputeMuzzlePosition(Collider myCol, float fwdOffset, float heightOffset)
+        {
+            float feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
+            Vector3 muzzle = transform.position + transform.forward * fwdOffset;
+            muzzle.y = feetY + heightOffset;
+            return muzzle;
+        }
+
+        private IEnumerator RoutineAimLaserSight(
+            float totalDuration, float lockTime, float fwdOffset, float heightOffset, float beamLength,
+            Color trackingColor, Color lockedColor, EnemyCombatProfile? trackingProfile = null,
+            bool useEyeHeight = false, bool flatDefaultDir = false)
+        {
+            if (laserSightLine != null)
+            {
+                laserSightLine.enabled = true;
+                SetLaserSightColor(trackingColor);
+            }
+
+            Collider myCol = useEyeHeight ? null : ResolveMyCollider();
+            _aimedOrigin = useEyeHeight ? (transform.position + Vector3.up * 0.5f) : ComputeMuzzlePosition(myCol, fwdOffset, heightOffset);
+            Vector3 aimDir = transform.forward;
+            if (flatDefaultDir)
+            {
+                aimDir.y = 0f;
+                aimDir = aimDir.sqrMagnitude < 0.001f ? Vector3.forward : aimDir.normalized;
+            }
+            _aimedDir = aimDir;
+
+            float aimTimer = 0f;
+            bool lockApplied = false;
+            while (aimTimer < totalDuration)
+            {
+                aimTimer += Time.deltaTime;
+                bool stillTracking;
+                bool lockedNow;
+                if (trackingProfile.HasValue)
+                {
+                    stillTracking = EnemyCombatProfile.EvaluateWindupTracking(trackingProfile.Value, aimTimer, out lockedNow, out float normProg);
+                    CurrentWindupProgress = normProg;
+                }
+                else
+                {
+                    stillTracking = aimTimer <= lockTime;
+                    lockedNow = !stillTracking;
+                    if (useEyeHeight) CurrentWindupProgress = Mathf.Clamp01(aimTimer / totalDuration);
+                }
+
+                if (useEyeHeight) _aimedOrigin = transform.position + Vector3.up * 0.5f;
+
+                if (stillTracking)
+                {
+                    if (playerTarget != null)
+                    {
+                        LookAtTarget(playerTarget.position);
+                        if (!useEyeHeight) _aimedOrigin = ComputeMuzzlePosition(myCol, fwdOffset, heightOffset);
+                        Collider playerCol = useEyeHeight ? null : ResolvePlayerCollider();
+                        Vector3 targetPos = playerCol != null ? playerCol.bounds.center : (playerTarget.position + Vector3.up * 1.0f);
+                        Vector3 toTarget = targetPos - _aimedOrigin;
+                        if (toTarget.sqrMagnitude > 0.001f)
+                        {
+                            _aimedDir = toTarget.normalized;
+                            if (trackingProfile.HasValue || useEyeHeight) LockedStrikeDirection = _aimedDir;
+                        }
+                        if (laserSightLine != null)
+                        {
+                            laserSightLine.SetPosition(0, _aimedOrigin);
+                            laserSightLine.SetPosition(1, targetPos);
+                        }
+                    }
+                }
+                else if (lockedNow && !lockApplied)
+                {
+                    lockApplied = true;
+                    if (trackingProfile.HasValue || useEyeHeight) IsTrackingLocked = true;
+                    if (laserSightLine != null)
+                    {
+                        SetLaserSightColor(lockedColor);
+                        laserSightLine.SetPosition(0, _aimedOrigin);
+                        laserSightLine.SetPosition(1, _aimedOrigin + _aimedDir * beamLength);
+                    }
+                }
+                else if (flatDefaultDir && laserSightLine != null)
+                {
+                    laserSightLine.SetPosition(0, _aimedOrigin);
+                    laserSightLine.SetPosition(1, _aimedOrigin + _aimedDir * beamLength);
+                }
+
+                yield return null;
+            }
+
+            if (laserSightLine != null) laserSightLine.enabled = false;
+        }
+
+        private void ApplyGroundAoEDamageIfExposed(Vector3 origin, float radius, int damage, Vector3 hitPoint, Vector3 hitDir, bool checkLoS, bool flatDistance)
+        {
+            if (playerTarget == null || NightBrawlManager.IsInsideHouse(playerTarget.position)) return;
+            float dist;
+            if (flatDistance)
+            {
+                Vector3 toPlayer = playerTarget.position - origin;
+                toPlayer.y = 0f;
+                dist = toPlayer.magnitude;
+            }
+            else
+            {
+                dist = Vector3.Distance(origin, playerTarget.position);
+            }
+            if (dist > radius) return;
+            if (checkLoS && NonAllocPhysics.IsLineOfSightBlocked(origin + Vector3.up * 1f, playerTarget.position + Vector3.up * 1f, ResolvePlayerCollider(), gameObject, 0))
+                return;
+
+            IDamageable target = ResolvePlayerDamageable();
+            if (target != null) target.TakeDamage(damage, hitPoint, hitDir);
+        }
+
         private IEnumerator RoutineCornMusketeerAttack()
         {
             isPerformingSkill = true;
@@ -204,68 +323,16 @@ namespace FeaturesCombat
             EnsureTelegraphElements();
             RequestStopMovement(preserveVerticalVelocity: false);
 
-            if (laserSightLine != null)
-            {
-                laserSightLine.enabled = true;
-                SetLaserSightColor(new Color(1f, 0.85f, 0.1f, 0.75f));
-            }
-
-            Collider myCol = ResolveMyCollider();
-            float feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
-            Vector3 muzzlePos = transform.position + transform.forward * 0.6f;
-            muzzlePos.y = feetY + 1.0f;
-
-            Vector3 aimDir = transform.forward;
-            aimDir.y = 0f;
-            aimDir = aimDir.sqrMagnitude < 0.001f ? Vector3.forward : aimDir.normalized;
-
-            float aimTimer = 0f;
-            bool lockApplied = false;
-            while (aimTimer < 0.55f)
-            {
-                aimTimer += Time.deltaTime;
-                if (aimTimer <= 0.40f)
-                {
-                    if (playerTarget != null)
-                    {
-                        LookAtTarget(playerTarget.position);
-                        feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
-                        muzzlePos = transform.position + transform.forward * 0.6f;
-                        muzzlePos.y = feetY + 1.0f;
-
-                        Collider playerCol = ResolvePlayerCollider();
-                        Vector3 targetPos = playerCol != null ? playerCol.bounds.center : (playerTarget.position + Vector3.up * 1.0f);
-                        Vector3 toTarget = targetPos - muzzlePos;
-                        if (toTarget.sqrMagnitude > 0.001f) aimDir = toTarget.normalized;
-
-                        if (laserSightLine != null)
-                        {
-                            laserSightLine.SetPosition(0, muzzlePos);
-                            laserSightLine.SetPosition(1, targetPos);
-                        }
-                    }
-                }
-                else if (laserSightLine != null)
-                {
-                    if (!lockApplied)
-                    {
-                        lockApplied = true;
-                        SetLaserSightColor(new Color(1f, 0.25f, 0.1f, 0.95f));
-                    }
-                    laserSightLine.SetPosition(0, muzzlePos);
-                    laserSightLine.SetPosition(1, muzzlePos + aimDir * attackRange);
-                }
-
-                yield return null;
-            }
-
-            if (laserSightLine != null) laserSightLine.enabled = false;
+            yield return RoutineAimLaserSight(
+                0.55f, 0.40f, 0.6f, 1.0f, attackRange,
+                new Color(1f, 0.85f, 0.1f, 0.75f), new Color(1f, 0.25f, 0.1f, 0.95f),
+                trackingProfile: null, useEyeHeight: false, flatDefaultDir: true);
 
             int shotDamage = contactDamage > 0 ? contactDamage : 15;
             FeaturesCombat.Projectiles.CombatProjectile.Spawn(
-                gameObject, muzzlePos, aimDir, shotDamage, 13.5f, new Color(1f, 0.85f, 0.15f));
+                gameObject, _aimedOrigin, _aimedDir, shotDamage, 13.5f, new Color(1f, 0.85f, 0.15f));
 
-            if (rb != null && !rb.isKinematic) RequestImpulse(-aimDir * 2.5f);
+            if (rb != null && !rb.isKinematic) RequestImpulse(-_aimedDir * 2.5f);
 
             yield return new WaitForSeconds(0.2f);
             CompleteAttackRoutine(isRanged: true, clampSkillCooldown: true);
@@ -283,67 +350,13 @@ namespace FeaturesCombat
             CurrentWindupProgress = 0f;
             RequestStopMovement(preserveVerticalVelocity: false);
 
-            if (laserSightLine != null)
-            {
-                laserSightLine.enabled = true;
-                SetLaserSightColor(new Color(1f, 0.85f, 0.1f, 0.8f));
-            }
-
-            Collider myCol = ResolveMyCollider();
-            float feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
-            Vector3 muzzlePos = transform.position + transform.forward * 0.8f;
-            muzzlePos.y = feetY + 1.2f;
-
-            Vector3 aimDir = transform.forward;
-            float aimTimer = 0f;
-            while (aimTimer < profile.WindupDurationSec)
-            {
-                aimTimer += Time.deltaTime;
-                bool stillTracking = EnemyCombatProfile.EvaluateWindupTracking(profile, aimTimer, out bool lockedNow, out float normProg);
-                CurrentWindupProgress = normProg;
-
-                if (stillTracking)
-                {
-                    if (playerTarget != null)
-                    {
-                        LookAtTarget(playerTarget.position);
-                        feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
-                        muzzlePos = transform.position + transform.forward * 0.8f;
-                        muzzlePos.y = feetY + 1.2f;
-
-                        Collider playerCol = ResolvePlayerCollider();
-                        Vector3 targetPos = playerCol != null ? playerCol.bounds.center : (playerTarget.position + Vector3.up * 1.0f);
-                        Vector3 toTarget = targetPos - muzzlePos;
-                        if (toTarget.sqrMagnitude > 0.001f)
-                        {
-                            aimDir = toTarget.normalized;
-                            LockedStrikeDirection = aimDir;
-                        }
-
-                        if (laserSightLine != null)
-                        {
-                            laserSightLine.SetPosition(0, muzzlePos);
-                            laserSightLine.SetPosition(1, targetPos);
-                        }
-                    }
-                }
-                else if (!IsTrackingLocked && lockedNow)
-                {
-                    IsTrackingLocked = true;
-                    if (laserSightLine != null)
-                    {
-                        SetLaserSightColor(new Color(1f, 0.18f, 0.08f, 0.98f));
-                        laserSightLine.SetPosition(0, muzzlePos);
-                        laserSightLine.SetPosition(1, muzzlePos + aimDir * attackRange);
-                    }
-                }
-                yield return null;
-            }
-
-            if (laserSightLine != null) laserSightLine.enabled = false;
+            yield return RoutineAimLaserSight(
+                profile.WindupDurationSec, 0f, 0.8f, 1.2f, attackRange,
+                new Color(1f, 0.85f, 0.1f, 0.8f), new Color(1f, 0.18f, 0.08f, 0.98f),
+                trackingProfile: profile, useEyeHeight: false, flatDefaultDir: false);
 
             FeaturesCombat.Projectiles.CombatProjectile.Spawn(
-                gameObject, muzzlePos, aimDir, contactDamage, 16.0f, new Color(1f, 0.35f, 0.1f));
+                gameObject, _aimedOrigin, _aimedDir, contactDamage, 16.0f, new Color(1f, 0.35f, 0.1f));
 
             IsInRecoveryPunishWindow = true;
             yield return new WaitForSeconds(profile.RecoveryPunishSec);
@@ -506,16 +519,7 @@ namespace FeaturesCombat
             RequestStopMovement(preserveVerticalVelocity: false);
             Physics.SyncTransforms();
 
-            if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position) && Vector3.Distance(transform.position, playerTarget.position) <= eruptionRadius)
-            {
-                Vector3 enemyChest = transform.position + Vector3.up * 1f;
-                Vector3 playerChest = playerTarget.position + Vector3.up * 1f;
-                if (!NonAllocPhysics.IsLineOfSightBlocked(enemyChest, playerChest, ResolvePlayerCollider(), gameObject, 0))
-                {
-                    IDamageable target = ResolvePlayerDamageable();
-                    if (target != null) target.TakeDamage(contactDamage + 10, playerTarget.position, Vector3.up);
-                }
-            }
+            ApplyGroundAoEDamageIfExposed(transform.position, eruptionRadius, contactDamage + 10, playerTarget != null ? playerTarget.position : transform.position, Vector3.up, checkLoS: true, flatDistance: false);
 
             yield return new WaitForSeconds(0.35f);
             CompleteAttackRoutine(isRanged: false, clampSkillCooldown: false, extraAttackDelay: 0.6f);
@@ -528,55 +532,12 @@ namespace FeaturesCombat
             IsTrackingLocked = false;
             CurrentWindupProgress = 0f;
 
-            Vector3 eyeOrigin = transform.position + Vector3.up * 0.5f;
-            Vector3 shootDir = transform.forward;
-            if (laserSightLine != null)
-            {
-                laserSightLine.enabled = true;
-                SetLaserSightColor(new Color(1f, 0.85f, 0.1f, 0.8f));
-            }
+            yield return RoutineAimLaserSight(
+                1.0f, 0.65f, 0f, 0f, 16f,
+                new Color(1f, 0.85f, 0.1f, 0.8f), new Color(1f, 0.18f, 0.08f, 0.98f),
+                trackingProfile: null, useEyeHeight: true, flatDefaultDir: false);
 
-            float charge = 0f;
-            const float totalCharge = 1.0f;
-            const float lockTime = 0.65f;
-            while (charge < totalCharge)
-            {
-                charge += Time.deltaTime;
-                CurrentWindupProgress = Mathf.Clamp01(charge / totalCharge);
-                eyeOrigin = transform.position + Vector3.up * 0.5f;
-
-                if (charge <= lockTime)
-                {
-                    if (playerTarget != null)
-                    {
-                        LookAtTarget(playerTarget.position);
-                        Vector3 targetChest = playerTarget.position + Vector3.up * 1.0f;
-                        Vector3 toTarget = targetChest - eyeOrigin;
-                        if (toTarget.sqrMagnitude > 0.001f) shootDir = toTarget.normalized;
-                        LockedStrikeDirection = shootDir;
-                        if (laserSightLine != null)
-                        {
-                            laserSightLine.SetPosition(0, eyeOrigin);
-                            laserSightLine.SetPosition(1, targetChest);
-                        }
-                    }
-                }
-                else if (!IsTrackingLocked)
-                {
-                    IsTrackingLocked = true;
-                    if (laserSightLine != null)
-                    {
-                        SetLaserSightColor(new Color(1f, 0.18f, 0.08f, 0.98f));
-                        laserSightLine.SetPosition(0, eyeOrigin);
-                        laserSightLine.SetPosition(1, eyeOrigin + shootDir * 16f);
-                    }
-                }
-                yield return null;
-            }
-
-            if (laserSightLine != null) laserSightLine.enabled = false;
-
-            int hitCount = Physics.RaycastNonAlloc(eyeOrigin, shootDir, _beamHitsBuffer, 20f, ~0, QueryTriggerInteraction.Ignore);
+            int hitCount = Physics.RaycastNonAlloc(_aimedOrigin, _aimedDir, _beamHitsBuffer, 20f, ~0, QueryTriggerInteraction.Ignore);
             int closestIdx = -1;
             float closestDist = float.MaxValue;
             for (int i = 0; i < hitCount; i++)
@@ -593,12 +554,11 @@ namespace FeaturesCombat
             if (closestIdx >= 0)
             {
                 RaycastHit hit = _beamHitsBuffer[closestIdx];
-                IDamageable target = hit.collider.GetComponent<IDamageable>();
-                if (target == null) target = hit.collider.GetComponentInParent<IDamageable>();
+                IDamageable target = RuntimeUnityHelpers.FindOnColliderOrParent<IDamageable>(hit.collider);
                 if (target != null && hit.collider.CompareTag("Player") && !NightBrawlManager.IsInsideHouse(hit.point))
                 {
                     int scaledBeamDamage = Mathf.Max(1, Mathf.RoundToInt(25f * _dayDamageScale));
-                    target.TakeDamage(scaledBeamDamage, hit.point, shootDir);
+                    target.TakeDamage(scaledBeamDamage, hit.point, _aimedDir);
                 }
             }
 
@@ -662,20 +622,7 @@ namespace FeaturesCombat
             RequestStopMovement(preserveVerticalVelocity: false);
             Physics.SyncTransforms();
 
-            if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position) && Vector3.Distance(transform.position, playerTarget.position) <= 4f)
-            {
-                Vector3 enemyChest = transform.position + Vector3.up * 1f;
-                Vector3 playerChest = playerTarget.position + Vector3.up * 1f;
-                if (!NonAllocPhysics.IsLineOfSightBlocked(enemyChest, playerChest, ResolvePlayerCollider(), gameObject, 0))
-                {
-                    IDamageable target = ResolvePlayerDamageable();
-                    if (target != null)
-                    {
-                        int scaledSlamDamage = Mathf.Max(1, Mathf.RoundToInt(35f * _dayDamageScale));
-                        target.TakeDamage(scaledSlamDamage, slamTarget, Vector3.up);
-                    }
-                }
-            }
+            ApplyGroundAoEDamageIfExposed(transform.position, 4f, Mathf.Max(1, Mathf.RoundToInt(35f * _dayDamageScale)), slamTarget, Vector3.up, checkLoS: true, flatDistance: false);
 
             IsInRecoveryPunishWindow = true;
             yield return new WaitForSeconds(0.6f);
@@ -696,9 +643,7 @@ namespace FeaturesCombat
                 if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position))
                 {
                     LookAtTarget(playerTarget.position);
-                    float feetY = myCol != null ? myCol.bounds.min.y : (transform.position.y - 1.4f);
-                    Vector3 muzzlePos = transform.position + transform.forward * 0.6f;
-                    muzzlePos.y = feetY + 1.0f;
+                    Vector3 muzzlePos = ComputeMuzzlePosition(myCol, 0.6f, 1.0f);
 
                     Collider playerCol = ResolvePlayerCollider();
                     Vector3 targetPos = playerCol != null ? playerCol.bounds.center : (playerTarget.position + Vector3.up * 1.0f);
@@ -745,20 +690,7 @@ namespace FeaturesCombat
                 combatTelegraph.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             }
 
-            if (playerTarget != null && !NightBrawlManager.IsInsideHouse(playerTarget.position))
-            {
-                Vector3 toPlayer = playerTarget.position - impactPos;
-                toPlayer.y = 0f;
-                if (toPlayer.magnitude <= blastRadius)
-                {
-                    IDamageable target = ResolvePlayerDamageable();
-                    if (target != null)
-                    {
-                        int scaledAirborneDamage = Mathf.Max(1, Mathf.RoundToInt(30f * _dayDamageScale));
-                        target.TakeDamage(scaledAirborneDamage, impactPos, Vector3.down);
-                    }
-                }
-            }
+            ApplyGroundAoEDamageIfExposed(impactPos, blastRadius, Mathf.Max(1, Mathf.RoundToInt(30f * _dayDamageScale)), impactPos, Vector3.down, checkLoS: false, flatDistance: true);
 
             IsInRecoveryPunishWindow = true;
             yield return new WaitForSeconds(0.5f);

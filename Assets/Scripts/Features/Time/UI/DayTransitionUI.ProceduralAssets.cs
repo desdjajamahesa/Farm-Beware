@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using FeaturesTime;
 using FeaturesRendering.Lighting;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 
 public partial class DayTransitionUI
 {
@@ -89,348 +90,169 @@ public partial class DayTransitionUI
     private static AudioClip _cachedDayChime;
     private static AudioClip _cachedNightChime;
 
+    private static AudioClip CreateChimeClip(ref AudioClip cache, string name, float duration, Func<float, float> sampleFn)
+    {
+        if (cache != null) return cache;
+        const int sampleRate = 44100;
+        int sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+        for (int i = 0; i < sampleCount; i++)
+        {
+            samples[i] = Mathf.Clamp(sampleFn((float)i / sampleRate), -1f, 1f);
+        }
+        cache = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
+        cache.SetData(samples, 0);
+        return cache;
+    }
+
     private static AudioClip GetOrCreateDayDawnAwakening()
     {
-        if (_cachedDayChime != null) return _cachedDayChime;
-
-        int sampleRate = 44100;
-        float duration = 2.0f;
-        int sampleCount = Mathf.RoundToInt(sampleRate * duration);
-        float[] samples = new float[sampleCount];
-
         float[] freqs = { 261.63f, 329.63f, 392.00f, 493.88f, 587.33f, 783.99f };
-
-        for (int i = 0; i < sampleCount; i++)
+        return CreateChimeClip(ref _cachedDayChime, "Chime_DayDawnAwakening", 2.0f, t =>
         {
-            float t = (float)i / sampleRate;
-            float sub = Mathf.Sin(2f * Mathf.PI * 130.81f * t) * 0.32f * Mathf.Exp(-t * 1.5f);
-
-            float harp = 0f;
+            float sum = Mathf.Sin(2f * Mathf.PI * 130.81f * t) * 0.32f * Mathf.Exp(-t * 1.5f);
             for (int n = 0; n < freqs.Length; n++)
             {
-                float noteStart = n * 0.075f;
-                if (t >= noteStart)
-                {
-                    float noteT = t - noteStart;
-                    float noteEnv = Mathf.Exp(-noteT * (3.2f + n * 0.3f));
-                    float fundamental = Mathf.Sin(2f * Mathf.PI * freqs[n] * noteT);
-                    float overtone = Mathf.Sin(4f * Mathf.PI * freqs[n] * noteT) * 0.28f;
-                    harp += (fundamental + overtone) * noteEnv * 0.20f;
-                }
+                float noteT = t - n * 0.075f;
+                if (noteT < 0f) continue;
+                float env = Mathf.Exp(-noteT * (3.2f + n * 0.3f));
+                sum += (Mathf.Sin(2f * Mathf.PI * freqs[n] * noteT) + Mathf.Sin(4f * Mathf.PI * freqs[n] * noteT) * 0.28f) * env * 0.20f;
             }
-
-            samples[i] = Mathf.Clamp(sub + harp, -1f, 1f);
-        }
-
-        _cachedDayChime = AudioClip.Create("Chime_DayDawnAwakening", sampleCount, 1, sampleRate, false);
-        _cachedDayChime.SetData(samples, 0);
-        return _cachedDayChime;
+            return sum;
+        });
     }
 
-    private static AudioClip GetOrCreateNightDoomToll()
-    {
-        if (_cachedNightChime != null) return _cachedNightChime;
-
-        int sampleRate = 44100;
-        float duration = 2.4f;
-        int sampleCount = Mathf.RoundToInt(sampleRate * duration);
-        float[] samples = new float[sampleCount];
-
-        for (int i = 0; i < sampleCount; i++)
+    private static AudioClip GetOrCreateNightDoomToll() =>
+        CreateChimeClip(ref _cachedNightChime, "Chime_NightDoomToll", 2.4f, t =>
         {
-            float t = (float)i / sampleRate;
-
             float subImpact = Mathf.Sin(2f * Mathf.PI * 52f * t) * Mathf.Exp(-t * 3.6f) * 0.45f;
-
             float bellEnv = Mathf.Exp(-t * 1.5f);
-            float bellFundamental = Mathf.Sin(2f * Mathf.PI * 73.42f * t) * 0.38f;
-            float bellMinor3rd = Mathf.Sin(2f * Mathf.PI * 87.31f * t) * 0.22f;
-            float bellTritone = Mathf.Sin(2f * Mathf.PI * 103.83f * t) * 0.18f;
-            float bellOvertone = Mathf.Sin(2f * Mathf.PI * 220.0f * t) * 0.14f * Mathf.Exp(-t * 2.2f);
-            float bellMetallic = Mathf.Sin(2f * Mathf.PI * 587.3f * t) * 0.08f * Mathf.Exp(-t * 3.8f);
-
-            float gong = (bellFundamental + bellMinor3rd + bellTritone + bellOvertone + bellMetallic) * bellEnv;
+            float gong = (
+                Mathf.Sin(2f * Mathf.PI * 73.42f * t) * 0.38f +
+                Mathf.Sin(2f * Mathf.PI * 87.31f * t) * 0.22f +
+                Mathf.Sin(2f * Mathf.PI * 103.83f * t) * 0.18f +
+                Mathf.Sin(2f * Mathf.PI * 220.0f * t) * 0.14f * Mathf.Exp(-t * 2.2f) +
+                Mathf.Sin(2f * Mathf.PI * 587.3f * t) * 0.08f * Mathf.Exp(-t * 3.8f)) * bellEnv;
             float rumble = (Mathf.PerlinNoise(t * 14f, 0.5f) - 0.5f) * 0.10f * Mathf.Exp(-t * 0.9f);
-
-            samples[i] = Mathf.Clamp(subImpact + gong + rumble, -1f, 1f);
-        }
-
-        _cachedNightChime = AudioClip.Create("Chime_NightDoomToll", sampleCount, 1, sampleRate, false);
-        _cachedNightChime.SetData(samples, 0);
-        return _cachedNightChime;
-    }
+            return subImpact + gong + rumble;
+        });
 
     #endregion
 
     #region Procedural Sprite Generators
 
+    private static Sprite CreateAlphaSprite(ref Sprite cache, int w, int h, FilterMode filterMode, Func<int, int, float> alphaFn)
+    {
+        if (cache != null) return cache;
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = filterMode };
+        var pixels = new Color[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            int row = y * w;
+            for (int x = 0; x < w; x++) pixels[row + x] = new Color(1f, 1f, 1f, alphaFn(x, y));
+        }
+        tex.SetPixels(pixels);
+        tex.Apply();
+        cache = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
+        return cache;
+    }
+
     private static Sprite _cachedVignetteSprite;
     private static Sprite GetOrCreateVignetteSprite()
     {
-        if (_cachedVignetteSprite != null) return _cachedVignetteSprite;
-
-        int size = 128;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
+        const int size = 128;
         Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
         float maxRadius = size * 0.5f;
-
-        Color[] pixels = new Color[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dist = Vector2.Distance(new Vector2(x, y), center);
-                float normDist = Mathf.Clamp01(dist / maxRadius);
-                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((normDist - 0.32f) / 0.68f));
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedVignetteSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        return _cachedVignetteSprite;
+        return CreateAlphaSprite(ref _cachedVignetteSprite, size, size, FilterMode.Bilinear, (x, y) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Mathf.Clamp01(Vector2.Distance(new Vector2(x, y), center) / maxRadius) - 0.32f) / 0.68f)));
     }
 
     private static Sprite _cachedFeatheredRibbonSprite;
-    /// <summary>
-    /// Generates an anamorphic widescreen ribbon sprite that feathers smoothly to 0% alpha
-    /// on both horizontal edges and subtle vertical edges (eliminating ugly boxy rectangular cards).
-    /// </summary>
     private static Sprite GetOrCreateFeatheredRibbonSprite()
     {
-        if (_cachedFeatheredRibbonSprite != null) return _cachedFeatheredRibbonSprite;
-
-        const int w = 256;
-        const int h = 64;
-        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+        const int w = 256, h = 64;
+        return CreateAlphaSprite(ref _cachedFeatheredRibbonSprite, w, h, FilterMode.Bilinear, (x, y) =>
         {
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
-        Color[] pixels = new Color[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            float ny = (y + 0.5f) / h;
-            float distY = Mathf.Abs(ny - 0.5f) * 2f;
-            float verticalMask = 1f - Mathf.SmoothStep(0.76f, 1.0f, distY);
-
-            for (int x = 0; x < w; x++)
-            {
-                float nx = (x + 0.5f) / w;
-                float distX = Mathf.Abs(nx - 0.5f) * 2f;
-                float horizontalMask = 1f - Mathf.SmoothStep(0.28f, 0.98f, distX);
-                float alpha = horizontalMask * verticalMask;
-                pixels[y * w + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedFeatheredRibbonSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
-        return _cachedFeatheredRibbonSprite;
+            float vy = 1f - Mathf.SmoothStep(0.76f, 1.0f, Mathf.Abs((y + 0.5f) / h - 0.5f) * 2f);
+            float hx = 1f - Mathf.SmoothStep(0.28f, 0.98f, Mathf.Abs((x + 0.5f) / w - 0.5f) * 2f);
+            return hx * vy;
+        });
     }
 
     private static Sprite _cachedFlareSprite;
     private static Sprite GetOrCreateFlareSprite()
     {
-        if (_cachedFlareSprite != null) return _cachedFlareSprite;
-
-        int w = 256;
-        int h = 16;
-        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        Color[] pixels = new Color[w * h];
-
-        for (int y = 0; y < h; y++)
-        {
-            float ny = 1f - Mathf.Abs((y - (h * 0.5f)) / (h * 0.5f));
-            for (int x = 0; x < w; x++)
-            {
-                float nx = 1f - Mathf.Abs((x - (w * 0.5f)) / (w * 0.5f));
-                float alpha = Mathf.Pow(nx, 2.2f) * Mathf.Pow(ny, 1.5f);
-                pixels[y * w + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedFlareSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f));
-        return _cachedFlareSprite;
+        const int w = 256, h = 16;
+        return CreateAlphaSprite(ref _cachedFlareSprite, w, h, FilterMode.Bilinear, (x, y) =>
+            Mathf.Pow(1f - Mathf.Abs((x - w * 0.5f) / (w * 0.5f)), 2.2f) *
+            Mathf.Pow(1f - Mathf.Abs((y - h * 0.5f) / (h * 0.5f)), 1.5f));
     }
 
     private static Sprite _cachedSunCrestSprite;
-    /// <summary>
-    /// Generates a crisp 96x96 Radiant Sunburst Crest medallion for the Daybreak transition.
-    /// </summary>
     private static Sprite GetOrCreateSunCrestSprite()
     {
-        if (_cachedSunCrestSprite != null) return _cachedSunCrestSprite;
-
         const int size = 96;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
         Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
         float maxR = size * 0.5f;
-        Color[] pixels = new Color[size * size];
-
-        for (int y = 0; y < size; y++)
+        return CreateAlphaSprite(ref _cachedSunCrestSprite, size, size, FilterMode.Bilinear, (x, y) =>
         {
-            for (int x = 0; x < size; x++)
-            {
-                Vector2 d = new Vector2(x + 0.5f, y + 0.5f) - center;
-                float r = d.magnitude / maxR;
-                float angle = Mathf.Atan2(d.y, d.x);
-
-                // Inner solar disc
-                float core = 1f - Mathf.SmoothStep(0.24f, 0.30f, r);
-
-                // Concentric inner ring
-                float ring = (1f - Mathf.SmoothStep(0.0f, 0.035f, Mathf.Abs(r - 0.42f))) * 0.85f;
-
-                // 8-point geometric sunburst rays
-                float rayWave = Mathf.Max(0f, Mathf.Cos(angle * 8f));
-                float rayReach = 0.32f + Mathf.Pow(rayWave, 3f) * 0.56f;
-                float rays = (r > 0.28f && r < rayReach)
-                    ? (1f - Mathf.SmoothStep(0.28f, rayReach, r)) * Mathf.Pow(rayWave, 2f) * 0.90f
-                    : 0f;
-
-                // Soft ambient corona
-                float corona = Mathf.Pow(Mathf.Clamp01(1f - r), 2.6f) * 0.45f;
-
-                float a = Mathf.Clamp01(core + ring + rays + corona);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, a);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedSunCrestSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        return _cachedSunCrestSprite;
+            Vector2 d = new Vector2(x + 0.5f, y + 0.5f) - center;
+            float r = d.magnitude / maxR;
+            float core = 1f - Mathf.SmoothStep(0.24f, 0.30f, r);
+            float ring = (1f - Mathf.SmoothStep(0.0f, 0.035f, Mathf.Abs(r - 0.42f))) * 0.85f;
+            float rayWave = Mathf.Max(0f, Mathf.Cos(Mathf.Atan2(d.y, d.x) * 8f));
+            float rayReach = 0.32f + Mathf.Pow(rayWave, 3f) * 0.56f;
+            float rays = (r > 0.28f && r < rayReach) ? (1f - Mathf.SmoothStep(0.28f, rayReach, r)) * Mathf.Pow(rayWave, 2f) * 0.90f : 0f;
+            float corona = Mathf.Pow(Mathf.Clamp01(1f - r), 2.6f) * 0.45f;
+            return Mathf.Clamp01(core + ring + rays + corona);
+        });
     }
 
     private static Sprite _cachedBloodMoonCrestSprite;
-    /// <summary>
-    /// Generates a crisp 96x96 Blood-Moon Eclipse Crescent medallion for the Nightfall transition.
-    /// </summary>
     private static Sprite GetOrCreateBloodMoonCrestSprite()
     {
-        if (_cachedBloodMoonCrestSprite != null) return _cachedBloodMoonCrestSprite;
-
         const int size = 96;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
         Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
         Vector2 shadowCenter = center + new Vector2(size * 0.13f, size * 0.06f);
         float maxR = size * 0.5f;
-        Color[] pixels = new Color[size * size];
-
-        for (int y = 0; y < size; y++)
+        return CreateAlphaSprite(ref _cachedBloodMoonCrestSprite, size, size, FilterMode.Bilinear, (x, y) =>
         {
-            for (int x = 0; x < size; x++)
-            {
-                Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
-                float rMain = Vector2.Distance(p, center) / maxR;
-                float rShadow = Vector2.Distance(p, shadowCenter) / maxR;
-
-                float outerDisc = 1f - Mathf.SmoothStep(0.54f, 0.60f, rMain);
-                float shadowCutout = 1f - Mathf.SmoothStep(0.44f, 0.50f, rShadow);
-                float crescent = Mathf.Clamp01(outerDisc - shadowCutout * 0.96f);
-
-                // Thin eclipse outer ring
-                float eclipseRing = (1f - Mathf.SmoothStep(0f, 0.03f, Mathf.Abs(rMain - 0.68f))) * 0.65f;
-
-                // Soft blood corona glow
-                float corona = Mathf.Pow(Mathf.Clamp01(1f - rMain), 2.4f) * 0.40f;
-
-                float a = Mathf.Clamp01(crescent + eclipseRing + corona);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, a);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedBloodMoonCrestSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        return _cachedBloodMoonCrestSprite;
+            Vector2 p = new Vector2(x + 0.5f, y + 0.5f);
+            float rMain = Vector2.Distance(p, center) / maxR;
+            float rShadow = Vector2.Distance(p, shadowCenter) / maxR;
+            float crescent = Mathf.Clamp01((1f - Mathf.SmoothStep(0.54f, 0.60f, rMain)) - (1f - Mathf.SmoothStep(0.44f, 0.50f, rShadow)) * 0.96f);
+            float eclipseRing = (1f - Mathf.SmoothStep(0f, 0.03f, Mathf.Abs(rMain - 0.68f))) * 0.65f;
+            float corona = Mathf.Pow(Mathf.Clamp01(1f - rMain), 2.4f) * 0.40f;
+            return Mathf.Clamp01(crescent + eclipseRing + corona);
+        });
     }
 
     private static Sprite _cachedHaloRingSprite;
-    /// <summary>
-    /// Generates a dashed geometric halo ring that rotates slowly behind the celestial medallion.
-    /// </summary>
     private static Sprite GetOrCreateHaloRingSprite()
     {
-        if (_cachedHaloRingSprite != null) return _cachedHaloRingSprite;
-
         const int size = 128;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-
         Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
         float maxR = size * 0.5f;
-        Color[] pixels = new Color[size * size];
-
-        for (int y = 0; y < size; y++)
+        return CreateAlphaSprite(ref _cachedHaloRingSprite, size, size, FilterMode.Bilinear, (x, y) =>
         {
-            for (int x = 0; x < size; x++)
-            {
-                Vector2 d = new Vector2(x + 0.5f, y + 0.5f) - center;
-                float r = d.magnitude / maxR;
-                float angle = Mathf.Atan2(d.y, d.x);
-
-                float ringBand = 1f - Mathf.SmoothStep(0f, 0.025f, Mathf.Abs(r - 0.82f));
-                float dashMask = Mathf.SmoothStep(-0.2f, 0.3f, Mathf.Cos(angle * 12f));
-                float cardinalDiamond = (1f - Mathf.SmoothStep(0f, 0.045f, Mathf.Abs(r - 0.82f)))
-                    * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 4f)), 16f);
-
-                float a = Mathf.Clamp01(ringBand * dashMask * 0.75f + cardinalDiamond);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, a);
-            }
-        }
-
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedHaloRingSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        return _cachedHaloRingSprite;
+            Vector2 d = new Vector2(x + 0.5f, y + 0.5f) - center;
+            float r = d.magnitude / maxR;
+            float angle = Mathf.Atan2(d.y, d.x);
+            float ringBand = 1f - Mathf.SmoothStep(0f, 0.025f, Mathf.Abs(r - 0.82f));
+            float dashMask = Mathf.SmoothStep(-0.2f, 0.3f, Mathf.Cos(angle * 12f));
+            float diamond = (1f - Mathf.SmoothStep(0f, 0.045f, Mathf.Abs(r - 0.82f))) * Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 4f)), 16f);
+            return Mathf.Clamp01(ringBand * dashMask * 0.75f + diamond);
+        });
     }
 
     private static Sprite _cachedSparkleMoteSprite;
     private static Sprite GetOrCreateSparkleMoteSprite()
     {
-        if (_cachedSparkleMoteSprite != null) return _cachedSparkleMoteSprite;
-
-        int size = 32;
-        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        Color[] pixels = new Color[size * size];
+        const int size = 32;
         Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
         float radius = size * 0.5f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dist = Vector2.Distance(new Vector2(x, y), center);
-                float norm = Mathf.Clamp01(dist / radius);
-                float alpha = Mathf.Pow(1f - norm, 2.2f);
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-        tex.SetPixels(pixels);
-        tex.Apply();
-        _cachedSparkleMoteSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        return _cachedSparkleMoteSprite;
+        return CreateAlphaSprite(ref _cachedSparkleMoteSprite, size, size, FilterMode.Bilinear, (x, y) =>
+            Mathf.Pow(1f - Mathf.Clamp01(Vector2.Distance(new Vector2(x, y), center) / radius), 2.2f));
     }
 
     private static TMP_FontAsset GetFontAsset()
@@ -476,49 +298,21 @@ public partial class DayTransitionUI
         }
         else
         {
-            var raycaster = GetComponent<GraphicRaycaster>();
-            if (raycaster == null)
-                raycaster = gameObject.AddComponent<GraphicRaycaster>();
-
             var scaler = GetComponent<CanvasScaler>();
-            if (scaler != null)
-            {
-                if (Application.isPlaying) Destroy(scaler);
-                else DestroyImmediate(scaler);
-            }
-
-            var canvas = GetComponent<Canvas>();
-            if (canvas == null)
-                canvas = gameObject.AddComponent<Canvas>();
-
-            canvas.overrideSorting = true;
-            canvas.sortingOrder = 750;
-
+            RuntimeUnityHelpers.SafeDestroy(scaler);
+            ProceduralUIFactory.EnsureCanvasOverlay(gameObject, 750);
             transform.SetAsLastSibling();
         }
 
         var legacyDayText = transform.Find("DayText");
-        if (legacyDayText != null)
-        {
-            if (Application.isPlaying) Destroy(legacyDayText.gameObject);
-            else DestroyImmediate(legacyDayText.gameObject);
-        }
+        if (legacyDayText != null) RuntimeUnityHelpers.SafeDestroy(legacyDayText.gameObject);
 
-        transitionCanvasGroup = GetComponent<CanvasGroup>();
-        if (transitionCanvasGroup == null)
-            transitionCanvasGroup = gameObject.AddComponent<CanvasGroup>();
-
+        transitionCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(gameObject);
         transitionCanvasGroup.alpha = 0f;
         transitionCanvasGroup.blocksRaycasts = false;
         transitionCanvasGroup.interactable = false;
 
-        audioSource = GetComponent<AudioSource>();
-        if (audioSource == null)
-        {
-            audioSource = gameObject.AddComponent<AudioSource>();
-            audioSource.playOnAwake = false;
-            audioSource.spatialBlend = 0f;
-        }
+        audioSource = RuntimeUnityHelpers.EnsureAudioSource(gameObject, playOnAwake: false, spatialBlend: 0f);
 
         // 2. Fullscreen Atmospheric Vignette Overlay
         var vignetteGO = GetOrCreateChild(transform, "VignetteOverlay", typeof(Image));

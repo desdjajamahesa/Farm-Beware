@@ -56,6 +56,10 @@ namespace FeaturesCombat.UI
         private float currentTrackerProgress = 0f;
         private bool isSubscribed = false;
 
+        private static readonly WaitForSeconds WaitSubscribeRetry = new WaitForSeconds(0.25f);
+        private static readonly WaitForSeconds WaitVictoryHide = new WaitForSeconds(3.5f);
+        private static readonly WaitForSeconds WaitAnnouncementHold = new WaitForSeconds(1.8f);
+
         private static NightBrawlWaveUI _instance;
         public static NightBrawlWaveUI Instance
         {
@@ -134,7 +138,7 @@ namespace FeaturesCombat.UI
             float elapsed = 0f;
             while (!isSubscribed && elapsed < timeout)
             {
-                yield return new WaitForSeconds(0.25f);
+                yield return WaitSubscribeRetry;
                 elapsed += 0.25f;
                 SubscribeToEvents();
             }
@@ -344,7 +348,7 @@ namespace FeaturesCombat.UI
 
         private IEnumerator RoutineDelayHideAfterVictory()
         {
-            yield return new WaitForSeconds(3.5f);
+            yield return WaitVictoryHide;
             FadeUI(false);
         }
 
@@ -551,7 +555,7 @@ namespace FeaturesCombat.UI
             announcementBannerRect.localScale = endScale;
 
             // Hold display
-            yield return new WaitForSeconds(1.8f);
+            yield return WaitAnnouncementHold;
 
             // Fade Out
             float fadeOutDuration = 0.4f;

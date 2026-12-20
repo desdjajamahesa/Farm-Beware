@@ -105,7 +105,7 @@ namespace FeaturesCamera
 
         private void EnsureReferences()
         {
-            if (mainCamera == null) mainCamera = Camera.main;
+            if (mainCamera == null) mainCamera = FarmBeware.Core.Runtime.CameraCacheUtility.Main;
             if (player == null) {
                 var playerObj = GameObject.Find("Player");
                 if (playerObj == null) playerObj = GameObject.Find("PlayerCapsule");

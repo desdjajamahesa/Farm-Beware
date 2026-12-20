@@ -30,6 +30,7 @@ namespace FeaturesTime
         {
             _instance = null;
             _isApplicationQuitting = false;
+            OnAnyDayTransitioned = null;
             OnAnyAutoSleepTriggered = null;
         }
 
@@ -399,12 +400,7 @@ namespace FeaturesTime
                 {
                     if (currentDay == 0)
                     {
-                        var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
-                        var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
-                        if (floatingText != null && player != null && player.Transform != null)
-                        {
-                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "Rest first. The harvest begins tomorrow.", new Color(1f, 0.8f, 0.4f));
-                        }
+                        FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText("Rest first. The harvest begins tomorrow.", new Color(1f, 0.8f, 0.4f));
                     }
                     else if (isDay)
                     {
@@ -412,12 +408,7 @@ namespace FeaturesTime
                     }
                     else
                     {
-                        var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
-                        var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
-                        if (floatingText != null && player != null && player.Transform != null)
-                        {
-                            floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, "Fast-forward is only available during the day!", new Color(1f, 0.45f, 0.45f));
-                        }
+                        FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText("Fast-forward is only available during the day!", new Color(1f, 0.45f, 0.45f));
                     }
                 }
             }
@@ -474,13 +465,7 @@ namespace FeaturesTime
                 ? $">> Time Speed: {currentSpeedMultiplier:0.##}x ({modeName})"
                 : "> Time Speed: 1x (Normal 18-Minute Day)";
             Color col = isActive ? new Color(0.2f, 0.85f, 1f) : new Color(0.85f, 0.85f, 0.85f);
-
-            var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
-            var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
-            if (floatingText != null && player != null && player.Transform != null)
-            {
-                floatingText.SpawnText(player.Transform.position + Vector3.up * 1.5f, msg, col);
-            }
+            FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText(msg, col);
 
             Debug.Log($"[DayNightTimeManager] {msg}");
         }
@@ -498,16 +483,8 @@ namespace FeaturesTime
             duskWarningTriggered = true;
             OnDuskWarning?.Invoke();
 
-            // Floating text announcement above player
-            var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
-            var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
-            if (floatingText != null && player != null && player.Transform != null)
-            {
-                floatingText.SpawnText(
-                    player.Transform.position + Vector3.up * 1.5f,
-                    "[Dusk Bell] 2 minutes until nightfall! Prepare for battle!",
-                    new Color(1f, 0.70f, 0.25f));
-            }
+            FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText(
+                "[Dusk Bell] 2 minutes until nightfall! Prepare for battle!", new Color(1f, 0.70f, 0.25f));
 
             Debug.Log($"[DayNightTimeManager] 🔔 Dusk Bell triggered at {CurrentHourInt:D2}:{CurrentMinuteInt:D2} (2 minutes left until nightfall)");
         }
@@ -540,16 +517,8 @@ namespace FeaturesTime
             OnAutoSleepTriggered?.Invoke();
             OnAnyAutoSleepTriggered?.Invoke();
 
-            // Floating text alert
-            var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
-            var player = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>();
-            if (floatingText != null && player != null && player.Transform != null)
-            {
-                floatingText.SpawnText(
-                    player.Transform.position + Vector3.up * 1.5f,
-                    "18:00 — Darkness falls! Night Brawl begins!",
-                    new Color(1f, 0.45f, 0.45f));
-            }
+            FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText(
+                "18:00 — Darkness falls! Night Brawl begins!", new Color(1f, 0.45f, 0.45f));
 
             // 3. Teleport player safely into the farmhouse kitchen per MVP design
             TeleportPlayerToKitchen();
@@ -891,17 +860,7 @@ namespace FeaturesTime
             var canvas = mainCanvas != null ? mainCanvas.gameObject : GameObject.Find("UI_Canvas");
             if (canvas == null) return;
 
-            string[] hudPanelNames = {
-                "HUD_HotbarPanel",
-                "HUD_Hotbar",
-                "HUD_CombatPhaseTracker",
-                "HUD_BuffBar",
-                "HUD_PlayerStatsPanel",
-                "HUD_EnemyIndicators",
-                "HUD_NightBrawlWaveTracker"
-            };
-
-            foreach (var name in hudPanelNames)
+            foreach (var name in FarmBeware.Core.Runtime.CanvasHelper.GameplayHudPanelNames)
             {
                 var t = canvas.transform.Find(name);
                 if (t != null)
@@ -914,7 +873,7 @@ namespace FeaturesTime
         public void SkipToNight()
         {
             SetTime(nightStartHour);
-            Debug.Log($"[DayNightTimeManager] Mode Malam visual aktif (Jam: {currentHour:F1}, Fase: {currentPhase})");
+            Debug.Log($"[DayNightTimeManager] Night visual mode active (Hour: {currentHour:F1}, Phase: {currentPhase})");
         }
 
         #endregion

@@ -97,7 +97,7 @@ public partial class MainMenuController : MonoBehaviour
     {
         ResolveReferences();
         playerControl = FindFirstObjectByType<PlayerControl>();
-        mainCamera = Camera.main;
+        mainCamera = FarmBeware.Core.Runtime.CameraCacheUtility.Main;
 
         if (startButton != null) { startButton.onClick.RemoveListener(OnStartClicked); startButton.onClick.AddListener(OnStartClicked); }
         if (settingsButton != null) { settingsButton.onClick.RemoveListener(OnSettingsClicked); settingsButton.onClick.AddListener(OnSettingsClicked); }
@@ -544,55 +544,37 @@ public partial class MainMenuController : MonoBehaviour
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
 
-        if (mainCamera == null) mainCamera = Camera.main;
+        if (mainCamera == null) mainCamera = FarmBeware.Core.Runtime.CameraCacheUtility.Main;
         if (mainCamera != null)
             cameraOriginalPos = mainCamera.transform.position;
 
-        if (menuCanvasGroup != null)
-        {
-            menuCanvasGroup.alpha = 1f;
-            menuCanvasGroup.blocksRaycasts = true;
-            menuCanvasGroup.interactable = true;
-        }
+        SetCanvasGroupState(menuCanvasGroup, 1f, true);
 
         if (backgroundOverlay != null)
         {
-            bgOverlayCG = backgroundOverlay.GetComponent<CanvasGroup>();
-            if (bgOverlayCG == null) bgOverlayCG = backgroundOverlay.gameObject.AddComponent<CanvasGroup>();
+            bgOverlayCG = FarmBeware.Core.Runtime.RuntimeUnityHelpers.EnsureComponent<CanvasGroup>(backgroundOverlay.gameObject);
             bgOverlayCG.alpha = 1f;
         }
 
         if (titleRoot != null)
         {
-            titleCG = titleRoot.GetComponent<CanvasGroup>();
-            if (titleCG == null) titleCG = titleRoot.AddComponent<CanvasGroup>();
-            titleCG.alpha = 1f;
-            titleCG.blocksRaycasts = false;
-            titleCG.interactable = false;
+            titleCG = FarmBeware.Core.Runtime.RuntimeUnityHelpers.EnsureComponent<CanvasGroup>(titleRoot);
+            SetCanvasGroupState(titleCG, 1f, false);
         }
 
-        if (titleText != null)
-        {
-            titleText.gameObject.SetActive(!isPause || GetComponent<PauseMenuAnimator>() == null);
-        }
+        if (titleText != null) titleText.gameObject.SetActive(!isPause || GetComponent<PauseMenuAnimator>() == null);
 
         if (mainMenuPanel != null)
         {
-            mainPanelCG = mainMenuPanel.GetComponent<CanvasGroup>();
-            if (mainPanelCG == null) mainPanelCG = mainMenuPanel.AddComponent<CanvasGroup>();
-            mainPanelCG.alpha = 1f;
-            mainPanelCG.blocksRaycasts = true;
-            mainPanelCG.interactable = true;
+            mainPanelCG = FarmBeware.Core.Runtime.RuntimeUnityHelpers.EnsureComponent<CanvasGroup>(mainMenuPanel);
+            SetCanvasGroupState(mainPanelCG, 1f, true);
         }
 
         if (settingsPanel != null)
         {
             settingsPanel.SetActive(false);
-            settingsCG = settingsPanel.GetComponent<CanvasGroup>();
-            if (settingsCG == null) settingsCG = settingsPanel.AddComponent<CanvasGroup>();
-            settingsCG.alpha = 0f;
-            settingsCG.blocksRaycasts = false;
-            settingsCG.interactable = false;
+            settingsCG = FarmBeware.Core.Runtime.RuntimeUnityHelpers.EnsureComponent<CanvasGroup>(settingsPanel);
+            SetCanvasGroupState(settingsCG, 0f, false);
         }
 
         stateTimer = 0f;
@@ -604,44 +586,43 @@ public partial class MainMenuController : MonoBehaviour
         if (isPause)
         {
             var pauseAnimator = GetComponent<PauseMenuAnimator>();
-            if (pauseAnimator != null)
-            {
-                pauseAnimator.TriggerPopIn();
-            }
+            if (pauseAnimator != null) pauseAnimator.TriggerPopIn();
         }
+    }
+
+    private static void SetCanvasGroupState(CanvasGroup cg, float alpha, bool interactive)
+    {
+        if (cg == null) return;
+        cg.alpha = alpha;
+        cg.blocksRaycasts = interactive;
+        cg.interactable = interactive;
+    }
+
+    private static void SetButtonLabel(Button btn, bool active, string text = null)
+    {
+        if (btn == null) return;
+        var txt = btn.GetComponentInChildren<TextMeshProUGUI>();
+        if (txt == null) return;
+        txt.gameObject.SetActive(active);
+        if (text != null) txt.text = text;
     }
 
     private void SetMenuVisualsActive(bool active)
     {
-        if (menuCanvasGroup != null)
-        {
-            menuCanvasGroup.alpha = active ? 1f : 0f;
-            menuCanvasGroup.blocksRaycasts = active;
-            menuCanvasGroup.interactable = active;
-        }
+        SetCanvasGroupState(menuCanvasGroup, active ? 1f : 0f, active);
 
         if (mainMenuPanel != null)
         {
             mainMenuPanel.SetActive(active);
             if (mainPanelCG == null) mainPanelCG = mainMenuPanel.GetComponent<CanvasGroup>();
-            if (mainPanelCG != null)
-            {
-                mainPanelCG.alpha = active ? 1f : 0f;
-                mainPanelCG.blocksRaycasts = active;
-                mainPanelCG.interactable = active;
-            }
+            SetCanvasGroupState(mainPanelCG, active ? 1f : 0f, active);
         }
 
         if (settingsPanel != null)
         {
             settingsPanel.SetActive(false);
             if (settingsCG == null) settingsCG = settingsPanel.GetComponent<CanvasGroup>();
-            if (settingsCG != null)
-            {
-                settingsCG.alpha = 0f;
-                settingsCG.blocksRaycasts = false;
-                settingsCG.interactable = false;
-            }
+            SetCanvasGroupState(settingsCG, 0f, false);
         }
 
         if (backgroundContainer != null) backgroundContainer.SetActive(active);
@@ -652,15 +633,11 @@ public partial class MainMenuController : MonoBehaviour
 
         if (!active)
         {
-            GetComponent<PauseMenuAnimator>()?.ResetVisualState();
+            var pauseAnim = GetComponent<PauseMenuAnimator>();
+            if (pauseAnim != null) pauseAnim.ResetVisualState();
             if (pauseSidePanel != null)
             {
-                if (pauseSidePanelCG != null)
-                {
-                    pauseSidePanelCG.alpha = 0f;
-                    pauseSidePanelCG.blocksRaycasts = false;
-                    pauseSidePanelCG.interactable = false;
-                }
+                SetCanvasGroupState(pauseSidePanelCG, 0f, false);
                 pauseSidePanel.SetActive(false);
             }
             UnsubscribePauseSidePanelEvents();
@@ -670,28 +647,14 @@ public partial class MainMenuController : MonoBehaviour
     private void UpdateStartButtonLabel()
     {
         bool isMainMenu = SceneManager.GetActiveScene().name == "MainMenuScene";
-
         if (isMainMenu)
         {
-            if (startButton != null)
+            if (!useLegacyCodeStyling)
             {
-                var txt = startButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (txt != null && !useLegacyCodeStyling) txt.gameObject.SetActive(false);
-            }
-            if (loadGameButton != null)
-            {
-                var loadTxt = loadGameButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (loadTxt != null && !useLegacyCodeStyling) loadTxt.gameObject.SetActive(false);
-            }
-            if (settingsButton != null)
-            {
-                var setTxt = settingsButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (setTxt != null && !useLegacyCodeStyling) setTxt.gameObject.SetActive(false);
-            }
-            if (quitButton != null)
-            {
-                var quitTxt = quitButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (quitTxt != null && !useLegacyCodeStyling) quitTxt.gameObject.SetActive(false);
+                SetButtonLabel(startButton, false);
+                SetButtonLabel(loadGameButton, false);
+                SetButtonLabel(settingsButton, false);
+                SetButtonLabel(quitButton, false);
             }
         }
         else
@@ -701,56 +664,11 @@ public partial class MainMenuController : MonoBehaviour
                 titleText.gameObject.SetActive(true);
                 titleText.text = "PAUSED";
             }
-
-            if (startButton != null)
-            {
-                var txt = startButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (txt != null)
-                {
-                    txt.gameObject.SetActive(useLegacyCodeStyling);
-                    txt.text = "RESUME";
-                }
-            }
-
-            if (checkpointButton != null)
-            {
-                var cpTxt = checkpointButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (cpTxt != null)
-                {
-                    cpTxt.gameObject.SetActive(useLegacyCodeStyling);
-                    cpTxt.text = "NEW GAME";
-                }
-            }
-
-            if (settingsButton != null)
-            {
-                var setTxt = settingsButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (setTxt != null)
-                {
-                    setTxt.gameObject.SetActive(useLegacyCodeStyling);
-                    setTxt.text = "SETTING";
-                }
-            }
-
-            if (quitButton != null)
-            {
-                var quitTxt = quitButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (quitTxt != null)
-                {
-                    quitTxt.gameObject.SetActive(useLegacyCodeStyling);
-                    quitTxt.text = "MAIN MENU";
-                }
-            }
-
-            if (quitDesktopButton != null)
-            {
-                var qdTxt = quitDesktopButton.GetComponentInChildren<TextMeshProUGUI>();
-                if (qdTxt != null)
-                {
-                    qdTxt.gameObject.SetActive(useLegacyCodeStyling);
-                    qdTxt.text = "EXIT TO DESKTOP";
-                }
-            }
+            SetButtonLabel(startButton, useLegacyCodeStyling, "RESUME");
+            SetButtonLabel(checkpointButton, useLegacyCodeStyling, "NEW GAME");
+            SetButtonLabel(settingsButton, useLegacyCodeStyling, "SETTING");
+            SetButtonLabel(quitButton, useLegacyCodeStyling, "MAIN MENU");
+            SetButtonLabel(quitDesktopButton, useLegacyCodeStyling, "EXIT TO DESKTOP");
         }
 
         EnsurePauseSidePanel(!isMainMenu && isShowingPauseMode);

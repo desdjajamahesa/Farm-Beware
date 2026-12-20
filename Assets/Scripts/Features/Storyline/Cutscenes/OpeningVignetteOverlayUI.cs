@@ -90,19 +90,7 @@ namespace FeaturesStoryline.Cutscenes
         {
             if (_isHierarchyBuilt && _overlayRoot != null) return;
 
-            _targetCanvas = explicitCanvas;
-            if (_targetCanvas == null)
-            {
-                GameObject uiCanvasObj = GameObject.Find("UI_Canvas");
-                if (uiCanvasObj != null)
-                {
-                    uiCanvasObj.TryGetComponent(out _targetCanvas);
-                }
-                if (_targetCanvas == null)
-                {
-                    _targetCanvas = FindFirstObjectByType<Canvas>();
-                }
-            }
+            _targetCanvas = explicitCanvas != null ? explicitCanvas : CanvasHelper.ResolveMainUICanvas();
 
             Transform parentTransform = _targetCanvas != null ? _targetCanvas.transform : transform;
             _overlayRoot = new GameObject("OpeningNightDriveOverlay", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
@@ -136,15 +124,17 @@ namespace FeaturesStoryline.Cutscenes
             ResetChoicePulseVisual();
         }
 
+        private static void SetActiveIfChanged(GameObject go, bool active)
+        {
+            if (go != null && go.activeSelf != active) go.SetActive(active);
+        }
+
         public void Show(Canvas explicitCanvas = null)
         {
             EnsureBuilt(explicitCanvas);
             WireChoiceButtonListeners();
             ResetChoicePulseVisual();
-            if (_overlayRoot != null && !_overlayRoot.activeSelf)
-            {
-                _overlayRoot.SetActive(true);
-            }
+            SetActiveIfChanged(_overlayRoot, true);
             UpdateSkipProgress(0f);
             RefreshPromptTexts(force: true);
         }
@@ -152,10 +142,7 @@ namespace FeaturesStoryline.Cutscenes
         public void Hide()
         {
             ResetChoicePulseVisual();
-            if (_overlayRoot != null && _overlayRoot.activeSelf)
-            {
-                _overlayRoot.SetActive(false);
-            }
+            SetActiveIfChanged(_overlayRoot, false);
             _lastBoundBeatVersion = -1;
             _lastTypewriterSeq = -1;
         }
@@ -352,8 +339,7 @@ namespace FeaturesStoryline.Cutscenes
             UnwireChoiceButtonListeners();
             if (_overlayRoot != null)
             {
-                if (Application.isPlaying) Destroy(_overlayRoot);
-                else DestroyImmediate(_overlayRoot);
+                RuntimeUnityHelpers.SafeDestroy(_overlayRoot);
                 _overlayRoot = null;
             }
             _isHierarchyBuilt = false;
@@ -419,11 +405,7 @@ namespace FeaturesStoryline.Cutscenes
             }
             _lastSideVisible = -1;
 
-            bool hasPrimary = !string.IsNullOrEmpty(beat.PrimaryText);
-            if (_primaryScrimObj != null && _primaryScrimObj.activeSelf != hasPrimary)
-            {
-                _primaryScrimObj.SetActive(hasPrimary);
-            }
+            SetActiveIfChanged(_primaryScrimObj, !string.IsNullOrEmpty(beat.PrimaryText));
         }
 
         private void SyncPhaseVisibility(NightDrivePhase phase)
@@ -434,38 +416,20 @@ namespace FeaturesStoryline.Cutscenes
                                phase != NightDrivePhase.EngineOffSilence &&
                                phase != NightDrivePhase.Completed &&
                                !string.IsNullOrEmpty(_model.CurrentBeat.PrimaryText);
-
-            if (_primaryScrimObj != null && _primaryScrimObj.activeSelf != showPrimary)
-            {
-                _primaryScrimObj.SetActive(showPrimary);
-            }
+            SetActiveIfChanged(_primaryScrimObj, showPrimary);
 
             bool showSide = (phase == NightDrivePhase.TypingSideQuote || phase == NightDrivePhase.WaitingAdvance) &&
                             !string.IsNullOrEmpty(_model.CurrentBeat.SideQuoteText);
-
-            if (_sideMarginRoot != null && _sideMarginRoot.activeSelf != showSide)
-            {
-                _sideMarginRoot.SetActive(showSide);
-            }
+            SetActiveIfChanged(_sideMarginRoot, showSide);
 
             bool showChoices = phase == NightDrivePhase.ChoiceSelect || phase == NightDrivePhase.ChoiceConfirm;
             if (showChoices)
             {
                 ResetChoicePulseVisual();
-                if (_choiceRoot != null && !_choiceRoot.activeSelf)
-                {
-                    _choiceRoot.SetActive(true);
-                }
-
+                SetActiveIfChanged(_choiceRoot, true);
                 bool isConfirm = phase == NightDrivePhase.ChoiceConfirm;
-                if (_choiceSelectGroup != null && _choiceSelectGroup.activeSelf != !isConfirm)
-                {
-                    _choiceSelectGroup.SetActive(!isConfirm);
-                }
-                if (_choiceConfirmGroup != null && _choiceConfirmGroup.activeSelf != isConfirm)
-                {
-                    _choiceConfirmGroup.SetActive(isConfirm);
-                }
+                SetActiveIfChanged(_choiceSelectGroup, !isConfirm);
+                SetActiveIfChanged(_choiceConfirmGroup, isConfirm);
             }
             else if (_choiceRoot != null && _choiceRoot.activeSelf)
             {
@@ -482,10 +446,7 @@ namespace FeaturesStoryline.Cutscenes
             bool showAdvance = phase == NightDrivePhase.WaitingAdvance ||
                                phase == NightDrivePhase.ChoiceSelect ||
                                phase == NightDrivePhase.ChoiceConfirm;
-            if (_advancePromptText != null && _advancePromptText.gameObject.activeSelf != showAdvance)
-            {
-                _advancePromptText.gameObject.SetActive(showAdvance);
-            }
+            if (_advancePromptText != null) SetActiveIfChanged(_advancePromptText.gameObject, showAdvance);
         }
 
         private void SyncChoiceSelectionVisuals()
@@ -849,32 +810,22 @@ namespace FeaturesStoryline.Cutscenes
                 raycastTarget: false);
 
             Sprite ringSprite = ProceduralUIAssetCache.GetRingSprite();
-
-            var fillBg = ProceduralUIFactory.CreateImage(
-                "SkipRingBg",
-                skipContainer.transform,
-                new Vector2(0.86f, 0.15f),
-                new Vector2(0.98f, 0.85f),
-                preserveAspect: true,
-                raycastTarget: false);
-            fillBg.sprite = ringSprite;
-            fillBg.color = new Color(0.2f, 0.22f, 0.28f, 0.65f);
-
-            _skipFillImage = ProceduralUIFactory.CreateImage(
-                "SkipRingFill",
-                skipContainer.transform,
-                new Vector2(0.86f, 0.15f),
-                new Vector2(0.98f, 0.85f),
-                preserveAspect: true,
-                raycastTarget: false);
-            _skipFillImage.sprite = ringSprite;
-            _skipFillImage.color = MarginLabelGold;
+            CreateRingImage("SkipRingBg", skipContainer.transform, ringSprite, new Color(0.2f, 0.22f, 0.28f, 0.65f));
+            _skipFillImage = CreateRingImage("SkipRingFill", skipContainer.transform, ringSprite, MarginLabelGold);
             _skipFillImage.type = Image.Type.Filled;
             _skipFillImage.fillMethod = Image.FillMethod.Radial360;
             _skipFillImage.fillOrigin = (int)Image.Origin360.Top;
             _skipFillImage.fillClockwise = true;
             _skipFillImage.fillAmount = 0f;
             _skipFillImage.enabled = false;
+        }
+
+        private static Image CreateRingImage(string name, Transform parent, Sprite sprite, Color color)
+        {
+            var img = ProceduralUIFactory.CreateImage(name, parent, new Vector2(0.86f, 0.15f), new Vector2(0.98f, 0.85f), preserveAspect: true, raycastTarget: false);
+            img.sprite = sprite;
+            img.color = color;
+            return img;
         }
     }
 }

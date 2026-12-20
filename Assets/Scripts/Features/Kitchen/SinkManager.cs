@@ -300,15 +300,7 @@ public partial class SinkManager : MonoBehaviour
     {
         ClearSpawnedSlots();
 
-        if (playerInventoryGrid != null)
-        {
-            for (int i = playerInventoryGrid.childCount - 1; i >= 0; i--)
-            {
-                GameObject child = playerInventoryGrid.GetChild(i).gameObject;
-                if (Application.isPlaying) Destroy(child);
-                else DestroyImmediate(child);
-            }
-        }
+        if (playerInventoryGrid != null) RuntimeUnityHelpers.ClearChildren(playerInventoryGrid);
 
         if (playerInventoryGrid == null || playerInventory == null || playerInventory.slots == null) return;
 
@@ -324,8 +316,7 @@ public partial class SinkManager : MonoBehaviour
         {
             GameObject go = spawnedSlots[i];
             if (go == null) continue;
-            if (Application.isPlaying) Destroy(go);
-            else DestroyImmediate(go);
+            RuntimeUnityHelpers.SafeDestroy(go);
         }
         spawnedSlots.Clear();
     }
@@ -351,7 +342,7 @@ public partial class SinkManager : MonoBehaviour
         InventorySlot slotA = playerInventory.slots[indexA];
         InventorySlot slotB = playerInventory.slots[indexB];
         bool sameItem = !slotA.IsEmpty && !slotB.IsEmpty && slotA.item == slotB.item;
-        int maxStackB = slotB.item != null ? slotB.item.maxStack : 1;
+        int maxStackB = slotB.item != null ? InventoryComponent.GetMaxStackLimit(slotB.item) : 1;
 
         SinkWashTransactionHelper.ComputeSlotSwapOrMerge(
             slotA.IsEmpty,
@@ -620,13 +611,29 @@ public partial class SinkManager : MonoBehaviour
     {
         if (inputSlotUI != null)
         {
-            if (inputSlotImage == null) inputSlotImage = inputSlotUI.Find("ItemIcon")?.GetComponent<Image>();
-            if (inputCountText == null) inputCountText = inputSlotUI.Find("Count")?.GetComponent<TextMeshProUGUI>();
+            if (inputSlotImage == null)
+            {
+                Transform iconT = inputSlotUI.Find("ItemIcon");
+                if (iconT != null) inputSlotImage = iconT.GetComponent<Image>();
+            }
+            if (inputCountText == null)
+            {
+                Transform countT = inputSlotUI.Find("Count");
+                if (countT != null) inputCountText = countT.GetComponent<TextMeshProUGUI>();
+            }
         }
         if (outputSlotUI != null)
         {
-            if (outputSlotImage == null) outputSlotImage = outputSlotUI.Find("ItemIcon")?.GetComponent<Image>();
-            if (outputCountText == null) outputCountText = outputSlotUI.Find("Count")?.GetComponent<TextMeshProUGUI>();
+            if (outputSlotImage == null)
+            {
+                Transform iconT = outputSlotUI.Find("ItemIcon");
+                if (iconT != null) outputSlotImage = iconT.GetComponent<Image>();
+            }
+            if (outputCountText == null)
+            {
+                Transform countT = outputSlotUI.Find("Count");
+                if (countT != null) outputCountText = countT.GetComponent<TextMeshProUGUI>();
+            }
         }
     }
 

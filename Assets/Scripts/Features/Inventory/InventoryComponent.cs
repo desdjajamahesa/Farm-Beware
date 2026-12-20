@@ -271,96 +271,16 @@ public class InventoryComponent : MonoBehaviour
 
         if (hasHotbar && slots.Count > 4)
         {
-            // 1a. Prioritize stacking onto existing matching item stacks in the active Hotbar (indices 0..3)
             int hotbarEnd = Mathf.Min(4, slots.Count);
-            for (int i = 0; i < hotbarEnd && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && !slot.IsEmpty && slot.item == item)
-                {
-                    int space = maxStack - slot.quantity;
-                    int toAdd = Mathf.Min(space, remaining);
-                    if (toAdd > 0)
-                    {
-                        slot.quantity += toAdd;
-                        remaining -= toAdd;
-                    }
-                }
-            }
-
-            // 1b. Stack into main inventory slots (index >= 4) that already hold the same item
-            for (int i = 4; i < slots.Count && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && !slot.IsEmpty && slot.item == item)
-                {
-                    int space = maxStack - slot.quantity;
-                    int toAdd = Mathf.Min(space, remaining);
-                    if (toAdd > 0)
-                    {
-                        slot.quantity += toAdd;
-                        remaining -= toAdd;
-                    }
-                }
-            }
-
-            // 2a. Fill empty main inventory slots (index >= 4)
-            for (int i = 4; i < slots.Count && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && slot.IsEmpty)
-                {
-                    int toAdd = Mathf.Min(maxStack, remaining);
-                    slot.item = item;
-                    slot.quantity = toAdd;
-                    remaining -= toAdd;
-                }
-            }
-
-            // 2b. If main slots are full and items remain, fill empty hotbar slots (index 0..3)
-            for (int i = 0; i < hotbarEnd && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && slot.IsEmpty)
-                {
-                    int toAdd = Mathf.Min(maxStack, remaining);
-                    slot.item = item;
-                    slot.quantity = toAdd;
-                    remaining -= toAdd;
-                }
-            }
+            StackIntoRange(item, maxStack, 0, hotbarEnd, ref remaining);
+            StackIntoRange(item, maxStack, 4, slots.Count, ref remaining);
+            FillEmptyRange(item, maxStack, 4, slots.Count, ref remaining);
+            FillEmptyRange(item, maxStack, 0, hotbarEnd, ref remaining);
         }
         else
         {
-            // Default inventory without hotbar (e.g., Chest, Storage, Wardrobe, etc.):
-            // 1. Stack onto existing non-full slots holding the same item
-            for (int i = 0; i < slots.Count && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && !slot.IsEmpty && slot.item == item)
-                {
-                    int space = maxStack - slot.quantity;
-                    int toAdd = Mathf.Min(space, remaining);
-                    if (toAdd > 0)
-                    {
-                        slot.quantity += toAdd;
-                        remaining -= toAdd;
-                    }
-                }
-            }
-
-            // 2. Fill empty slots if items remain.
-            for (int i = 0; i < slots.Count && remaining > 0; i++)
-            {
-                InventorySlot slot = slots[i];
-                if (slot != null && slot.IsEmpty)
-                {
-                    int toAdd = Mathf.Min(maxStack, remaining);
-                    slot.item = item;
-                    slot.quantity = toAdd;
-                    remaining -= toAdd;
-                }
-            }
+            StackIntoRange(item, maxStack, 0, slots.Count, ref remaining);
+            FillEmptyRange(item, maxStack, 0, slots.Count, ref remaining);
         }
 
         int added = amount - remaining;
@@ -368,6 +288,46 @@ public class InventoryComponent : MonoBehaviour
             OnInventoryChanged?.Invoke();
 
         return added;
+    }
+
+    private void StackIntoRange(ItemData item, int maxStack, int start, int end, ref int remaining)
+    {
+        for (int i = start; i < end && remaining > 0; i++)
+        {
+            InventorySlot slot = slots[i];
+            if (slot == null || slot.IsEmpty || slot.item != item) continue;
+            int toAdd = Mathf.Min(maxStack - slot.quantity, remaining);
+            if (toAdd > 0)
+            {
+                slot.quantity += toAdd;
+                remaining -= toAdd;
+            }
+        }
+    }
+
+    private void FillEmptyRange(ItemData item, int maxStack, int start, int end, ref int remaining)
+    {
+        for (int i = start; i < end && remaining > 0; i++)
+        {
+            InventorySlot slot = slots[i];
+            if (slot == null || !slot.IsEmpty) continue;
+            int toAdd = Mathf.Min(maxStack, remaining);
+            slot.item = item;
+            slot.quantity = toAdd;
+            remaining -= toAdd;
+        }
+    }
+
+    private static int DecrementSlot(InventorySlot slot, int amount)
+    {
+        int toRemove = Mathf.Min(slot.quantity, amount);
+        slot.quantity -= toRemove;
+        if (slot.quantity <= 0)
+        {
+            slot.item = null;
+            slot.quantity = 0;
+        }
+        return toRemove;
     }
 
     public bool AddItem(ItemData item, int amount)
@@ -448,13 +408,7 @@ public class InventoryComponent : MonoBehaviour
         if (slot == null || slot.IsEmpty || slot.quantity < amount)
             return false;
 
-        slot.quantity -= amount;
-        if (slot.quantity <= 0)
-        {
-            slot.item = null;
-            slot.quantity = 0;
-        }
-
+        DecrementSlot(slot, amount);
         OnInventoryChanged?.Invoke();
         return true;
     }
@@ -492,38 +446,16 @@ public class InventoryComponent : MonoBehaviour
         {
             InventorySlot prefSlot = slots[resolvedPreferredIndex];
             if (prefSlot != null && !prefSlot.IsEmpty && prefSlot.item == item)
-            {
-                int toRemove = Mathf.Min(prefSlot.quantity, remaining);
-                prefSlot.quantity -= toRemove;
-                remaining -= toRemove;
-
-                if (prefSlot.quantity <= 0)
-                {
-                    prefSlot.item = null;
-                    prefSlot.quantity = 0;
-                }
-            }
+                remaining -= DecrementSlot(prefSlot, remaining);
         }
 
         // 2. Deduct remaining amount from matching slots (back to front to keep tidy), skipping the already deducted priority slot.
         for (int i = slots.Count - 1; i >= 0 && remaining > 0; i--)
         {
-            if (i == resolvedPreferredIndex)
-                continue;
-
+            if (i == resolvedPreferredIndex) continue;
             InventorySlot slot = slots[i];
-            if (slot == null || slot.IsEmpty || slot.item != item)
-                continue;
-
-            int toRemove = Mathf.Min(slot.quantity, remaining);
-            slot.quantity -= toRemove;
-            remaining -= toRemove;
-
-            if (slot.quantity <= 0)
-            {
-                slot.item = null;
-                slot.quantity = 0;
-            }
+            if (slot == null || slot.IsEmpty || slot.item != item) continue;
+            remaining -= DecrementSlot(slot, remaining);
         }
 
         if (remaining == 0)
@@ -577,13 +509,7 @@ public class InventoryComponent : MonoBehaviour
         if (added <= 0)
             return;
 
-        source.quantity -= added;
-        if (source.quantity <= 0)
-        {
-            source.item = null;
-            source.quantity = 0;
-        }
-
+        DecrementSlot(source, added);
         OnInventoryChanged?.Invoke();
     }
 
@@ -701,12 +627,7 @@ public class InventoryComponent : MonoBehaviour
             Debug.Log($"[Inventory] Consumed {item.itemName}: Heal={totalHeal}, Hunger={food.hungerRestore}, Thirst={food.hydrationRestore}, Instant={food.isInstantRecovery}, Gastronomy={food.gastronomyBuff}");
 
             // Deduct quantity ON THE SPECIFICALLY clicked slot.
-            slot.quantity -= 1;
-            if (slot.quantity <= 0)
-            {
-                slot.item = null;
-                slot.quantity = 0;
-            }
+            DecrementSlot(slot, 1);
 
             OnInventoryChanged?.Invoke();
             OnItemConsumed?.Invoke(item);
@@ -734,12 +655,7 @@ public class InventoryComponent : MonoBehaviour
         Debug.Log(string.Format("Dropping {0} to the ground!", item.itemName));
 
         // Reduce quantity on the dropped slot; clear if depleted.
-        slot.quantity -= 1;
-        if (slot.quantity <= 0)
-        {
-            slot.item = null;
-            slot.quantity = 0;
-        }
+        DecrementSlot(slot, 1);
 
         OnInventoryChanged?.Invoke();
 
@@ -773,20 +689,10 @@ public class InventoryComponent : MonoBehaviour
     /// </summary>
     public void RemoveFromSlot(int index, int amount)
     {
-        if (index < 0 || index >= slots.Count)
-            return;
-
+        if (index < 0 || index >= slots.Count || amount <= 0) return;
         InventorySlot slot = slots[index];
-        if (slot == null || slot.IsEmpty || amount <= 0)
-            return;
-
-        slot.quantity -= amount;
-        if (slot.quantity <= 0)
-        {
-            slot.item = null;
-            slot.quantity = 0;
-        }
-
+        if (slot == null || slot.IsEmpty) return;
+        DecrementSlot(slot, amount);
         OnInventoryChanged?.Invoke();
     }
 
@@ -832,12 +738,7 @@ public class InventoryComponent : MonoBehaviour
             {
                 int toMove = Mathf.Min(space, sourceSlot.quantity);
                 targetSlot.quantity += toMove;
-                sourceSlot.quantity -= toMove;
-                if (sourceSlot.quantity <= 0)
-                {
-                    sourceSlot.item = null;
-                    sourceSlot.quantity = 0;
-                }
+                DecrementSlot(sourceSlot, toMove);
             }
             else
             {
@@ -847,14 +748,13 @@ public class InventoryComponent : MonoBehaviour
         }
         else
         {
-            // Different items: swap slot data.
-            InventorySlot temp = new InventorySlot();
-            temp.item = targetSlot.item;
-            temp.quantity = targetSlot.quantity;
+            // Different items: swap slot data without allocating a temporary InventorySlot.
+            ItemData tmpItem = targetSlot.item;
+            int tmpQty = targetSlot.quantity;
             targetSlot.item = sourceSlot.item;
             targetSlot.quantity = sourceSlot.quantity;
-            sourceSlot.item = temp.item;
-            sourceSlot.quantity = temp.quantity;
+            sourceSlot.item = tmpItem;
+            sourceSlot.quantity = tmpQty;
         }
 
         OnInventoryChanged?.Invoke();

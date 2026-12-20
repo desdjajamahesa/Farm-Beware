@@ -54,8 +54,8 @@ namespace FeaturesInteraction
             var camService = ServiceLocator.Resolve<ICameraService>();
             if (camService != null && camService.MainCamera != null)
                 cachedCamera = camService.MainCamera;
-            else if (Camera.main != null)
-                cachedCamera = Camera.main;
+            else if (CameraCacheUtility.Main != null)
+                cachedCamera = CameraCacheUtility.Main;
             else
                 cachedCamera = FindFirstObjectByType<Camera>();
 

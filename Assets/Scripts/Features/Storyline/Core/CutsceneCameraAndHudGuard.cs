@@ -18,16 +18,7 @@ namespace FeaturesStoryline.Core
     /// </summary>
     public sealed class CutsceneCameraAndHudGuard
     {
-        private static readonly string[] GameplayHudPanelNames =
-        {
-            "HUD_HotbarPanel",
-            "HUD_Hotbar",
-            "HUD_CombatPhaseTracker",
-            "HUD_BuffBar",
-            "HUD_PlayerStatsPanel",
-            "HUD_EnemyIndicators",
-            "HUD_NightBrawlWaveTracker"
-        };
+        private static readonly string[] GameplayHudPanelNames = CanvasHelper.GameplayHudPanelNames;
 
         private static readonly string[] ModalPanelNames =
         {

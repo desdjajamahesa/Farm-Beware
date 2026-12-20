@@ -103,7 +103,7 @@ public class TrophySystemManager : MonoBehaviour, FarmBeware.Core.Runtime.ITroph
 
         Camera cam = TrophyFirstPersonCamera;
         if (cam == null || !cam.enabled)
-            cam = Camera.main;
+            cam = CameraCacheUtility.Main;
         if (cam == null || Mouse.current == null)
             return false;
 

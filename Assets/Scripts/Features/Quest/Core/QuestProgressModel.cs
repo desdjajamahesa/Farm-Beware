@@ -218,54 +218,40 @@ namespace FarmBeware.Logic.Quests
             return false;
         }
 
-        private void ClassifyInventoryItem(
-            string id,
-            ref bool foundHoe,
-            ref bool foundWaterer,
-            ref bool foundBottle,
-            ref bool foundSeed,
-            ref bool foundTaro,
-            ref bool foundCoconut,
-            ref bool foundStew)
+        private struct ItemMatchFlags
         {
-            if (IsHoeMatch(id))
-            {
-                foundHoe = true;
-            }
-            else if (IsPlantWatererMatch(id))
-            {
-                foundWaterer = true;
-            }
-            else if (IsWaterBottleMatch(id))
-            {
-                foundBottle = true;
-            }
-            else if (IsSweetPotatoSeedMatch(id))
-            {
-                foundSeed = true;
-            }
-            else if (IsTaroMatch(id))
-            {
-                foundTaro = true;
-            }
-            else if (IsCoconutMatch(id))
-            {
-                foundCoconut = true;
-            }
-            else if (IsStewMatch(id))
-            {
-                foundStew = true;
-            }
+            public bool Hoe, Waterer, Bottle, Seed, Taro, Coconut, Stew;
         }
 
-        private bool FinalizeInventoryEvaluation(
-            bool foundHoe,
-            bool foundWaterer,
-            bool foundBottle,
-            bool foundSeed,
-            bool foundTaro,
-            bool foundCoconut,
-            bool foundStew)
+        private static readonly string[] HoeAliases = { ItemIdHoe, "Tool_Hoe", "Hoe" };
+        private static readonly string[] PlantWatererAliases = { ItemIdPlantWaterer, "Tool_PlantWaterer", "Plant Waterer" };
+        private static readonly string[] WaterBottleAliases = { ItemIdWaterBottle, "Food_BottleOfWater", "food_bottleofwater", "Bottle of Water", "Water Bottle" };
+        private static readonly string[] SweetPotatoSeedAliases = { ItemIdSweetPotatoSeed, "Seed_SweetPotato", "seed_sweetpotato", "Sweet Potato Seed" };
+        private static readonly string[] TaroAliases = { ItemIdTaro, "Crop_Taro", "Taro" };
+        private static readonly string[] CoconutAliases = { ItemIdCoconut, "Mat_Coconut", "Coconut" };
+
+        private static bool MatchesAny(string id, string[] aliases)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            for (int i = 0; i < aliases.Length; i++)
+            {
+                if (string.Equals(id, aliases[i], StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        private static void ClassifyInventoryItem(string id, ref ItemMatchFlags flags)
+        {
+            if (IsHoeMatch(id)) flags.Hoe = true;
+            else if (IsPlantWatererMatch(id)) flags.Waterer = true;
+            else if (IsWaterBottleMatch(id)) flags.Bottle = true;
+            else if (IsSweetPotatoSeedMatch(id)) flags.Seed = true;
+            else if (IsTaroMatch(id)) flags.Taro = true;
+            else if (IsCoconutMatch(id)) flags.Coconut = true;
+            else if (IsStewMatch(id)) flags.Stew = true;
+        }
+
+        private bool FinalizeInventoryEvaluation(in ItemMatchFlags flags)
         {
             bool hadHoe = HasHoe;
             bool hadWaterer = HasPlantWaterer;
@@ -277,14 +263,14 @@ namespace FarmBeware.Logic.Quests
             QuestStage previousStage = CurrentStage;
 
             // Preserve monotonic milestones from already-planted/watered crops or previously cooked/consumed dishes.
-            HasHoe = foundHoe || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
-            HasPlantWaterer = foundWaterer || HasWateredCrop || WateredCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
-            HasWaterBottle = foundBottle || CurrentStage >= QuestStage.PlantingCrop;
-            HasSweetPotatoSeed = foundSeed || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
+            HasHoe = flags.Hoe || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
+            HasPlantWaterer = flags.Waterer || HasWateredCrop || WateredCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
+            HasWaterBottle = flags.Bottle || CurrentStage >= QuestStage.PlantingCrop;
+            HasSweetPotatoSeed = flags.Seed || HasPlantedCrop || PlantedCount > 0 || CurrentStage >= QuestStage.PlantingCrop;
 
-            HasCookedStew = hadCookedStew || foundStew || HasConsumedStew || CurrentStage >= QuestStage.ConsumeDish;
-            HasTaro = foundTaro || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
-            HasCoconut = foundCoconut || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
+            HasCookedStew = hadCookedStew || flags.Stew || HasConsumedStew || CurrentStage >= QuestStage.ConsumeDish;
+            HasTaro = flags.Taro || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
+            HasCoconut = flags.Coconut || HasCookedStew || HasConsumedStew || CurrentStage >= QuestStage.CookStew;
 
             CascadeStages();
 
@@ -294,11 +280,7 @@ namespace FarmBeware.Logic.Quests
                            (hadCookedStew != HasCookedStew) ||
                            (previousStage != CurrentStage);
 
-            if (changed)
-            {
-                OnStateChanged?.Invoke();
-            }
-
+            if (changed) OnStateChanged?.Invoke();
             return changed;
         }
 
@@ -308,115 +290,45 @@ namespace FarmBeware.Logic.Quests
         public bool EvaluateInventory(IReadOnlyList<string> itemIds)
         {
             if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
-
-            bool foundHoe = false;
-            bool foundWaterer = false;
-            bool foundBottle = false;
-            bool foundSeed = false;
-            bool foundTaro = false;
-            bool foundCoconut = false;
-            bool foundStew = false;
-
+            ItemMatchFlags flags = default;
             if (itemIds != null)
             {
-                int count = itemIds.Count;
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < itemIds.Count; i++)
                 {
-                    string rawId = itemIds[i];
-                    if (string.IsNullOrEmpty(rawId)) continue;
-                    ClassifyInventoryItem(
-                        rawId.Trim(),
-                        ref foundHoe,
-                        ref foundWaterer,
-                        ref foundBottle,
-                        ref foundSeed,
-                        ref foundTaro,
-                        ref foundCoconut,
-                        ref foundStew);
+                    if (!string.IsNullOrEmpty(itemIds[i])) ClassifyInventoryItem(itemIds[i].Trim(), ref flags);
                 }
             }
-
-            return FinalizeInventoryEvaluation(
-                foundHoe,
-                foundWaterer,
-                foundBottle,
-                foundSeed,
-                foundTaro,
-                foundCoconut,
-                foundStew);
+            return FinalizeInventoryEvaluation(in flags);
         }
 
         /// <summary>
         /// Evaluates the player's current item collection against the required starter tools with zero boxing.
         /// </summary>
-        public bool EvaluateInventory(List<string> itemIds)
-        {
-            return EvaluateInventory((IReadOnlyList<string>)itemIds);
-        }
+        public bool EvaluateInventory(List<string> itemIds) => EvaluateInventory((IReadOnlyList<string>)itemIds);
 
         /// <summary>
         /// Evaluates the player's current item collection against the required starter tools.
         /// </summary>
         public bool EvaluateInventory(IEnumerable<string> itemIds)
         {
-            if (itemIds is IReadOnlyList<string> readOnlyList)
-            {
-                return EvaluateInventory(readOnlyList);
-            }
-
+            if (itemIds is IReadOnlyList<string> readOnlyList) return EvaluateInventory(readOnlyList);
             if (CurrentStage == QuestStage.CookingQuestCompleted) return false;
-
-            bool foundHoe = false;
-            bool foundWaterer = false;
-            bool foundBottle = false;
-            bool foundSeed = false;
-            bool foundTaro = false;
-            bool foundCoconut = false;
-            bool foundStew = false;
-
+            ItemMatchFlags flags = default;
             if (itemIds is IList<string> list)
             {
-                int count = list.Count;
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < list.Count; i++)
                 {
-                    string rawId = list[i];
-                    if (string.IsNullOrEmpty(rawId)) continue;
-                    ClassifyInventoryItem(
-                        rawId.Trim(),
-                        ref foundHoe,
-                        ref foundWaterer,
-                        ref foundBottle,
-                        ref foundSeed,
-                        ref foundTaro,
-                        ref foundCoconut,
-                        ref foundStew);
+                    if (!string.IsNullOrEmpty(list[i])) ClassifyInventoryItem(list[i].Trim(), ref flags);
                 }
             }
             else if (itemIds != null)
             {
                 foreach (var rawId in itemIds)
                 {
-                    if (string.IsNullOrEmpty(rawId)) continue;
-                    ClassifyInventoryItem(
-                        rawId.Trim(),
-                        ref foundHoe,
-                        ref foundWaterer,
-                        ref foundBottle,
-                        ref foundSeed,
-                        ref foundTaro,
-                        ref foundCoconut,
-                        ref foundStew);
+                    if (!string.IsNullOrEmpty(rawId)) ClassifyInventoryItem(rawId.Trim(), ref flags);
                 }
             }
-
-            return FinalizeInventoryEvaluation(
-                foundHoe,
-                foundWaterer,
-                foundBottle,
-                foundSeed,
-                foundTaro,
-                foundCoconut,
-                foundStew);
+            return FinalizeInventoryEvaluation(in flags);
         }
 
         /// <summary>
@@ -666,56 +578,12 @@ namespace FarmBeware.Logic.Quests
             }
         }
 
-        private static bool IsHoeMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdHoe, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Tool_Hoe", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Hoe", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsPlantWatererMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdPlantWaterer, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Tool_PlantWaterer", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Plant Waterer", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsWaterBottleMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdWaterBottle, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Food_BottleOfWater", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "food_bottleofwater", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Bottle of Water", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Water Bottle", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsSweetPotatoSeedMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdSweetPotatoSeed, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Seed_SweetPotato", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "seed_sweetpotato", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Sweet Potato Seed", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsTaroMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdTaro, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Crop_Taro", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Taro", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsCoconutMatch(string id)
-        {
-            if (string.IsNullOrEmpty(id)) return false;
-            return string.Equals(id, ItemIdCoconut, StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Mat_Coconut", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(id, "Coconut", StringComparison.OrdinalIgnoreCase);
-        }
+        private static bool IsHoeMatch(string id) => MatchesAny(id, HoeAliases);
+        private static bool IsPlantWatererMatch(string id) => MatchesAny(id, PlantWatererAliases);
+        private static bool IsWaterBottleMatch(string id) => MatchesAny(id, WaterBottleAliases);
+        private static bool IsSweetPotatoSeedMatch(string id) => MatchesAny(id, SweetPotatoSeedAliases);
+        private static bool IsTaroMatch(string id) => MatchesAny(id, TaroAliases);
+        private static bool IsCoconutMatch(string id) => MatchesAny(id, CoconutAliases);
 
         private static bool IsStewMatch(string id)
         {

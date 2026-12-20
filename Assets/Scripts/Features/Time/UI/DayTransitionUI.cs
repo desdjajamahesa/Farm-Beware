@@ -190,66 +190,42 @@ public partial class DayTransitionUI : MonoBehaviour
     private void SubscribeTimeEvents()
     {
         TimeManager currentLegacy = TimeManager.Instance;
-        if (!ReferenceEquals(_subscribedLegacyTimeManager, currentLegacy))
-        {
-            if (_subscribedLegacyTimeManager != null)
-            {
-                _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
-                _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
-            }
-            _subscribedLegacyTimeManager = currentLegacy;
-            if (_subscribedLegacyTimeManager != null)
-            {
-                _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
-                _subscribedLegacyTimeManager.OnDayChanged += HandleDayChanged;
-                _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
-                _subscribedLegacyTimeManager.OnPhaseChanged += HandlePhaseChanged;
-                if (_subscribedTimeManager == null)
-                {
-                    lastPlayedDay = -1;
-                    lastPlayedPhase = (TimeManager.DayPhase)(-1);
-                    lastTransitionFrame = -1;
-                    lastPlayedRealTime = -999f;
-                }
-            }
-        }
-        else if (_subscribedLegacyTimeManager != null)
+        bool legacyChanged = !ReferenceEquals(_subscribedLegacyTimeManager, currentLegacy);
+        if (_subscribedLegacyTimeManager != null)
         {
             _subscribedLegacyTimeManager.OnDayChanged -= HandleDayChanged;
-            _subscribedLegacyTimeManager.OnDayChanged += HandleDayChanged;
             _subscribedLegacyTimeManager.OnPhaseChanged -= HandlePhaseChanged;
+        }
+        _subscribedLegacyTimeManager = currentLegacy;
+        if (_subscribedLegacyTimeManager != null)
+        {
+            _subscribedLegacyTimeManager.OnDayChanged += HandleDayChanged;
             _subscribedLegacyTimeManager.OnPhaseChanged += HandlePhaseChanged;
+            if (legacyChanged && _subscribedTimeManager == null) ResetDebounceState();
         }
 
         DayNightTimeManager currentDnt = DayNightTimeManager.HasInstance ? DayNightTimeManager.Instance : FindFirstObjectByType<DayNightTimeManager>(FindObjectsInactive.Include);
-        if (!ReferenceEquals(_subscribedTimeManager, currentDnt))
-        {
-            if (_subscribedTimeManager != null)
-            {
-                _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
-                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
-            }
-            _subscribedTimeManager = currentDnt;
-            if (_subscribedTimeManager != null)
-            {
-                _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
-                _subscribedTimeManager.OnTimePhaseChanged += HandleTimePhaseChanged;
-                _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
-                _subscribedTimeManager.OnDayChanged += HandleDayChanged;
-
-                lastPlayedDay = -1;
-                lastPlayedPhase = (TimeManager.DayPhase)(-1);
-                lastTransitionFrame = -1;
-                lastPlayedRealTime = -999f;
-            }
-        }
-        else if (_subscribedTimeManager != null)
+        bool dntChanged = !ReferenceEquals(_subscribedTimeManager, currentDnt);
+        if (_subscribedTimeManager != null)
         {
             _subscribedTimeManager.OnTimePhaseChanged -= HandleTimePhaseChanged;
-            _subscribedTimeManager.OnTimePhaseChanged += HandleTimePhaseChanged;
             _subscribedTimeManager.OnDayChanged -= HandleDayChanged;
-            _subscribedTimeManager.OnDayChanged += HandleDayChanged;
         }
+        _subscribedTimeManager = currentDnt;
+        if (_subscribedTimeManager != null)
+        {
+            _subscribedTimeManager.OnTimePhaseChanged += HandleTimePhaseChanged;
+            _subscribedTimeManager.OnDayChanged += HandleDayChanged;
+            if (dntChanged) ResetDebounceState();
+        }
+    }
+
+    private void ResetDebounceState()
+    {
+        lastPlayedDay = -1;
+        lastPlayedPhase = (TimeManager.DayPhase)(-1);
+        lastTransitionFrame = -1;
+        lastPlayedRealTime = -999f;
     }
 
     private void UnsubscribeTimeEvents()
@@ -326,40 +302,20 @@ public partial class DayTransitionUI : MonoBehaviour
         }
     }
 
-    private void HandlePhaseChanged(TimeManager.DayPhase phase)
-    {
-        if (phase == TimeManager.DayPhase.Night)
-        {
-            PlayNightTransition();
-        }
-        else if (phase == TimeManager.DayPhase.Day)
-        {
-            int d1 = DayNightTimeManager.Instance != null ? DayNightTimeManager.Instance.CurrentDay : 0;
-            int d2 = TimeManager.Instance != null ? TimeManager.Instance.currentDay : 0;
-            int currentDay = Mathf.Max(d1, d2);
-            if (currentDay > 0)
-            {
-                PlayDayTransition(currentDay);
-            }
-        }
-    }
+    private void HandlePhaseChanged(TimeManager.DayPhase phase) =>
+        TriggerForPhase(phase == TimeManager.DayPhase.Night, phase == TimeManager.DayPhase.Day);
 
-    private void HandleTimePhaseChanged(EnvironmentPhase phase)
+    private void HandleTimePhaseChanged(EnvironmentPhase phase) =>
+        TriggerForPhase(phase == EnvironmentPhase.Night, phase == EnvironmentPhase.Day || phase == EnvironmentPhase.Dawn);
+
+    private void TriggerForPhase(bool isNight, bool isDay)
     {
-        if (phase == EnvironmentPhase.Night)
-        {
-            PlayNightTransition();
-        }
-        else if (phase == EnvironmentPhase.Day || phase == EnvironmentPhase.Dawn)
-        {
-            int d1 = DayNightTimeManager.Instance != null ? DayNightTimeManager.Instance.CurrentDay : 0;
-            int d2 = TimeManager.Instance != null ? TimeManager.Instance.currentDay : 0;
-            int currentDay = Mathf.Max(d1, d2);
-            if (currentDay > 0)
-            {
-                PlayDayTransition(currentDay);
-            }
-        }
+        if (isNight) { PlayNightTransition(); return; }
+        if (!isDay) return;
+        int d1 = DayNightTimeManager.Instance != null ? DayNightTimeManager.Instance.CurrentDay : 0;
+        int d2 = TimeManager.Instance != null ? TimeManager.Instance.currentDay : 0;
+        int currentDay = Mathf.Max(d1, d2);
+        if (currentDay > 0) PlayDayTransition(currentDay);
     }
 
     #endregion
@@ -435,113 +391,66 @@ public partial class DayTransitionUI : MonoBehaviour
         HideMotes();
     }
 
+    private static IPlayerContext ResolvePlayerContext()
+    {
+        var player = ServiceLocator.Resolve<IPlayerContext>();
+        if (player != null) return player;
+        foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (mb is IPlayerContext ctx) return ctx;
+        }
+        return null;
+    }
+
     private void LockPlayer()
     {
         UIModalHelper.AddPauseMenuBlock("DayTransition");
-
-        var player = ServiceLocator.Resolve<IPlayerContext>();
-        if (player == null)
-        {
-            foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            {
-                if (mb is IPlayerContext ctx)
-                {
-                    player = ctx;
-                    break;
-                }
-            }
-        }
-
-        if (player != null)
-        {
-            player.AddInputLock("DayTransition");
-        }
+        var player = ResolvePlayerContext();
+        if (player != null) player.AddInputLock("DayTransition");
     }
 
     private void UnlockPlayer()
     {
         UIModalHelper.RemovePauseMenuBlock("DayTransition");
-
-        var player = ServiceLocator.Resolve<IPlayerContext>();
-        if (player == null)
-        {
-            foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            {
-                if (mb is IPlayerContext ctx)
-                {
-                    player = ctx;
-                    break;
-                }
-            }
-        }
-
-        if (player != null)
-        {
-            player.RemoveInputLock("DayTransition");
-        }
+        var player = ResolvePlayerContext();
+        if (player != null) player.RemoveInputLock("DayTransition");
     }
 
     #endregion
 
     #region Public Transition Triggers
 
-    /// <summary>
-    /// Plays the AAA cinematic transition from Day to Night (Nightfall & Night Brawl awakening).
-    /// </summary>
-    public void PlayNightTransition()
-    {
-        if (Time.frameCount == lastTransitionFrame && lastPlayedPhase == TimeManager.DayPhase.Night)
-            return;
+    public void PlayNightTransition() => StartTransition(isNight: true, dayNumber: 0);
 
-        if (Time.unscaledTime - lastPlayedRealTime < 1.0f && lastPlayedPhase == TimeManager.DayPhase.Night)
-            return;
-
-        lastTransitionFrame = Time.frameCount;
-        lastPlayedPhase = TimeManager.DayPhase.Night;
-        lastPlayedRealTime = Time.unscaledTime;
-
-        DismissActiveStoryDialogue();
-        UIModalHelper.AddPauseMenuBlock("DayTransition");
-
-        EnsureUIHierarchy();
-        if (transitionCoroutine != null)
-            StopCoroutine(transitionCoroutine);
-
-        transitionCoroutine = StartCoroutine(CinematicTransitionRoutine(isNight: true, dayNumber: 0));
-    }
-
-    /// <summary>
-    /// Plays the AAA cinematic transition from Night to Day (Sunrise, dawn renewal, and homestead awakening).
-    /// </summary>
     public void PlayDayTransition(int dayNumber)
     {
-        if (dayNumber <= 0)
-            return;
+        if (dayNumber > 0) StartTransition(isNight: false, dayNumber: dayNumber);
+    }
 
-        if (Time.frameCount == lastTransitionFrame && lastPlayedPhase == TimeManager.DayPhase.Day && lastPlayedDay == dayNumber)
+    private void StartTransition(bool isNight, int dayNumber)
+    {
+        TimeManager.DayPhase targetPhase = isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
+        bool sameDay = isNight || lastPlayedDay == dayNumber;
+        if (sameDay && lastPlayedPhase == targetPhase &&
+            (Time.frameCount == lastTransitionFrame || Time.unscaledTime - lastPlayedRealTime < 1.0f))
+        {
             return;
-
-        if (Time.unscaledTime - lastPlayedRealTime < 1.0f && lastPlayedPhase == TimeManager.DayPhase.Day && lastPlayedDay == dayNumber)
-            return;
+        }
 
         lastTransitionFrame = Time.frameCount;
-        lastPlayedPhase = TimeManager.DayPhase.Day;
-        lastPlayedDay = dayNumber;
+        lastPlayedPhase = targetPhase;
+        if (!isNight) lastPlayedDay = dayNumber;
         lastPlayedRealTime = Time.unscaledTime;
 
         DismissActiveStoryDialogue();
         UIModalHelper.AddPauseMenuBlock("DayTransition");
-
         EnsureUIHierarchy();
-        if (transitionCoroutine != null)
-            StopCoroutine(transitionCoroutine);
-
-        if (ServiceLocator.TryResolve<IFadeService>(out var fadeService) && fadeService != null)
+        if (transitionCoroutine != null) StopCoroutine(transitionCoroutine);
+        if (!isNight && ServiceLocator.TryResolve<IFadeService>(out var fadeService) && fadeService != null)
         {
             fadeService.FadeOut(0.6f);
         }
-
-        transitionCoroutine = StartCoroutine(CinematicTransitionRoutine(isNight: false, dayNumber: dayNumber));
+        transitionCoroutine = StartCoroutine(CinematicTransitionRoutine(isNight, dayNumber));
     }
 
     private void DismissActiveStoryDialogue()
@@ -589,127 +498,40 @@ public partial class DayTransitionUI : MonoBehaviour
 
         try
         {
-            Color accentColor;
-            Color flareColor;
-            Color vignetteTargetColor;
-            Color veilColor;
-            Color innerGlowColor;
-
+            Color accentColor, flareColor, vignetteTargetColor, veilColor, innerGlowColor;
+            if (iconText != null) iconText.text = "";
             if (isNight)
             {
-                if (iconText != null) iconText.text = "";
-
-                if (celestialMedallionImage != null)
-                {
-                    celestialMedallionImage.sprite = GetOrCreateBloodMoonCrestSprite();
-                    celestialMedallionImage.color = new Color(1.0f, 0.34f, 0.36f, 1.0f);
-                }
-                if (celestialHaloImage != null)
-                {
-                    celestialHaloImage.color = new Color(0.95f, 0.22f, 0.28f, 0.55f);
-                }
-
-                if (categoryTagText != null)
-                {
-                    categoryTagText.text = "BLOOD MOON ECLIPSE   •   NOCTURNAL SIEGE";
-                    categoryTagText.color = new Color(1.0f, 0.52f, 0.52f, 0.92f);
-                }
-
-                if (titleText != null)
-                {
-                    titleText.text = "NIGHTFALL";
-                    titleText.color = new Color(1.0f, 0.90f, 0.90f, 1.0f);
-                    titleText.characterSpacing = 7f;
-                }
-
-                if (subtitleText != null)
-                {
-                    subtitleText.text = "Ravenous shadows converge upon the homestead. Wield your arms and survive until dawn.";
-                    subtitleText.color = new Color(0.92f, 0.74f, 0.76f, 0.95f);
-                }
-
-                if (statusPillText != null)
-                {
-                    statusPillText.text =
-                        "<color=#FF5252>•</color>  <b>STANCE: COMBAT BRAWL</b>     <color=#5A3A42>|</color>     " +
-                        "<color=#FFB74D>•</color>  <b>FARM TOOLS LOCKED</b>     <color=#5A3A42>|</color>     " +
-                        "<color=#FF8A80>•</color>  <b>DEFEND THE BARRICADES</b>";
-                    statusPillText.color = new Color(0.96f, 0.86f, 0.88f, 1.0f);
-                }
-
-                if (statusPillBg != null)
-                {
-                    statusPillBg.color = new Color(0.18f, 0.03f, 0.05f, 0.82f);
-                }
-
+                if (celestialMedallionImage != null) { celestialMedallionImage.sprite = GetOrCreateBloodMoonCrestSprite(); celestialMedallionImage.color = new Color(1.0f, 0.34f, 0.36f, 1.0f); }
+                if (celestialHaloImage != null) celestialHaloImage.color = new Color(0.95f, 0.22f, 0.28f, 0.55f);
+                if (categoryTagText != null) { categoryTagText.text = "BLOOD MOON ECLIPSE   •   NOCTURNAL SIEGE"; categoryTagText.color = new Color(1.0f, 0.52f, 0.52f, 0.92f); }
+                if (titleText != null) { titleText.text = "NIGHTFALL"; titleText.color = new Color(1.0f, 0.90f, 0.90f, 1.0f); titleText.characterSpacing = 7f; }
+                if (subtitleText != null) { subtitleText.text = "Ravenous shadows converge upon the homestead. Wield your arms and survive until dawn."; subtitleText.color = new Color(0.92f, 0.74f, 0.76f, 0.95f); }
+                if (statusPillText != null) { statusPillText.text = "<color=#FF5252>•</color>  <b>STANCE: COMBAT BRAWL</b>     <color=#5A3A42>|</color>     <color=#FFB74D>•</color>  <b>FARM TOOLS LOCKED</b>     <color=#5A3A42>|</color>     <color=#FF8A80>•</color>  <b>DEFEND THE BARRICADES</b>"; statusPillText.color = new Color(0.96f, 0.86f, 0.88f, 1.0f); }
+                if (statusPillBg != null) statusPillBg.color = new Color(0.18f, 0.03f, 0.05f, 0.82f);
                 accentColor = new Color(0.96f, 0.24f, 0.28f, 0.90f);
                 flareColor = new Color(1.0f, 0.24f, 0.28f, 0.78f);
                 vignetteTargetColor = new Color(0.28f, 0.01f, 0.04f, 0.52f);
                 veilColor = new Color(0.06f, 0.015f, 0.025f, 0.92f);
                 innerGlowColor = new Color(0.55f, 0.06f, 0.10f, 0.34f);
-
                 PlaySound(isNight: true);
-                if (Application.isPlaying)
-                {
-                    cameraShakeCoroutine = StartCoroutine(RoutineCameraMicroShake(0.22f, 0.055f));
-                }
+                if (Application.isPlaying) cameraShakeCoroutine = StartCoroutine(RoutineCameraMicroShake(0.22f, 0.055f));
             }
             else
             {
                 int safeDay = Mathf.Max(1, dayNumber);
-                string roman = ToRomanNumeral(safeDay);
-
-                if (iconText != null) iconText.text = "";
-
-                if (celestialMedallionImage != null)
-                {
-                    celestialMedallionImage.sprite = GetOrCreateSunCrestSprite();
-                    celestialMedallionImage.color = new Color(1.0f, 0.86f, 0.36f, 1.0f);
-                }
-                if (celestialHaloImage != null)
-                {
-                    celestialHaloImage.color = new Color(1.0f, 0.82f, 0.30f, 0.55f);
-                }
-
-                if (categoryTagText != null)
-                {
-                    categoryTagText.text = $"CHAPTER  {roman}   •   DAWN OF THE HOMESTEAD";
-                    categoryTagText.color = new Color(1.0f, 0.84f, 0.42f, 0.92f);
-                }
-
-                if (titleText != null)
-                {
-                    titleText.text = $"DAY {safeDay}";
-                    titleText.color = new Color(1.0f, 0.96f, 0.84f, 1.0f);
-                    titleText.characterSpacing = 7f;
-                }
-
-                if (subtitleText != null)
-                {
-                    subtitleText.text = "A golden dawn breaks over the fertile soil. Tend your crops and prepare before dusk.";
-                    subtitleText.color = new Color(0.94f, 0.89f, 0.76f, 0.95f);
-                }
-
-                if (statusPillText != null)
-                {
-                    statusPillText.text =
-                        "<color=#FFD54F>•</color>  <b>STANCE: AGRICULTURAL</b>     <color=#4A5568>|</color>     " +
-                        "<color=#66BB6A>•</color>  <b>CROPS GROWING</b>     <color=#4A5568>|</color>     " +
-                        "<color=#4FC3F7>•</color>  <b>WELL & MARKET OPEN</b>";
-                    statusPillText.color = new Color(0.96f, 0.94f, 0.86f, 1.0f);
-                }
-
-                if (statusPillBg != null)
-                {
-                    statusPillBg.color = new Color(0.08f, 0.11f, 0.16f, 0.82f);
-                }
-
+                if (celestialMedallionImage != null) { celestialMedallionImage.sprite = GetOrCreateSunCrestSprite(); celestialMedallionImage.color = new Color(1.0f, 0.86f, 0.36f, 1.0f); }
+                if (celestialHaloImage != null) celestialHaloImage.color = new Color(1.0f, 0.82f, 0.30f, 0.55f);
+                if (categoryTagText != null) { categoryTagText.text = $"CHAPTER  {ToRomanNumeral(safeDay)}   •   DAWN OF THE HOMESTEAD"; categoryTagText.color = new Color(1.0f, 0.84f, 0.42f, 0.92f); }
+                if (titleText != null) { titleText.text = $"DAY {safeDay}"; titleText.color = new Color(1.0f, 0.96f, 0.84f, 1.0f); titleText.characterSpacing = 7f; }
+                if (subtitleText != null) { subtitleText.text = "A golden dawn breaks over the fertile soil. Tend your crops and prepare before dusk."; subtitleText.color = new Color(0.94f, 0.89f, 0.76f, 0.95f); }
+                if (statusPillText != null) { statusPillText.text = "<color=#FFD54F>•</color>  <b>STANCE: AGRICULTURAL</b>     <color=#4A5568>|</color>     <color=#66BB6A>•</color>  <b>CROPS GROWING</b>     <color=#4A5568>|</color>     <color=#4FC3F7>•</color>  <b>WELL & MARKET OPEN</b>"; statusPillText.color = new Color(0.96f, 0.94f, 0.86f, 1.0f); }
+                if (statusPillBg != null) statusPillBg.color = new Color(0.08f, 0.11f, 0.16f, 0.82f);
                 accentColor = new Color(0.98f, 0.78f, 0.28f, 0.90f);
                 flareColor = new Color(1.0f, 0.86f, 0.38f, 0.75f);
                 vignetteTargetColor = new Color(0.85f, 0.65f, 0.20f, 0.24f);
                 veilColor = new Color(0.035f, 0.05f, 0.085f, 0.90f);
                 innerGlowColor = new Color(0.55f, 0.38f, 0.08f, 0.30f);
-
                 PlaySound(isNight: false);
             }
 
@@ -890,7 +712,7 @@ public partial class DayTransitionUI : MonoBehaviour
 
     private IEnumerator RoutineCameraMicroShake(float duration, float magnitude)
     {
-        Camera cam = Camera.main;
+        Camera cam = CameraCacheUtility.Main;
         if (cam == null) yield break;
 
         Vector3 originalPos = cam.transform.localPosition;

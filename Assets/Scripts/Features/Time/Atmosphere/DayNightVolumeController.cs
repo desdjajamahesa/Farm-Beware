@@ -130,6 +130,12 @@ namespace FeaturesTime.Atmosphere
 
         private static DayNightVolumeController _instance;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
         public static DayNightVolumeController Instance
         {
             get
@@ -373,6 +379,13 @@ namespace FeaturesTime.Atmosphere
 
         #region Profile & Overrides Caching (Zero GC & Profile Safety)
 
+        private T GetOrAddOverride<T>() where T : VolumeComponent
+        {
+            if (!_runtimeProfile.TryGet(out T comp)) comp = _runtimeProfile.Add<T>(true);
+            comp.active = true;
+            return comp;
+        }
+
         private void CacheOverrides()
         {
             if (baseVolume == null)
@@ -384,7 +397,7 @@ namespace FeaturesTime.Atmosphere
 
             if (baseVolume == null)
             {
-                Debug.LogWarning("[DayNightVolumeController] Tidak ada komponen Volume yang ditemukan untuk dikontrol.");
+                Debug.LogWarning("[DayNightVolumeController] No Volume component found to control.");
                 return;
             }
 
@@ -392,77 +405,33 @@ namespace FeaturesTime.Atmosphere
             _runtimeProfile = baseVolume.profile;
             if (_runtimeProfile == null)
             {
-                Debug.LogWarning("[DayNightVolumeController] Volume tidak memiliki profile yang valid.");
+                Debug.LogWarning("[DayNightVolumeController] Volume does not have a valid profile.");
                 return;
             }
 
-            // 1. Tonemapping (ACES)
-            if (!_runtimeProfile.TryGet(out _tonemapping))
-            {
-                _tonemapping = _runtimeProfile.Add<Tonemapping>(true);
-            }
-            _tonemapping.active = true;
+            _tonemapping = GetOrAddOverride<Tonemapping>();
             _tonemapping.mode.overrideState = true;
             _tonemapping.mode.value = TonemappingMode.ACES;
 
-            // 2. Bloom
-            if (!_runtimeProfile.TryGet(out _bloom))
-            {
-                _bloom = _runtimeProfile.Add<Bloom>(true);
-            }
-            _bloom.active = true;
-            _bloom.threshold.overrideState = true;
-            _bloom.intensity.overrideState = true;
-            _bloom.scatter.overrideState = true;
+            _bloom = GetOrAddOverride<Bloom>();
+            _bloom.threshold.overrideState = _bloom.intensity.overrideState = _bloom.scatter.overrideState = true;
 
-            // 3. Color Adjustments
-            if (!_runtimeProfile.TryGet(out _colorAdjustments))
-            {
-                _colorAdjustments = _runtimeProfile.Add<ColorAdjustments>(true);
-            }
-            _colorAdjustments.active = true;
-            _colorAdjustments.postExposure.overrideState = true;
-            _colorAdjustments.contrast.overrideState = true;
-            _colorAdjustments.saturation.overrideState = true;
-            _colorAdjustments.colorFilter.overrideState = true;
+            _colorAdjustments = GetOrAddOverride<ColorAdjustments>();
+            _colorAdjustments.postExposure.overrideState = _colorAdjustments.contrast.overrideState =
+                _colorAdjustments.saturation.overrideState = _colorAdjustments.colorFilter.overrideState = true;
 
-            // 4. White Balance
-            if (!_runtimeProfile.TryGet(out _whiteBalance))
-            {
-                _whiteBalance = _runtimeProfile.Add<WhiteBalance>(true);
-            }
-            _whiteBalance.active = true;
-            _whiteBalance.temperature.overrideState = true;
-            _whiteBalance.tint.overrideState = true;
+            _whiteBalance = GetOrAddOverride<WhiteBalance>();
+            _whiteBalance.temperature.overrideState = _whiteBalance.tint.overrideState = true;
 
-            // 5. Vignette
-            if (!_runtimeProfile.TryGet(out _vignette))
-            {
-                _vignette = _runtimeProfile.Add<Vignette>(true);
-            }
-            _vignette.active = true;
-            _vignette.intensity.overrideState = true;
-            _vignette.smoothness.overrideState = true;
-            _vignette.color.overrideState = true;
+            _vignette = GetOrAddOverride<Vignette>();
+            _vignette.intensity.overrideState = _vignette.smoothness.overrideState = _vignette.color.overrideState = true;
 
-            // 6. Chromatic Aberration (Combat Juice / Tactile Impulse)
-            if (!_runtimeProfile.TryGet(out _chromaticAberration))
-            {
-                _chromaticAberration = _runtimeProfile.Add<ChromaticAberration>(true);
-            }
-            _chromaticAberration.active = true;
+            _chromaticAberration = GetOrAddOverride<ChromaticAberration>();
             _chromaticAberration.intensity.overrideState = true;
-            _chromaticAberration.intensity.value = 0f; // Always keep baseline at 0 for isometric view stability
+            _chromaticAberration.intensity.value = 0f;
 
-            // 7. Lift Gamma Gain (Shadows Midtones Highlights)
-            if (!_runtimeProfile.TryGet(out _liftGammaGain))
-            {
-                _liftGammaGain = _runtimeProfile.Add<LiftGammaGain>(true);
-            }
-            _liftGammaGain.active = true;
-            _liftGammaGain.lift.overrideState = true;
-            _liftGammaGain.gamma.overrideState = true;
-            _liftGammaGain.gain.overrideState = true;
+            _liftGammaGain = GetOrAddOverride<LiftGammaGain>();
+            _liftGammaGain.lift.overrideState = _liftGammaGain.gamma.overrideState = _liftGammaGain.gain.overrideState = true;
         }
 
         private void ValidatePresetsIntegrity()
@@ -508,39 +477,42 @@ namespace FeaturesTime.Atmosphere
             }
         }
 
+        private VolumePhaseSettings CaptureCurrentSettings(in VolumePhaseSettings fallback) => new VolumePhaseSettings
+        {
+            tonemappingMode = _tonemapping != null ? _tonemapping.mode.value : fallback.tonemappingMode,
+            bloomThreshold = _bloom != null ? _bloom.threshold.value : fallback.bloomThreshold,
+            bloomIntensity = _bloom != null ? _bloom.intensity.value : fallback.bloomIntensity,
+            bloomScatter = _bloom != null ? _bloom.scatter.value : fallback.bloomScatter,
+            postExposure = _colorAdjustments != null ? _colorAdjustments.postExposure.value : fallback.postExposure,
+            contrast = _colorAdjustments != null ? _colorAdjustments.contrast.value : fallback.contrast,
+            saturation = _colorAdjustments != null ? _colorAdjustments.saturation.value : fallback.saturation,
+            colorFilter = _colorAdjustments != null ? _colorAdjustments.colorFilter.value : fallback.colorFilter,
+            temperature = _whiteBalance != null ? _whiteBalance.temperature.value : fallback.temperature,
+            tint = _whiteBalance != null ? _whiteBalance.tint.value : fallback.tint,
+            vignetteIntensity = _vignette != null ? _vignette.intensity.value : fallback.vignetteIntensity,
+            vignetteSmoothness = _vignette != null ? _vignette.smoothness.value : fallback.vignetteSmoothness,
+            vignetteColor = _vignette != null ? _vignette.color.value : fallback.vignetteColor,
+            lift = _liftGammaGain != null ? _liftGammaGain.lift.value : fallback.lift,
+            gamma = _liftGammaGain != null ? _liftGammaGain.gamma.value : fallback.gamma,
+            gain = _liftGammaGain != null ? _liftGammaGain.gain.value : fallback.gain
+        };
+
+        private void ApplySettings(in VolumePhaseSettings s)
+        {
+            if (_tonemapping != null) _tonemapping.mode.value = s.tonemappingMode;
+            if (_bloom != null) { _bloom.threshold.value = s.bloomThreshold; _bloom.intensity.value = s.bloomIntensity; _bloom.scatter.value = s.bloomScatter; }
+            if (_colorAdjustments != null) { _colorAdjustments.postExposure.value = s.postExposure; _colorAdjustments.contrast.value = s.contrast; _colorAdjustments.saturation.value = s.saturation; _colorAdjustments.colorFilter.value = s.colorFilter; }
+            if (_whiteBalance != null) { _whiteBalance.temperature.value = s.temperature; _whiteBalance.tint.value = s.tint; }
+            if (_vignette != null) { _vignette.intensity.value = s.vignetteIntensity; _vignette.smoothness.value = s.vignetteSmoothness; _vignette.color.value = s.vignetteColor; }
+            if (_liftGammaGain != null) { _liftGammaGain.lift.value = s.lift; _liftGammaGain.gamma.value = s.gamma; _liftGammaGain.gain.value = s.gain; }
+        }
+
         private IEnumerator TransitionToPhaseRoutine(EnvironmentPhase targetPhase)
         {
             isTransitioning = true;
             currentActivePhase = targetPhase;
             VolumePhaseSettings target = GetSettingsForPhase(targetPhase);
-
-            // Ensure TonemappingMode.ACES is active
-            if (_tonemapping != null)
-            {
-                _tonemapping.mode.value = target.tonemappingMode;
-            }
-
-            // Capture initial values (stack value types - zero GC heap allocation)
-            float startBloomThreshold = _bloom != null ? _bloom.threshold.value : target.bloomThreshold;
-            float startBloomIntensity = _bloom != null ? _bloom.intensity.value : target.bloomIntensity;
-            float startBloomScatter = _bloom != null ? _bloom.scatter.value : target.bloomScatter;
-
-            float startExposure = _colorAdjustments != null ? _colorAdjustments.postExposure.value : target.postExposure;
-            float startContrast = _colorAdjustments != null ? _colorAdjustments.contrast.value : target.contrast;
-            float startSaturation = _colorAdjustments != null ? _colorAdjustments.saturation.value : target.saturation;
-            Color startColorFilter = _colorAdjustments != null ? _colorAdjustments.colorFilter.value : target.colorFilter;
-
-            float startTemperature = _whiteBalance != null ? _whiteBalance.temperature.value : target.temperature;
-            float startTint = _whiteBalance != null ? _whiteBalance.tint.value : target.tint;
-
-            float startVigIntensity = _vignette != null ? _vignette.intensity.value : target.vignetteIntensity;
-            float startVigSmoothness = _vignette != null ? _vignette.smoothness.value : target.vignetteSmoothness;
-            Color startVigColor = _vignette != null ? _vignette.color.value : target.vignetteColor;
-
-            Vector4 startLift = _liftGammaGain != null ? _liftGammaGain.lift.value : target.lift;
-            Vector4 startGamma = _liftGammaGain != null ? _liftGammaGain.gamma.value : target.gamma;
-            Vector4 startGain = _liftGammaGain != null ? _liftGammaGain.gain.value : target.gain;
-
+            VolumePhaseSettings start = CaptureCurrentSettings(in target);
             float startNightWeight = nightVolume != null ? nightVolume.weight : 0f;
             float targetNightWeight = (targetPhase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
 
@@ -549,58 +521,34 @@ namespace FeaturesTime.Atmosphere
             {
                 elapsed += Time.deltaTime;
                 float progress = Mathf.Clamp01(elapsed / transitionDuration);
-
-                // Organic curve: custom AnimationCurve or Mathf.SmoothStep fallback
                 float blend = (transitionCurve != null && transitionCurve.length > 1)
                     ? transitionCurve.Evaluate(progress)
                     : Mathf.SmoothStep(0f, 1f, progress);
 
-                if (nightVolume != null)
+                if (nightVolume != null) nightVolume.weight = Mathf.Lerp(startNightWeight, targetNightWeight, blend);
+                ApplySettings(new VolumePhaseSettings
                 {
-                    nightVolume.weight = Mathf.Lerp(startNightWeight, targetNightWeight, blend);
-                }
-
-                if (_bloom != null)
-                {
-                    _bloom.threshold.value = Mathf.Lerp(startBloomThreshold, target.bloomThreshold, blend);
-                    _bloom.intensity.value = Mathf.Lerp(startBloomIntensity, target.bloomIntensity, blend);
-                    _bloom.scatter.value = Mathf.Lerp(startBloomScatter, target.bloomScatter, blend);
-                }
-
-                if (_colorAdjustments != null)
-                {
-                    _colorAdjustments.postExposure.value = Mathf.Lerp(startExposure, target.postExposure, blend);
-                    _colorAdjustments.contrast.value = Mathf.Lerp(startContrast, target.contrast, blend);
-                    _colorAdjustments.saturation.value = Mathf.Lerp(startSaturation, target.saturation, blend);
-                    _colorAdjustments.colorFilter.value = Color.Lerp(startColorFilter, target.colorFilter, blend);
-                }
-
-                if (_whiteBalance != null)
-                {
-                    _whiteBalance.temperature.value = Mathf.Lerp(startTemperature, target.temperature, blend);
-                    _whiteBalance.tint.value = Mathf.Lerp(startTint, target.tint, blend);
-                }
-
-                if (_vignette != null)
-                {
-                    _vignette.intensity.value = Mathf.Lerp(startVigIntensity, target.vignetteIntensity, blend);
-                    _vignette.smoothness.value = Mathf.Lerp(startVigSmoothness, target.vignetteSmoothness, blend);
-                    _vignette.color.value = Color.Lerp(startVigColor, target.vignetteColor, blend);
-                }
-
-                if (_liftGammaGain != null)
-                {
-                    _liftGammaGain.lift.value = Vector4.Lerp(startLift, target.lift, blend);
-                    _liftGammaGain.gamma.value = Vector4.Lerp(startGamma, target.gamma, blend);
-                    _liftGammaGain.gain.value = Vector4.Lerp(startGain, target.gain, blend);
-                }
-
+                    tonemappingMode = target.tonemappingMode,
+                    bloomThreshold = Mathf.Lerp(start.bloomThreshold, target.bloomThreshold, blend),
+                    bloomIntensity = Mathf.Lerp(start.bloomIntensity, target.bloomIntensity, blend),
+                    bloomScatter = Mathf.Lerp(start.bloomScatter, target.bloomScatter, blend),
+                    postExposure = Mathf.Lerp(start.postExposure, target.postExposure, blend),
+                    contrast = Mathf.Lerp(start.contrast, target.contrast, blend),
+                    saturation = Mathf.Lerp(start.saturation, target.saturation, blend),
+                    colorFilter = Color.Lerp(start.colorFilter, target.colorFilter, blend),
+                    temperature = Mathf.Lerp(start.temperature, target.temperature, blend),
+                    tint = Mathf.Lerp(start.tint, target.tint, blend),
+                    vignetteIntensity = Mathf.Lerp(start.vignetteIntensity, target.vignetteIntensity, blend),
+                    vignetteSmoothness = Mathf.Lerp(start.vignetteSmoothness, target.vignetteSmoothness, blend),
+                    vignetteColor = Color.Lerp(start.vignetteColor, target.vignetteColor, blend),
+                    lift = Vector4.Lerp(start.lift, target.lift, blend),
+                    gamma = Vector4.Lerp(start.gamma, target.gamma, blend),
+                    gain = Vector4.Lerp(start.gain, target.gain, blend)
+                });
                 yield return null;
             }
 
-            // Snap target values at end of transition
             ApplyPhaseSettingsInstant(targetPhase);
-
             _transitionCoroutine = null;
             isTransitioning = false;
         }
@@ -614,77 +562,15 @@ namespace FeaturesTime.Atmosphere
         /// </summary>
         public void ApplyPhaseSettingsInstant(EnvironmentPhase phase)
         {
-            if (_transitionCoroutine != null)
-            {
-                StopCoroutine(_transitionCoroutine);
-                _transitionCoroutine = null;
-                isTransitioning = false;
-            }
-
-            if (_impulseCoroutine != null)
-            {
-                StopCoroutine(_impulseCoroutine);
-                _impulseCoroutine = null;
-            }
-
-            if (_runtimeProfile == null)
-            {
-                ValidatePresetsIntegrity();
-                CacheOverrides();
-            }
+            if (_transitionCoroutine != null) { StopCoroutine(_transitionCoroutine); _transitionCoroutine = null; isTransitioning = false; }
+            if (_impulseCoroutine != null) { StopCoroutine(_impulseCoroutine); _impulseCoroutine = null; }
+            if (_runtimeProfile == null) { ValidatePresetsIntegrity(); CacheOverrides(); }
 
             currentActivePhase = phase;
+            if (nightVolume != null) nightVolume.weight = (phase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
             VolumePhaseSettings target = GetSettingsForPhase(phase);
-
-            if (nightVolume != null)
-            {
-                nightVolume.weight = (phase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
-            }
-
-            if (_tonemapping != null)
-            {
-                _tonemapping.mode.value = target.tonemappingMode;
-            }
-
-            if (_bloom != null)
-            {
-                _bloom.threshold.value = target.bloomThreshold;
-                _bloom.intensity.value = target.bloomIntensity;
-                _bloom.scatter.value = target.bloomScatter;
-            }
-
-            if (_colorAdjustments != null)
-            {
-                _colorAdjustments.postExposure.value = target.postExposure;
-                _colorAdjustments.contrast.value = target.contrast;
-                _colorAdjustments.saturation.value = target.saturation;
-                _colorAdjustments.colorFilter.value = target.colorFilter;
-            }
-
-            if (_whiteBalance != null)
-            {
-                _whiteBalance.temperature.value = target.temperature;
-                _whiteBalance.tint.value = target.tint;
-            }
-
-            if (_vignette != null)
-            {
-                _vignette.intensity.value = target.vignetteIntensity;
-                _vignette.smoothness.value = target.vignetteSmoothness;
-                _vignette.color.value = target.vignetteColor;
-            }
-
-            if (_chromaticAberration != null)
-            {
-                _chromaticAberration.intensity.value = 0f;
-            }
-
-            if (_liftGammaGain != null)
-            {
-                _liftGammaGain.lift.value = target.lift;
-                _liftGammaGain.gamma.value = target.gamma;
-                _liftGammaGain.gain.value = target.gain;
-            }
+            ApplySettings(in target);
+            if (_chromaticAberration != null) _chromaticAberration.intensity.value = 0f;
         }
 
         /// <summary>

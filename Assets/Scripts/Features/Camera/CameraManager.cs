@@ -86,7 +86,7 @@ namespace FeaturesCamera
 
             // Auto-resolve references if not wired in Inspector
             if (mainCamera == null)
-                mainCamera = Camera.main;
+                mainCamera = CameraCacheUtility.Main;
 
             if (isometricCameraController == null && mainCamera != null)
                 isometricCameraController = mainCamera.GetComponent<IsometricCameraController>();

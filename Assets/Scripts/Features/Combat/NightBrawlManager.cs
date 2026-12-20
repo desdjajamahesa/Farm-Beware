@@ -148,8 +148,7 @@ namespace FeaturesCombat
         {
             if (_instance != null && _instance != this)
             {
-                if (Application.isPlaying) Destroy(gameObject);
-                else DestroyImmediate(gameObject);
+                RuntimeUnityHelpers.SafeDestroy(gameObject);
                 return;
             }
             _instance = this;
@@ -1117,20 +1116,38 @@ namespace FeaturesCombat
 
             if (!cleanupRemaining) return;
 
+            ClearActiveAndSceneEnemies();
+        }
+
+        private void ClearActiveAndSceneEnemies()
+        {
             EnemyObjectPool pool = ResolveEnemyPool();
             for (int i = 0; i < activeEnemies.Count; i++)
             {
                 EnemyBase enemy = activeEnemies[i];
                 if (enemy == null) continue;
                 if (pool != null) pool.ReturnToPool(enemy);
-                else Destroy(enemy.gameObject);
+                else RuntimeUnityHelpers.SafeDestroy(enemy.gameObject);
             }
             activeEnemies.Clear();
 
             EnemyBase[] allEnemies = FindObjectsByType<EnemyBase>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < allEnemies.Length; i++)
             {
-                if (allEnemies[i] != null) Destroy(allEnemies[i].gameObject);
+                if (allEnemies[i] != null) RuntimeUnityHelpers.SafeDestroy(allEnemies[i].gameObject);
+            }
+        }
+
+        private static void EnsureCanvasManager<T>(Transform canvasTransform, string goName, T existing) where T : Component
+        {
+            if (existing == null)
+            {
+                var mgrObj = new GameObject(goName, typeof(T));
+                mgrObj.transform.SetParent(canvasTransform, false);
+            }
+            else if (existing.transform.parent != canvasTransform)
+            {
+                existing.transform.SetParent(canvasTransform, false);
             }
         }
 
@@ -1139,27 +1156,8 @@ namespace FeaturesCombat
             Canvas targetCanvas = CanvasHelper.ResolveMainUICanvas();
             if (targetCanvas == null) return;
 
-            UI.EnemyHealthBarManager enemyHpBar = ResolveEnemyHealthBarManager();
-            if (enemyHpBar == null)
-            {
-                var mgrObj = new GameObject("EnemyHealthBarManager", typeof(UI.EnemyHealthBarManager));
-                mgrObj.transform.SetParent(targetCanvas.transform, false);
-            }
-            else if (enemyHpBar.transform.parent != targetCanvas.transform)
-            {
-                enemyHpBar.transform.SetParent(targetCanvas.transform, false);
-            }
-
-            UI.BossHealthBarManager bossHpBar = ResolveBossHealthBarManager();
-            if (bossHpBar == null)
-            {
-                var bossMgrObj = new GameObject("BossHealthBarManager", typeof(UI.BossHealthBarManager));
-                bossMgrObj.transform.SetParent(targetCanvas.transform, false);
-            }
-            else if (bossHpBar.transform.parent != targetCanvas.transform)
-            {
-                bossHpBar.transform.SetParent(targetCanvas.transform, false);
-            }
+            EnsureCanvasManager(targetCanvas.transform, "EnemyHealthBarManager", ResolveEnemyHealthBarManager());
+            EnsureCanvasManager(targetCanvas.transform, "BossHealthBarManager", ResolveBossHealthBarManager());
         }
 
         private void EnsureWaveTrackerActive()

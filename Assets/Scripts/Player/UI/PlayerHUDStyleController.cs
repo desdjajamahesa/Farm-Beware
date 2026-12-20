@@ -4,6 +4,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesEconomy;
 
 namespace FarmBeware.Player.UI
@@ -211,16 +212,9 @@ namespace FarmBeware.Player.UI
                 return;
 
             RectTransform statsRT = statsTr as RectTransform;
-            if (statsRT != null)
-            {
-                statsRT.anchorMin = new Vector2(0f, 1f);
-                statsRT.anchorMax = new Vector2(0f, 1f);
-                statsRT.pivot = new Vector2(0f, 1f);
-                statsRT.anchoredPosition = new Vector2(20f, -20f);
-                statsRT.sizeDelta = new Vector2(384f, 154f);
-            }
+            ProceduralUIFactory.SetAnchoredRect(statsRT, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -20f), new Vector2(384f, 154f));
 
-            ApplyOakPanelChrome(statsTr.gameObject, ProceduralUIAssetCache.GetBeveledPanelSprite(), PanelBgColor, GoldOutlineColor);
+            ApplyOakPanelChrome(statsTr.gameObject, PanelBgColor, GoldOutlineColor);
             BuildHeaderStrip(statsTr);
 
             RestyleVitalBar(statsTr.Find("HUD_HealthBar"), new Vector2(14f, -42f), new Vector2(356f, 26f),
@@ -232,15 +226,7 @@ namespace FarmBeware.Player.UI
             Transform vitalsRow = statsTr.Find("Vitals_Row");
             if (vitalsRow != null)
             {
-                RectTransform rowRT = vitalsRow as RectTransform;
-                if (rowRT != null)
-                {
-                    rowRT.anchorMin = new Vector2(0f, 1f);
-                    rowRT.anchorMax = new Vector2(0f, 1f);
-                    rowRT.pivot = new Vector2(0f, 1f);
-                    rowRT.anchoredPosition = new Vector2(14f, -102f);
-                    rowRT.sizeDelta = new Vector2(356f, 24f);
-                }
+                ProceduralUIFactory.SetAnchoredRect(vitalsRow as RectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -102f), new Vector2(356f, 24f));
 
                 RestyleVitalBar(vitalsRow.Find("HUD_ThirstBar"), new Vector2(0f, 0f), new Vector2(172f, 24f),
                     barWidth: 146f, barHeight: 20f, minFontSize: 11.5f,
@@ -255,143 +241,61 @@ namespace FarmBeware.Player.UI
 
         private void BuildHeaderStrip(Transform statsTransform)
         {
-            Transform existing = statsTransform.Find("HUD_HeaderStrip");
-            GameObject stripGO = existing != null
-                ? existing.gameObject
-                : new GameObject("HUD_HeaderStrip", typeof(RectTransform));
-            if (existing == null)
-                stripGO.transform.SetParent(statsTransform, false);
+            RectTransform stripRT = ProceduralUIFactory.EnsureChild<RectTransform>(statsTransform, "HUD_HeaderStrip");
+            stripRT.SetAsFirstSibling();
+            ProceduralUIFactory.SetAnchoredRect(stripRT, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -8f), new Vector2(356f, 26f));
+            BuildStanceBadge(stripRT);
+            BuildGoldBadge(stripRT);
+        }
 
-            stripGO.transform.SetAsFirstSibling();
-
-            RectTransform stripRT = stripGO.GetComponent<RectTransform>();
-            stripRT.anchorMin = new Vector2(0f, 1f);
-            stripRT.anchorMax = new Vector2(0f, 1f);
-            stripRT.pivot = new Vector2(0f, 1f);
-            stripRT.anchoredPosition = new Vector2(14f, -8f);
-            stripRT.sizeDelta = new Vector2(356f, 26f);
-
-            BuildStanceBadge(stripGO.transform);
-            BuildGoldBadge(stripGO.transform);
+        private static void ApplySlotChrome(Image img, Color? color = null)
+        {
+            Sprite slotSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
+            if (slotSprite != null)
+            {
+                img.sprite = slotSprite;
+                img.type = Image.Type.Sliced;
+            }
+            if (color.HasValue) img.color = color.Value;
+            img.raycastTarget = false;
         }
 
         private void BuildStanceBadge(Transform stripTransform)
         {
-            Transform existing = stripTransform.Find("StanceBadge");
-            GameObject badgeGO = existing != null
-                ? existing.gameObject
-                : new GameObject("StanceBadge", typeof(RectTransform));
-            if (existing == null)
-                badgeGO.transform.SetParent(stripTransform, false);
+            _stanceBg = ProceduralUIFactory.EnsureChild<Image>(stripTransform, "StanceBadge");
+            ProceduralUIFactory.SetAnchoredRect(_stanceBg.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(194f, 24f));
+            ApplySlotChrome(_stanceBg);
 
-            RectTransform badgeRT = badgeGO.GetComponent<RectTransform>();
-            badgeRT.anchorMin = new Vector2(0f, 0.5f);
-            badgeRT.anchorMax = new Vector2(0f, 0.5f);
-            badgeRT.pivot = new Vector2(0f, 0.5f);
-            badgeRT.anchoredPosition = Vector2.zero;
-            badgeRT.sizeDelta = new Vector2(194f, 24f);
-
-            _stanceBg = GetOrAddComponent<Image>(badgeGO);
-            Sprite slotSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
-            if (slotSprite != null)
-            {
-                _stanceBg.sprite = slotSprite;
-                _stanceBg.type = Image.Type.Sliced;
-            }
-            _stanceBg.raycastTarget = false;
-
-            _stanceOutline = GetOrAddComponent<Outline>(badgeGO);
+            _stanceOutline = GetOrAddComponent<Outline>(_stanceBg.gameObject);
             _stanceOutline.effectDistance = new Vector2(1.2f, -1.2f);
 
-            Transform labelTr = badgeGO.transform.Find("StanceText");
-            GameObject labelGO = labelTr != null
-                ? labelTr.gameObject
-                : new GameObject("StanceText", typeof(RectTransform));
-            if (labelTr == null)
-                labelGO.transform.SetParent(badgeGO.transform, false);
-
-            RectTransform labelRT = labelGO.GetComponent<RectTransform>();
-            labelRT.anchorMin = Vector2.zero;
-            labelRT.anchorMax = Vector2.one;
-            labelRT.offsetMin = new Vector2(6f, 0f);
-            labelRT.offsetMax = new Vector2(-6f, 0f);
-
-            _stanceText = GetOrAddComponent<TextMeshProUGUI>(labelGO);
-            _stanceText.fontSize = 11.5f;
-            _stanceText.fontStyle = FontStyles.Bold;
-            _stanceText.alignment = TextAlignmentOptions.Center;
-            _stanceText.raycastTarget = false;
+            TextMeshProUGUI stanceTmp = ProceduralUIFactory.EnsureChild<TextMeshProUGUI>(_stanceBg.transform, "StanceText");
+            _stanceText = stanceTmp;
+            ProceduralUIFactory.StretchFull(stanceTmp.rectTransform, new Vector2(6f, 0f), new Vector2(-6f, 0f));
+            ProceduralUIFactory.ConfigureLabel(stanceTmp, null, 11.5f, stanceTmp.color, TextAlignmentOptions.Center, FontStyles.Bold);
         }
 
         private void BuildGoldBadge(Transform stripTransform)
         {
-            Transform existing = stripTransform.Find("GoldBadge");
-            GameObject badgeGO = existing != null
-                ? existing.gameObject
-                : new GameObject("GoldBadge", typeof(RectTransform));
-            if (existing == null)
-                badgeGO.transform.SetParent(stripTransform, false);
+            Image bg = ProceduralUIFactory.EnsureChild<Image>(stripTransform, "GoldBadge");
+            ProceduralUIFactory.SetAnchoredRect(bg.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(146f, 24f));
+            ApplySlotChrome(bg, new Color(0.141f, 0.102f, 0.063f, 0.96f));
 
-            RectTransform badgeRT = badgeGO.GetComponent<RectTransform>();
-            badgeRT.anchorMin = new Vector2(1f, 0.5f);
-            badgeRT.anchorMax = new Vector2(1f, 0.5f);
-            badgeRT.pivot = new Vector2(1f, 0.5f);
-            badgeRT.anchoredPosition = Vector2.zero;
-            badgeRT.sizeDelta = new Vector2(146f, 24f);
-
-            Image bg = GetOrAddComponent<Image>(badgeGO);
-            Sprite slotSprite = ProceduralUIAssetCache.GetSlotFrameSprite();
-            if (slotSprite != null)
-            {
-                bg.sprite = slotSprite;
-                bg.type = Image.Type.Sliced;
-            }
-            bg.color = new Color(0.141f, 0.102f, 0.063f, 0.96f);
-            bg.raycastTarget = false;
-
-            Outline outline = GetOrAddComponent<Outline>(badgeGO);
+            Outline outline = GetOrAddComponent<Outline>(bg.gameObject);
             outline.effectColor = new Color(0.831f, 0.643f, 0.290f, 0.72f);
             outline.effectDistance = new Vector2(1.2f, -1.2f);
 
-            Transform iconTr = badgeGO.transform.Find("CoinIcon");
-            GameObject iconGO = iconTr != null
-                ? iconTr.gameObject
-                : new GameObject("CoinIcon", typeof(RectTransform));
-            if (iconTr == null)
-                iconGO.transform.SetParent(badgeGO.transform, false);
-
-            RectTransform iconRT = iconGO.GetComponent<RectTransform>();
-            iconRT.anchorMin = new Vector2(0f, 0.5f);
-            iconRT.anchorMax = new Vector2(0f, 0.5f);
-            iconRT.pivot = new Vector2(0f, 0.5f);
-            iconRT.anchoredPosition = new Vector2(8f, 0f);
-            iconRT.sizeDelta = new Vector2(16f, 16f);
-
-            Image iconImg = GetOrAddComponent<Image>(iconGO);
+            Image iconImg = ProceduralUIFactory.EnsureChild<Image>(bg.transform, "CoinIcon");
+            ProceduralUIFactory.SetAnchoredRect(iconImg.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(16f, 16f));
             iconImg.sprite = ProceduralUIAssetCache.GetCoinIconSprite();
             iconImg.color = Color.white;
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
 
-            Transform textTr = badgeGO.transform.Find("GoldText");
-            GameObject textGO = textTr != null
-                ? textTr.gameObject
-                : new GameObject("GoldText", typeof(RectTransform));
-            if (textTr == null)
-                textGO.transform.SetParent(badgeGO.transform, false);
-
-            RectTransform textRT = textGO.GetComponent<RectTransform>();
-            textRT.anchorMin = Vector2.zero;
-            textRT.anchorMax = Vector2.one;
-            textRT.offsetMin = new Vector2(28f, 0f);
-            textRT.offsetMax = new Vector2(-10f, 0f);
-
-            _goldText = GetOrAddComponent<TextMeshProUGUI>(textGO);
-            _goldText.fontSize = 13.5f;
-            _goldText.fontStyle = FontStyles.Bold;
-            _goldText.color = new Color(1f, 0.835f, 0.310f, 1f);
-            _goldText.alignment = TextAlignmentOptions.MidlineRight;
-            _goldText.raycastTarget = false;
+            TextMeshProUGUI goldTmp = ProceduralUIFactory.EnsureChild<TextMeshProUGUI>(bg.transform, "GoldText");
+            _goldText = goldTmp;
+            ProceduralUIFactory.StretchFull(goldTmp.rectTransform, new Vector2(28f, 0f), new Vector2(-10f, 0f));
+            ProceduralUIFactory.ConfigureLabel(goldTmp, null, 13.5f, new Color(1f, 0.835f, 0.310f, 1f), TextAlignmentOptions.MidlineRight, FontStyles.Bold);
         }
 
         private static void RestyleVitalBar(
@@ -407,22 +311,15 @@ namespace FarmBeware.Player.UI
             if (barRoot == null)
                 return;
 
-            RectTransform rootRT = barRoot as RectTransform;
-            if (rootRT != null)
-            {
-                rootRT.anchorMin = new Vector2(0f, 1f);
-                rootRT.anchorMax = new Vector2(0f, 1f);
-                rootRT.pivot = new Vector2(0f, 1f);
-                rootRT.anchoredPosition = anchoredPos;
-                rootRT.sizeDelta = rootSize;
-            }
+            ProceduralUIFactory.SetAnchoredRect(barRoot as RectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), anchoredPos, rootSize);
 
             if (replaceBadgeSprite != null)
             {
                 Transform iconBadge = barRoot.Find("Icon_Badge");
                 if (iconBadge != null)
                 {
-                    Image badgeImg = iconBadge.GetComponent<Image>() ?? iconBadge.GetComponentInChildren<Image>(true);
+                    if (!iconBadge.TryGetComponent<Image>(out var badgeImg))
+                        badgeImg = iconBadge.GetComponentInChildren<Image>(true);
                     if (badgeImg != null)
                     {
                         badgeImg.sprite = replaceBadgeSprite;
@@ -441,26 +338,16 @@ namespace FarmBeware.Player.UI
             if (containerRT != null)
                 containerRT.sizeDelta = new Vector2(barWidth, barHeight);
 
-            Sprite roundedSprite = ProceduralUIAssetCache.GetRoundedBarSprite();
             Transform bgTr = containerTr.Find("Background");
             if (bgTr != null)
             {
-                Image bgImg = bgTr.GetComponent<Image>();
-                if (bgImg != null)
-                {
-                    if (roundedSprite != null)
-                    {
-                        bgImg.sprite = roundedSprite;
-                        bgImg.type = Image.Type.Sliced;
-                    }
-                    bgImg.color = TrackBgColor;
-                }
-
+                if (bgTr.TryGetComponent<Image>(out var bgImg)) ProceduralUIFactory.ApplyRoundedBar(bgImg, TrackBgColor);
                 Outline trackOutline = GetOrAddComponent<Outline>(bgTr.gameObject);
                 trackOutline.effectColor = TrackBorderColor;
                 trackOutline.effectDistance = new Vector2(1f, -1f);
             }
 
+            Sprite roundedSprite = ProceduralUIAssetCache.GetRoundedBarSprite();
             ApplyRoundedFill(containerTr.Find("Ghost_Slider/Fill Area/Fill"), roundedSprite);
             ApplyRoundedFill(containerTr.Find("Fill Area/Fill"), roundedSprite);
             EnsureBarGlossOverlay(containerTr);
@@ -503,23 +390,10 @@ namespace FarmBeware.Player.UI
         private static void EnsureBarGlossOverlay(Transform containerTr)
         {
             Sprite glossSprite = ProceduralUIAssetCache.GetBarGlossOverlaySprite();
-            if (glossSprite == null)
-                return;
+            if (glossSprite == null) return;
 
-            Transform existing = containerTr.Find("GlossOverlay");
-            GameObject glossGO = existing != null
-                ? existing.gameObject
-                : new GameObject("GlossOverlay", typeof(RectTransform));
-            if (existing == null)
-                glossGO.transform.SetParent(containerTr, false);
-
-            RectTransform glossRT = glossGO.GetComponent<RectTransform>();
-            glossRT.anchorMin = Vector2.zero;
-            glossRT.anchorMax = Vector2.one;
-            glossRT.offsetMin = new Vector2(2f, 2f);
-            glossRT.offsetMax = new Vector2(-2f, -2f);
-
-            Image glossImg = GetOrAddComponent<Image>(glossGO);
+            Image glossImg = ProceduralUIFactory.EnsureChild<Image>(containerTr, "GlossOverlay");
+            ProceduralUIFactory.StretchFull(glossImg.rectTransform, new Vector2(2f, 2f), new Vector2(-2f, -2f));
             glossImg.sprite = glossSprite;
             glossImg.type = Image.Type.Sliced;
             glossImg.color = new Color(1f, 1f, 1f, 0.22f);
@@ -529,11 +403,8 @@ namespace FarmBeware.Player.UI
         private static void RepositionBuffBar(Transform canvasTransform)
         {
             Transform buffTr = canvasTransform.Find("HUD_BuffBar");
-            if (buffTr == null)
-                return;
-
-            RectTransform buffRT = buffTr as RectTransform;
-            if (buffRT != null)
+            if (buffTr == null) return;
+            if (buffTr is RectTransform buffRT)
             {
                 buffRT.anchorMin = new Vector2(0f, 1f);
                 buffRT.anchorMax = new Vector2(0f, 1f);
@@ -547,19 +418,15 @@ namespace FarmBeware.Player.UI
             Transform legacyHotbar = canvasTransform.Find("HUD_Hotbar");
             if (legacyHotbar != null && legacyHotbar.childCount == 0)
             {
-                Image legacyImg = legacyHotbar.GetComponent<Image>();
-                if (legacyImg != null)
-                    legacyImg.enabled = false;
+                if (legacyHotbar.TryGetComponent<Image>(out var legacyImg)) legacyImg.enabled = false;
                 legacyHotbar.gameObject.SetActive(false);
             }
 
             Transform hotbarTr = canvasTransform.Find("HUD_HotbarPanel");
-            if (hotbarTr == null)
-                return;
+            if (hotbarTr == null) return;
 
             _hotbarPanelGO = hotbarTr.gameObject;
-
-            ApplyOakPanelChrome(_hotbarPanelGO, ProceduralUIAssetCache.GetBeveledPanelSprite(), PanelBgColor, GoldOutlineColor);
+            ApplyOakPanelChrome(_hotbarPanelGO, PanelBgColor, GoldOutlineColor);
 
             HorizontalLayoutGroup hlg = hotbarTr.GetComponent<HorizontalLayoutGroup>();
             if (hlg != null)
@@ -569,83 +436,42 @@ namespace FarmBeware.Player.UI
                 hlg.childAlignment = TextAnchor.MiddleCenter;
             }
 
-            RectTransform hotbarRT = hotbarTr as RectTransform;
-            if (hotbarRT != null)
+            if (hotbarTr is RectTransform hotbarRT)
             {
-                hotbarRT.anchorMin = new Vector2(0.5f, 0f);
-                hotbarRT.anchorMax = new Vector2(0.5f, 0f);
-                hotbarRT.pivot = new Vector2(0.5f, 0f);
-                hotbarRT.anchoredPosition = new Vector2(0f, 44f);
-
                 float preferredWidth = hlg != null ? LayoutUtility.GetPreferredWidth(hotbarRT) : 372f;
                 float preferredHeight = hlg != null ? LayoutUtility.GetPreferredHeight(hotbarRT) : 94f;
-                hotbarRT.sizeDelta = new Vector2(
-                    Mathf.Max(372f, preferredWidth),
-                    Mathf.Max(94f, preferredHeight));
+                ProceduralUIFactory.SetAnchoredRect(hotbarRT, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, 44f), new Vector2(Mathf.Max(372f, preferredWidth), Mathf.Max(94f, preferredHeight)));
             }
         }
 
         private void BuildKeybindLegendBar(Transform canvasTransform)
         {
-            Transform existing = canvasTransform.Find("HUD_KeybindLegendBar");
-            _keybindLegendGO = existing != null
-                ? existing.gameObject
-                : new GameObject("HUD_KeybindLegendBar", typeof(RectTransform));
-            if (existing == null)
-                _keybindLegendGO.transform.SetParent(canvasTransform, false);
+            RectTransform legendRT = ProceduralUIFactory.EnsureChild<RectTransform>(canvasTransform, "HUD_KeybindLegendBar");
+            _keybindLegendGO = legendRT.gameObject;
+            ProceduralUIFactory.SetAnchoredRect(legendRT, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), legendRT.sizeDelta);
 
-            RectTransform legendRT = _keybindLegendGO.GetComponent<RectTransform>();
-            legendRT.anchorMin = new Vector2(0.5f, 0f);
-            legendRT.anchorMax = new Vector2(0.5f, 0f);
-            legendRT.pivot = new Vector2(0.5f, 0f);
-            legendRT.anchoredPosition = new Vector2(0f, 10f);
-
-            ApplyOakPanelChrome(
-                _keybindLegendGO,
-                ProceduralUIAssetCache.GetBeveledPanelSprite(),
-                new Color(0.063f, 0.047f, 0.035f, 0.88f),
-                new Color(0.478f, 0.357f, 0.196f, 0.85f));
-
-            HorizontalLayoutGroup hlg = GetOrAddComponent<HorizontalLayoutGroup>(_keybindLegendGO);
-            hlg.padding = new RectOffset(16, 16, 4, 4);
-            hlg.childAlignment = TextAnchor.MiddleCenter;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = false;
-            hlg.childForceExpandHeight = false;
+            ApplyOakPanelChrome(_keybindLegendGO, new Color(0.063f, 0.047f, 0.035f, 0.88f), new Color(0.478f, 0.357f, 0.196f, 0.85f));
+            ProceduralUIFactory.ConfigureHorizontalLayout(GetOrAddComponent<HorizontalLayoutGroup>(_keybindLegendGO),
+                16, 4, 0f, TextAnchor.MiddleCenter, true, true, false, false);
 
             ContentSizeFitter csf = GetOrAddComponent<ContentSizeFitter>(_keybindLegendGO);
             csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            Transform textTr = _keybindLegendGO.transform.Find("LegendText");
-            GameObject textGO = textTr != null
-                ? textTr.gameObject
-                : new GameObject("LegendText", typeof(RectTransform));
-            if (textTr == null)
-                textGO.transform.SetParent(_keybindLegendGO.transform, false);
-
-            TextMeshProUGUI legendTMP = GetOrAddComponent<TextMeshProUGUI>(textGO);
+            TextMeshProUGUI legendTMP = ProceduralUIFactory.EnsureChild<TextMeshProUGUI>(_keybindLegendGO.transform, "LegendText");
+            ProceduralUIFactory.ConfigureLabel(legendTMP,
+                "<color=#FFD54F><b>[Tab]</b></color> <color=#E8DEC8>Bag</color>  <color=#6E5A42>|</color>  " +
+                "<color=#FFD54F><b>[Q]</b></color> <color=#E8DEC8>Quests</color>  <color=#6E5A42>|</color>  " +
+                "<color=#FFD54F><b>[J]</b></color> <color=#E8DEC8>Journal</color>  <color=#6E5A42>|</color>  " +
+                "<color=#FFD54F><b>[K]</b></color> <color=#E8DEC8>Achievements</color>  <color=#6E5A42>|</color>  " +
+                "<color=#FFD54F><b>[M]</b></color> <color=#E8DEC8>Map</color>  <color=#6E5A42>|</color>  " +
+                "<color=#FFD54F><b>[ESC]</b></color> <color=#E8DEC8>Pause</color>",
+                11.5f, legendTMP.color, TextAlignmentOptions.Center);
             legendTMP.richText = true;
-            legendTMP.fontSize = 11.5f;
-            legendTMP.alignment = TextAlignmentOptions.Center;
             legendTMP.textWrappingMode = TextWrappingModes.NoWrap;
-            legendTMP.raycastTarget = false;
-            legendTMP.text =
-                "<color=#FFD54F><b>[Tab]</b></color> <color=#E8DEC8>Bag</color>" +
-                "  <color=#6E5A42>|</color>  " +
-                "<color=#FFD54F><b>[Q]</b></color> <color=#E8DEC8>Quests</color>" +
-                "  <color=#6E5A42>|</color>  " +
-                "<color=#FFD54F><b>[J]</b></color> <color=#E8DEC8>Journal</color>" +
-                "  <color=#6E5A42>|</color>  " +
-                "<color=#FFD54F><b>[K]</b></color> <color=#E8DEC8>Achievements</color>" +
-                "  <color=#6E5A42>|</color>  " +
-                "<color=#FFD54F><b>[M]</b></color> <color=#E8DEC8>Map</color>" +
-                "  <color=#6E5A42>|</color>  " +
-                "<color=#FFD54F><b>[ESC]</b></color> <color=#E8DEC8>Pause</color>";
 
-            if (_hotbarPanelGO != null)
-                _keybindLegendGO.SetActive(_hotbarPanelGO.activeInHierarchy);
+            if (_hotbarPanelGO != null) _keybindLegendGO.SetActive(_hotbarPanelGO.activeInHierarchy);
         }
 
         private void SyncPhaseBadge(bool force)
@@ -688,35 +514,16 @@ namespace FarmBeware.Player.UI
                 _goldText.text = $"{gold:N0} G";
         }
 
-        private static void ApplyOakPanelChrome(GameObject target, Sprite sprite, Color fillColor, Color outlineColor)
+        private static void ApplyOakPanelChrome(GameObject target, Color fillColor, Color outlineColor)
         {
-            if (target == null)
-                return;
-
+            if (target == null) return;
             Image img = GetOrAddComponent<Image>(target);
-            if (sprite != null)
-            {
-                img.sprite = sprite;
-                img.type = Image.Type.Sliced;
-            }
-            img.color = fillColor;
             img.raycastTarget = false;
-
-            Outline outline = GetOrAddComponent<Outline>(target);
-            outline.effectColor = outlineColor;
-            outline.effectDistance = new Vector2(1.5f, -1.5f);
-
-            Shadow shadow = GetOrAddComponent<Shadow>(target);
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.65f);
-            shadow.effectDistance = new Vector2(0f, -3f);
+            ProceduralUIFactory.ApplyRoundedBorderedCardStyle(
+                img, fillColor, outlineColor, 1.5f, true, new Color(0f, 0f, 0f, 0.65f), new Vector2(0f, -3f));
         }
 
-        private static T GetOrAddComponent<T>(GameObject go) where T : Component
-        {
-            T component = go.GetComponent<T>();
-            if (component == null)
-                component = go.AddComponent<T>();
-            return component;
-        }
+        private static T GetOrAddComponent<T>(GameObject go) where T : Component =>
+            RuntimeUnityHelpers.EnsureComponent<T>(go);
     }
 }

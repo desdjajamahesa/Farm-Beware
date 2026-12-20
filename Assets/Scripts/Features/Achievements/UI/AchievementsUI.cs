@@ -427,62 +427,21 @@ namespace FeaturesAchievements.UI
                 return;
             }
 
-            panelRoot = new GameObject("Panel_Achievements", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.GraphicRaycaster));
+            WoodenBoardModalRefs shell = ProceduralUIFactory.CreateWoodenBoardModalShell(
+                "Panel_Achievements", canvas.transform, "AchievementsModalCard", new Vector2(1280f, 715f),
+                "ACHIEVEMENTS [K]", 22f, addOverrideCanvas: true, sortingOrder: 710,
+                createHeaderBar: true, backdropName: "BackdropDimmer");
+            panelRoot = shell.Root;
             _ownsProceduralRoot = true;
-            panelRoot.transform.SetParent(canvas.transform, false);
-            ProceduralUIFactory.StretchFull(panelRoot.GetComponent<RectTransform>());
-
-            var overrideCanvas = panelRoot.GetComponent<Canvas>();
-            overrideCanvas.overrideSorting = true;
-            overrideCanvas.sortingOrder = 710;
-
-            var backdropGO = ProceduralUIFactory.CreatePanel("BackdropDimmer", panelRoot.transform,
-                Vector2.zero, Vector2.one, WoodenBoardStyle.DimBackdrop, raycastTarget: true);
-            backdropButton = backdropGO.AddComponent<UnityEngine.UI.Button>();
-            backdropButton.transition = UnityEngine.UI.Selectable.Transition.None;
-
-            var cardGO = ProceduralUIFactory.CreatePanel("AchievementsModalCard", panelRoot.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white, raycastTarget: true);
-            ProceduralUIFactory.SetAnchoredRect(cardGO.GetComponent<RectTransform>(),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280f, 715f));
-            WoodenBoardStyle.ApplyBoardBackground(cardGO.GetComponent<UnityEngine.UI.Image>());
-
-            ProceduralUIFactory.EnsureWoodenPlaqueTitle(cardGO.transform, "ACHIEVEMENTS [K]", 22f);
-
-            GameObject headerBar = CreateAnchoredBar(
-                cardGO.transform,
-                "HeaderBar",
-                Vector2.zero,
-                Vector2.one,
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                new Color(0f, 0f, 0f, 0f));
-
-            closeXButton = CreateButton(
-                headerBar.transform,
-                "Btn_XClose",
-                "X",
-                36f,
-                36f,
-                WoodenBoardStyle.BtnDanger,
-                Color.white,
-                17f);
-            var xRt = closeXButton.GetComponent<RectTransform>();
-            xRt.anchorMin = WoodenBoardStyle.CloseButtonAnchor;
-            xRt.anchorMax = WoodenBoardStyle.CloseButtonAnchor;
-            xRt.pivot = new Vector2(0.5f, 0.5f);
-            xRt.anchoredPosition = Vector2.zero;
+            backdropButton = shell.BackdropButton;
+            closeXButton = shell.CloseXButton;
+            GameObject cardGO = shell.Card;
 
             GameObject filterBar = CreateAnchoredBar(
-                cardGO.transform,
-                "FilterSummaryBar",
+                cardGO.transform, "FilterSummaryBar",
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.165f),
                 new Vector2(WoodenBoardStyle.LeftPaneMax.x, WoodenBoardStyle.LeftPaneMax.y),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(-12f, -10f),
-                WoodenBoardStyle.DarkOakOverlay);
+                new Vector2(-12f, -10f), WoodenBoardStyle.DarkOakOverlay);
 
             summaryText = CreateLabel(
                 filterBar.transform,
@@ -514,35 +473,17 @@ namespace FeaturesAchievements.UI
             claimAllRt.offsetMax = Vector2.zero;
 
             GameObject stateRow = CreateAnchoredBar(
-                filterBar.transform,
-                "StateFilterRow",
-                new Vector2(0.05f, 0.685f),
-                new Vector2(0.95f, 0.765f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                new Color(0f, 0f, 0f, 0f));
+                filterBar.transform, "StateFilterRow", new Vector2(0.05f, 0.685f), new Vector2(0.95f, 0.765f), Vector2.zero, Color.clear);
             var stateHlg = stateRow.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
             ProceduralUIFactory.ConfigureHorizontalLayout(stateHlg, 0, 0, 4f, TextAnchor.MiddleCenter, true, true, true, true);
 
             for (int i = 0; i < StateFilterTabs.Length; i++)
             {
-                _stateButtons[i] = CreateStateButton(
-                    stateRow.transform,
-                    StateFilterTabs[i].ButtonName,
-                    StateFilterTabs[i].Label,
-                    out _stateLabels[i]);
+                _stateButtons[i] = CreateStateButton(stateRow.transform, StateFilterTabs[i].ButtonName, StateFilterTabs[i].Label, out _stateLabels[i]);
             }
 
             GameObject catTabs = CreateAnchoredBar(
-                filterBar.transform,
-                "CategoryTabs",
-                new Vector2(0.05f, 0.02f),
-                new Vector2(0.95f, 0.675f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                Vector2.zero,
-                new Color(0f, 0f, 0f, 0f));
+                filterBar.transform, "CategoryTabs", new Vector2(0.05f, 0.02f), new Vector2(0.95f, 0.675f), Vector2.zero, Color.clear);
             var catVlg = catTabs.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
             ProceduralUIFactory.ConfigureVerticalLayout(catVlg, 4, 4, 4f, true, true, true, true);
             catVlg.childAlignment = TextAnchor.UpperCenter;
@@ -551,83 +492,35 @@ namespace FeaturesAchievements.UI
             for (int i = 0; i < CategoryOrder.Length; i++)
             {
                 AchievementCategory cat = CategoryOrder[i];
-                _categoryButtons[i + 1] = CreateCategoryButton(
-                    catTabs.transform,
-                    $"Btn_Cat_{cat}",
-                    AchievementViewAggregator.GetCategoryLabel(cat),
-                    out _categoryLabels[i + 1]);
+                _categoryButtons[i + 1] = CreateCategoryButton(catTabs.transform, $"Btn_Cat_{cat}", AchievementViewAggregator.GetCategoryLabel(cat), out _categoryLabels[i + 1]);
             }
 
             GameObject footerBar = CreateAnchoredBar(
-                cardGO.transform,
-                "FooterBar",
+                cardGO.transform, "FooterBar",
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, WoodenBoardStyle.LeftPaneMin.y),
-                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.160f),
-                new Vector2(0.5f, 0.5f),
-                Vector2.zero,
-                new Vector2(-12f, -4f),
-                new Color(0f, 0f, 0f, 0f));
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.160f), new Vector2(-12f, -4f), Color.clear);
 
-            closeFooterButton = CreateButton(
-                footerBar.transform,
-                "Btn_CloseFooter",
-                "Close [K]",
-                200f,
-                34f,
-                WoodenBoardStyle.BtnSecondary,
-                WoodenBoardStyle.TextCream,
-                14f);
-            var fCloseRt = closeFooterButton.GetComponent<RectTransform>();
-            fCloseRt.anchorMin = new Vector2(0.06f, 0.10f);
-            fCloseRt.anchorMax = new Vector2(0.94f, 0.85f);
-            fCloseRt.offsetMin = Vector2.zero;
-            fCloseRt.offsetMax = Vector2.zero;
+            closeFooterButton = CreateButton(footerBar.transform, "Btn_CloseFooter", "Close [K]", 200f, 34f, WoodenBoardStyle.BtnSecondary, WoodenBoardStyle.TextCream, 14f);
+            ProceduralUIFactory.SetAnchors(closeFooterButton.GetComponent<RectTransform>(), new Vector2(0.06f, 0.10f), new Vector2(0.94f, 0.85f));
 
-            bossTrophyStrip = ProceduralUIFactory.CreatePanel("BossTrophyStrip", cardGO.transform, Vector2.zero, Vector2.one, WoodenBoardStyle.DarkOakHeader);
+            bossTrophyStrip = ProceduralUIFactory.CreateRoundedPanel("BossTrophyStrip", cardGO.transform, WoodenBoardStyle.DarkOakHeader).gameObject;
             WoodenBoardStyle.SetAnchorRegion(bossTrophyStrip.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.RightPaneMin.x, 0.785f), WoodenBoardStyle.RightPaneMax, 10f, 2f, 10f, 8f);
-            ProceduralUIFactory.ApplyRoundedBar(bossTrophyStrip.GetComponent<UnityEngine.UI.Image>(), WoodenBoardStyle.DarkOakHeader);
             var stripOutline = bossTrophyStrip.AddComponent<UnityEngine.UI.Outline>();
             stripOutline.effectColor = WoodenBoardStyle.GoldTrim;
             stripOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
             bossTrophyStripText = CreateLabel(
-                bossTrophyStrip.transform,
-                "BossTrophyText",
-                "BOSS TROPHIES: 0 / 3",
-                12.5f,
-                FontStyles.Bold,
-                WoodenBoardStyle.TextCream,
-                TextAlignmentOptions.Center,
-                new Vector2(0.02f, 0.05f),
-                new Vector2(0.98f, 0.95f),
-                Vector2.zero);
+                bossTrophyStrip.transform, "BossTrophyText", "BOSS TROPHIES: 0 / 3", 12.5f, FontStyles.Bold,
+                WoodenBoardStyle.TextCream, TextAlignmentOptions.Center, new Vector2(0.02f, 0.05f), new Vector2(0.98f, 0.95f), Vector2.zero);
             bossTrophyStrip.SetActive(false);
 
-            var scrollGO = new GameObject("AchievementsScrollView", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.ScrollRect));
-            scrollGO.transform.SetParent(cardGO.transform, false);
-            scrollViewRect = scrollGO.GetComponent<RectTransform>();
-            WoodenBoardStyle.SetAnchorRegion(scrollViewRect, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
-            ProceduralUIFactory.ApplyRoundedBar(scrollGO.GetComponent<UnityEngine.UI.Image>(), WoodenBoardStyle.DarkOakOverlay);
-
-            scrollRect = scrollGO.GetComponent<UnityEngine.UI.ScrollRect>();
-            scrollRect.horizontal = false;
-            scrollRect.vertical = true;
-            scrollRect.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
-            scrollRect.scrollSensitivity = 32f;
-
-            var viewportGO = new GameObject("Viewport", typeof(RectTransform), typeof(UnityEngine.UI.RectMask2D));
-            viewportGO.transform.SetParent(scrollGO.transform, false);
-            var vpRt = viewportGO.GetComponent<RectTransform>();
-            ProceduralUIFactory.StretchFull(vpRt);
-            scrollRect.viewport = vpRt;
-
-            RectTransform contentRt = ProceduralUIFactory.CreateScrollContent("AchievementsContent", viewportGO.transform, 12, 12, 8f);
-            var contentVlg = contentRt.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            contentVlg.childAlignment = TextAnchor.UpperCenter;
-            contentVlg.childControlHeight = true;
-
-            scrollRect.content = contentRt;
+            scrollRect = ProceduralUIFactory.CreateRectMaskScrollView(
+                "AchievementsScrollView", cardGO.transform, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax,
+                10f, 8f, 10f, 8f, WoodenBoardStyle.DarkOakOverlay, out RectTransform contentRt,
+                contentName: "AchievementsContent", padH: 12, padV: 12, spacing: 8f, scrollSensitivity: 32f, childControlHeight: true);
+            scrollViewRect = scrollRect.GetComponent<RectTransform>();
+            contentRt.GetComponent<UnityEngine.UI.VerticalLayoutGroup>().childAlignment = TextAnchor.UpperCenter;
             achievementsContent = contentRt;
 
             BindButtons();
@@ -859,11 +752,10 @@ namespace FeaturesAchievements.UI
             }
             claimBtn.gameObject.SetActive(false);
 
-            var trackGO = CreateRoundedPanel("ProgressTrack", innerGO.transform,
-                new Vector2(0f, 0.06f), new Vector2(0.76f, 0.25f), new Color(0.08f, 0.05f, 0.03f, 0.92f));
-
-            var fillGO = CreateRoundedPanel("ProgressFill", trackGO.transform, Vector2.zero, new Vector2(0f, 1f), Color.white);
-            var fillImg = fillGO.GetComponent<UnityEngine.UI.Image>();
+            ProceduralUIFactory.CreateProgressBar("ProgressTrack", innerGO.transform,
+                new Vector2(0f, 0.06f), new Vector2(0.76f, 0.25f),
+                new Color(0.08f, 0.05f, 0.03f, 0.92f), Color.white, out UnityEngine.UI.Image fillImg, fillName: "ProgressFill");
+            fillImg.rectTransform.anchorMax = new Vector2(0f, 1f);
 
             var progTmp = CreateLabel(
                 innerGO.transform, "ProgressText", string.Empty, 12f, FontStyles.Bold, WoodenBoardStyle.TextCream,
@@ -984,12 +876,8 @@ namespace FeaturesAchievements.UI
             row.ProgressText.color = entry.IsUnlocked ? new Color(0.55f, 0.92f, 0.58f, 1f) : WoodenBoardStyle.TextMutedWarm;
         }
 
-        private static T FindChildComponent<T>(Transform parent, string path) where T : Component
-        {
-            if (parent == null || string.IsNullOrEmpty(path)) return null;
-            Transform child = parent.Find(path);
-            return child != null ? child.GetComponent<T>() : null;
-        }
+        private static T FindChildComponent<T>(Transform parent, string path) where T : Component =>
+            ProceduralUIFactory.FindChildComponent<T>(parent, path);
 
         private void ResolveExistingReferences()
         {
@@ -1142,17 +1030,12 @@ namespace FeaturesAchievements.UI
         }
 
         private static GameObject CreateAnchoredBar(
-            Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
-            Vector2 pivot, Vector2 anchoredPos, Vector2 sizeDelta, Color bgColor)
+            Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 sizeDelta, Color bgColor)
         {
-            var go = ProceduralUIFactory.CreateContainer(name, parent, anchorMin, anchorMax);
-            ProceduralUIFactory.SetAnchoredRect(go.GetComponent<RectTransform>(), anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
-            if (bgColor.a > 0f)
-            {
-                var img = go.AddComponent<UnityEngine.UI.Image>();
-                ProceduralUIFactory.ApplyRoundedBar(img, bgColor);
-                img.raycastTarget = false;
-            }
+            GameObject go = bgColor.a > 0f
+                ? ProceduralUIFactory.CreateRoundedPanel(name, parent, bgColor).gameObject
+                : ProceduralUIFactory.CreateContainer(name, parent, anchorMin, anchorMax);
+            ProceduralUIFactory.SetAnchoredRect(go.GetComponent<RectTransform>(), anchorMin, anchorMax, new Vector2(0.5f, 0.5f), Vector2.zero, sizeDelta);
             return go;
         }
 
@@ -1167,15 +1050,8 @@ namespace FeaturesAchievements.UI
         }
 
         private static UnityEngine.UI.Button CreateButton(
-            Transform parent, string name, string label, float width, float height, Color bgColor, Color textColor, float fontSize)
-        {
-            var go = ProceduralUIFactory.CreateButton(name, parent, Vector2.zero, Vector2.one, label, bgColor, fontSize,
-                Vector2.zero, Vector2.zero, out UnityEngine.UI.Button btn, out TextMeshProUGUI labelTmp);
-            go.GetComponent<RectTransform>().sizeDelta = new Vector2(width, height);
-            ProceduralUIFactory.ApplyRoundedBar(go.GetComponent<UnityEngine.UI.Image>(), bgColor);
-            ProceduralUIFactory.ConfigureLabel(labelTmp, label, fontSize, textColor, TextAlignmentOptions.Center, FontStyles.Bold);
-            return btn;
-        }
+            Transform parent, string name, string label, float width, float height, Color bgColor, Color textColor, float fontSize) =>
+            ProceduralUIFactory.CreateRoundedButton(name, parent, label, bgColor, fontSize, out _, textColor, new Vector2(width, height));
 
         private static UnityEngine.UI.Button CreateStateButton(Transform parent, string name, string label, out TextMeshProUGUI labelOut)
         {

@@ -55,14 +55,6 @@ namespace FeaturesFarming
             OnAnySoilTilled = null;
         }
 
-        /// <summary>
-        /// Explicit helper to broadcast soil tilled signal across the game.
-        /// </summary>
-        public static void InvokeSoilTilled(FarmlandTile tile)
-        {
-            OnAnySoilTilled?.Invoke(tile);
-        }
-
         [Header("State Petak Tanah")]
         [SerializeField] private TileState currentState = TileState.Untilled;
         public TileState CurrentState => currentState;
@@ -329,11 +321,8 @@ namespace FeaturesFarming
 
         private void TillSoil()
         {
-            SyncModelFromFields();
-            if (!_stateModel.Till(Time.time)) return;
+            if (!TryMutateModel(m => m.Till(Time.time))) return;
 
-            SyncFieldsFromModel();
-            RefreshPresentationAfterStateChange();
             OnAnySoilTilled?.Invoke(this);
             AchievementTelemetryHooks.ReportFarmingActivity();
             Debug.Log("[FarmlandTile] Soil tilled. Ready for seeds.");
@@ -368,10 +357,7 @@ namespace FeaturesFarming
                 if (success)
                 {
                     plantedSeed = seed;
-                    SyncModelFromFields();
-                    _stateModel.Plant(seed.growthDuration, Time.time);
-                    SyncFieldsFromModel();
-                    RefreshPresentationAfterStateChange();
+                    MutateModel(m => m.Plant(seed.growthDuration, Time.time));
 
                     OnAnyCropPlanted?.Invoke(this, seed);
                     OnCropPlanted?.Invoke(seed);
@@ -419,7 +405,6 @@ namespace FeaturesFarming
 
         private void WaterCrop(GameObject interactor = null)
         {
-            SyncModelFromFields();
             float effectiveDuration = growthDuration;
             if (currentTimer <= 0f && plantedSeed != null)
             {
@@ -429,9 +414,7 @@ namespace FeaturesFarming
                 effectiveDuration = FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(baseDuration, gearBonuses.GrowthRateBonus);
             }
 
-            _stateModel.Water(effectiveDuration, Time.time);
-            SyncFieldsFromModel();
-            RefreshPresentationAfterStateChange();
+            MutateModel(m => m.Water(effectiveDuration, Time.time));
             OnCropWatered?.Invoke(this);
             AchievementTelemetryHooks.ReportFarmingActivity();
             Debug.Log("[FarmlandTile] Crop watered! Growth countdown started.");
@@ -471,34 +454,13 @@ namespace FeaturesFarming
                     yieldCount = FarmingGearBonusEvaluator.CalculateBonusHarvestYield(yieldCount, gearBonuses.CropDropBonus, UnityEngine.Random.value);
                     if (yieldCount < 1) yieldCount = 1;
 
-                    int fruitRemainder = inventory.AddItemReturningRemainder(dropItem, yieldCount);
+                    int fruitRemainder = AddOrDropItem(inventory, dropItem, yieldCount);
                     bool fruitAdded = fruitRemainder == 0;
                     int fruitBagCount = yieldCount - fruitRemainder;
-                    if (fruitRemainder > 0)
-                    {
-                        FeaturesCombat.WorldItemPickup.Spawn(
-                            transform.position + Vector3.up * 0.4f,
-                            dropItem,
-                            fruitRemainder,
-                            Vector3.up + UnityEngine.Random.insideUnitSphere * 0.3f);
-                    }
 
                     int seedBonusCount = CropGrowthMath.CalculateSeedDropCount(plantedSeed.itemId, plantedSeed.itemName, UnityEngine.Random.value);
-                    bool seedAdded = false;
-                    int seedRemainder = 0;
-                    if (seedBonusCount > 0)
-                    {
-                        seedRemainder = inventory.AddItemReturningRemainder(plantedSeed, seedBonusCount);
-                        seedAdded = seedRemainder == 0;
-                        if (seedRemainder > 0)
-                        {
-                            FeaturesCombat.WorldItemPickup.Spawn(
-                                transform.position + Vector3.up * 0.4f,
-                                plantedSeed,
-                                seedRemainder,
-                                Vector3.up + UnityEngine.Random.insideUnitSphere * 0.3f);
-                        }
-                    }
+                    int seedRemainder = seedBonusCount > 0 ? AddOrDropItem(inventory, plantedSeed, seedBonusCount) : 0;
+                    bool seedAdded = seedBonusCount > 0 && seedRemainder == 0;
 
                     if (_dailyEconomyService.TryResolve(out IDailyEconomyService dailyEconomy))
                     {
@@ -533,12 +495,23 @@ namespace FeaturesFarming
             }
 
             plantedSeed = null;
-            SyncModelFromFields();
-            _stateModel.CompleteHarvest(Time.time);
-            SyncFieldsFromModel();
-            RefreshPresentationAfterStateChange();
+            MutateModel(m => m.CompleteHarvest(Time.time));
 
             isHarvestingAction = false;
+        }
+
+        private int AddOrDropItem(InventoryComponent inventory, ItemData item, int count)
+        {
+            int remainder = inventory.AddItemReturningRemainder(item, count);
+            if (remainder > 0)
+            {
+                FeaturesCombat.WorldItemPickup.Spawn(
+                    transform.position + Vector3.up * 0.4f,
+                    item,
+                    remainder,
+                    Vector3.up + UnityEngine.Random.insideUnitSphere * 0.3f);
+            }
+            return remainder;
         }
 
         private static string FormatHarvestFloatingMessage(
@@ -644,10 +617,7 @@ namespace FeaturesFarming
 
         public void SetState(TileState newState)
         {
-            SyncModelFromFields();
-            _stateModel.SetState(newState, Time.time);
-            SyncFieldsFromModel();
-            RefreshPresentationAfterStateChange();
+            MutateModel(m => m.SetState(newState, Time.time));
         }
 
         private void RefreshPresentationAfterStateChange()
@@ -669,32 +639,27 @@ namespace FeaturesFarming
         public void ForceInstantHarvestReady()
         {
             if (plantedSeed == null) return;
-            SyncModelFromFields();
-            _stateModel.ForceInstantHarvestReady(Time.time);
-            SyncFieldsFromModel();
-            RefreshPresentationAfterStateChange();
+            MutateModel(m => m.ForceInstantHarvestReady(Time.time));
             Debug.Log("[FarmlandTile] [DEBUG] Crop forced to ready for harvest.");
         }
 
         /// <summary>
         /// Called on new day transition (AdvanceToNextDay) by TimeManager / FarmingManager.
-        /// When the player sleeps (including early sleep), watered crops receive daily growth progress.
+        /// Watered crops dry overnight with zero growth credit per the Crop Freeze Invariant (GDD V0.1).
         /// </summary>
         public void AdvanceDay()
         {
-            SyncModelFromFields();
-            if (currentState == TileState.PlantedWatered)
-            {
-                float seedBaseDuration = plantedSeed != null ? plantedSeed.growthDuration : 0f;
-                string seedKey = plantedSeed != null
-                    ? (!string.IsNullOrEmpty(plantedSeed.itemId) ? plantedSeed.itemId : plantedSeed.name)
-                    : string.Empty;
+            float seedBaseDuration = plantedSeed != null ? plantedSeed.growthDuration : 0f;
+            string seedKey = plantedSeed != null
+                ? (!string.IsNullOrEmpty(plantedSeed.itemId) ? plantedSeed.itemId : plantedSeed.name)
+                : string.Empty;
 
-                TileAdvanceDayResult res = _stateModel.AdvanceDay(seedBaseDuration, seedKey, Time.time);
-                SyncFieldsFromModel();
-                RefreshPresentationAfterStateChange();
+            if (TryMutateModel(m => m.AdvanceDay(seedBaseDuration, seedKey, Time.time).Progressed))
+            {
+                return;
             }
-            else if (currentState == TileState.PlantedDry)
+
+            if (currentState == TileState.PlantedDry)
             {
                 Debug.Log("[FarmlandTile] Dry crops did not grow overnight because they were not watered.");
             }
@@ -706,11 +671,9 @@ namespace FeaturesFarming
         /// </summary>
         public void WitherCrop()
         {
-            SyncModelFromFields();
-            if (!_stateModel.TryWither(Time.time)) return;
+            if (!TryMutateModel(m => m.TryWither(Time.time), refreshPresentation: false)) return;
 
             plantedSeed = null;
-            SyncFieldsFromModel();
             RefreshPresentationAfterStateChange();
 
             if (_factBoard.TryResolve(out INarrativeFactBoard facts))
@@ -756,9 +719,7 @@ namespace FeaturesFarming
 
         public void RestorePerfectTimingRemaining(float remainingSeconds)
         {
-            SyncModelFromFields();
-            _stateModel.RestorePerfectTimingRemaining(remainingSeconds, Time.time);
-            SyncFieldsFromModel();
+            MutateModel(m => m.RestorePerfectTimingRemaining(remainingSeconds, Time.time), refreshPresentation: false);
         }
 
         void IDynamicLabelProvider.UpdateDynamicLabel(GameObject interactor) => UpdateLabelText(interactor);
@@ -860,6 +821,23 @@ namespace FeaturesFarming
                     col.center = new Vector3(0f, 0.09f, 0f);
                 }
             }
+        }
+
+        private void MutateModel(Action<FarmlandTileStateModel> mutation, bool refreshPresentation = true)
+        {
+            SyncModelFromFields();
+            mutation(_stateModel);
+            SyncFieldsFromModel();
+            if (refreshPresentation) RefreshPresentationAfterStateChange();
+        }
+
+        private bool TryMutateModel(Func<FarmlandTileStateModel, bool> mutation, bool refreshPresentation = true)
+        {
+            SyncModelFromFields();
+            if (!mutation(_stateModel)) return false;
+            SyncFieldsFromModel();
+            if (refreshPresentation) RefreshPresentationAfterStateChange();
+            return true;
         }
 
         private void SyncModelFromFields()

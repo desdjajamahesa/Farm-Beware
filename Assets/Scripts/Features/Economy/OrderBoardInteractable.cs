@@ -474,7 +474,7 @@ namespace FeaturesEconomy
             }
             if (highlightMat == null)
             {
-                highlightMat = FindSceneHighlightMaterial();
+                highlightMat = Highlightable.FindSceneHighlightMaterial();
             }
         }
 
@@ -499,22 +499,6 @@ namespace FeaturesEconomy
             {
                 if (r.sharedMaterial != null && r.sharedMaterial.name.IndexOf("Wood", StringComparison.OrdinalIgnoreCase) >= 0)
                     return r.sharedMaterial;
-            }
-            return null;
-        }
-
-        private static Material FindSceneHighlightMaterial()
-        {
-            var existingHighlightables = FindObjectsByType<Highlightable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            var field = typeof(Highlightable).GetField("highlightMaterial",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            if (field == null) return null;
-
-            foreach (var h in existingHighlightables)
-            {
-                if (h == null) continue;
-                var candidate = field.GetValue(h) as Material;
-                if (candidate != null) return candidate;
             }
             return null;
         }

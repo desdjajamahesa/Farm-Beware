@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 using TMPro;
 using FarmBeware.Core.Runtime;
 using FeaturesAchievements.Core;
+using FeaturesCommon.UI;
 
 namespace FeaturesAchievements.UI
 {
@@ -357,76 +358,27 @@ namespace FeaturesAchievements.UI
                 return;
             }
 
-            toastRoot = new GameObject(
-                "Panel_AchievementToast",
-                typeof(RectTransform),
-                typeof(Canvas),
-                typeof(UnityEngine.UI.GraphicRaycaster),
-                typeof(CanvasGroup),
-                typeof(UnityEngine.UI.Image),
-                typeof(UnityEngine.UI.Outline),
-                typeof(UnityEngine.UI.Button));
+            toastRoot = ProceduralUIFactory.CreateRoundedPanel("Panel_AchievementToast", canvas.transform, WoodenBoardStyle.DarkOakHeader, true).gameObject;
             _ownsProceduralRoot = true;
-            toastRoot.transform.SetParent(canvas.transform, false);
+            ProceduralUIFactory.EnsureCanvasOverlay(toastRoot, 720);
+            ProceduralUIFactory.SetAnchoredRect(toastRoot.GetComponent<RectTransform>(),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -22f), new Vector2(390f, 94f));
 
-            var overrideCanvas = toastRoot.GetComponent<Canvas>();
-            overrideCanvas.overrideSorting = true;
-            overrideCanvas.sortingOrder = 720;
-
-            var rt = toastRoot.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(1f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-22f, -22f);
-            rt.sizeDelta = new Vector2(390f, 94f);
-
-            toastCanvasGroup = toastRoot.GetComponent<CanvasGroup>();
+            toastCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(toastRoot);
             toastCanvasGroup.alpha = 0f;
             toastCanvasGroup.blocksRaycasts = true;
             toastCanvasGroup.interactable = true;
 
-            var bgImg = toastRoot.GetComponent<UnityEngine.UI.Image>();
-            bgImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-            bgImg.type = UnityEngine.UI.Image.Type.Sliced;
-            bgImg.color = WoodenBoardStyle.DarkOakHeader;
-            bgImg.raycastTarget = true;
-
-            var outline = toastRoot.GetComponent<UnityEngine.UI.Outline>();
+            var outline = toastRoot.AddComponent<UnityEngine.UI.Outline>();
             outline.effectColor = WoodenBoardStyle.GoldTrim;
             outline.effectDistance = new Vector2(2f, -2f);
 
-            toastButton = toastRoot.GetComponent<UnityEngine.UI.Button>();
+            toastButton = toastRoot.AddComponent<UnityEngine.UI.Button>();
             toastButton.transition = UnityEngine.UI.Selectable.Transition.None;
 
-            headerText = CreateLabel(
-                toastRoot.transform,
-                "HeaderText",
-                "ACHIEVEMENT UNLOCKED  •  [K]",
-                11.5f,
-                FontStyles.Bold,
-                WoodenBoardStyle.TextGoldAccent,
-                new Vector2(0.05f, 0.70f),
-                new Vector2(0.95f, 0.94f));
-
-            titleText = CreateLabel(
-                toastRoot.transform,
-                "TitleText",
-                string.Empty,
-                16f,
-                FontStyles.Bold,
-                Color.white,
-                new Vector2(0.05f, 0.36f),
-                new Vector2(0.95f, 0.70f));
-
-            detailText = CreateLabel(
-                toastRoot.transform,
-                "DetailText",
-                string.Empty,
-                12f,
-                FontStyles.Normal,
-                WoodenBoardStyle.TextCream,
-                new Vector2(0.05f, 0.08f),
-                new Vector2(0.95f, 0.36f));
+            headerText = CreateLabel(toastRoot.transform, "HeaderText", "ACHIEVEMENT UNLOCKED  •  [K]", 11.5f, FontStyles.Bold, WoodenBoardStyle.TextGoldAccent, new Vector2(0.05f, 0.70f), new Vector2(0.95f, 0.94f));
+            titleText = CreateLabel(toastRoot.transform, "TitleText", string.Empty, 16f, FontStyles.Bold, Color.white, new Vector2(0.05f, 0.36f), new Vector2(0.95f, 0.70f));
+            detailText = CreateLabel(toastRoot.transform, "DetailText", string.Empty, 12f, FontStyles.Normal, WoodenBoardStyle.TextCream, new Vector2(0.05f, 0.08f), new Vector2(0.95f, 0.36f));
 
             BindButton();
             toastRoot.SetActive(false);
@@ -469,7 +421,7 @@ namespace FeaturesAchievements.UI
         private void BindButton()
         {
             if (toastButton == null) return;
-            toastButton.onClick.RemoveAllListeners();
+            toastButton.onClick.RemoveListener(HandleToastClicked);
             toastButton.onClick.AddListener(HandleToastClicked);
         }
 
@@ -480,34 +432,8 @@ namespace FeaturesAchievements.UI
         }
 
         private static TextMeshProUGUI CreateLabel(
-            Transform parent,
-            string name,
-            string text,
-            float fontSize,
-            FontStyles style,
-            Color color,
-            Vector2 anchorMin,
-            Vector2 anchorMax)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
-
-            var tmp = go.GetComponent<TextMeshProUGUI>();
-            tmp.text = text;
-            tmp.fontSize = fontSize;
-            tmp.fontStyle = style;
-            tmp.color = color;
-            tmp.alignment = TextAlignmentOptions.MidlineLeft;
-            tmp.richText = true;
-            tmp.textWrappingMode = TextWrappingModes.NoWrap;
-            tmp.overflowMode = TextOverflowModes.Ellipsis;
-            tmp.raycastTarget = false;
-            return tmp;
-        }
+            Transform parent, string name, string text, float fontSize, FontStyles style, Color color, Vector2 anchorMin, Vector2 anchorMax) =>
+            ProceduralUIFactory.CreateLabelOffset(name, parent, anchorMin, anchorMax, 0f, 0f, 0f, 0f, text, fontSize, color,
+                TextAlignmentOptions.MidlineLeft, style, true, TextOverflowModes.Ellipsis, false);
     }
 }

@@ -55,4 +55,13 @@ namespace FarmBeware.Core.Runtime
     {
         void DismissDialogue();
     }
+
+    /// <summary>
+    /// Decoupled contract for clearing or refreshing held equipment visuals without referencing PlayerEquipment.
+    /// </summary>
+    public interface IEquipmentVisualService
+    {
+        void DestroyCurrentWeapon();
+        void UpdateEquipmentVisual(int hotbarIndex);
+    }
 }

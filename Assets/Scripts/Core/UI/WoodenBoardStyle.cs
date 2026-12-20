@@ -48,6 +48,12 @@ namespace FarmBeware.Core.Runtime
 
         private static Sprite _cachedBoardSprite;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _cachedBoardSprite = null;
+        }
+
         /// <summary>
         /// Loads and caches the WoodenBoard_TwoColumn sprite from Resources.
         /// Includes a Texture2D fallback if Unity has not yet reimported the asset as Sprite.

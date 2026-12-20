@@ -301,11 +301,10 @@ namespace FeaturesStoryline.Cutscenes
                 inv.OnInventoryChanged?.Invoke();
             }
 
-            Component equip = playerObj.GetComponent("PlayerEquipment");
-            if (equip != null)
+            if (playerObj.TryGetComponent<IEquipmentVisualService>(out var equipVisual))
             {
-                equip.GetType().GetMethod("DestroyCurrentWeapon")?.Invoke(equip, null);
-                equip.GetType().GetMethod("UpdateEquipmentVisual")?.Invoke(equip, new object[] { 0 });
+                equipVisual.DestroyCurrentWeapon();
+                equipVisual.UpdateEquipmentVisual(0);
             }
 
             if (playerObj.TryGetComponent<IStarterKitProvider>(out var starterKit))
@@ -329,26 +328,9 @@ namespace FeaturesStoryline.Cutscenes
                 TeardownStage();
             }
 
-            if (_stageRoot != null)
-            {
-                if (Application.isPlaying) Destroy(_stageRoot);
-                else DestroyImmediate(_stageRoot);
-                _stageRoot = null;
-            }
-
-            if (_fallbackLitMat != null)
-            {
-                if (Application.isPlaying) Destroy(_fallbackLitMat);
-                else DestroyImmediate(_fallbackLitMat);
-                _fallbackLitMat = null;
-            }
-
-            if (_dustParticleMat != null)
-            {
-                if (Application.isPlaying) Destroy(_dustParticleMat);
-                else DestroyImmediate(_dustParticleMat);
-                _dustParticleMat = null;
-            }
+            if (_stageRoot != null) { RuntimeUnityHelpers.SafeDestroy(_stageRoot); _stageRoot = null; }
+            if (_fallbackLitMat != null) { RuntimeUnityHelpers.SafeDestroy(_fallbackLitMat); _fallbackLitMat = null; }
+            if (_dustParticleMat != null) { RuntimeUnityHelpers.SafeDestroy(_dustParticleMat); _dustParticleMat = null; }
         }
 
         private void EnsureStageBuilt()
@@ -521,9 +503,7 @@ namespace FeaturesStoryline.Cutscenes
         {
             if (_dustParticleMat != null) return _dustParticleMat;
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
+            Shader shader = ShaderFallbackResolver.ResolveParticleUnlitShader();
             _dustParticleMat = new Material(shader);
             _dustParticleMat.name = "NightDriveDust_SharedParticleMat";
             if (_dustParticleMat.HasProperty(BaseColorId))
@@ -703,8 +683,7 @@ namespace FeaturesStoryline.Cutscenes
         {
             if (_fallbackLitMat != null) return _fallbackLitMat;
 
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            Shader shader = ShaderFallbackResolver.ResolveLitShader();
             _fallbackLitMat = new Material(shader);
             _fallbackLitMat.name = "NightDriveStage_SharedFallback";
             if (_fallbackLitMat.HasProperty("_Smoothness"))
@@ -755,11 +734,7 @@ namespace FeaturesStoryline.Cutscenes
             var rbs = go.GetComponentsInChildren<Rigidbody>(true);
             for (int i = 0; i < rbs.Length; i++)
             {
-                if (rbs[i] != null)
-                {
-                    if (Application.isPlaying) Destroy(rbs[i]);
-                    else DestroyImmediate(rbs[i]);
-                }
+                if (rbs[i] != null) RuntimeUnityHelpers.SafeDestroy(rbs[i]);
             }
         }
 
@@ -945,61 +920,52 @@ namespace FeaturesStoryline.Cutscenes
             CacheStageHeadlights();
         }
 
+        private void RegisterStageHeadlight(Light light, bool isFallback)
+        {
+            if (light == null || _headlightCount >= _headlights.Length) return;
+            _headlights[_headlightCount] = light;
+            _headlightBaseIntensities[_headlightCount] = isFallback ? 34f : light.intensity;
+            _headlightBaseRanges[_headlightCount] = light.range;
+            _headlightBaseSpotAngles[_headlightCount] = light.spotAngle;
+            _headlightBaseLocalRots[_headlightCount] = light.transform.localRotation;
+
+            if (isFallback)
+            {
+                light.enabled = true;
+                light.intensity = 34f;
+            }
+            else
+            {
+                Vector3 baseEuler = light.transform.localRotation.eulerAngles;
+                light.intensity = 34f;
+                light.range = 38f;
+                light.spotAngle = 60f;
+                light.transform.localRotation = Quaternion.Euler(11f, baseEuler.y, 0f);
+            }
+
+            _headlightStageIntensities[_headlightCount] = 34f;
+            _headlightCount++;
+        }
+
         private void CacheStageHeadlights()
         {
             RestoreHeadlightIntensities();
-
             if (_truckObj != null)
             {
                 Light[] truckLights = _truckObj.GetComponentsInChildren<Light>(true);
                 for (int i = 0; i < truckLights.Length && _headlightCount < _headlights.Length; i++)
                 {
-                    Light l = truckLights[i];
-                    if (l != null && l.type == LightType.Spot)
+                    if (truckLights[i] != null && truckLights[i].type == LightType.Spot)
                     {
-                        _headlights[_headlightCount] = l;
-                        _headlightBaseIntensities[_headlightCount] = l.intensity;
-                        _headlightBaseRanges[_headlightCount] = l.range;
-                        _headlightBaseSpotAngles[_headlightCount] = l.spotAngle;
-                        _headlightBaseLocalRots[_headlightCount] = l.transform.localRotation;
-
-                        Vector3 baseEuler = l.transform.localRotation.eulerAngles;
-                        l.intensity = 34f;
-                        l.range = 38f;
-                        l.spotAngle = 60f;
-                        l.transform.localRotation = Quaternion.Euler(11f, baseEuler.y, 0f);
-                        _headlightStageIntensities[_headlightCount] = 34f;
-                        _headlightCount++;
+                        RegisterStageHeadlight(truckLights[i], isFallback: false);
                     }
                 }
             }
 
             if (_headlightCount == 0)
             {
-                if (_fallbackHeadlightLeft != null)
-                {
-                    _fallbackHeadlightLeft.enabled = true;
-                    _fallbackHeadlightLeft.intensity = 34f;
-                    _headlights[_headlightCount] = _fallbackHeadlightLeft;
-                    _headlightBaseIntensities[_headlightCount] = 34f;
-                    _headlightStageIntensities[_headlightCount] = 34f;
-                    _headlightBaseRanges[_headlightCount] = _fallbackHeadlightLeft.range;
-                    _headlightBaseSpotAngles[_headlightCount] = _fallbackHeadlightLeft.spotAngle;
-                    _headlightBaseLocalRots[_headlightCount] = _fallbackHeadlightLeft.transform.localRotation;
-                    _headlightCount++;
-                }
-                if (_fallbackHeadlightRight != null)
-                {
-                    _fallbackHeadlightRight.enabled = true;
-                    _fallbackHeadlightRight.intensity = 34f;
-                    _headlights[_headlightCount] = _fallbackHeadlightRight;
-                    _headlightBaseIntensities[_headlightCount] = 34f;
-                    _headlightStageIntensities[_headlightCount] = 34f;
-                    _headlightBaseRanges[_headlightCount] = _fallbackHeadlightRight.range;
-                    _headlightBaseSpotAngles[_headlightCount] = _fallbackHeadlightRight.spotAngle;
-                    _headlightBaseLocalRots[_headlightCount] = _fallbackHeadlightRight.transform.localRotation;
-                    _headlightCount++;
-                }
+                RegisterStageHeadlight(_fallbackHeadlightLeft, isFallback: true);
+                RegisterStageHeadlight(_fallbackHeadlightRight, isFallback: true);
             }
         }
 

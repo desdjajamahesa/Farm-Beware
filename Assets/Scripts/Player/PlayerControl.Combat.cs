@@ -32,7 +32,6 @@ public partial class PlayerControl
         bool hasActiveModal = ResolveHasActiveModal();
         if (isInputLocked || isPlanting || hasActiveModal || UIModalHelper.WasUIInputConsumedThisFrame)
         {
-            isChargingAttack = false;
             hasBufferedAttack = false;
             hasBufferedHeavyAttack = false;
             _combatInputBuffer.Clear();
@@ -98,66 +97,9 @@ public partial class PlayerControl
         // Allow chaining Heavy_Attack1..4 via Right-Click OR Heavy 1-4 -> Light 1 via Left-Click/F
         if (isAttacking && !isLightAttacking)
         {
-            isChargingAttack = false;
-
             if (_currentCombatSubState == PlayerActionState.HeavyAttack && playerEquipment != null)
             {
-                if (heavyPressed)
-                {
-                    float bufferWindow = ComputeAttackBufferWindowSec();
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                    _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time, bufferWindow);
-                    hasBufferedAttack = false;
-                    hasBufferedHeavyAttack = true;
-                    bufferedAttackTime = Time.time;
-                }
-                else if (lightPressed)
-                {
-                    float bufferWindow = ComputeAttackBufferWindowSec();
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                    _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time, bufferWindow);
-                    hasBufferedHeavyAttack = false;
-                    hasBufferedAttack = true;
-                    bufferedAttackTime = Time.time;
-                }
-
-                hasBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time);
-                hasBufferedHeavyAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
-
-                if (hasBufferedHeavyAttack)
-                {
-                    if (playerEquipment.TryPerformHeavyChainAttack())
-                    {
-                        _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                        if (attackCoroutine != null) { StopCoroutine(attackCoroutine); }
-                        attackCoroutine = StartCoroutine(RoutineHeavyAttack());
-                        hasBufferedHeavyAttack = false;
-                        hasBufferedAttack = false;
-                        return;
-                    }
-                    else if (playerEquipment.LastAttackFailedDueToStamina)
-                    {
-                        _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                        hasBufferedHeavyAttack = false;
-                    }
-                }
-                else if (hasBufferedAttack)
-                {
-                    if (playerEquipment.TryPerformAttack())
-                    {
-                        _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                        StartLightAttack();
-                        hasBufferedAttack = false;
-                        hasBufferedHeavyAttack = false;
-                        return;
-                    }
-                    else if (playerEquipment.LastAttackFailedDueToStamina)
-                    {
-                        _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                        hasBufferedAttack = false;
-                    }
-                }
-
+                BufferAndTryChainAttack(lightPressed, heavyPressed, useBranchingHeavy: false);
                 return;
             }
 
@@ -169,64 +111,7 @@ public partial class PlayerControl
         // --- COMBO ADVANCEMENT / BUFFERING / BRANCHING HEAVY FINISHER DURING LIGHT ATTACK ---
         if (isLightAttacking)
         {
-            if (heavyPressed)
-            {
-                float bufferWindow = ComputeAttackBufferWindowSec();
-                _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                _combatInputBuffer.Buffer(PlayerCancelAction.HeavyAttack, Time.time, bufferWindow);
-                hasBufferedAttack = false;
-                hasBufferedHeavyAttack = true;
-                bufferedAttackTime = Time.time;
-            }
-            else if (lightPressed)
-            {
-                float bufferWindow = ComputeAttackBufferWindowSec();
-                _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                _combatInputBuffer.Buffer(PlayerCancelAction.LightAttack, Time.time, bufferWindow);
-                hasBufferedHeavyAttack = false;
-                hasBufferedAttack = true;
-                bufferedAttackTime = Time.time;
-            }
-
-            hasBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time);
-            hasBufferedHeavyAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
-
-            if (hasBufferedHeavyAttack)
-            {
-                if (playerEquipment != null && playerEquipment.TryPerformBranchingHeavyFinisher())
-                {
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                    if (attackCoroutine != null) { StopCoroutine(attackCoroutine); }
-                    attackCoroutine = StartCoroutine(RoutineHeavyAttack());
-                    hasBufferedHeavyAttack = false;
-                    hasBufferedAttack = false;
-                    return;
-                }
-                else if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
-                {
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
-                    hasBufferedHeavyAttack = false;
-                }
-                else
-                {
-                    return;
-                }
-            }
-
-            if (hasBufferedAttack)
-            {
-                if (playerEquipment != null && playerEquipment.TryPerformAttack())
-                {
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                    StartLightAttack();
-                    hasBufferedAttack = false;
-                }
-                else if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
-                {
-                    _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
-                    hasBufferedAttack = false;
-                }
-            }
+            BufferAndTryChainAttack(lightPressed, heavyPressed, useBranchingHeavy: true);
             return;
         }
 
@@ -237,12 +122,10 @@ public partial class PlayerControl
         bool wantsHeavy = heavyPressed || _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
         if (wantsHeavy)
         {
-            isChargingAttack = false;
             _combatInputBuffer.Clear();
             if (playerEquipment != null && playerEquipment.TryPerformHeavyChainAttack())
             {
-                if (attackCoroutine != null) { StopCoroutine(attackCoroutine); }
-                attackCoroutine = StartCoroutine(RoutineHeavyAttack());
+                StartCombatAttackCoroutine(MeleeAttackMode.Heavy);
             }
             return;
         }
@@ -251,16 +134,10 @@ public partial class PlayerControl
         if (wantsLight)
         {
             _combatInputBuffer.Clear();
-            // If running/sprinting at high speed, trigger instantaneous Dash Attack!
-            if (isRunning && inputVector.sqrMagnitude >= 0.01f)
+            if (isRunning && inputVector.sqrMagnitude >= 0.01f && playerEquipment != null && playerEquipment.TryPerformDashAttack())
             {
-                if (playerEquipment != null && playerEquipment.TryPerformDashAttack())
-                {
-                    if (attackCoroutine != null) { StopCoroutine(attackCoroutine); attackCoroutine = null; }
-                    attackCoroutine = StartCoroutine(RoutineDashAttack());
-                    isChargingAttack = false;
-                    return;
-                }
+                StartCombatAttackCoroutine(MeleeAttackMode.Dash);
+                return;
             }
 
             if (playerEquipment != null && playerEquipment.TryPerformAttack())
@@ -270,65 +147,96 @@ public partial class PlayerControl
         }
     }
 
-    private void HandleRangedSlingshotInput(bool lightPressed, bool heavyPressed)
+    private void BufferAndTryChainAttack(bool lightPressed, bool heavyPressed, bool useBranchingHeavy)
     {
-        if (isAttacking)
+        if (heavyPressed || lightPressed)
         {
-            if (heavyPressed)
-            {
-                hasBufferedHeavyAttack = true;
-                bufferedAttackTime = Time.time;
-            }
-            else if (lightPressed)
-            {
-                hasBufferedAttack = true;
-                bufferedAttackTime = Time.time;
-            }
-            return;
+            float bufferWindow = ComputeAttackBufferWindowSec();
+            var consume = heavyPressed ? PlayerCancelAction.LightAttack : PlayerCancelAction.HeavyAttack;
+            var buffer = heavyPressed ? PlayerCancelAction.HeavyAttack : PlayerCancelAction.LightAttack;
+            _combatInputBuffer.TryConsume(consume, Time.time);
+            _combatInputBuffer.Buffer(buffer, Time.time, bufferWindow);
+            bufferedAttackTime = Time.time;
         }
+
+        hasBufferedAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.LightAttack, Time.time);
+        hasBufferedHeavyAttack = _combatInputBuffer.HasBuffered(PlayerCancelAction.HeavyAttack, Time.time);
 
         if (hasBufferedHeavyAttack)
         {
-            hasBufferedHeavyAttack = false;
-            if (Time.time - bufferedAttackTime <= 0.35f && playerEquipment != null && playerEquipment.TryPerformHeavyAttack(1.0f))
+            bool started = playerEquipment != null && (useBranchingHeavy
+                ? playerEquipment.TryPerformBranchingHeavyFinisher()
+                : playerEquipment.TryPerformHeavyChainAttack());
+            if (started)
             {
-                if (attackCoroutine != null) StopCoroutine(attackCoroutine);
-                attackCoroutine = StartCoroutine(RoutineRangedShotRecovery(0.18f));
+                _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                StartCombatAttackCoroutine(MeleeAttackMode.Heavy);
+                hasBufferedHeavyAttack = false;
+                hasBufferedAttack = false;
+                return;
+            }
+            if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
+            {
+                _combatInputBuffer.TryConsume(PlayerCancelAction.HeavyAttack, Time.time);
+                hasBufferedHeavyAttack = false;
+            }
+            else if (useBranchingHeavy)
+            {
                 return;
             }
         }
 
         if (hasBufferedAttack)
         {
-            hasBufferedAttack = false;
-            if (Time.time - bufferedAttackTime <= 0.35f && playerEquipment != null && playerEquipment.TryPerformAttack())
+            if (playerEquipment != null && playerEquipment.TryPerformAttack())
             {
-                if (attackCoroutine != null) StopCoroutine(attackCoroutine);
-                attackCoroutine = StartCoroutine(RoutineRangedShotRecovery(0.14f));
-                return;
+                _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                StartLightAttack();
+                hasBufferedAttack = false;
+                if (!useBranchingHeavy) hasBufferedHeavyAttack = false;
+            }
+            else if (playerEquipment != null && playerEquipment.LastAttackFailedDueToStamina)
+            {
+                _combatInputBuffer.TryConsume(PlayerCancelAction.LightAttack, Time.time);
+                hasBufferedAttack = false;
             }
         }
+    }
 
-        if (heavyPressed && playerEquipment != null)
+    private void HandleRangedSlingshotInput(bool lightPressed, bool heavyPressed)
+    {
+        if (isAttacking)
         {
-            playerEquipment.ResolveCursorAimDirection(out _);
-            if (playerEquipment.TryPerformHeavyAttack(1.0f))
-            {
-                if (attackCoroutine != null) StopCoroutine(attackCoroutine);
-                attackCoroutine = StartCoroutine(RoutineRangedShotRecovery(0.18f));
-            }
+            if (heavyPressed) { hasBufferedHeavyAttack = true; bufferedAttackTime = Time.time; }
+            else if (lightPressed) { hasBufferedAttack = true; bufferedAttackTime = Time.time; }
             return;
         }
 
-        if (lightPressed && playerEquipment != null)
+        bool bufferValid = Time.time - bufferedAttackTime <= 0.35f;
+        if (hasBufferedHeavyAttack)
         {
-            playerEquipment.ResolveCursorAimDirection(out _);
-            if (playerEquipment.TryPerformAttack())
-            {
-                if (attackCoroutine != null) StopCoroutine(attackCoroutine);
-                attackCoroutine = StartCoroutine(RoutineRangedShotRecovery(0.14f));
-            }
+            hasBufferedHeavyAttack = false;
+            if (bufferValid && TryFireRangedShot(heavy: true, aimFirst: false)) return;
         }
+        if (hasBufferedAttack)
+        {
+            hasBufferedAttack = false;
+            if (bufferValid && TryFireRangedShot(heavy: false, aimFirst: false)) return;
+        }
+
+        if (heavyPressed) TryFireRangedShot(heavy: true, aimFirst: true);
+        else if (lightPressed) TryFireRangedShot(heavy: false, aimFirst: true);
+    }
+
+    private bool TryFireRangedShot(bool heavy, bool aimFirst)
+    {
+        if (playerEquipment == null) return false;
+        if (aimFirst) playerEquipment.ResolveCursorAimDirection(out _);
+        bool fired = heavy ? playerEquipment.TryPerformHeavyAttack(1.0f) : playerEquipment.TryPerformAttack();
+        if (!fired) return false;
+        if (attackCoroutine != null) StopCoroutine(attackCoroutine);
+        attackCoroutine = StartCoroutine(RoutineRangedShotRecovery(heavy ? 0.18f : 0.14f));
+        return true;
     }
 
     private IEnumerator RoutineRangedShotRecovery(float lockDuration)
@@ -480,78 +388,34 @@ public partial class PlayerControl
         return true;
     }
 
-    private IEnumerator RoutineDashAttack()
+    private enum MeleeAttackMode { Light, Heavy, Dash }
+
+    private void StartCombatAttackCoroutine(MeleeAttackMode mode)
     {
-        isAttacking = true;
-        isLightAttacking = false;
-        hasBufferedAttack = false;
-        _currentCombatSubState = PlayerActionState.DashAttack;
-        bool enteredExpectedState = false;
-        if (animator != null)
+        if (attackCoroutine != null)
         {
-            animator.SetBool("IsAttacking", true);
-            if (!IsAttackState(animator.GetCurrentAnimatorStateInfo(0)))
-                SetAnimatorRecoveryBool(false);
+            StopCoroutine(attackCoroutine);
+            attackCoroutine = null;
         }
-        else
-        {
-            isInAttackRecovery = false;
-        }
-
-        if (rb != null)
-        {
-            Vector3 forwardDir = transform.forward;
-            rb.linearVelocity = forwardDir * 7.5f + Vector3.up * 0.1f;
-        }
-
-        yield return null;
-
-        float atkSpeed = (playerEquipment != null) ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : 1.6f;
-        float minLock = 0.25f / atkSpeed;
-        float maxLock = 1.40f / atkSpeed;
-        float timer = 0f;
-        while (timer < maxLock)
-        {
-            timer += Time.deltaTime;
-            SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
-            if (TryCancelRecoveryIntoMovement(inRecoveryHold))
-            {
-                break;
-            }
-
-            if ((enteredExpectedState || timer > minLock) && animator != null)
-            {
-                var curr = animator.GetCurrentAnimatorStateInfo(0);
-                var next = animator.GetNextAnimatorStateInfo(0);
-                if (!IsAttackState(curr) && !IsAttackState(next))
-                {
-                    break;
-                }
-            }
-            yield return null;
-        }
-
-        isAttacking = false;
-        SetAnimatorRecoveryBool(false);
-        _currentCombatSubState = PlayerActionState.Locomotion;
-        attackCoroutine = null;
-        playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
-        playerEquipment?.CombatStateMachine?.ResetToIdle();
-        if (animator != null)
-        {
-            animator.ResetTrigger("Attack");
-            animator.ResetTrigger("HeavyAttack");
-            animator.SetBool("IsAttacking", false);
-        }
+        attackCoroutine = StartCoroutine(RoutineMeleeAttack(mode));
     }
 
-    private IEnumerator RoutineHeavyAttack()
+    private void StartLightAttack() => StartCombatAttackCoroutine(MeleeAttackMode.Light);
+
+    private IEnumerator RoutineHeavyAttack() => RoutineMeleeAttack(MeleeAttackMode.Heavy);
+
+    private IEnumerator RoutineMeleeAttack(MeleeAttackMode mode)
     {
+        bool isLight = mode == MeleeAttackMode.Light;
+        bool isHeavy = mode == MeleeAttackMode.Heavy;
+        bool isDash = mode == MeleeAttackMode.Dash;
+
         isAttacking = true;
-        isLightAttacking = false;
+        isLightAttacking = isLight;
         hasBufferedAttack = false;
-        _currentCombatSubState = PlayerActionState.HeavyAttack;
-        SnapFaceMovementOrAimOnAttackStart();
+        if (!isLight) _currentCombatSubState = isDash ? PlayerActionState.DashAttack : PlayerActionState.HeavyAttack;
+        if (!isDash) SnapFaceMovementOrAimOnAttackStart();
+
         bool enteredExpectedState = false;
         if (animator != null)
         {
@@ -564,35 +428,24 @@ public partial class PlayerControl
             isInAttackRecovery = false;
         }
 
-        float atkSpeed = (playerEquipment != null) ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : 1f;
+        float defaultSpeed = isDash ? 1.6f : 1f;
+        float atkSpeed = playerEquipment != null ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : defaultSpeed;
+        CombatActionID defaultAction = isHeavy ? CombatActionID.ChargedThrust : CombatActionID.Light1;
+        PlayerMoveFrameData moveData = isDash ? default : CombatFrameDataSheet.GetMove(playerEquipment != null ? playerEquipment.CurrentCombatActionID : defaultAction);
+        float startupWait = isDash ? 0f : moveData.StartupSec / atkSpeed;
 
-        // Windup anticipation delay pulled directly from CombatFrameDataSheet (Single Source of Truth)
-        CombatActionID hAction = playerEquipment != null ? playerEquipment.CurrentCombatActionID : CombatActionID.ChargedThrust;
-        PlayerMoveFrameData moveData = CombatFrameDataSheet.GetMove(hAction);
-        float windupWait = moveData.StartupSec / atkSpeed;
-        float elapsedWindup = 0f;
         bool canceledByMovement = false;
-        while (elapsedWindup < windupWait)
+        bool triggeredLunge = false;
+        float timer = 0f;
+
+        if (isDash && rb != null)
         {
-            elapsedWindup += Time.deltaTime;
-            SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
-            if (TryCancelRecoveryIntoMovement(inRecoveryHold))
-            {
-                canceledByMovement = true;
-                break;
-            }
-            yield return null;
+            rb.linearVelocity = transform.forward * 7.5f + Vector3.up * 0.1f;
         }
 
-        if (!canceledByMovement)
+        if (isHeavy)
         {
-            // Calibrated directional micro-lunge resolved smoothly in FixedUpdate
-            ApplyAttackMicroLunge(transform.forward, moveData.ForwardLungeSpeed, moveData.LungeDurationSec / atkSpeed);
-
-            float maxLock = 2.00f / atkSpeed;
-            float minLock = 0.25f / atkSpeed;
-            float timer = elapsedWindup;
-            while (timer < maxLock)
+            while (timer < startupWait)
             {
                 timer += Time.deltaTime;
                 SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
@@ -601,29 +454,62 @@ public partial class PlayerControl
                     canceledByMovement = true;
                     break;
                 }
+                yield return null;
+            }
+            if (!canceledByMovement)
+            {
+                ApplyAttackMicroLunge(transform.forward, moveData.ForwardLungeSpeed, moveData.LungeDurationSec / atkSpeed);
+                triggeredLunge = true;
+            }
+        }
+        else
+        {
+            yield return null;
+        }
 
-                if ((enteredExpectedState || timer > minLock) && animator != null)
+        if (!canceledByMovement)
+        {
+            float maxLock = isDash ? 1.40f / atkSpeed : (isHeavy ? 2.00f / atkSpeed : Mathf.Max(attackLockDuration, 2.10f) / atkSpeed);
+            float minLock = isLight ? 0.20f / atkSpeed : 0.25f / atkSpeed;
+            while (timer < maxLock)
+            {
+                timer += Time.deltaTime;
+                if (isLight && !triggeredLunge && timer >= startupWait)
                 {
-                    var curr = animator.GetCurrentAnimatorStateInfo(0);
-                    var next = animator.GetNextAnimatorStateInfo(0);
-                    if (!IsAttackState(curr) && !IsAttackState(next))
-                    {
-                        break;
-                    }
+                    triggeredLunge = true;
+                    ApplyAttackMicroLunge(transform.forward, moveData.ForwardLungeSpeed, moveData.LungeDurationSec / atkSpeed);
+                }
+
+                SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
+                if (TryCancelRecoveryIntoMovement(inRecoveryHold))
+                {
+                    canceledByMovement = true;
+                    break;
+                }
+
+                if ((enteredExpectedState || timer > minLock) && animator != null &&
+                    !IsAttackState(animator.GetCurrentAnimatorStateInfo(0)) &&
+                    !IsAttackState(animator.GetNextAnimatorStateInfo(0)))
+                {
+                    break;
                 }
                 yield return null;
             }
         }
 
         isAttacking = false;
+        if (isLight) isLightAttacking = false;
         SetAnimatorRecoveryBool(false);
-        hasBufferedAttack = false;
-        hasBufferedHeavyAttack = false;
-        _combatInputBuffer.Clear();
-        _currentCombatSubState = PlayerActionState.Locomotion;
+        if (!isDash)
+        {
+            hasBufferedAttack = false;
+            hasBufferedHeavyAttack = false;
+            _combatInputBuffer.Clear();
+        }
+        if (!isLight) _currentCombatSubState = PlayerActionState.Locomotion;
         attackCoroutine = null;
         playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
-        if (!canceledByMovement)
+        if (isDash || !canceledByMovement)
         {
             playerEquipment?.CombatStateMachine?.ResetToIdle();
         }
@@ -634,97 +520,6 @@ public partial class PlayerControl
             animator.SetBool("IsAttacking", false);
         }
     }
-
-    private void StartLightAttack()
-    {
-        if (attackCoroutine != null)
-        {
-            StopCoroutine(attackCoroutine);
-            attackCoroutine = null;
-        }
-        attackCoroutine = StartCoroutine(RoutineAttack());
-    }
-
-    private IEnumerator RoutineAttack()
-    {
-        isAttacking = true;
-        isLightAttacking = true;
-        SnapFaceMovementOrAimOnAttackStart();
-        bool enteredExpectedState = false;
-        if (animator != null)
-        {
-            animator.SetBool("IsAttacking", true);
-            if (!IsAttackState(animator.GetCurrentAnimatorStateInfo(0)))
-                SetAnimatorRecoveryBool(false);
-        }
-        else
-        {
-            isInAttackRecovery = false;
-        }
-
-        CombatActionID lAction = playerEquipment != null ? playerEquipment.CurrentCombatActionID : CombatActionID.Light1;
-        PlayerMoveFrameData moveData = CombatFrameDataSheet.GetMove(lAction);
-        float atkSpeed = (playerEquipment != null) ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : 1f;
-        float lungeDelay = moveData.StartupSec / atkSpeed;
-        bool triggeredLunge = false;
-
-        // Wait one frame for the Animator transition into the attack state to begin
-        yield return null;
-
-        float maxLock = Mathf.Max(attackLockDuration, 2.10f) / atkSpeed;
-        float minLock = 0.20f / atkSpeed;
-
-        float timer = 0f;
-        bool canceledByMovement = false;
-        while (timer < maxLock)
-        {
-            timer += Time.deltaTime;
-            if (!triggeredLunge && timer >= lungeDelay)
-            {
-                triggeredLunge = true;
-                ApplyAttackMicroLunge(transform.forward, moveData.ForwardLungeSpeed, moveData.LungeDurationSec / atkSpeed);
-            }
-
-            SyncAttackRecoveryState(ref enteredExpectedState, out bool inRecoveryHold);
-            if (TryCancelRecoveryIntoMovement(inRecoveryHold))
-            {
-                canceledByMovement = true;
-                break;
-            }
-
-            if ((enteredExpectedState || timer > minLock) && animator != null)
-            {
-                var curr = animator.GetCurrentAnimatorStateInfo(0);
-                var next = animator.GetNextAnimatorStateInfo(0);
-                if (!IsAttackState(curr) && !IsAttackState(next))
-                {
-                    break;
-                }
-            }
-
-            yield return null;
-        }
-
-        isAttacking = false;
-        isLightAttacking = false;
-        SetAnimatorRecoveryBool(false);
-        hasBufferedAttack = false;
-        hasBufferedHeavyAttack = false;
-        _combatInputBuffer.Clear();
-        attackCoroutine = null;
-        playerEquipment?.NotifyAnimatorEnteredCurrentAttack();
-        if (!canceledByMovement)
-        {
-            playerEquipment?.CombatStateMachine?.ResetToIdle();
-        }
-        if (animator != null)
-        {
-            animator.ResetTrigger("Attack");
-            animator.ResetTrigger("HeavyAttack");
-            animator.SetBool("IsAttacking", false);
-        }
-    }
-
 
     private IEnumerator RoutineSkillAttack()
     {
@@ -732,14 +527,10 @@ public partial class PlayerControl
         isLightAttacking = false;
         hasBufferedAttack = false;
         isSkillLeaping = true;
-        if (animator != null)
-            animator.SetBool("IsAttacking", true);
+        if (animator != null) animator.SetBool("IsAttacking", true);
 
-        float atkSpeed = (playerEquipment != null) ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : 1.6f;
-
+        float atkSpeed = playerEquipment != null ? Mathf.Max(0.5f, playerEquipment.AttackAnimationSpeed) : 1.6f;
         Vector3 forwardDir = transform.forward;
-
-        // Phase 1: Leap windup (~0.25s / atkSpeed)
         float windupDuration = 0.25f / atkSpeed;
         float elapsed = 0f;
         while (elapsed < windupDuration)
@@ -748,45 +539,27 @@ public partial class PlayerControl
             yield return null;
         }
 
-        // Apply initial leap impulse into the air
         if (rb != null && !rb.isKinematic)
-        {
             rb.linearVelocity = forwardDir * leapForwardImpulse + Vector3.up * leapUpwardImpulse;
-        }
 
-        // Phase 2: Airborne forward glide until ground slam impact (~1.14s total / atkSpeed)
         float impactTime = 1.14f / atkSpeed;
         while (elapsed < impactTime)
         {
             elapsed += Time.fixedDeltaTime;
             if (rb != null && !rb.isKinematic)
-            {
                 rb.linearVelocity = new Vector3(forwardDir.x * leapForwardImpulse, rb.linearVelocity.y, forwardDir.z * leapForwardImpulse);
-            }
             yield return new WaitForFixedUpdate();
         }
 
-        // Phase 3: Landing & ground slam (halt horizontal velocity to plant firmly at impact point)
         isSkillLeaping = false;
-        if (rb != null && !rb.isKinematic)
-        {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-        }
+        if (rb != null && !rb.isKinematic) rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
 
-        // Phase 4: Post-slam recovery and transition back to Idle/Moving (~1.35s / atkSpeed)
         float totalLock = 1.35f / atkSpeed;
         while (elapsed < totalLock)
         {
             elapsed += Time.deltaTime;
-            if (animator != null)
-            {
-                var curr = animator.GetCurrentAnimatorStateInfo(0);
-                var next = animator.GetNextAnimatorStateInfo(0);
-                if (!IsAttackState(curr) && !IsAttackState(next))
-                {
-                    break;
-                }
-            }
+            if (animator != null && !IsAttackState(animator.GetCurrentAnimatorStateInfo(0)) && !IsAttackState(animator.GetNextAnimatorStateInfo(0)))
+                break;
             yield return null;
         }
 
@@ -795,12 +568,11 @@ public partial class PlayerControl
         isSkillLeaping = false;
         _currentCombatSubState = PlayerActionState.Locomotion;
         attackCoroutine = null;
-        if (animator != null)
-            animator.SetBool("IsAttacking", false);
+        if (animator != null) animator.SetBool("IsAttacking", false);
     }
 
     /// <summary>
-    /// Deterministically aborts any active combat swing, skill leap, dash attack, or charge state.
+    /// Deterministically aborts any active combat swing, skill leap, or dash attack.
     /// </summary>
     public void CancelActiveCombatAction()
     {
@@ -812,7 +584,6 @@ public partial class PlayerControl
         isAttacking = false;
         isLightAttacking = false;
         isSkillLeaping = false;
-        isChargingAttack = false;
         _lungeTimer = 0f;
         SetAnimatorRecoveryBool(false);
         hasBufferedAttack = false;

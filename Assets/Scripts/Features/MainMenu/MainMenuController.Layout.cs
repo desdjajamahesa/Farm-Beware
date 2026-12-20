@@ -53,7 +53,7 @@ public partial class MainMenuController
             return;
 
         stateTimer += dt;
-        float t = Mathf.Clamp01(stateTimer / stateDuration);
+        float t = stateDuration > 0.0001f ? Mathf.Clamp01(stateTimer / stateDuration) : 1f;
         if (menuCanvasGroup != null)
             menuCanvasGroup.alpha = 1f - EaseOutCubic(t);
 

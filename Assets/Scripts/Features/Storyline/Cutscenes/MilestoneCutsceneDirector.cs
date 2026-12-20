@@ -232,7 +232,7 @@ namespace FeaturesStoryline.Cutscenes
             {
                 cam.SetMode(CameraMode.Cinematic);
             }
-            var mainCam = Camera.main;
+            var mainCam = CameraCacheUtility.Main;
             if (mainCam != null)
             {
                 mainCam.orthographic = false;
@@ -244,7 +244,7 @@ namespace FeaturesStoryline.Cutscenes
 
         private IEnumerator RoutineMoveCamera(Vector3 targetPos, Vector3 lookTarget, float duration)
         {
-            var mainCam = Camera.main;
+            var mainCam = CameraCacheUtility.Main;
             Transform camTransform = mainCam != null ? mainCam.transform : null;
             Vector3 startPos = camTransform != null ? camTransform.position : targetPos;
             Quaternion startRot = camTransform != null ? camTransform.rotation : Quaternion.identity;

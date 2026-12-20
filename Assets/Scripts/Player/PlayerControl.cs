@@ -73,7 +73,6 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             if (isPlanting) return PlayerActionState.FarmingAction;
             if (isSkillLeaping) return PlayerActionState.SkillLeap;
             if (isAttacking) return isLightAttacking ? PlayerActionState.LightAttack : (_currentCombatSubState != PlayerActionState.Locomotion ? _currentCombatSubState : PlayerActionState.HeavyAttack);
-            if (isChargingAttack) return PlayerActionState.ChargingAttack;
             return PlayerActionState.Locomotion;
         }
     }
@@ -168,7 +167,6 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
     private const float JumpLockoutDuration = 0.15f;
     private readonly RaycastHit[] _groundCastHits = new RaycastHit[8];
     private bool isGroundedRecently => isGrounded || groundedGraceTimer > 0f;
-    private bool isChargingAttack = false;
 
     // Wall slide helpers
     private Vector3 contactWallNormal = Vector3.zero;
@@ -224,19 +222,8 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             animator.SetTrigger(triggerName);
     }
 
-    internal static bool HasAnimatorParameter(Animator anim, string paramName, AnimatorControllerParameterType type)
-    {
-        if (anim == null || anim.runtimeAnimatorController == null || string.IsNullOrEmpty(paramName))
-            return false;
-
-        var parameters = anim.parameters;
-        for (int i = 0; i < parameters.Length; i++)
-        {
-            if (parameters[i].type == type && parameters[i].name == paramName)
-                return true;
-        }
-        return false;
-    }
+    internal static bool HasAnimatorParameter(Animator anim, string paramName, AnimatorControllerParameterType type) =>
+        RuntimeUnityHelpers.HasAnimatorParameter(anim, paramName);
     public T GetPlayerComponent<T>() where T : class => GetComponent<T>();
     #endregion
 
@@ -279,19 +266,13 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             playerInventory.HasHotbar = true;
         playerStats = GetComponent<PlayerStats>();
         buffManager = GetComponent<PlayerBuffManager>();
-        if (GetComponent<FeaturesEconomy.PlayerWallet>() == null)
-            gameObject.AddComponent<FeaturesEconomy.PlayerWallet>();
-        if (GetComponent<FeaturesFarming.PlantWaterer>() == null)
-            gameObject.AddComponent<FeaturesFarming.PlantWaterer>();
-        if (GetComponent<FeaturesKitchen.PlayerWaterBottle>() == null)
-            gameObject.AddComponent<FeaturesKitchen.PlayerWaterBottle>();
-        playerEquipment = GetComponent<PlayerEquipment>();
-        if (playerEquipment == null)
-            playerEquipment = gameObject.AddComponent<PlayerEquipment>();
+        RuntimeUnityHelpers.EnsureComponent<FeaturesEconomy.PlayerWallet>(gameObject);
+        _cachedPlantWaterer = RuntimeUnityHelpers.EnsureComponent<FeaturesFarming.PlantWaterer>(gameObject);
+        RuntimeUnityHelpers.EnsureComponent<FeaturesKitchen.PlayerWaterBottle>(gameObject);
+        playerEquipment = RuntimeUnityHelpers.EnsureComponent<PlayerEquipment>(gameObject);
 
         _cachedArmorState = GetComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
         _cachedWeaponState = GetComponent<FeaturesWorkbench.PlayerWeaponUpgradeState>();
-        _cachedPlantWaterer = GetComponent<FeaturesFarming.PlantWaterer>();
         _wallSlideMask = (1 << LayerMask.NameToLayer("Wall")) | (1 << LayerMask.NameToLayer("Default"));
     }
 
@@ -402,7 +383,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // Input lock: halt inventory, hotbar, movement, and animator while locked.
         if (isInputLocked)
         {
-            if (isAttacking || isSkillLeaping || isChargingAttack || hasBufferedAttack)
+            if (isAttacking || isSkillLeaping || hasBufferedAttack)
             {
                 CancelActiveCombatAction();
             }

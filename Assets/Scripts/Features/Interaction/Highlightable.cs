@@ -21,9 +21,37 @@ namespace FeaturesInteraction
         // Shared fallback material to avoid loading repeatedly per instance
         private static Material sharedFallbackMaterial;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            sharedFallbackMaterial = null;
+        }
+
+        public Material HighlightMaterial => highlightMaterial;
+
         public void SetHighlightMaterial(Material mat)
         {
             highlightMaterial = mat;
+        }
+
+        /// <summary>
+        /// Returns the cached or first non-null highlight material assigned on any Highlightable in the scene.
+        /// </summary>
+        public static Material FindSceneHighlightMaterial(Highlightable exclude = null)
+        {
+            if (sharedFallbackMaterial != null) return sharedFallbackMaterial;
+
+            var allHighlightables = FindObjectsByType<Highlightable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allHighlightables.Length; i++)
+            {
+                Highlightable candidate = allHighlightables[i];
+                if (candidate != null && candidate != exclude && candidate.highlightMaterial != null)
+                {
+                    sharedFallbackMaterial = candidate.highlightMaterial;
+                    return sharedFallbackMaterial;
+                }
+            }
+            return null;
         }
 
         private bool isHighlighted;
@@ -133,15 +161,11 @@ namespace FeaturesInteraction
             }
 
             // Search other Highlightable instances in the scene that already have a material
-            var allHighlightables = FindObjectsByType<Highlightable>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            foreach (var h in allHighlightables)
+            Material sceneMat = FindSceneHighlightMaterial(exclude: this);
+            if (sceneMat != null)
             {
-                if (h != this && h.highlightMaterial != null)
-                {
-                    sharedFallbackMaterial = h.highlightMaterial;
-                    highlightMaterial = sharedFallbackMaterial;
-                    return;
-                }
+                highlightMaterial = sceneMat;
+                return;
             }
 
 #if UNITY_EDITOR

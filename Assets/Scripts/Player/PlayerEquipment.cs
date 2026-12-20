@@ -9,7 +9,7 @@ using UnityEngine;
 /// Thin Unity adapter for the player's held weapon/equipment visuals, attack execution, and hitboxes.
 /// Delegates loadout slot validation, weapon descriptors, combat state lookup, and melee math to FarmBeware.Player.Core.
 /// </summary>
-public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IEquipmentUseCallbacks
+public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IEquipmentUseCallbacks, IEquipmentVisualService
 {
     [SerializeField] private Transform handSocket;
     [Header("Pengaturan Animasi Equip & Attack")]
@@ -481,17 +481,24 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     private bool CanAllowBareHandsForItem(ItemData item) =>
         allowBareHandsAttack && !EquipmentLoadoutModel.IsFarmingTool(item);
 
+    private bool TryResolveWeaponForAttack(EquipmentAttackKind kind, out EquippedWeaponDescriptor weapon, out bool allowBareHands, string emptyLog = null, string deniedFormat = null)
+    {
+        ItemData item = CurrentEquippedItem;
+        allowBareHands = CanAllowBareHandsForItem(item);
+        weapon = EquipmentLoadoutModel.DescribeWeapon(item);
+        if (_useDispatcher.CanHandle(in weapon, kind, allowBareHands)) return true;
+        if (emptyLog != null && item == null) Debug.Log(emptyLog);
+        else if (deniedFormat != null && item != null) Debug.Log(string.Format(deniedFormat, item.itemName));
+        return false;
+    }
+
     public bool TryPerformAttack()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Light, allowBareHands))
-        {
-            Debug.Log(item == null ? "[PlayerEquipment] Cannot attack: empty hands." : $"[PlayerEquipment] Item '{item.itemName}' is not a weapon; attack denied.");
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.Light, out EquippedWeaponDescriptor weapon, out bool allowBareHands,
+            "[PlayerEquipment] Cannot attack: empty hands.",
+            "[PlayerEquipment] Item '{0}' is not a weapon; attack denied."))
             return false;
-        }
 
         if (playerStats == null) playerStats = GetComponent<PlayerStats>();
         bool hasRiposte = playerStats != null && playerStats.DefenseEvaluator != null && playerStats.DefenseEvaluator.IsRiposteWindowActive;
@@ -517,10 +524,7 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     public bool TryPerformBranchingHeavyFinisher()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyFinisher, allowBareHands)) return false;
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.HeavyFinisher, out EquippedWeaponDescriptor weapon, out bool allowBareHands)) return false;
 
         float staminaCost = attackStaminaCost * 1.4f;
         if (!HasSufficientStamina(staminaCost)) return false;
@@ -535,10 +539,7 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     public bool TryPerformHeavyAttack(float chargeRatio = 1.0f)
     {
         if (!EnsureAnimatorReadyForAttack()) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Heavy, allowBareHands)) return false;
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.Heavy, out EquippedWeaponDescriptor weapon, out bool allowBareHands)) return false;
 
         float staminaCost = attackStaminaCost * 1.6f;
         if (!HasSufficientStamina(staminaCost)) { Debug.Log("[PlayerEquipment] Stamina not enough for heavy strike!"); combatStateMachine.ResetToIdle(); return false; }
@@ -553,10 +554,7 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     public bool TryPerformHeavyChainAttack()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyChain, allowBareHands)) return false;
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.HeavyChain, out EquippedWeaponDescriptor weapon, out bool allowBareHands)) return false;
 
         float staminaCost = attackStaminaCost * 1.4f;
         if (!HasSufficientStamina(staminaCost) || !combatStateMachine.TryTriggerHeavyChain(Time.time, normTime, out _, out int heavyStep)) return false;
@@ -570,10 +568,7 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
     public bool TryPerformDashAttack()
     {
         if (!EnsureAnimatorReadyForAttack()) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Dash, allowBareHands)) return false;
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.Dash, out EquippedWeaponDescriptor weapon, out bool allowBareHands)) return false;
 
         float staminaCost = attackStaminaCost * 1.2f;
         if (!HasSufficientStamina(staminaCost))
@@ -594,14 +589,10 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
         if (animator != null && IsAttackState(animator.GetCurrentAnimatorStateInfo(0)) && animator.GetCurrentAnimatorStateInfo(0).normalizedTime < 0.40f) return false;
-        ItemData item = CurrentEquippedItem;
-        bool allowBareHands = CanAllowBareHandsForItem(item);
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Skill, allowBareHands))
-        {
-            Debug.Log(item == null ? "[PlayerEquipment] Cannot execute skill: empty hands." : $"[PlayerEquipment] Item '{item.itemName}' is not a weapon; skill strike denied.");
+        if (!TryResolveWeaponForAttack(EquipmentAttackKind.Skill, out EquippedWeaponDescriptor weapon, out bool allowBareHands,
+            "[PlayerEquipment] Cannot execute skill: empty hands.",
+            "[PlayerEquipment] Item '{0}' is not a weapon; skill strike denied."))
             return false;
-        }
 
         if (!HasSufficientStamina(skillStaminaCost)) { Debug.Log("[PlayerEquipment] Insufficient stamina for skill strike!"); return false; }
 

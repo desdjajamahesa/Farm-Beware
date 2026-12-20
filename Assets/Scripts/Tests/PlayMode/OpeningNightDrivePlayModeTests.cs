@@ -727,6 +727,17 @@ namespace FarmBeware.PlayModeTests
                 typeof(AchievementManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
                 typeof(AchievementManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
             }
+
+            if (ServiceLocator.Resolve<INarrativeFactBoard>() == null || ServiceLocator.Resolve<IStorylineService>() == null)
+            {
+                StorylineManager[] existingStory = UnityEngine.Object.FindObjectsByType<StorylineManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int i = 0; i < existingStory.Length; i++)
+                {
+                    if (existingStory[i] != null) UnityEngine.Object.DestroyImmediate(existingStory[i].gameObject);
+                }
+                typeof(StorylineManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
+                typeof(StorylineManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
+            }
         }
 
         private static void CaptureDdolRoots(HashSet<GameObject> target)

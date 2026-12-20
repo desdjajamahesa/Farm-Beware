@@ -1,10 +1,11 @@
+using System;
 using UnityEngine;
 
 namespace FarmBeware.Core.Runtime
 {
     /// <summary>
-    /// Shared cache for procedurally generated UI sprites (circle, ring, rounded bar, solid box)
-    /// to eliminate duplicate per-pixel CPU texture allocations across UI components.
+    /// Shared cache for procedurally generated UI sprites (circle, ring, rounded bar, solid box, beveled frames, HUD icons)
+    /// eliminating duplicate per-pixel CPU texture allocations across UI components.
     /// </summary>
     public static class ProceduralUIAssetCache
     {
@@ -36,124 +37,32 @@ namespace FarmBeware.Core.Runtime
             _moonIconSprite = null;
         }
 
-        public static Sprite GetCircleSprite()
+        private static Sprite CreateCachedSprite(
+            ref Sprite target, int width, int height, Func<int, int, Color> pixelShader, Vector4 border = default)
         {
-            if (_circleSprite != null) return _circleSprite;
+            if (target != null) return target;
 
-            const int size = 128;
-            float radius = (size - 2) * 0.5f;
-            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
-
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dist = Vector2.Distance(new Vector2(x, y), center);
-                    float alpha = Mathf.Clamp01((radius - dist) + 0.5f);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _circleSprite;
-        }
-
-        public static Sprite GetRingSprite()
-        {
-            if (_ringSprite != null) return _ringSprite;
-
-            const int size = 128;
-            float radius = (size - 2) * 0.5f;
-            float innerRadius = radius * 0.72f;
-            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
-
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dist = Vector2.Distance(new Vector2(x, y), center);
-                    float outerAlpha = Mathf.Clamp01((radius - dist) + 0.5f);
-                    float innerAlpha = Mathf.Clamp01((dist - innerRadius) + 0.5f);
-                    float ringAlpha = Mathf.Min(outerAlpha, innerAlpha);
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, ringAlpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _ringSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _ringSprite;
-        }
-
-        public static Sprite GetRoundedBarSprite()
-        {
-            if (_roundedBarSprite != null) return _roundedBarSprite;
-
-            const int w = 32;
-            const int h = 16;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            var tex = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
 
-            Color solid = Color.white;
-            Color clear = new Color(0f, 0f, 0f, 0f);
-
-            for (int y = 0; y < h; y++)
+            var pixels = new Color[width * height];
+            for (int y = 0; y < height; y++)
             {
-                for (int x = 0; x < w; x++)
+                int rowOffset = y * width;
+                for (int x = 0; x < width; x++)
                 {
-                    bool isCorner = (x <= 1 && y <= 1) || (x <= 1 && y >= h - 2) || (x >= w - 2 && y <= 1) || (x >= w - 2 && y >= h - 2);
-                    tex.SetPixel(x, y, isCorner ? clear : solid);
+                    pixels[rowOffset + x] = pixelShader(x, y);
                 }
             }
 
+            tex.SetPixels(pixels);
             tex.Apply();
-            _roundedBarSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(3, 3, 3, 3));
-            return _roundedBarSprite;
-        }
-
-        public static Sprite GetBoxSprite()
-        {
-            if (_boxSprite != null) return _boxSprite;
-
-            const int w = 16;
-            const int h = 16;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            Color solid = Color.white;
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    tex.SetPixel(x, y, solid);
-                }
-            }
-
-            tex.Apply();
-            _boxSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(2, 2, 2, 2));
-            return _boxSprite;
+            target = Sprite.Create(
+                tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            return target;
         }
 
         private static float RoundedBoxSdf(Vector2 p, Vector2 halfSize, float radius)
@@ -164,328 +73,182 @@ namespace FarmBeware.Core.Runtime
             return outside + inside - radius;
         }
 
-        /// <summary>
-        /// 64x64 9-sliced beveled rounded panel with subtle top inner highlight and crisp dark outer rim.
-        /// Tintable via Image.color.
-        /// </summary>
-        public static Sprite GetBeveledPanelSprite()
+        private static Sprite CreateRoundedBoxSprite(
+            ref Sprite target, int size, float radius, Vector4 border, Func<float, float, float, float> shadeFn)
         {
-            if (_beveledPanelSprite != null) return _beveledPanelSprite;
-
-            const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
             Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
             Vector2 halfSize = new Vector2(size * 0.5f - 1.5f, size * 0.5f - 1.5f);
-            const float radius = 10f;
-            Color[] pixels = new Color[size * size];
-
-            for (int y = 0; y < size; y++)
+            return CreateCachedSprite(ref target, size, size, (x, y) =>
             {
+                Vector2 p = new Vector2(x, y) - center;
+                float sdf = RoundedBoxSdf(p, halfSize, radius);
+                float alpha = Mathf.Clamp01(0.5f - sdf);
                 float normY = y / (float)(size - 1);
-                for (int x = 0; x < size; x++)
-                {
-                    Vector2 p = new Vector2(x, y) - center;
-                    float sdf = RoundedBoxSdf(p, halfSize, radius);
-                    float alpha = Mathf.Clamp01(0.5f - sdf);
-
-                    // Subtle top-down sheen + inner bevel near top edge
-                    float shade = Mathf.Lerp(0.86f, 1.04f, normY);
-                    if (sdf < -0.5f && sdf > -2.5f && p.y > 0f)
-                        shade += 0.10f;
-                    else if (sdf >= -1.2f && sdf <= 0.5f)
-                        shade *= 0.85f;
-
-                    shade = Mathf.Clamp(shade, 0f, 1.15f);
-                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _beveledPanelSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(14, 14, 14, 14));
-            return _beveledPanelSprite;
+                float shade = shadeFn(sdf, p.y, normY);
+                return new Color(shade, shade, shade, alpha);
+            }, border);
         }
 
-        /// <summary>
-        /// 64x64 9-sliced recessed inventory/hotbar slot frame with subtle inner depth shadow and crisp rim.
-        /// </summary>
-        public static Sprite GetSlotFrameSprite()
+        public static Sprite GetCircleSprite()
         {
-            if (_slotFrameSprite != null) return _slotFrameSprite;
-
-            const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            const int size = 128;
+            float radius = (size - 2) * 0.5f;
+            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
+            return CreateCachedSprite(ref _circleSprite, size, size, (x, y) =>
             {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
-            Vector2 halfSize = new Vector2(size * 0.5f - 1.5f, size * 0.5f - 1.5f);
-            const float radius = 8f;
-            Color[] pixels = new Color[size * size];
-
-            for (int y = 0; y < size; y++)
-            {
-                float normY = y / (float)(size - 1);
-                for (int x = 0; x < size; x++)
-                {
-                    Vector2 p = new Vector2(x, y) - center;
-                    float sdf = RoundedBoxSdf(p, halfSize, radius);
-                    float alpha = Mathf.Clamp01(0.5f - sdf);
-
-                    // Recessed interior (darker near top-inner edge, lighter near bottom rim)
-                    float shade = Mathf.Lerp(1.00f, 0.88f, normY);
-                    if (sdf > -3.0f && sdf <= -1.0f)
-                        shade = 1.08f; // crisp inner rim
-                    else if (sdf > -1.0f)
-                        shade = 0.72f; // dark outer contour
-
-                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _slotFrameSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(11, 11, 11, 11));
-            return _slotFrameSprite;
+                float alpha = Mathf.Clamp01((radius - Vector2.Distance(new Vector2(x, y), center)) + 0.5f);
+                return new Color(1f, 1f, 1f, alpha);
+            });
         }
 
-        /// <summary>
-        /// 16x32 vertical glassy highlight/shadow overlay for progress bars.
-        /// </summary>
+        public static Sprite GetRingSprite()
+        {
+            const int size = 128;
+            float radius = (size - 2) * 0.5f;
+            float innerRadius = radius * 0.72f;
+            Vector2 center = new Vector2(size * 0.5f, size * 0.5f);
+            return CreateCachedSprite(ref _ringSprite, size, size, (x, y) =>
+            {
+                float dist = Vector2.Distance(new Vector2(x, y), center);
+                float alpha = Mathf.Min(Mathf.Clamp01((radius - dist) + 0.5f), Mathf.Clamp01((dist - innerRadius) + 0.5f));
+                return new Color(1f, 1f, 1f, alpha);
+            });
+        }
+
+        public static Sprite GetRoundedBarSprite()
+        {
+            const int w = 32;
+            const int h = 16;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            return CreateCachedSprite(ref _roundedBarSprite, w, h, (x, y) =>
+            {
+                bool isCorner = (x <= 1 || x >= w - 2) && (y <= 1 || y >= h - 2);
+                return isCorner ? clear : Color.white;
+            }, new Vector4(3, 3, 3, 3));
+        }
+
+        public static Sprite GetBoxSprite() =>
+            CreateCachedSprite(ref _boxSprite, 16, 16, (_, _) => Color.white, new Vector4(2, 2, 2, 2));
+
+        /// <summary>64x64 9-sliced beveled rounded panel with subtle top inner highlight and crisp dark outer rim.</summary>
+        public static Sprite GetBeveledPanelSprite() =>
+            CreateRoundedBoxSprite(ref _beveledPanelSprite, 64, 10f, new Vector4(14, 14, 14, 14), (sdf, py, normY) =>
+            {
+                float shade = Mathf.Lerp(0.86f, 1.04f, normY);
+                if (sdf < -0.5f && sdf > -2.5f && py > 0f) shade += 0.10f;
+                else if (sdf >= -1.2f && sdf <= 0.5f) shade *= 0.85f;
+                return Mathf.Clamp(shade, 0f, 1.15f);
+            });
+
+        /// <summary>64x64 9-sliced recessed inventory/hotbar slot frame with subtle inner depth shadow and crisp rim.</summary>
+        public static Sprite GetSlotFrameSprite() =>
+            CreateRoundedBoxSprite(ref _slotFrameSprite, 64, 8f, new Vector4(11, 11, 11, 11), (sdf, _, normY) =>
+            {
+                if (sdf > -1.0f) return 0.72f;
+                if (sdf > -3.0f) return 1.08f;
+                return Mathf.Lerp(1.00f, 0.88f, normY);
+            });
+
+        /// <summary>16x32 vertical glassy highlight/shadow overlay for progress bars.</summary>
         public static Sprite GetBarGlossOverlaySprite()
         {
-            if (_barGlossOverlaySprite != null) return _barGlossOverlaySprite;
-
             const int w = 16;
             const int h = 32;
-            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            return CreateCachedSprite(ref _barGlossOverlaySprite, w, h, (_, y) =>
             {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            Color[] pixels = new Color[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                float t = y / (float)(h - 1); // 0 bottom -> 1 top
-                Color col;
+                float t = y / (float)(h - 1);
                 if (t >= 0.52f)
                 {
-                    float topT = (t - 0.52f) / 0.48f;
-                    float a = Mathf.Lerp(0.06f, 0.28f, topT);
-                    col = new Color(1f, 1f, 1f, a);
+                    return new Color(1f, 1f, 1f, Mathf.Lerp(0.06f, 0.28f, (t - 0.52f) / 0.48f));
                 }
-                else
-                {
-                    float botT = 1f - (t / 0.52f);
-                    float a = Mathf.Lerp(0.0f, 0.22f, botT);
-                    col = new Color(0f, 0f, 0f, a);
-                }
-                for (int x = 0; x < w; x++)
-                {
-                    pixels[y * w + x] = col;
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _barGlossOverlaySprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(2, 4, 2, 4));
-            return _barGlossOverlaySprite;
+                return new Color(0f, 0f, 0f, Mathf.Lerp(0.0f, 0.22f, 1f - (t / 0.52f)));
+            }, new Vector4(2, 4, 2, 4));
         }
 
-        /// <summary>
-        /// 64x64 crisp anti-aliased water droplet icon (tintable).
-        /// </summary>
+        /// <summary>64x64 crisp anti-aliased water droplet icon (tintable).</summary>
         public static Sprite GetDropletIconSprite()
         {
-            if (_dropletIconSprite != null) return _dropletIconSprite;
-
             const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            return CreateCachedSprite(ref _dropletIconSprite, size, size, (x, y) =>
             {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
-            Color[] pixels = new Color[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                float ny = (y / (float)(size - 1)) * 2f - 1f; // -1 bottom, +1 top
-                for (int x = 0; x < size; x++)
+                float nx = (x / (float)(size - 1)) * 2f - 1f;
+                float ny = (y / (float)(size - 1)) * 2f - 1f;
+                const float yCenter = -0.18f;
+                float alpha = 0f;
+                if (ny <= 0.84f && ny >= -0.82f)
                 {
-                    float nx = (x / (float)(size - 1)) * 2f - 1f;
-                    // Teardrop profile: rounded bulb below, tapered tip at top (+0.85)
-                    float yCenter = -0.18f;
                     float halfWidth;
-                    float alpha = 0f;
-                    if (ny <= 0.84f && ny >= -0.82f)
+                    if (ny < yCenter)
                     {
-                        if (ny < yCenter)
-                        {
-                            float dy = (ny - yCenter) / 0.64f;
-                            halfWidth = 0.58f * Mathf.Sqrt(Mathf.Max(0f, 1f - dy * dy));
-                        }
-                        else
-                        {
-                            float t = (ny - yCenter) / (0.84f - yCenter);
-                            halfWidth = 0.58f * Mathf.Pow(1f - t, 0.72f);
-                        }
-
-                        float dist = halfWidth - Mathf.Abs(nx);
-                        alpha = Mathf.Clamp01(dist * (size * 0.38f));
+                        float dy = (ny - yCenter) / 0.64f;
+                        halfWidth = 0.58f * Mathf.Sqrt(Mathf.Max(0f, 1f - dy * dy));
                     }
-
-                    // Specular highlight on upper-left bulb
-                    float specDist = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.18f, -0.10f));
-                    float spec = Mathf.Clamp01(1f - specDist / 0.22f) * 0.45f;
-                    float val = Mathf.Clamp01(0.88f + spec);
-                    pixels[y * size + x] = new Color(val, val, 1f, alpha);
+                    else
+                    {
+                        halfWidth = 0.58f * Mathf.Pow(1f - ((ny - yCenter) / (0.84f - yCenter)), 0.72f);
+                    }
+                    alpha = Mathf.Clamp01((halfWidth - Mathf.Abs(nx)) * (size * 0.38f));
                 }
-            }
 
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _dropletIconSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _dropletIconSprite;
+                float specDist = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.18f, -0.10f));
+                float val = Mathf.Clamp01(0.88f + Mathf.Clamp01(1f - specDist / 0.22f) * 0.45f);
+                return new Color(val, val, 1f, alpha);
+            });
         }
 
-        /// <summary>
-        /// 64x64 crisp gold coin icon silhouette with outer rim and stamped center detail.
-        /// </summary>
+        /// <summary>64x64 crisp gold coin icon silhouette with outer rim and stamped center detail.</summary>
         public static Sprite GetCoinIconSprite()
         {
-            if (_coinIconSprite != null) return _coinIconSprite;
-
             const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
             Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
-            const float outerR = 27f;
-            const float innerR = 20f;
-            Color[] pixels = new Color[size * size];
-
-            for (int y = 0; y < size; y++)
+            return CreateCachedSprite(ref _coinIconSprite, size, size, (x, y) =>
             {
-                for (int x = 0; x < size; x++)
-                {
-                    Vector2 p = new Vector2(x, y) - center;
-                    float d = p.magnitude;
-                    float alpha = Mathf.Clamp01((outerR - d) + 0.5f);
-
-                    float shade = 1f;
-                    if (d > innerR && d < innerR + 2.2f)
-                        shade = 0.76f; // inner engraved ring
-                    else if (Mathf.Abs(p.x) < 2.5f && Mathf.Abs(p.y) < 10f)
-                        shade = 0.78f; // vertical coin emblem bar
-                    else if (p.y > 4f && p.x < -2f)
-                        shade = 1.08f;
-
-                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _coinIconSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _coinIconSprite;
+                Vector2 p = new Vector2(x, y) - center;
+                float d = p.magnitude;
+                float alpha = Mathf.Clamp01((27f - d) + 0.5f);
+                float shade = 1f;
+                if (d > 20f && d < 22.2f) shade = 0.76f;
+                else if (Mathf.Abs(p.x) < 2.5f && Mathf.Abs(p.y) < 10f) shade = 0.78f;
+                else if (p.y > 4f && p.x < -2f) shade = 1.08f;
+                return new Color(shade, shade, shade, alpha);
+            });
         }
 
-        /// <summary>
-        /// 64x64 crisp sun icon (center disk + 8 rays) for Day phase HUD badge.
-        /// </summary>
+        /// <summary>64x64 crisp sun icon (center disk + 8 rays) for Day phase HUD badge.</summary>
         public static Sprite GetSunIconSprite()
         {
-            if (_sunIconSprite != null) return _sunIconSprite;
-
             const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
             Vector2 center = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
-            const float coreR = 12.5f;
-            Color[] pixels = new Color[size * size];
-
-            for (int y = 0; y < size; y++)
+            return CreateCachedSprite(ref _sunIconSprite, size, size, (x, y) =>
             {
-                for (int x = 0; x < size; x++)
+                Vector2 p = new Vector2(x, y) - center;
+                float d = p.magnitude;
+                float alpha = Mathf.Clamp01((12.5f - d) + 0.5f);
+                if (d >= 16f && d <= 27.5f)
                 {
-                    Vector2 p = new Vector2(x, y) - center;
-                    float d = p.magnitude;
-                    float alpha = Mathf.Clamp01((coreR - d) + 0.5f);
-
-                    // 8 radial rays between radius 16.5 and 26.5
-                    if (d >= 16f && d <= 27.5f)
-                    {
-                        float angle = Mathf.Atan2(p.y, p.x);
-                        float sector = Mathf.Repeat(angle + Mathf.PI / 8f, Mathf.PI / 4f) - Mathf.PI / 8f;
-                        float perpDist = Mathf.Abs(Mathf.Sin(sector)) * d;
-                        float rayAlpha = Mathf.Clamp01(2.2f - perpDist) * Mathf.Clamp01(d - 16f) * Mathf.Clamp01(27.5f - d);
-                        alpha = Mathf.Max(alpha, rayAlpha);
-                    }
-
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                    float sector = Mathf.Repeat(Mathf.Atan2(p.y, p.x) + Mathf.PI / 8f, Mathf.PI / 4f) - Mathf.PI / 8f;
+                    float rayAlpha = Mathf.Clamp01(2.2f - Mathf.Abs(Mathf.Sin(sector)) * d) *
+                                     Mathf.Clamp01(d - 16f) * Mathf.Clamp01(27.5f - d);
+                    alpha = Mathf.Max(alpha, rayAlpha);
                 }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _sunIconSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _sunIconSprite;
+                return new Color(1f, 1f, 1f, alpha);
+            });
         }
 
-        /// <summary>
-        /// 64x64 crisp crescent moon icon for Night phase HUD badge.
-        /// </summary>
+        /// <summary>64x64 crisp crescent moon icon for Night phase HUD badge.</summary>
         public static Sprite GetMoonIconSprite()
         {
-            if (_moonIconSprite != null) return _moonIconSprite;
-
             const int size = 64;
-            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Bilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-
             Vector2 center = new Vector2((size - 1) * 0.5f - 2f, (size - 1) * 0.5f);
             Vector2 cutCenter = center + new Vector2(9f, 6f);
-            const float outerR = 21f;
-            const float cutR = 17.5f;
-            Color[] pixels = new Color[size * size];
-
-            for (int y = 0; y < size; y++)
+            return CreateCachedSprite(ref _moonIconSprite, size, size, (x, y) =>
             {
-                for (int x = 0; x < size; x++)
-                {
-                    Vector2 p = new Vector2(x, y);
-                    float dOuter = Vector2.Distance(p, center);
-                    float dCut = Vector2.Distance(p, cutCenter);
-                    float aOuter = Mathf.Clamp01((outerR - dOuter) + 0.5f);
-                    float aCut = Mathf.Clamp01((dCut - cutR) + 0.5f);
-                    float alpha = Mathf.Min(aOuter, aCut);
-
-                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-                }
-            }
-
-            tex.SetPixels(pixels);
-            tex.Apply();
-            _moonIconSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-            return _moonIconSprite;
+                Vector2 p = new Vector2(x, y);
+                float alpha = Mathf.Min(
+                    Mathf.Clamp01((21f - Vector2.Distance(p, center)) + 0.5f),
+                    Mathf.Clamp01((Vector2.Distance(p, cutCenter) - 17.5f) + 0.5f));
+                return new Color(1f, 1f, 1f, alpha);
+            });
         }
     }
 
@@ -508,39 +271,31 @@ namespace FarmBeware.Core.Runtime
             _particleUnlitShader = null;
         }
 
-        public static Shader ResolveLitShader()
+        private static Shader ResolveFirst(ref Shader cache, params string[] names)
         {
-            if (_litShader != null) return _litShader;
-            _litShader = Shader.Find("Universal Render Pipeline/Lit")
-                      ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                      ?? Shader.Find("Standard");
-            return _litShader;
+            if (cache != null) return cache;
+            for (int i = 0; i < names.Length; i++)
+            {
+                Shader found = Shader.Find(names[i]);
+                if (found != null)
+                {
+                    cache = found;
+                    return cache;
+                }
+            }
+            return null;
         }
 
-        public static Shader ResolveUnlitShader()
-        {
-            if (_unlitShader != null) return _unlitShader;
-            _unlitShader = Shader.Find("Universal Render Pipeline/Unlit")
-                        ?? Shader.Find("Sprites/Default")
-                        ?? Shader.Find("Hidden/Internal-Colored");
-            return _unlitShader;
-        }
+        public static Shader ResolveLitShader() =>
+            ResolveFirst(ref _litShader, "Universal Render Pipeline/Lit", "Universal Render Pipeline/Simple Lit", "Standard");
 
-        public static Shader ResolveSpritesDefaultShader()
-        {
-            if (_spritesDefaultShader != null) return _spritesDefaultShader;
-            _spritesDefaultShader = Shader.Find("Sprites/Default")
-                                 ?? Shader.Find("Universal Render Pipeline/Unlit")
-                                 ?? Shader.Find("Hidden/Internal-Colored");
-            return _spritesDefaultShader;
-        }
+        public static Shader ResolveUnlitShader() =>
+            ResolveFirst(ref _unlitShader, "Universal Render Pipeline/Unlit", "Sprites/Default", "Hidden/Internal-Colored");
 
-        public static Shader ResolveParticleUnlitShader()
-        {
-            if (_particleUnlitShader != null) return _particleUnlitShader;
-            _particleUnlitShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                                ?? Shader.Find("Sprites/Default");
-            return _particleUnlitShader;
-        }
+        public static Shader ResolveSpritesDefaultShader() =>
+            ResolveFirst(ref _spritesDefaultShader, "Sprites/Default", "Universal Render Pipeline/Unlit", "Hidden/Internal-Colored");
+
+        public static Shader ResolveParticleUnlitShader() =>
+            ResolveFirst(ref _particleUnlitShader, "Universal Render Pipeline/Particles/Unlit", "Sprites/Default");
     }
 }

@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "FarmBeware.Core.Runtime",
+        "FarmBeware.Features.Common",
         "FarmBeware.Data.Runtime",
         "FarmBeware.Rendering.Runtime",
         "FarmBeware.Features.Camera",

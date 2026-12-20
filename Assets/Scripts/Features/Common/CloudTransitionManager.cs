@@ -27,6 +27,14 @@ namespace FeaturesCommon
 
         public static CloudTransitionManager Instance { get; private set; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+            cachedCoverClip = null;
+            cachedRevealClip = null;
+        }
+
         [Header("Cinematic Timing Settings")]
         [Tooltip("Durasi awan meluncur masuk menutup layar secara perlahan (detik)")]
         [SerializeField] private float coverDuration = 0.40f;
@@ -141,10 +149,7 @@ namespace FeaturesCommon
         {
             if (Instance != null && Instance != this)
             {
-                if (Application.isPlaying)
-                    Destroy(gameObject);
-                else
-                    DestroyImmediate(gameObject);
+                RuntimeUnityHelpers.SafeDestroy(gameObject);
                 return;
             }
 
@@ -230,53 +235,30 @@ namespace FeaturesCommon
 
         private void SetupAudio()
         {
-            audioSource = GetComponent<AudioSource>();
-            if (audioSource == null)
-            {
-                audioSource = gameObject.AddComponent<AudioSource>();
-            }
-            audioSource.playOnAwake = false;
-            audioSource.spatialBlend = 0f;
+            audioSource = RuntimeUnityHelpers.EnsureAudioSource(gameObject);
         }
 
         private void SetupUI()
         {
-            transitionCanvas = GetComponent<Canvas>();
-            if (transitionCanvas == null)
-                transitionCanvas = gameObject.AddComponent<Canvas>();
-
+            transitionCanvas = RuntimeUnityHelpers.EnsureComponent<Canvas>(gameObject);
             transitionCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
             transitionCanvas.sortingOrder = 32760;
 
-            canvasScaler = GetComponent<CanvasScaler>();
-            if (canvasScaler == null)
-                canvasScaler = gameObject.AddComponent<CanvasScaler>();
-
+            canvasScaler = RuntimeUnityHelpers.EnsureComponent<CanvasScaler>(gameObject);
             canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             canvasScaler.referenceResolution = new Vector2(1920f, 1080f);
             canvasScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             canvasScaler.matchWidthOrHeight = 0.5f;
 
-            if (GetComponent<GraphicRaycaster>() == null)
-                gameObject.AddComponent<GraphicRaycaster>();
+            RuntimeUnityHelpers.EnsureComponent<GraphicRaycaster>(gameObject);
 
-            canvasGroup = GetComponent<CanvasGroup>();
-            if (canvasGroup == null)
-                canvasGroup = gameObject.AddComponent<CanvasGroup>();
-
+            canvasGroup = RuntimeUnityHelpers.EnsureComponent<CanvasGroup>(gameObject);
             canvasGroup.alpha = 0f;
             canvasGroup.blocksRaycasts = false;
             canvasGroup.interactable = false;
 
-            // Clear previous children
             var existingRoot = transform.Find("CloudRoot");
-            if (existingRoot != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(existingRoot.gameObject);
-                else
-                    DestroyImmediate(existingRoot.gameObject);
-            }
+            if (existingRoot != null) RuntimeUnityHelpers.SafeDestroy(existingRoot.gameObject);
 
             GameObject rootGo = new GameObject("CloudRoot", typeof(RectTransform));
             rootGo.transform.SetParent(transform, false);
@@ -286,80 +268,75 @@ namespace FeaturesCommon
             rootContainer.sizeDelta = Vector2.zero;
             rootContainer.anchoredPosition = Vector2.zero;
 
-            // Build Left & Right organic cloud formations guaranteeing 100% viewport coverage
             BuildCloudFormations();
-
             SetCloudProgress(0f);
+        }
+
+        private readonly struct CloudSpec
+        {
+            public readonly string name;
+            public readonly Sprite sprite;
+            public readonly float w, h, y, openX, closedX, speed, alpha, freq, amp, phase;
+
+            public CloudSpec(string name, Sprite sprite, float w, float h, float y, float openX, float closedX, float speed, float alpha, float freq, float amp, float phase)
+            {
+                this.name = name; this.sprite = sprite; this.w = w; this.h = h; this.y = y;
+                this.openX = openX; this.closedX = closedX; this.speed = speed; this.alpha = alpha;
+                this.freq = freq; this.amp = amp; this.phase = phase;
+            }
+        }
+
+        private CloudItem[] BuildCloudArray(CloudSpec[] specs)
+        {
+            var items = new CloudItem[specs.Length];
+            for (int i = 0; i < specs.Length; i++)
+            {
+                var s = specs[i];
+                items[i] = CreateCloudItem(s.name, s.sprite, new Vector2(s.w, s.h), s.y, s.openX, s.closedX, s.speed, s.alpha, s.freq, s.amp, s.phase);
+            }
+            return items;
         }
 
         private void BuildCloudFormations()
         {
-            // The viewport on 1920x1080 extends X: -960 to +960, Y: -540 to +540.
-            // When closed:
-            // - Left clouds move from offscreen-left (-2300px) to cross past the center (+350px to +550px).
-            // - Right clouds move from offscreen-right (+2300px) to cross past the center (-350px to -550px).
-            // - Trailing edges of both left and right clouds stay far past screen borders (past +/-1200px).
-            // - Top/Bottom edges extend to Y: +/-750px (far past +/-540px), thoroughly covering all 4 corners!
+            // 1920x1080 viewport: X [-960..+960], Y [-540..+540]; clouds overlap past center & corners.
+            leftClouds = BuildCloudArray(new[]
+            {
+                new CloudSpec("L_Base_Core",      spriteFoundA,  2400f, 1500f,    0f, -2550f, -450f, 1.00f, 1.00f, 0.35f, 12f, 0.0f),
+                new CloudSpec("L_Base_TopSpan",   spriteFoundB,  2200f, 1300f,  320f, -2500f, -500f, 0.96f, 0.98f, 0.38f, 10f, 1.1f),
+                new CloudSpec("L_Base_BotSpan",   spriteFoundB,  2200f, 1300f, -320f, -2500f, -500f, 0.96f, 0.98f, 0.36f, 10f, 2.2f),
+                new CloudSpec("L_Corner_TopLeft", spriteCorner,  1800f, 1250f,  420f, -2450f, -550f, 0.94f, 1.00f, 0.40f, 10f, 0.8f),
+                new CloudSpec("L_Corner_BotLeft", spriteCorner,  1800f, 1250f, -420f, -2450f, -550f, 0.94f, 1.00f, 0.42f, 10f, 2.7f),
+                new CloudSpec("L_Mid_Upper",      spriteLargeA,  1600f, 1000f,  200f, -2350f, -350f, 1.02f, 1.00f, 0.48f, 14f, 1.5f),
+                new CloudSpec("L_Mid_Center",     spriteLargeB,  1700f, 1100f,    0f, -2400f, -300f, 1.03f, 1.00f, 0.44f, 16f, 0.4f),
+                new CloudSpec("L_Mid_Lower",      spriteLargeA,  1600f, 1000f, -200f, -2350f, -350f, 1.02f, 1.00f, 0.50f, 14f, 3.1f),
+                new CloudSpec("L_Puff_High",      spriteMediumA, 1250f,  850f,  380f, -2250f, -380f, 1.05f, 0.98f, 0.55f, 12f, 1.8f),
+                new CloudSpec("L_Puff_MidHigh",   spriteMediumB, 1250f,  850f,  120f, -2200f, -280f, 1.06f, 0.98f, 0.52f, 14f, 2.4f),
+                new CloudSpec("L_Puff_MidLow",    spriteMediumA, 1250f,  850f, -120f, -2200f, -280f, 1.06f, 0.98f, 0.54f, 14f, 3.8f),
+                new CloudSpec("L_Puff_Low",       spriteMediumB, 1250f,  850f, -380f, -2250f, -380f, 1.05f, 0.98f, 0.56f, 12f, 0.6f),
+                new CloudSpec("L_Wisp_Top",       spriteWisp,    1350f,  650f,  180f, -2300f, -220f, 1.14f, 0.85f, 0.60f, 16f, 1.2f),
+                new CloudSpec("L_Wisp_Bot",       spriteWisp,    1350f,  650f, -180f, -2300f, -220f, 1.15f, 0.85f, 0.58f, 16f, 2.9f),
+                new CloudSpec("L_Near_Puff",      spritePuff,     950f,  950f,  -20f, -2150f, -250f, 1.12f, 0.92f, 0.65f, 15f, 0.3f)
+            });
 
-            // ==================== LEFT CLOUD SYSTEM ====================
-            var leftList = new List<CloudItem>();
-
-            // 1. Massive Foundation Base (Wide, tall, impenetrable volumetric core, Y: -320 to +320)
-            leftList.Add(CreateCloudItem("L_Base_Core", spriteFoundA, new Vector2(2400, 1500), 0f, -2550f, -450f, 1.00f, 1.00f, 0.35f, 12f, 0.0f));
-            leftList.Add(CreateCloudItem("L_Base_TopSpan", spriteFoundB, new Vector2(2200, 1300), 320f, -2500f, -500f, 0.96f, 0.98f, 0.38f, 10f, 1.1f));
-            leftList.Add(CreateCloudItem("L_Base_BotSpan", spriteFoundB, new Vector2(2200, 1300), -320f, -2500f, -500f, 0.96f, 0.98f, 0.36f, 10f, 2.2f));
-
-            // 2. Corner Coverage Clouds (Guarantees Top-Left & Bottom-Left corners are 100% blanketed)
-            leftList.Add(CreateCloudItem("L_Corner_TopLeft", spriteCorner, new Vector2(1800, 1250), 420f, -2450f, -550f, 0.94f, 1.00f, 0.40f, 10f, 0.8f));
-            leftList.Add(CreateCloudItem("L_Corner_BotLeft", spriteCorner, new Vector2(1800, 1250), -420f, -2450f, -550f, 0.94f, 1.00f, 0.42f, 10f, 2.7f));
-
-            // 3. Midground Volumetric Cumulus Billows (Fluffy organic mounds reaching center)
-            leftList.Add(CreateCloudItem("L_Mid_Upper", spriteLargeA, new Vector2(1600, 1000), 200f, -2350f, -350f, 1.02f, 1.00f, 0.48f, 14f, 1.5f));
-            leftList.Add(CreateCloudItem("L_Mid_Center", spriteLargeB, new Vector2(1700, 1100), 0f, -2400f, -300f, 1.03f, 1.00f, 0.44f, 16f, 0.4f));
-            leftList.Add(CreateCloudItem("L_Mid_Lower", spriteLargeA, new Vector2(1600, 1000), -200f, -2350f, -350f, 1.02f, 1.00f, 0.50f, 14f, 3.1f));
-
-            // 4. Accent Puffs & Intermediate Fillers (Staggered elevations to eliminate all pinholes)
-            leftList.Add(CreateCloudItem("L_Puff_High", spriteMediumA, new Vector2(1250, 850), 380f, -2250f, -380f, 1.05f, 0.98f, 0.55f, 12f, 1.8f));
-            leftList.Add(CreateCloudItem("L_Puff_MidHigh", spriteMediumB, new Vector2(1250, 850), 120f, -2200f, -280f, 1.06f, 0.98f, 0.52f, 14f, 2.4f));
-            leftList.Add(CreateCloudItem("L_Puff_MidLow", spriteMediumA, new Vector2(1250, 850), -120f, -2200f, -280f, 1.06f, 0.98f, 0.54f, 14f, 3.8f));
-            leftList.Add(CreateCloudItem("L_Puff_Low", spriteMediumB, new Vector2(1250, 850), -380f, -2250f, -380f, 1.05f, 0.98f, 0.56f, 12f, 0.6f));
-
-            // 5. Foreground Floating Wisps (Feathery airy tendrils drifting across camera)
-            leftList.Add(CreateCloudItem("L_Wisp_Top", spriteWisp, new Vector2(1350, 650), 180f, -2300f, -220f, 1.14f, 0.85f, 0.60f, 16f, 1.2f));
-            leftList.Add(CreateCloudItem("L_Wisp_Bot", spriteWisp, new Vector2(1350, 650), -180f, -2300f, -220f, 1.15f, 0.85f, 0.58f, 16f, 2.9f));
-            leftList.Add(CreateCloudItem("L_Near_Puff", spritePuff, new Vector2(950, 950), -20f, -2150f, -250f, 1.12f, 0.92f, 0.65f, 15f, 0.3f));
-
-            leftClouds = leftList.ToArray();
-
-            // ==================== RIGHT CLOUD SYSTEM ====================
-            var rightList = new List<CloudItem>();
-
-            // 1. Massive Foundation Base (Wide, tall, impenetrable volumetric core)
-            rightList.Add(CreateCloudItem("R_Base_Core", spriteFoundB, new Vector2(2400, 1500), 0f, 2550f, 450f, 1.00f, 1.00f, 0.35f, 12f, 0.7f));
-            rightList.Add(CreateCloudItem("R_Base_TopSpan", spriteFoundA, new Vector2(2200, 1300), 340f, 2500f, 500f, 0.96f, 0.98f, 0.37f, 10f, 1.9f));
-            rightList.Add(CreateCloudItem("R_Base_BotSpan", spriteFoundA, new Vector2(2200, 1300), -340f, 2500f, 500f, 0.96f, 0.98f, 0.39f, 10f, 3.0f));
-
-            // 2. Corner Coverage Clouds (Guarantees Top-Right & Bottom-Right corners are 100% blanketed)
-            rightList.Add(CreateCloudItem("R_Corner_TopRight", spriteCorner, new Vector2(1800, 1250), 430f, 2450f, 550f, 0.94f, 1.00f, 0.41f, 10f, 1.4f));
-            rightList.Add(CreateCloudItem("R_Corner_BotRight", spriteCorner, new Vector2(1800, 1250), -430f, 2450f, 550f, 0.94f, 1.00f, 0.43f, 10f, 0.3f));
-
-            // 3. Midground Volumetric Cumulus Billows
-            rightList.Add(CreateCloudItem("R_Mid_Upper", spriteLargeB, new Vector2(1600, 1000), 220f, 2350f, 350f, 1.02f, 1.00f, 0.47f, 14f, 2.0f));
-            rightList.Add(CreateCloudItem("R_Mid_Center", spriteLargeA, new Vector2(1700, 1100), -10f, 2400f, 300f, 1.03f, 1.00f, 0.45f, 16f, 0.9f));
-            rightList.Add(CreateCloudItem("R_Mid_Lower", spriteLargeB, new Vector2(1600, 1000), -220f, 2350f, 350f, 1.02f, 1.00f, 0.49f, 14f, 2.5f));
-
-            // 4. Accent Puffs & Intermediate Fillers
-            rightList.Add(CreateCloudItem("R_Puff_High", spriteMediumB, new Vector2(1250, 850), 390f, 2250f, 380f, 1.05f, 0.98f, 0.54f, 12f, 2.2f));
-            rightList.Add(CreateCloudItem("R_Puff_MidHigh", spriteMediumA, new Vector2(1250, 850), 130f, 2200f, 280f, 1.06f, 0.98f, 0.51f, 14f, 0.5f));
-            rightList.Add(CreateCloudItem("R_Puff_MidLow", spriteMediumB, new Vector2(1250, 850), -130f, 2200f, 280f, 1.06f, 0.98f, 0.53f, 14f, 1.7f));
-            rightList.Add(CreateCloudItem("R_Puff_Low", spriteMediumA, new Vector2(1250, 850), -390f, 2250f, 380f, 1.05f, 0.98f, 0.55f, 12f, 3.3f));
-
-            // 5. Foreground Floating Wisps
-            rightList.Add(CreateCloudItem("R_Wisp_Top", spriteWisp, new Vector2(1350, 650), 170f, 2300f, 220f, 1.14f, 0.85f, 0.61f, 16f, 2.6f));
-            rightList.Add(CreateCloudItem("R_Wisp_Bot", spriteWisp, new Vector2(1350, 650), -190f, 2300f, 220f, 1.15f, 0.85f, 0.57f, 16f, 0.8f));
-            rightList.Add(CreateCloudItem("R_Near_Puff", spritePuff, new Vector2(950, 950), 30f, 2150f, 250f, 1.12f, 0.92f, 0.64f, 15f, 1.9f));
-
-            rightClouds = rightList.ToArray();
+            rightClouds = BuildCloudArray(new[]
+            {
+                new CloudSpec("R_Base_Core",       spriteFoundB,  2400f, 1500f,    0f, 2550f, 450f, 1.00f, 1.00f, 0.35f, 12f, 0.7f),
+                new CloudSpec("R_Base_TopSpan",    spriteFoundA,  2200f, 1300f,  340f, 2500f, 500f, 0.96f, 0.98f, 0.37f, 10f, 1.9f),
+                new CloudSpec("R_Base_BotSpan",    spriteFoundA,  2200f, 1300f, -340f, 2500f, 500f, 0.96f, 0.98f, 0.39f, 10f, 3.0f),
+                new CloudSpec("R_Corner_TopRight", spriteCorner,  1800f, 1250f,  430f, 2450f, 550f, 0.94f, 1.00f, 0.41f, 10f, 1.4f),
+                new CloudSpec("R_Corner_BotRight", spriteCorner,  1800f, 1250f, -430f, 2450f, 550f, 0.94f, 1.00f, 0.43f, 10f, 0.3f),
+                new CloudSpec("R_Mid_Upper",       spriteLargeB,  1600f, 1000f,  220f, 2350f, 350f, 1.02f, 1.00f, 0.47f, 14f, 2.0f),
+                new CloudSpec("R_Mid_Center",      spriteLargeA,  1700f, 1100f,  -10f, 2400f, 300f, 1.03f, 1.00f, 0.45f, 16f, 0.9f),
+                new CloudSpec("R_Mid_Lower",       spriteLargeB,  1600f, 1000f, -220f, 2350f, 350f, 1.02f, 1.00f, 0.49f, 14f, 2.5f),
+                new CloudSpec("R_Puff_High",       spriteMediumB, 1250f,  850f,  390f, 2250f, 380f, 1.05f, 0.98f, 0.54f, 12f, 2.2f),
+                new CloudSpec("R_Puff_MidHigh",    spriteMediumA, 1250f,  850f,  130f, 2200f, 280f, 1.06f, 0.98f, 0.51f, 14f, 0.5f),
+                new CloudSpec("R_Puff_MidLow",     spriteMediumB, 1250f,  850f, -130f, 2200f, 280f, 1.06f, 0.98f, 0.53f, 14f, 1.7f),
+                new CloudSpec("R_Puff_Low",        spriteMediumA, 1250f,  850f, -390f, 2250f, 380f, 1.05f, 0.98f, 0.55f, 12f, 3.3f),
+                new CloudSpec("R_Wisp_Top",        spriteWisp,    1350f,  650f,  170f, 2300f, 220f, 1.14f, 0.85f, 0.61f, 16f, 2.6f),
+                new CloudSpec("R_Wisp_Bot",        spriteWisp,    1350f,  650f, -190f, 2300f, 220f, 1.15f, 0.85f, 0.57f, 16f, 0.8f),
+                new CloudSpec("R_Near_Puff",       spritePuff,     950f,  950f,   30f, 2150f, 250f, 1.12f, 0.92f, 0.64f, 15f, 1.9f)
+            });
         }
 
         private CloudItem CreateCloudItem(string name, Sprite sprite, Vector2 size, float fixedY, float openX, float closedX, float speedWeight, float baseAlpha, float floatFreq, float floatAmp, float floatPhase)
@@ -401,66 +378,32 @@ namespace FeaturesCommon
         public void SetCloudProgress(float progress, float idleTime = 0f)
         {
             float baseEase = SmootherStep(progress);
+            float alphaMul = Mathf.Clamp01(progress * 4f);
+            bool drift = progress >= 0.95f && idleTime > 0f;
+            UpdateCloudGroup(leftClouds, baseEase, alphaMul, drift, idleTime, useSin: true);
+            UpdateCloudGroup(rightClouds, baseEase, alphaMul, drift, idleTime, useSin: false);
+        }
 
-            // Update Left Cloud System
-            if (leftClouds != null)
+        private static void UpdateCloudGroup(CloudItem[] group, float baseEase, float alphaMul, bool drift, float idleTime, bool useSin)
+        {
+            if (group == null) return;
+            for (int i = 0; i < group.Length; i++)
             {
-                for (int i = 0; i < leftClouds.Length; i++)
+                var c = group[i];
+                if (c.rect == null) continue;
+                float layerProgress = Mathf.Approximately(c.speedWeight, 1f) ? baseEase : Mathf.Pow(baseEase, 1f / Mathf.Max(0.1f, c.speedWeight));
+                float curX = Mathf.Lerp(c.openX, c.closedX, layerProgress);
+                if (drift)
                 {
-                    var c = leftClouds[i];
-                    if (c.rect == null) continue;
-
-                    float layerProgress = Mathf.Approximately(c.speedWeight, 1f)
-                        ? baseEase
-                        : Mathf.Pow(baseEase, 1f / Mathf.Max(0.1f, c.speedWeight));
-                    float curX = Mathf.Lerp(c.openX, c.closedX, layerProgress);
-
-                    if (progress >= 0.95f && idleTime > 0f)
-                    {
-                        float driftX = Mathf.Sin(idleTime * c.floatFreq + c.floatPhase) * c.floatAmp;
-                        curX += driftX;
-                    }
-
-                    c.rect.anchoredPosition = new Vector2(curX, c.fixedY);
-
-                    if (c.image != null)
-                    {
-                        float alphaMul = Mathf.Clamp01(progress * 4f);
-                        Color col = c.image.color;
-                        col.a = c.baseAlpha * alphaMul;
-                        c.image.color = col;
-                    }
+                    float phase = idleTime * c.floatFreq + c.floatPhase;
+                    curX += (useSin ? Mathf.Sin(phase) : Mathf.Cos(phase)) * c.floatAmp;
                 }
-            }
-
-            // Update Right Cloud System
-            if (rightClouds != null)
-            {
-                for (int i = 0; i < rightClouds.Length; i++)
+                c.rect.anchoredPosition = new Vector2(curX, c.fixedY);
+                if (c.image != null)
                 {
-                    var c = rightClouds[i];
-                    if (c.rect == null) continue;
-
-                    float layerProgress = Mathf.Approximately(c.speedWeight, 1f)
-                        ? baseEase
-                        : Mathf.Pow(baseEase, 1f / Mathf.Max(0.1f, c.speedWeight));
-                    float curX = Mathf.Lerp(c.openX, c.closedX, layerProgress);
-
-                    if (progress >= 0.95f && idleTime > 0f)
-                    {
-                        float driftX = Mathf.Cos(idleTime * c.floatFreq + c.floatPhase) * c.floatAmp;
-                        curX += driftX;
-                    }
-
-                    c.rect.anchoredPosition = new Vector2(curX, c.fixedY);
-
-                    if (c.image != null)
-                    {
-                        float alphaMul = Mathf.Clamp01(progress * 4f);
-                        Color col = c.image.color;
-                        col.a = c.baseAlpha * alphaMul;
-                        c.image.color = col;
-                    }
+                    Color col = c.image.color;
+                    col.a = c.baseAlpha * alphaMul;
+                    c.image.color = col;
                 }
             }
         }
@@ -607,26 +550,31 @@ namespace FeaturesCommon
         private IEnumerator RoutineTransitionToScene(string targetSceneName, Action onCovered, Action onRevealed)
         {
             isTransitioningToScene = true;
-            yield return RoutinePlayCover(coverDuration, onCovered);
-
-            // Screen is organically blanketed by clouds. Load scene in background.
-            if (!string.IsNullOrEmpty(targetSceneName))
+            try
             {
-                AsyncOperation asyncLoad = SceneManager.LoadSceneAsync(targetSceneName);
-                float holdTime = 0f;
-                while (!asyncLoad.isDone)
+                yield return RoutinePlayCover(coverDuration, onCovered);
+
+                // Screen is organically blanketed by clouds. Load scene in background.
+                if (!string.IsNullOrEmpty(targetSceneName))
                 {
-                    holdTime += Time.unscaledDeltaTime;
-                    SetCloudProgress(1f, holdTime);
-                    yield return null;
+                    AsyncOperation asyncLoad = SceneManager.LoadSceneAsync(targetSceneName);
+                    float holdTime = 0f;
+                    while (!asyncLoad.isDone)
+                    {
+                        holdTime += Time.unscaledDeltaTime;
+                        SetCloudProgress(1f, holdTime);
+                        yield return null;
+                    }
                 }
+
+                // Cinematic settle pause
+                yield return new WaitForSecondsRealtime(revealDelayAfterSceneLoad);
+                yield return RoutinePlayReveal(revealDuration, onRevealed);
             }
-
-            // Cinematic settle pause
-            yield return new WaitForSecondsRealtime(revealDelayAfterSceneLoad);
-
-            yield return RoutinePlayReveal(revealDuration, onRevealed);
-            isTransitioningToScene = false;
+            finally
+            {
+                isTransitioningToScene = false;
+            }
         }
 
         #endregion

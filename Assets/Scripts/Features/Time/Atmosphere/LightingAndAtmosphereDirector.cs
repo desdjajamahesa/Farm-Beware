@@ -561,16 +561,9 @@ namespace Features.Time.Atmosphere
 
             if (isNight)
             {
-                if (nightTheme != null)
-                {
-                    ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
-                    SyncRenderSettingsDiscrete(nightTheme);
-                }
-                else
-                {
-                    ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
-                    ApplyDefaultNightAmbientAndFog();
-                }
+                ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
+                if (nightTheme != null) SyncRenderSettingsDiscrete(nightTheme);
+                else ApplyDefaultNightAmbientAndFog();
             }
             else if (registeredTimeService != null && registeredTimeService.UseContinuousTime)
             {

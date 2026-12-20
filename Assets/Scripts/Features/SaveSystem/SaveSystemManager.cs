@@ -141,16 +141,7 @@ namespace FeaturesSaveSystem
                 else if (IsPendingNewGameIntroCutscene)
                 {
                     // Synchronously set Day 0 BEFORE Start() runs on any scene components
-                    if (FeaturesTime.DayNightTimeManager.Instance != null)
-                    {
-                        FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(0, 16.0f);
-                        FeaturesTime.DayNightTimeManager.Instance.SetPaused(true);
-                    }
-                    if (TimeManager.Instance != null)
-                    {
-                        TimeManager.Instance.SetTimeState(0, TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
-                    }
-
+                    InitializeDay0Clock();
                     StartCoroutine(RoutineApplyNewGameInitialization());
                 }
             }
@@ -197,15 +188,7 @@ namespace FeaturesSaveSystem
             yield return new WaitForEndOfFrame();
 
             // 1. Confirm Day 0 (Arrival Day)
-            if (FeaturesTime.DayNightTimeManager.Instance != null)
-            {
-                FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(0, 16.0f);
-                FeaturesTime.DayNightTimeManager.Instance.SetPaused(true);
-            }
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.SetTimeState(0, TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
-            }
+            InitializeDay0Clock();
 
             ResetSessionNarrativeAndAchievements();
 
@@ -699,6 +682,71 @@ namespace FeaturesSaveSystem
             return false;
         }
 
+        private static void InitializeDay0Clock()
+        {
+            if (FeaturesTime.DayNightTimeManager.Instance != null)
+            {
+                FeaturesTime.DayNightTimeManager.Instance.SetDayAndTime(0, 16.0f);
+                FeaturesTime.DayNightTimeManager.Instance.SetPaused(true);
+            }
+            if (TimeManager.Instance != null)
+            {
+                TimeManager.Instance.SetTimeState(0, TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
+            }
+        }
+
+        private bool WriteSaveSlot(string saveId, string displayName, string fileName, bool isOverwrite, out string statusMessage)
+        {
+            if (!TryResolveSafeSavePath(fileName, out string filePath))
+            {
+                statusMessage = "Invalid save file path.";
+                return false;
+            }
+
+            try
+            {
+                var data = CaptureCurrentGameState();
+                data.metadata = new SaveMetadata
+                {
+                    saveId = saveId,
+                    displayName = displayName,
+                    fileName = fileName,
+                    timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    formattedDate = DateTime.Now.ToString("dd MMM yyyy, HH:mm"),
+                    dayNumber = data.currentDay,
+                    phaseName = data.currentPhase == 1 ? "Night" : "Day",
+                    gold = data.gold,
+                    currentHealth = data.health,
+                    maxHealth = 100,
+                    locationName = GetCurrentPlayerLocationName()
+                };
+
+                WriteAtomicFile(filePath, JsonUtility.ToJson(data, true));
+                data.metadata.fileSizeBytes = new FileInfo(filePath).Length;
+
+                int idx = isOverwrite ? cachedManifest.slots.FindIndex(s => s.saveId == saveId) : -1;
+                if (idx >= 0) cachedManifest.slots[idx] = data.metadata;
+                else if (!isOverwrite) cachedManifest.slots.Add(data.metadata);
+
+                cachedManifest.lastPlayedSaveId = saveId;
+                SaveManifestToDisk();
+
+                statusMessage = isOverwrite ? $"Overwrote '{displayName}'!" : $"Game Saved as '{displayName}'!";
+                Debug.Log($"[SaveSystemManager] Save {(isOverwrite ? "overwritten" : "created")} successfully: {filePath}");
+                ShowNotification(isOverwrite ? $"[Overwrote] '{displayName}'" : $"[Saved] '{displayName}' (Day {data.currentDay})", new Color(0.35f, 0.95f, 0.45f));
+                OnSaveCompleted?.Invoke(data);
+                OnSaveListChanged?.Invoke();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                statusMessage = isOverwrite ? $"Overwrite Failed: {ex.Message}" : $"Failed to Save: {ex.Message}";
+                Debug.LogError($"[SaveSystemManager] {(isOverwrite ? "Overwrite error" : "Save creation failed")}: {ex}");
+                ShowNotification(isOverwrite ? "[Failed] Overwrite Failed!" : "[Failed] Save Game Failed!", new Color(1f, 0.35f, 0.35f));
+                return false;
+            }
+        }
+
         /// <summary>
         /// Creates a brand new save slot with a custom player name.
         /// </summary>
@@ -712,58 +760,8 @@ namespace FeaturesSaveSystem
             }
 
             EnsureDirectory();
-
-            string safeDisplayName = SanitizeSaveName(customName);
             string saveId = "save_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
-            string fileName = $"{saveId}.json";
-            if (!TryResolveSafeSavePath(fileName, out string filePath))
-            {
-                statusMessage = "Invalid save file path.";
-                return false;
-            }
-
-            try
-            {
-                var data = CaptureCurrentGameState();
-                data.metadata = new SaveMetadata
-                {
-                    saveId = saveId,
-                    displayName = safeDisplayName,
-                    fileName = fileName,
-                    timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                    formattedDate = DateTime.Now.ToString("dd MMM yyyy, HH:mm"),
-                    dayNumber = data.currentDay,
-                    phaseName = data.currentPhase == 1 ? "Night" : "Day",
-                    gold = data.gold,
-                    currentHealth = data.health,
-                    maxHealth = 100,
-                    locationName = GetCurrentPlayerLocationName()
-                };
-
-                string json = JsonUtility.ToJson(data, true);
-                WriteAtomicFile(filePath, json);
-
-                data.metadata.fileSizeBytes = new FileInfo(filePath).Length;
-
-                cachedManifest.slots.Add(data.metadata);
-                cachedManifest.lastPlayedSaveId = saveId;
-                SaveManifestToDisk();
-
-                statusMessage = $"Game Saved as '{safeDisplayName}'!";
-                Debug.Log($"[SaveSystemManager] New save created successfully: {filePath}");
-
-                ShowNotification($"[Saved] '{safeDisplayName}' (Day {data.currentDay})", new Color(0.35f, 0.95f, 0.45f));
-                OnSaveCompleted?.Invoke(data);
-                OnSaveListChanged?.Invoke();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                statusMessage = $"Failed to Save: {ex.Message}";
-                Debug.LogError($"[SaveSystemManager] Save creation failed: {ex}");
-                ShowNotification("[Failed] Save Game Failed!", new Color(1f, 0.35f, 0.35f));
-                return false;
-            }
+            return WriteSaveSlot(saveId, SanitizeSaveName(customName), $"{saveId}.json", isOverwrite: false, out statusMessage);
         }
 
         /// <summary>
@@ -779,7 +777,6 @@ namespace FeaturesSaveSystem
             }
 
             EnsureDirectory();
-
             var existingMeta = GetMetadataById(saveId);
             if (existingMeta == null)
             {
@@ -787,64 +784,8 @@ namespace FeaturesSaveSystem
                 return false;
             }
 
-            if (!TryResolveSafeSavePath(existingMeta.fileName, out string filePath))
-            {
-                statusMessage = "Invalid save file path.";
-                return false;
-            }
-
-            try
-            {
-                var data = CaptureCurrentGameState();
-
-                string displayName = !string.IsNullOrWhiteSpace(updatedName)
-                    ? SanitizeSaveName(updatedName)
-                    : existingMeta.displayName;
-
-                data.metadata = new SaveMetadata
-                {
-                    saveId = existingMeta.saveId,
-                    displayName = displayName,
-                    fileName = existingMeta.fileName,
-                    timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
-                    formattedDate = DateTime.Now.ToString("dd MMM yyyy, HH:mm"),
-                    dayNumber = data.currentDay,
-                    phaseName = data.currentPhase == 1 ? "Night" : "Day",
-                    gold = data.gold,
-                    currentHealth = data.health,
-                    maxHealth = 100,
-                    locationName = GetCurrentPlayerLocationName()
-                };
-
-                string json = JsonUtility.ToJson(data, true);
-                WriteAtomicFile(filePath, json);
-
-                data.metadata.fileSizeBytes = new FileInfo(filePath).Length;
-
-                // Replace in manifest
-                int idx = cachedManifest.slots.FindIndex(s => s.saveId == saveId);
-                if (idx >= 0)
-                {
-                    cachedManifest.slots[idx] = data.metadata;
-                }
-                cachedManifest.lastPlayedSaveId = saveId;
-                SaveManifestToDisk();
-
-                statusMessage = $"Overwrote '{displayName}'!";
-                Debug.Log($"[SaveSystemManager] Save overwritten successfully: {filePath}");
-
-                ShowNotification($"[Overwrote] '{displayName}'", new Color(0.35f, 0.95f, 0.45f));
-                OnSaveCompleted?.Invoke(data);
-                OnSaveListChanged?.Invoke();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                statusMessage = $"Overwrite Failed: {ex.Message}";
-                Debug.LogError($"[SaveSystemManager] Overwrite error: {ex}");
-                ShowNotification("[Failed] Overwrite Failed!", new Color(1f, 0.35f, 0.35f));
-                return false;
-            }
+            string displayName = !string.IsNullOrWhiteSpace(updatedName) ? SanitizeSaveName(updatedName) : existingMeta.displayName;
+            return WriteSaveSlot(existingMeta.saveId, displayName, existingMeta.fileName, isOverwrite: true, out statusMessage);
         }
 
         /// <summary>
@@ -1000,45 +941,12 @@ namespace FeaturesSaveSystem
         /// </summary>
         public bool RestoreSessionCheckpoint()
         {
-            if (string.IsNullOrEmpty(_sessionCheckpointJson))
-            {
-                return false;
-            }
+            if (string.IsNullOrEmpty(_sessionCheckpointJson)) return false;
 
             PendingSaveIdToLoad = null;
             IsPendingNewGameIntroCutscene = false;
             PendingCheckpointRestore = true;
-
-            UIModalHelper.ClearAllPauseLocks();
-            UIModalHelper.ClearAllPauseMenuBlocks();
-            Time.timeScale = 1f;
-
-            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-            {
-                ModalStackManager.Instance.CloseAll();
-            }
-
-            if (SaveSystemUI.HasInstance && SaveSystemUI.Instance != null)
-            {
-                SaveSystemUI.Instance.Close();
-            }
-
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
-
-            var fade = ServiceLocator.Resolve<IFadeService>();
-            if (fade != null)
-            {
-                fade.FadeIn(0.4f, () =>
-                {
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
-                });
-            }
-            else
-            {
-                UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
-            }
-
+            ReloadMainSceneWithFade();
             return true;
         }
 
@@ -1053,16 +961,11 @@ namespace FeaturesSaveSystem
             PendingCheckpointRestore = false;
             ClearSessionCheckpoint();
             IsPendingNewGameIntroCutscene = true;
-            UIModalHelper.ClearAllPauseLocks();
-            UIModalHelper.ClearAllPauseMenuBlocks();
-            Time.timeScale = 1f;
 
             ResetSessionNarrativeAndAchievements();
 
             if (DailyEconomyManager.Instance != null)
-            {
                 DailyEconomyManager.Instance.ResetEconomyState();
-            }
 
             if (FeaturesFarming.FarmlandExpansionManager.Instance != null)
             {
@@ -1071,35 +974,29 @@ namespace FeaturesSaveSystem
             }
 
             ResetWorldStationsAndBuffs();
+            Debug.Log("[SaveSystemManager] Starting fresh New Game, loading MainScene...");
+            ReloadMainSceneWithFade();
+        }
 
-            // Close any open modals
+        private static void ReloadMainSceneWithFade()
+        {
+            UIModalHelper.ClearAllPauseLocks();
+            UIModalHelper.ClearAllPauseMenuBlocks();
+            Time.timeScale = 1f;
+
             if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
-            {
                 ModalStackManager.Instance.CloseAll();
-            }
-
             if (SaveSystemUI.HasInstance && SaveSystemUI.Instance != null)
-            {
                 SaveSystemUI.Instance.Close();
-            }
 
             Cursor.visible = true;
             Cursor.lockState = CursorLockMode.None;
 
-            Debug.Log("[SaveSystemManager] Starting fresh New Game, loading MainScene...");
-
             var fade = ServiceLocator.Resolve<IFadeService>();
             if (fade != null)
-            {
-                fade.FadeIn(0.4f, () =>
-                {
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
-                });
-            }
+                fade.FadeIn(0.4f, () => UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene));
             else
-            {
                 UnityEngine.SceneManagement.SceneManager.LoadScene(SceneNames.MainScene);
-            }
         }
 
         private void ResetSessionNarrativeAndAchievements()

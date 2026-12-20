@@ -107,7 +107,7 @@ namespace FeaturesCamera
         {
             cam = GetComponent<Camera>();
             if (cam == null)
-                cam = Camera.main;
+                cam = CameraCacheUtility.Main;
 
             if (target == null)
             {

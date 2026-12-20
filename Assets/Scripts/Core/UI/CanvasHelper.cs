@@ -10,6 +10,17 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public static class CanvasHelper
     {
+        public static readonly string[] GameplayHudPanelNames =
+        {
+            "HUD_HotbarPanel",
+            "HUD_Hotbar",
+            "HUD_CombatPhaseTracker",
+            "HUD_BuffBar",
+            "HUD_PlayerStatsPanel",
+            "HUD_EnemyIndicators",
+            "HUD_NightBrawlWaveTracker"
+        };
+
         private static Canvas _cachedMainCanvas;
 
         /// <summary>

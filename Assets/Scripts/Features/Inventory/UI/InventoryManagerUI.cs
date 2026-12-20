@@ -881,20 +881,14 @@ if (customPanel != null)
         }
     }
 
-    private void ClearContainer(Transform container)
-    {
-        if (container == null) return;
-        for (int i = container.childCount - 1; i >= 0; i--)
-            DestroyImmediate(container.GetChild(i).gameObject);
-    }
+    private void ClearContainer(Transform container) => FarmBeware.Core.Runtime.RuntimeUnityHelpers.ClearChildren(container);
 
     private void BuildSlots(RectTransform container, List<InventorySlotUI> list, InventoryComponent inventory)
     {
         if (container == null) return;
 
         // Clear ALL container children (including legacy scaffold leftovers) to prevent duplicates.
-        for (int i = container.childCount - 1; i >= 0; i--)
-            DestroyImmediate(container.GetChild(i).gameObject);
+        ClearContainer(container);
         list.Clear();
 
         if (inventory == null) return;

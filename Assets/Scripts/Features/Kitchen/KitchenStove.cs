@@ -465,24 +465,8 @@ public class KitchenStove : MonoBehaviour, IInteractable
         }
 
         // 2. Validate ingredients
-        var aggregatedRequirements = new Dictionary<ItemData, int>();
-        var allIngredients = recipe.GetAllIngredients();
-        foreach (var ingredient in allIngredients)
-        {
-            if (ingredient == null || ingredient.item == null)
-            {
-                failReason = "Recipe contains missing or corrupted ingredient data.";
-                return false;
-            }
-
-            if (ingredient.item.itemId == "food_bottle_water" && recipe.waterRequired > 0f)
-                continue;
-
-            if (aggregatedRequirements.ContainsKey(ingredient.item))
-                aggregatedRequirements[ingredient.item] += ingredient.quantity;
-            else
-                aggregatedRequirements[ingredient.item] = ingredient.quantity;
-        }
+        if (!TryAggregateRequirements(recipe, out var aggregatedRequirements, out failReason))
+            return false;
 
         foreach (var kvp in aggregatedRequirements)
         {
@@ -544,18 +528,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
         }
 
         // 2. Consume ingredients
-        var aggregatedRequirements = new Dictionary<ItemData, int>();
-        foreach (var ingredient in recipe.GetAllIngredients())
-        {
-            if (ingredient == null || ingredient.item == null) continue;
-            if (ingredient.item.itemId == "food_bottle_water" && recipe.waterRequired > 0f)
-                continue;
-
-            if (aggregatedRequirements.ContainsKey(ingredient.item))
-                aggregatedRequirements[ingredient.item] += ingredient.quantity;
-            else
-                aggregatedRequirements[ingredient.item] = ingredient.quantity;
-        }
+        TryAggregateRequirements(recipe, out var aggregatedRequirements, out _);
 
         foreach (var kvp in aggregatedRequirements)
         {
@@ -582,6 +555,33 @@ public class KitchenStove : MonoBehaviour, IInteractable
         return true;
     }
 
+    private static bool TryAggregateRequirements(KitchenRecipe recipe, out Dictionary<ItemData, int> requirements, out string failReason)
+    {
+        requirements = new Dictionary<ItemData, int>();
+        foreach (var ingredient in recipe.GetAllIngredients())
+        {
+            if (ingredient == null || ingredient.item == null)
+            {
+                failReason = "Recipe contains missing or corrupted ingredient data.";
+                return false;
+            }
+            if (ingredient.item.itemId == "food_bottle_water" && recipe.waterRequired > 0f) continue;
+            requirements[ingredient.item] = requirements.TryGetValue(ingredient.item, out int existing)
+                ? existing + ingredient.quantity
+                : ingredient.quantity;
+        }
+        failReason = string.Empty;
+        return true;
+    }
+
+    private static void CommitAndDisposeSlotTransaction(CookingSlot slot)
+    {
+        if (slot == null || slot.transactionScope == null) return;
+        slot.transactionScope.Commit();
+        slot.transactionScope.Dispose();
+        slot.transactionScope = null;
+    }
+
     private IEnumerator SlotCookingTimerRoutine(CookingSlot slot, KitchenRecipe recipe, InventoryComponent inventory, float duration, float initialElapsed = 0f)
     {
         float elapsed = Mathf.Clamp(initialElapsed, 0f, duration);
@@ -601,12 +601,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
         }
 
         // Commit transaction scope and clear escrow
-        if (slot.transactionScope != null)
-        {
-            slot.transactionScope.Commit();
-            slot.transactionScope.Dispose();
-            slot.transactionScope = null;
-        }
+        CommitAndDisposeSlotTransaction(slot);
         slot.escrowContainer.Clear();
 
         // Deposit dish into slot's output slot
@@ -687,12 +682,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
             slot.escrowContainer.Clear();
         }
 
-        if (slot.transactionScope != null)
-        {
-            slot.transactionScope.Commit();
-            slot.transactionScope.Dispose();
-            slot.transactionScope = null;
-        }
+        CommitAndDisposeSlotTransaction(slot);
 
         slot.state = CookingState.Idle;
         slot.remainingTime = 0f;
@@ -932,12 +922,7 @@ public class KitchenStove : MonoBehaviour, IInteractable
                 slot.coroutine = null;
             }
 
-            if (slot.transactionScope != null)
-            {
-                slot.transactionScope.Commit();
-                slot.transactionScope.Dispose();
-                slot.transactionScope = null;
-            }
+            CommitAndDisposeSlotTransaction(slot);
 
             slot.escrowContainer?.Clear();
             slot.state = CookingState.Idle;
@@ -989,9 +974,10 @@ public class KitchenStove : MonoBehaviour, IInteractable
                 if (slot == null) continue;
 
                 KitchenRecipe matchedRecipe = ResolveRecipe(sb.recipeName, sb.outputItemId);
+                ItemData fallbackOut = matchedRecipe != null ? matchedRecipe.output : null;
                 ItemData outItem = !string.IsNullOrEmpty(sb.outputItemId)
-                    ? (itemResolver != null ? itemResolver(sb.outputItemId) : matchedRecipe?.output)
-                    : matchedRecipe?.output;
+                    ? (itemResolver != null ? itemResolver(sb.outputItemId) : fallbackOut)
+                    : fallbackOut;
 
                 if (sb.state == (int)CookingState.Completed && outItem != null && sb.outputQuantity > 0)
                 {

@@ -121,67 +121,38 @@ namespace FeaturesWardrobe
             IsInWardrobeMode = true;
 
             // 0. Unequip any held item / weapon so player stands in clean idle pose
-            try
+            var player = GameObject.Find("Player");
+            if (player != null)
             {
-                var player = GameObject.Find("Player");
-                if (player != null)
+                var inventory = player.GetComponent<InventoryComponent>();
+                if (inventory != null) previousHotbarIndex = inventory.selectedHotbarIndex;
+
+                if (player.TryGetComponent<IEquipmentVisualService>(out var equipVisual))
+                    equipVisual.DestroyCurrentWeapon();
+
+                var anim = player.GetComponentInChildren<Animator>();
+                if (anim != null)
                 {
-                    var inventory = player.GetComponent<InventoryComponent>();
-                    if (inventory != null)
-                    {
-                        previousHotbarIndex = inventory.selectedHotbarIndex;
-                    }
-
-                    var playerEquip = player.GetComponent("PlayerEquipment");
-                    if (playerEquip != null)
-                    {
-                        var destroyMethod = playerEquip.GetType().GetMethod("DestroyCurrentWeapon", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                        destroyMethod?.Invoke(playerEquip, null);
-                    }
-
-                    var anim = player.GetComponentInChildren<Animator>();
-                    if (anim != null)
-                    {
-                        var animParams = anim.parameters;
-                        for (int pIdx = 0; pIdx < animParams.Length; pIdx++)
-                        {
-                            if (animParams[pIdx].type == AnimatorControllerParameterType.Bool && animParams[pIdx].name == "HasWeapon")
-                            {
-                                anim.SetBool("HasWeapon", false);
-                                break;
-                            }
-                        }
-                        anim.SetBool("Idle", true);
-                        anim.SetBool("Sprinting", false);
-                        anim.SetFloat("Vel", 0f);
-                    }
+                    if (RuntimeUnityHelpers.HasAnimatorParameter(anim, "HasWeapon")) anim.SetBool("HasWeapon", false);
+                    anim.SetBool("Idle", true);
+                    anim.SetBool("Sprinting", false);
+                    anim.SetFloat("Vel", 0f);
                 }
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogWarning($"[WardrobeManager] Unequip held item failed: {ex.Message}");
             }
 
             // Resync live player + mirror with persisted outfit state on entry.
             if (playerOutfit != null && playerOutfit.currentOutfit != null)
-            {
                 playerOutfit.ApplyOutfit(playerOutfit.currentOutfit);
-            }
             if (playerOutfit != null)
-            {
                 playerOutfit.SetHatActive(playerOutfit.isHatEquipped);
-            }
 
-            // --- FIX: Initialize currentOutfit before UI is built ---
             if (playerOutfit != null && playerOutfit.currentOutfit == null && playerOutfit.unlockedOutfits.Count > 0)
             {
-                // Pick the first outfit as the default currentOutfit
                 playerOutfit.currentOutfit = Instantiate(playerOutfit.unlockedOutfits[0]);
                 Debug.Log($"[WardrobeManager] currentOutfit initialized from unlockedOutfits[0]: {playerOutfit.currentOutfit.outfitName}");
             }
             if (playerOutfit != null && playerOutfit.currentOutfit == null)
             {
-                // Fallback: new outfit with all variants set to 0
                 var defaultOutfit = ScriptableObject.CreateInstance<OutfitData>();
                 defaultOutfit.topVariant = 0;
                 defaultOutfit.bottomVariant = 0;
@@ -191,339 +162,141 @@ namespace FeaturesWardrobe
                 Debug.Log("[WardrobeManager] currentOutfit initialized as default (all variants 0)");
             }
 
-            // Initialize wardrobe items data if not already done
             InitializeWardrobeItems();
 
             var playerCtx = PlayerContext;
-            if (playerCtx != null)
-            {
-                playerOriginalPosition = playerCtx.Transform.position;
-                playerOriginalRotation = playerCtx.Transform.rotation;
-            }
-            else
+            if (playerCtx == null)
             {
                 Debug.LogError("[WardrobeManager] PlayerContext still null at EnterWardrobeMode — wardrobe entry aborted gracefully.");
                 return;
             }
+            playerOriginalPosition = playerCtx.Transform.position;
+            playerOriginalRotation = playerCtx.Transform.rotation;
 
-            // Position player in front of mirror
             PositionPlayerToMirror();
 
-            // Initialize MirrorCamera BEFORE camera mode switch
-            try
+            if (mirrorCamera != null)
             {
-                if (mirrorCamera != null)
-                {
-                    mirrorCamera.EnsureInitialized();
-                    if (playerHead != null)
-                        mirrorCamera.SetPlayerTarget(playerHead);
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] MirrorCamera init failed: {e.Message}");
+                mirrorCamera.EnsureInitialized();
+                if (playerHead != null) mirrorCamera.SetPlayerTarget(playerHead);
             }
 
-            // Delegate camera switching to ICameraService (preferred)
-            try
+            var cameraService = ServiceLocator.Resolve<ICameraService>();
+            if (cameraService != null)
             {
-                var cameraService = ServiceLocator.Resolve<ICameraService>();
-                if (cameraService != null)
-                {
-                    cameraService.SetMode(CameraMode.WardrobeMode, wardrobeRoot);
-                // Camera pose is authored in the scene — no runtime override needed.
-                }
-                else
-                {
-                    Debug.LogWarning("[WardrobeManager] ICameraService not found! Using fallback camera control.");
-
-                    // FALLBACK: Manual camera control
-                    if (mainCamera != null)
-                        mainCamera.enabled = false;
-
-                    // Camera pose is authored in the scene — fallback only toggles enabled state.
-                    if (wardrobeCamera != null)
-                        wardrobeCamera.enabled = true;
-
-                    // Lock input and cursor manually
-                    if (PlayerContext != null)
-                        PlayerContext.AddInputLock("CameraModeLock");
-
-                    Cursor.lockState = CursorLockMode.None;
-                    Cursor.visible = true;
-                }
+                cameraService.SetMode(CameraMode.WardrobeMode, wardrobeRoot);
             }
-            catch (System.Exception e)
+            else
             {
-                Debug.LogWarning($"[WardrobeManager] Camera switching failed: {e.Message}");
+                Debug.LogWarning("[WardrobeManager] ICameraService not found! Using fallback camera control.");
+                if (mainCamera != null) mainCamera.enabled = false;
+                if (wardrobeCamera != null) wardrobeCamera.enabled = true;
+                playerCtx.AddInputLock("CameraModeLock");
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
             }
 
-            // Enable MirrorCamera (renders to RawImage texture)
-            try
+            if (mirrorCamera != null)
             {
-                if (mirrorCamera != null)
-                {
-                    mirrorCamera.EnableMirrorCamera(true);
-                    Debug.Log("[WardrobeManager] MirrorCamera enabled");
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] MirrorCamera enable failed: {e.Message}");
+                mirrorCamera.EnableMirrorCamera(true);
+                Debug.Log("[WardrobeManager] MirrorCamera enabled");
             }
 
-            // Open chest lid animation
-            if (chestLidAnimator != null)
-                chestLidAnimator.SetBool("IsOpen", true);
+            if (chestLidAnimator != null) chestLidAnimator.SetBool("IsOpen", true);
+            if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
+            if (wardrobeUIPanel != null) wardrobeUIPanel.SetActive(true);
+            if (wardrobeUI != null && wardrobeUI.gameObject != null) wardrobeUI.gameObject.SetActive(true);
+            if (wardrobeUI != null) wardrobeUI.RefreshItemGrid();
 
-            // UI fade in
-            try
+            if (ItemDisplayUI.Instance != null)
             {
-                if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
-                
-                if (wardrobeUIPanel != null)
-                    wardrobeUIPanel.SetActive(true);
-                
-                // Ensure WardrobeUI component's GameObject is also active (safeguard)
-                if (wardrobeUI != null && wardrobeUI.gameObject != null)
-                    wardrobeUI.gameObject.SetActive(true);
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] UI panel activate failed: {e.Message}");
-            }
-            
-            // Regenerate item grid slots to ensure button listeners are wired up
-            try
-            {
-                if (wardrobeUI != null)
-                    wardrobeUI.RefreshItemGrid();
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] RefreshItemGrid failed: {e.Message}");
-            }
-            
-            // Force-hide interaction tooltip before disabling systems (with null-safe guards)
-            try
-            {
-                if (ItemDisplayUI.Instance != null)
-                {
-                    ItemDisplayUI.Instance.HideInteractPrompt();
-                    ItemDisplayUI.Instance.HideWorldHover();
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] ItemDisplayUI hide failed: {e.Message}");
-            }
-            
-            try
-            {
-                if (hoverLabelController != null)
-                {
-                    hoverLabelController.HideIfShowing();
-                    hoverLabelController.ClearAll();
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] HoverLabelController clear failed: {e.Message}");
-            }
-            
-            try
-            {
-                fadeCoroutine = StartCoroutine(FadeUI(true));
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] FadeUI start failed: {e.Message}");
+                ItemDisplayUI.Instance.HideInteractPrompt();
+                ItemDisplayUI.Instance.HideWorldHover();
             }
 
-            try
+            if (hoverLabelController != null)
             {
-                SetUIRaycastBlocking(true);
+                hoverLabelController.HideIfShowing();
+                hoverLabelController.ClearAll();
             }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] SetUIRaycastBlocking failed: {e.Message}");
-            }
+
+            fadeCoroutine = StartCoroutine(FadeUI(true));
+            SetUIRaycastBlocking(true);
 
             // Hide hotbar while in wardrobe (same pattern as trophy cabinet mode)
-            try
-            {
-                if (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.playerHotbarContainer != null)
-                    InventoryManagerUI.Instance.playerHotbarContainer.gameObject.SetActive(false);
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] Hotbar hide failed: {e.Message}");
-            }
+            if (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.playerHotbarContainer != null)
+                InventoryManagerUI.Instance.playerHotbarContainer.gameObject.SetActive(false);
 
-            // Subscribe to UI close event
-            if (wardrobeUI != null)
-                wardrobeUI.OnWardrobeClosed += ExitWardrobeMode;
+            if (wardrobeUI != null) wardrobeUI.OnWardrobeClosed += ExitWardrobeMode;
 
             LogMirrorDiagnostics();
-
             Debug.Log("[WardrobeManager] Entered Wardrobe Mode");
         }
 
         public void ExitWardrobeMode()
         {
             Debug.Log("[DEBUG] ExitWardrobeMode CALLED.");
-
-            // 1. TRUE Idempotency check at the VERY TOP — only short-circuit
-            //    if BOTH the static and instance flags say we are NOT in wardrobe.
             if (!IsInWardrobeMode && !isInWardrobeMode) return;
 
-            // Close chest lid animation
-            if (chestLidAnimator != null)
-                chestLidAnimator.SetBool("IsOpen", false);
+            if (chestLidAnimator != null) chestLidAnimator.SetBool("IsOpen", false);
 
-            // 2. Camera transition (delegate to ICameraService)
-            try
+            var camService = ServiceLocator.Resolve<ICameraService>();
+            if (camService != null) camService.SetMode(CameraMode.Gameplay, null);
+
+            if (PlayerContext != null)
             {
-                var camService = ServiceLocator.Resolve<ICameraService>();
-                if (camService != null)
-                {
-                    camService.SetMode(CameraMode.Gameplay, null);
-                }
-            }
-            catch (System.Exception e)
-            {
-                UnityEngine.Debug.LogError("Camera reset error: " + e.Message);
+                PlayerContext.RemoveInputLock("CameraModeLock");
+                Debug.Log("[DEBUG] Forcefully unlocked PlayerContext CameraModeLock.");
             }
 
-            // 3. Unlock player input via IPlayerContext
-            try
-            {
-                if (PlayerContext != null)
-                {
-                    PlayerContext.RemoveInputLock("CameraModeLock");
-                    UnityEngine.Debug.Log("[DEBUG] Forcefully unlocked PlayerContext CameraModeLock.");
-                }
-            }
-            catch (System.Exception e)
-            {
-                UnityEngine.Debug.LogError("Player unlock error: " + e.Message);
-            }
-
-            // 4. Cleanup UI & interaction systems.
             if (wardrobeUI != null && wardrobeUI.gameObject != null) wardrobeUI.gameObject.SetActive(false);
             if (playerInteractor != null) playerInteractor.enabled = true;
             if (hoverLabelController != null) hoverLabelController.enabled = true;
 
-            // Disable MirrorCamera
-            try
+            if (mirrorCamera != null)
             {
-                if (mirrorCamera != null)
-                {
-                    mirrorCamera.EnableMirrorCamera(false);
-                    Debug.Log("[WardrobeManager] MirrorCamera disabled");
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] MirrorCamera disable failed: {e.Message}");
+                mirrorCamera.EnableMirrorCamera(false);
+                Debug.Log("[WardrobeManager] MirrorCamera disabled");
             }
 
-            // UI fade out
-            try
+            if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
+            fadeCoroutine = StartCoroutine(FadeUI(false));
+
+            if (uiCanvasGroup != null) uiCanvasGroup.alpha = 0f;
+            if (wardrobeUIPanel != null) wardrobeUIPanel.SetActive(false);
+            SetUIRaycastBlocking(false);
+
+            var cg = wardrobeUI != null ? wardrobeUI.GetComponent<CanvasGroup>() : null;
+            if (cg != null)
             {
-                if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
-                fadeCoroutine = StartCoroutine(FadeUI(false));
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] FadeUI failed: {e.Message}");
+                cg.alpha = 0f;
+                cg.blocksRaycasts = false;
+                cg.interactable = false;
             }
 
-            try
+            var trophyService = ServiceLocator.Resolve<ITrophyService>();
+            bool trophyOwnsHotbar = InventoryManagerUI.Instance != null &&
+                InventoryManagerUI.Instance.currentStorageInventory != null &&
+                trophyService != null && trophyService.IsInTrophyMode;
+            if (!trophyOwnsHotbar && InventoryManagerUI.Instance != null &&
+                InventoryManagerUI.Instance.playerHotbarContainer != null)
+                InventoryManagerUI.Instance.playerHotbarContainer.gameObject.SetActive(true);
+
+            if (wardrobeUI != null) wardrobeUI.OnWardrobeClosed -= ExitWardrobeMode;
+            if (playerOutfit != null && playerOutfit.IsPreviewing) playerOutfit.Revert();
+
+            var player = GameObject.Find("Player");
+            if (player != null && previousHotbarIndex >= 0)
             {
-                if (uiCanvasGroup != null) uiCanvasGroup.alpha = 0f;
-                if (wardrobeUIPanel != null) wardrobeUIPanel.SetActive(false);
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] UI panel deactivate failed: {e.Message}");
+                var inventory = player.GetComponent<InventoryComponent>();
+                if (inventory != null) inventory.SelectHotbarSlot(previousHotbarIndex);
+                if (player.TryGetComponent<IEquipmentVisualService>(out var equipVisual))
+                    equipVisual.UpdateEquipmentVisual(previousHotbarIndex);
             }
 
-            try { SetUIRaycastBlocking(false); }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] SetUIRaycastBlocking failed: {e.Message}");
-            }
-
-            // Force the Wardrobe UI CanvasGroup to not block raycasts
-            try
-            {
-                var cg = wardrobeUI != null ? wardrobeUI.GetComponent<CanvasGroup>() : null;
-                if (cg != null)
-                {
-                    cg.alpha = 0f;
-                    cg.blocksRaycasts = false;
-                    cg.interactable = false;
-                    Debug.Log("[WardrobeManager] Forced WardrobeUI CanvasGroup to not block raycasts");
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] CanvasGroup cleanup failed: {e.Message}");
-            }
-
-            // Restore hotbar
-            try
-            {
-                var trophyService = ServiceLocator.Resolve<ITrophyService>();
-                bool trophyOwnsHotbar = InventoryManagerUI.Instance != null &&
-                    InventoryManagerUI.Instance.currentStorageInventory != null &&
-                    trophyService != null && trophyService.IsInTrophyMode;
-                if (!trophyOwnsHotbar && InventoryManagerUI.Instance != null &&
-                    InventoryManagerUI.Instance.playerHotbarContainer != null)
-                    InventoryManagerUI.Instance.playerHotbarContainer.gameObject.SetActive(true);
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning($"[WardrobeManager] Hotbar restore failed: {e.Message}");
-            }
-
-            // Unsubscribe from UI close event
-            if (wardrobeUI != null)
-                wardrobeUI.OnWardrobeClosed -= ExitWardrobeMode;
-
-            // Revert preview if a preview is in flight
-            if (playerOutfit != null && playerOutfit.IsPreviewing)
-                playerOutfit.Revert();
-
-            // Restore held item / hotbar selection
-            try
-            {
-                var player = GameObject.Find("Player");
-                if (player != null && previousHotbarIndex >= 0)
-                {
-                    var inventory = player.GetComponent<InventoryComponent>();
-                    if (inventory != null)
-                    {
-                        inventory.SelectHotbarSlot(previousHotbarIndex);
-                    }
-                    var playerEquip = player.GetComponent("PlayerEquipment");
-                    if (playerEquip != null)
-                    {
-                        var updateMethod = playerEquip.GetType().GetMethod("UpdateEquipmentVisual", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                        updateMethod?.Invoke(playerEquip, new object[] { previousHotbarIndex });
-                    }
-                }
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogWarning($"[WardrobeManager] Restore held item failed: {ex.Message}");
-            }
-
-            // 5. Update state LAST.
             isInWardrobeMode = false;
             IsInWardrobeMode = false;
-            UnityEngine.Debug.Log("[DEBUG] ExitWardrobeMode FULLY EXECUTED.");
+            Debug.Log("[DEBUG] ExitWardrobeMode FULLY EXECUTED.");
         }
 
         public void TryOnOutfit(OutfitData outfit)
@@ -657,7 +430,7 @@ namespace FeaturesWardrobe
             if (playerInteractor == null) playerInteractor = FindFirstObjectByType<PlayerInteractor>();
             if (hoverLabelController == null) hoverLabelController = FindFirstObjectByType<HoverLabelController>();
             if (wardrobeUI == null) wardrobeUI = FindFirstObjectByType<WardrobeUI>();
-            if (mainCamera == null && Camera.main != null) mainCamera = Camera.main;
+            if (mainCamera == null && CameraCacheUtility.Main != null) mainCamera = CameraCacheUtility.Main;
             if (mirrorCamera == null) mirrorCamera = FindFirstObjectByType<MirrorCamera>();
             if (playerHead == null && PlayerContext != null)
             {

@@ -313,13 +313,18 @@ namespace FeaturesCombat
         private FeaturesCombat.Adapters.HitFeedbackRenderer hitFeedback;
         private FeaturesCombat.Core.Physics.AirborneHazardEntity airborneHazard;
 
-        public void InitializePoise()
+        private void ResolvePoiseParameters(out float maxP, out float regenR, out float regenD, out bool hasSA)
         {
             EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
-            float maxP = enemyData != null ? enemyData.maxPoise : profile.MaxPoise;
-            float regenR = enemyData != null ? enemyData.poiseRegenRate : profile.PoiseRegenRate;
-            float regenD = enemyData != null ? enemyData.poiseRegenDelay : profile.PoiseRegenDelay;
-            bool hasSA = enemyData != null ? enemyData.hasSuperArmor : profile.InnateSuperArmor;
+            maxP = enemyData != null ? enemyData.maxPoise : profile.MaxPoise;
+            regenR = enemyData != null ? enemyData.poiseRegenRate : profile.PoiseRegenRate;
+            regenD = enemyData != null ? enemyData.poiseRegenDelay : profile.PoiseRegenDelay;
+            hasSA = enemyData != null ? enemyData.hasSuperArmor : profile.InnateSuperArmor;
+        }
+
+        public void InitializePoise()
+        {
+            ResolvePoiseParameters(out float maxP, out float regenR, out float regenD, out bool hasSA);
             _combatController.InitializePoise(maxP, regenR, regenD, hasSA);
         }
 
@@ -1184,12 +1189,7 @@ namespace FeaturesCombat
         /// </summary>
         public void ResetEnemyState()
         {
-            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
-            float maxP = enemyData != null ? enemyData.maxPoise : profile.MaxPoise;
-            float regenR = enemyData != null ? enemyData.poiseRegenRate : profile.PoiseRegenRate;
-            float regenD = enemyData != null ? enemyData.poiseRegenDelay : profile.PoiseRegenDelay;
-            bool hasSA = enemyData != null ? enemyData.hasSuperArmor : profile.InnateSuperArmor;
-
+            ResolvePoiseParameters(out float maxP, out float regenR, out float regenD, out bool hasSA);
             EnemyDayScaleResult resetStats = _combatController.ResetForPool(enemyType, maxP, regenR, regenD, hasSA);
             SyncFieldsFromController();
             contactDamage = resetStats.ScaledContactDamage;

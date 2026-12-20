@@ -425,12 +425,8 @@ namespace FeaturesEconomy
             }
         }
 
-        private static T FindChildComponent<T>(Transform root, string path) where T : Component
-        {
-            if (root == null) return null;
-            Transform tr = root.Find(path);
-            return tr != null && tr.TryGetComponent(out T comp) ? comp : null;
-        }
+        private static T FindChildComponent<T>(Transform root, string path) where T : Component =>
+            ProceduralUIFactory.FindChildComponent<T>(root, path);
 
         private static void ConfigureShopTab(Transform tabTr, float minX, float maxX, string label)
         {
@@ -458,150 +454,65 @@ namespace FeaturesEconomy
                 return;
             }
 
-            Canvas screenCanvas = null;
-            var uiCanvasGO = GameObject.Find("UI_Canvas");
-            if (uiCanvasGO != null && uiCanvasGO.TryGetComponent<Canvas>(out var c) && c.renderMode == RenderMode.ScreenSpaceOverlay)
-            {
-                screenCanvas = c;
-                var existing = uiCanvasGO.transform.Find("Panel_MerchantShop");
-                if (existing != null)
-                {
-                    shopPanel = existing.gameObject;
-                    ResolveReferencesAndBind();
-                    return;
-                }
-            }
-
-            if (screenCanvas == null)
-            {
-                var allCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                foreach (var canvas in allCanvases)
-                {
-                    if (canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay)
-                    {
-                        screenCanvas = canvas;
-                        var existing = canvas.transform.Find("Panel_MerchantShop");
-                        if (existing != null)
-                        {
-                            shopPanel = existing.gameObject;
-                            ResolveReferencesAndBind();
-                            return;
-                        }
-                        break;
-                    }
-                }
-            }
-
+            Canvas screenCanvas = CanvasHelper.ResolveMainUICanvas();
             if (screenCanvas == null) return;
+            Transform existing = screenCanvas.transform.Find("Panel_MerchantShop");
+            if (existing != null)
+            {
+                shopPanel = existing.gameObject;
+                ResolveReferencesAndBind();
+                return;
+            }
 
-            // 1. Root Container (non-raycasting)
-            shopPanel = ProceduralUIFactory.CreateContainer("Panel_MerchantShop", screenCanvas.transform, Vector2.zero, Vector2.one);
-
-            // 2. Fullscreen Dimming Backdrop (Sibling 0 - BEHIND modal card)
-            GameObject backdropGO = ProceduralUIFactory.CreatePanel("BackdropDimmer", shopPanel.transform,
-                Vector2.zero, Vector2.one, new Color(0.02f, 0.04f, 0.07f, 0.78f), true);
-            backdropButton = backdropGO.AddComponent<Button>();
-            backdropButton.transition = Selectable.Transition.None;
-
-            // 3. Centered Two-Column Wooden Modal Board (16:9 matching 1024x572)
-            GameObject cardGO = ProceduralUIFactory.CreatePanel("ShopModalCard", shopPanel.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white, true);
-            ProceduralUIFactory.SetAnchoredRect(cardGO.GetComponent<RectTransform>(),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280f, 715f));
-            WoodenBoardStyle.ApplyBoardBackground(cardGO.GetComponent<Image>());
-
-            ProceduralUIFactory.EnsureWoodenPlaqueTitle(cardGO.transform, "MERCHANT SHOP", 22f);
-
-            // 4. Transparent HeaderBar wrapper preserving HeaderBar/Btn_XClose path
-            GameObject headerGO = ProceduralUIFactory.CreateContainer("HeaderBar", cardGO.transform, Vector2.zero, Vector2.one);
+            WoodenBoardModalRefs shell = ProceduralUIFactory.CreateWoodenBoardModalShell(
+                "Panel_MerchantShop", screenCanvas.transform, "ShopModalCard", new Vector2(1180f, 659f),
+                "MERCHANT SHOP", 22f, createHeaderBar: true, backdropName: "BackdropDimmer");
+            shopPanel = shell.Root;
+            backdropButton = shell.BackdropButton;
+            closeButton = shell.CloseXButton;
+            GameObject cardGO = shell.Card;
+            GameObject headerGO = shell.HeaderBar;
 
             var subTmp = ProceduralUIFactory.CreateLabel("SubtitleText", headerGO.transform, Vector2.zero, Vector2.one,
                 "Purchase seeds, gear, or sell crops", 12f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center);
             WoodenBoardStyle.SetAnchorRegion(subTmp.rectTransform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.800f),
-                new Vector2(WoodenBoardStyle.LeftPaneMax.x, WoodenBoardStyle.LeftPaneMax.y),
-                10f, 2f, 10f, 4f);
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x, WoodenBoardStyle.LeftPaneMax.y), 10f, 2f, 10f, 4f);
 
-            // Close [X] Button on Top-Right Wooden Rim
-            GameObject xBtnGO = ProceduralUIFactory.CreateButton("Btn_XClose", headerGO.transform,
-                WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "X",
-                WoodenBoardStyle.BtnDanger, 18f, Vector2.zero, Vector2.zero, out closeButton, out TextMeshProUGUI xtTmp);
-            ProceduralUIFactory.SetAnchoredRect(xBtnGO.GetComponent<RectTransform>(),
-                WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
-            ProceduralUIFactory.ApplyRoundedBar(xBtnGO.GetComponent<Image>(), WoodenBoardStyle.BtnDanger);
-            xtTmp.fontStyle = FontStyles.Bold;
-
-            // 5. Gold Pill Bar (Upper Left Column)
-            GameObject goldPillGO = ProceduralUIFactory.CreatePanel("GoldPill", cardGO.transform, Vector2.zero, Vector2.one, WoodenBoardStyle.DarkOakHeader, true);
-            WoodenBoardStyle.SetAnchorRegion(goldPillGO.GetComponent<RectTransform>(),
+            Image goldPillImg = ProceduralUIFactory.CreateRoundedPanel("GoldPill", cardGO.transform, WoodenBoardStyle.DarkOakHeader, true);
+            WoodenBoardStyle.SetAnchorRegion(goldPillImg.rectTransform,
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.720f),
-                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.792f),
-                10f, 2f, 10f, 2f);
-            ProceduralUIFactory.ApplyRoundedBar(goldPillGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakHeader);
-
-            goldBalanceText = ProceduralUIFactory.CreateLabel("GoldText", goldPillGO.transform, Vector2.zero, Vector2.one,
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.792f), 10f, 2f, 10f, 2f);
+            goldBalanceText = ProceduralUIFactory.CreateLabel("GoldText", goldPillImg.transform, Vector2.zero, Vector2.one,
                 "Gold: <color=#FFD700>0 G</color>", 16f, WoodenBoardStyle.TextCream, TextAlignmentOptions.Center, FontStyles.Bold);
             goldBalanceText.rectTransform.sizeDelta = new Vector2(-16f, 0f);
 
-            // 6. Tabs Bar (Left Column: Buy / Sell)
             GameObject tabsGO = ProceduralUIFactory.CreateContainer("TabsBar", cardGO.transform, Vector2.zero, Vector2.one);
             WoodenBoardStyle.SetAnchorRegion(tabsGO.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, 0.625f),
-                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.708f),
-                10f, 2f, 10f, 2f);
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.708f), 10f, 2f, 10f, 2f);
 
-            GameObject buyTabGO = ProceduralUIFactory.CreateButton("Tab_Buy", tabsGO.transform,
-                new Vector2(0f, 0f), new Vector2(0.485f, 1f), "BUY ITEMS", activeTabColor, 13f,
-                Vector2.zero, Vector2.zero, out buyTabButton, out TextMeshProUGUI bttTmp);
-            buyTabImage = buyTabGO.GetComponent<Image>();
-            ProceduralUIFactory.ApplyRoundedBar(buyTabImage, activeTabColor);
-            bttTmp.fontStyle = FontStyles.Bold;
+            buyTabButton = ProceduralUIFactory.CreateRoundedButton("Tab_Buy", tabsGO.transform, "BUY ITEMS", activeTabColor, 13f, out _);
+            ProceduralUIFactory.SetAnchors(buyTabButton.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0.485f, 1f));
+            buyTabImage = buyTabButton.GetComponent<Image>();
 
-            GameObject sellTabGO = ProceduralUIFactory.CreateButton("Tab_Sell", tabsGO.transform,
-                new Vector2(0.515f, 0f), new Vector2(1f, 1f), "SELL CROPS", inactiveTabColor, 13f,
-                Vector2.zero, Vector2.zero, out sellTabButton, out TextMeshProUGUI sttTmp);
-            sellTabImage = sellTabGO.GetComponent<Image>();
-            ProceduralUIFactory.ApplyRoundedBar(sellTabImage, inactiveTabColor);
-            sttTmp.fontStyle = FontStyles.Bold;
+            sellTabButton = ProceduralUIFactory.CreateRoundedButton("Tab_Sell", tabsGO.transform, "SELL CROPS", inactiveTabColor, 13f, out _);
+            ProceduralUIFactory.SetAnchors(sellTabButton.GetComponent<RectTransform>(), new Vector2(0.515f, 0f), new Vector2(1f, 1f));
+            sellTabImage = sellTabButton.GetComponent<Image>();
 
-            // 7. Scroll View Area for Items (Right Wide Plank Column)
-            GameObject scrollGO = new GameObject("ItemScrollView", typeof(RectTransform), typeof(Image), typeof(ScrollRect));
-            scrollGO.transform.SetParent(cardGO.transform, false);
-            WoodenBoardStyle.SetAnchorRegion(scrollGO.GetComponent<RectTransform>(),
-                WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
-            ProceduralUIFactory.ApplyRoundedBar(scrollGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakOverlay);
-
-            scrollRect = scrollGO.GetComponent<ScrollRect>();
-            scrollRect.horizontal = false;
-            scrollRect.vertical = true;
-            scrollRect.scrollSensitivity = 25f;
-
-            GameObject vpGO = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
-            vpGO.transform.SetParent(scrollGO.transform, false);
-            var vprt = vpGO.GetComponent<RectTransform>();
-            ProceduralUIFactory.StretchFull(vprt);
-            scrollRect.viewport = vprt;
-
-            RectTransform bcrt = ProceduralUIFactory.CreateScrollContent("BuyContent", vpGO.transform, 8, 8, 8f);
+            scrollRect = ProceduralUIFactory.CreateRectMaskScrollView(
+                "ItemScrollView", cardGO.transform, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax,
+                10f, 8f, 10f, 8f, WoodenBoardStyle.DarkOakOverlay, out RectTransform bcrt,
+                contentName: "BuyContent", padH: 8, padV: 8, spacing: 8f, scrollSensitivity: 25f);
             buyContentContainer = bcrt;
-            scrollRect.content = bcrt;
+            sellContentContainer = ProceduralUIFactory.CreateScrollContent("SellContent", scrollRect.viewport, 8, 8, 8f);
+            sellContentContainer.gameObject.SetActive(false);
 
-            RectTransform scrt = ProceduralUIFactory.CreateScrollContent("SellContent", vpGO.transform, 8, 8, 8f);
-            sellContentContainer = scrt;
-            scrt.gameObject.SetActive(false);
-
-            // 8. Bottom Return Bar (at Bottom of Left Column)
             GameObject bottomBarGO = ProceduralUIFactory.CreateContainer("BottomBar", cardGO.transform, Vector2.zero, Vector2.one);
             WoodenBoardStyle.SetAnchorRegion(bottomBarGO.GetComponent<RectTransform>(),
                 new Vector2(WoodenBoardStyle.LeftPaneMin.x, WoodenBoardStyle.LeftPaneMin.y),
-                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.138f),
-                10f, 4f, 10f, 2f);
-
-            GameObject closeBtnGO = ProceduralUIFactory.CreateButton("Btn_CloseShop", bottomBarGO.transform,
-                Vector2.zero, Vector2.one, "CLOSE SHOP (ESC)", WoodenBoardStyle.BtnSecondary, 14f,
-                Vector2.zero, Vector2.zero, out bottomCloseButton, out TextMeshProUGUI cbTmp);
-            ProceduralUIFactory.ApplyRoundedBar(closeBtnGO.GetComponent<Image>(), WoodenBoardStyle.BtnSecondary);
-            cbTmp.fontStyle = FontStyles.Bold;
+                new Vector2(WoodenBoardStyle.LeftPaneMax.x, 0.138f), 10f, 4f, 10f, 2f);
+            bottomCloseButton = ProceduralUIFactory.CreateRoundedButton("Btn_CloseShop", bottomBarGO.transform, "CLOSE SHOP (ESC)", WoodenBoardStyle.BtnSecondary, 14f, out _);
 
             ResolveReferencesAndBind();
             shopPanel.SetActive(false);
@@ -755,19 +666,7 @@ namespace FeaturesEconomy
             CreateResponsiveButton(rowGO.transform, ShopPricingFormatter.FormatSellAllLabel(totalGain), 138, new Color(0.85f, 0.38f, 0.15f, 1f), true, sellAllAction, _sellDynamicButtonBindings);
         }
 
-        private static void ClearContainer(Transform container)
-        {
-            if (container == null) return;
-            for (int i = container.childCount - 1; i >= 0; i--)
-            {
-                var child = container.GetChild(i);
-                child.SetParent(null);
-                if (Application.isPlaying)
-                    Destroy(child.gameObject);
-                else
-                    DestroyImmediate(child.gameObject);
-            }
-        }
+        private static void ClearContainer(Transform container) => ProceduralUIFactory.ClearChildren(container);
 
         private static void ShowEmptyState(Transform parent, string message)
         {
@@ -801,43 +700,24 @@ namespace FeaturesEconomy
             UnityEngine.Events.UnityAction onClick,
             List<ButtonListenerBinding> bindingTracker = null)
         {
-            GameObject btnGO = ProceduralUIFactory.CreateButton($"Btn_{label}", parent, Vector2.zero, Vector2.one,
-                label, bgColor, 13f, Vector2.zero, Vector2.zero, out Button btn, out TextMeshProUGUI tmp);
-            var img = btnGO.GetComponent<Image>();
-            ProceduralUIFactory.ApplyRoundedBar(img, bgColor);
-
+            Button btn = ProceduralUIFactory.CreateRoundedButton(
+                $"Btn_{label}", parent, label, bgColor, 13f, out TextMeshProUGUI tmp,
+                interactable ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f), autoSize: true, onClick: onClick);
+            var img = btn.GetComponent<Image>();
             btn.interactable = interactable;
             btn.transition = Selectable.Transition.ColorTint;
-
-            ColorBlock colors = btn.colors;
-            colors.normalColor = bgColor;
-            colors.highlightedColor = Color.Lerp(bgColor, Color.white, 0.25f);
-            colors.pressedColor = Color.Lerp(bgColor, Color.black, 0.25f);
+            ProceduralUIFactory.ApplyButtonColors(btn, bgColor, Color.Lerp(bgColor, Color.white, 0.25f), Color.Lerp(bgColor, Color.black, 0.25f), new Color(0.24f, 0.26f, 0.3f, 0.5f));
+            var colors = btn.colors;
             colors.selectedColor = bgColor;
-            colors.disabledColor = new Color(0.24f, 0.26f, 0.3f, 0.5f);
-            colors.colorMultiplier = 1f;
             colors.fadeDuration = 0.08f;
             btn.colors = colors;
-
-            if (onClick != null)
+            if (onClick != null && bindingTracker != null)
             {
-                btn.onClick.RemoveListener(onClick);
-                btn.onClick.AddListener(onClick);
-                if (bindingTracker != null)
-                {
-                    bindingTracker.Add(new ButtonListenerBinding(btn, onClick));
-                }
+                bindingTracker.Add(new ButtonListenerBinding(btn, onClick));
             }
-
-            ProceduralUIFactory.EnsureLayoutSize(btnGO.transform, width, width, 0f, 36f, 36f);
-
-            tmp.enableAutoSizing = true;
+            ProceduralUIFactory.EnsureLayoutSize(btn.transform, width, width, 0f, 36f, 36f);
             tmp.fontSizeMin = 10f;
-            tmp.fontSizeMax = 13f;
-            tmp.fontStyle = FontStyles.Bold;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
-            tmp.color = interactable ? Color.white : new Color(0.7f, 0.7f, 0.7f, 0.6f);
-
             return new ButtonResult { btn = btn, img = img, tmp = tmp };
         }
 

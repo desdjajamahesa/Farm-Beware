@@ -19,36 +19,22 @@ namespace FeaturesWorkbench.UI
 
             UnbindAllUIListeners();
 
-            for (int i = transform.childCount - 1; i >= 0; i--)
-            {
-                Destroy(transform.GetChild(i).gameObject);
-            }
+            ProceduralUIFactory.ClearChildren(transform);
 
-            panelRoot = ProceduralUIFactory.CreateContainer("WorkbenchRoot", transform, Vector2.zero, Vector2.one);
-
-            // 1. Tactical Darkened Backdrop
-            var backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
-            backdrop.transform.SetParent(panelRoot.transform, false);
-            ProceduralUIFactory.StretchFull(backdrop.GetComponent<RectTransform>());
-            backdrop.GetComponent<Image>().color = ColBackdrop;
-            BindButtonListener(backdrop.GetComponent<Button>(), Close);
-
-            // 2. Two-Column Rustic Wooden Board Container (16:9 ratio matching 1024x572)
-            var borderFrame = ProceduralUIFactory.CreatePanel("DialogBorder", panelRoot.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), ColWindowBorder);
+            var borderFrame = ProceduralUIFactory.CreatePanel("DialogBorder", transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), ColWindowBorder);
             borderFrame.GetComponent<RectTransform>().sizeDelta = new Vector2(1280f, 715f);
 
-            var dialog = ProceduralUIFactory.CreatePanel("Dialog", borderFrame.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Color.white, true);
-            dialog.GetComponent<RectTransform>().sizeDelta = new Vector2(1280f, 715f);
-            WoodenBoardStyle.ApplyBoardBackground(dialog.GetComponent<Image>());
-
-            // 3. Plaque Title + Close Button on Top Rim
-            ProceduralUIFactory.EnsureWoodenPlaqueTitle(dialog.transform, "HOMESTEAD WORKBENCH", 20f);
-
-            var closeBtnObj = CreateButton(dialog.transform, WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, "<b>X</b>", Close, ColAccentCrimson, 16f);
-            closeBtnObj.name = "CloseX";
-            var closeRt = closeBtnObj.GetComponent<RectTransform>();
-            closeRt.pivot = new Vector2(0.5f, 0.5f);
-            closeRt.sizeDelta = new Vector2(38f, 38f);
+            WoodenBoardModalRefs shell = ProceduralUIFactory.CreateWoodenBoardModalShell(
+                "WorkbenchRoot", transform, "Dialog", new Vector2(1280f, 715f),
+                "HOMESTEAD WORKBENCH", 20f, Close, backdropName: "Backdrop", closeButtonName: "CloseX", closeButtonSize: 38f);
+            panelRoot = shell.Root;
+            borderFrame.transform.SetParent(panelRoot.transform, false);
+            borderFrame.transform.SetSiblingIndex(1);
+            shell.Card.transform.SetParent(borderFrame.transform, false);
+            shell.Card.GetComponent<Image>().raycastTarget = true;
+            shell.BackdropButton.GetComponent<Image>().color = ColBackdrop;
+            shell.CloseXButton.GetComponent<Image>().color = ColAccentCrimson;
+            var dialog = shell.Card;
 
             // 3b. Left Column Top Telemetry Card (Gold & Materials inside Left Pane top)
             var telemetryCard = CreateCard("TelemetryHeaderCard", dialog.transform,

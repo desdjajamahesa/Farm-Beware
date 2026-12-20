@@ -247,20 +247,21 @@ namespace FarmBeware.Features.Vehicles
             }
 
             // Position at homestead on Day 1+ if not playing cutscene
-            if (!_isDriverOccupied)
+            if (!_isDriverOccupied && !IsAnyCutscenePlaying() && RuntimeUnityHelpers.ResolveCurrentDay(0) >= 1)
             {
-                var cutscene = ServiceLocator.Resolve<ICutsceneService>();
-                if (cutscene == null || !cutscene.IsCutscenePlaying)
-                {
-                    int currentDay = DayNightTimeManager.Instance != null 
-                        ? DayNightTimeManager.Instance.CurrentDay 
-                        : (TimeManager.Instance != null ? TimeManager.Instance.currentDay : 0);
-                    if (currentDay >= 1)
-                    {
-                        Teleport(homesteadParkPosition, homesteadParkRotation);
-                    }
-                }
+                Teleport(homesteadParkPosition, homesteadParkRotation);
             }
+        }
+
+        private static bool IsAnyCutscenePlaying()
+        {
+            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) && cutscene != null && cutscene.IsCutscenePlaying)
+                return true;
+            if (FeaturesStoryline.Cutscenes.OpeningCutsceneController.HasInstance && FeaturesStoryline.Cutscenes.OpeningCutsceneController.Instance.IsCutscenePlaying)
+                return true;
+            if (FeaturesStoryline.Cutscenes.Night1CutsceneController.HasInstance && FeaturesStoryline.Cutscenes.Night1CutsceneController.Instance.IsCutscenePlaying)
+                return true;
+            return FeaturesStoryline.StorylineManager.Instance != null && FeaturesStoryline.StorylineManager.Instance.IsCutsceneActive();
         }
 
         /// <summary>
@@ -269,17 +270,7 @@ namespace FarmBeware.Features.Vehicles
         /// </summary>
         public bool IsCutsceneOrInputBlocked()
         {
-            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) && cutscene != null && cutscene.IsCutscenePlaying)
-                return true;
-
-            if (FeaturesStoryline.Cutscenes.OpeningCutsceneController.HasInstance && FeaturesStoryline.Cutscenes.OpeningCutsceneController.Instance.IsCutscenePlaying)
-                return true;
-
-            if (FeaturesStoryline.Cutscenes.Night1CutsceneController.HasInstance && FeaturesStoryline.Cutscenes.Night1CutsceneController.Instance.IsCutscenePlaying)
-                return true;
-
-            if (FeaturesStoryline.StorylineManager.Instance != null && FeaturesStoryline.StorylineManager.Instance.IsCutsceneActive())
-                return true;
+            if (IsAnyCutscenePlaying()) return true;
 
             if (ModalStackManager.HasInstance && ModalStackManager.Instance.HasActiveModal)
                 return true;
@@ -474,23 +465,7 @@ namespace FarmBeware.Features.Vehicles
                 engineAudio.Play();
             }
 
-            bool isCutscenePlaying = false;
-            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutscene) && cutscene != null)
-            {
-                isCutscenePlaying = cutscene.IsCutscenePlaying;
-            }
-            if (!isCutscenePlaying && FeaturesStoryline.Cutscenes.OpeningCutsceneController.HasInstance)
-            {
-                isCutscenePlaying = FeaturesStoryline.Cutscenes.OpeningCutsceneController.Instance.IsCutscenePlaying;
-            }
-            if (!isCutscenePlaying && FeaturesStoryline.Cutscenes.Night1CutsceneController.HasInstance)
-            {
-                isCutscenePlaying = FeaturesStoryline.Cutscenes.Night1CutsceneController.Instance.IsCutscenePlaying;
-            }
-            if (!isCutscenePlaying && FeaturesStoryline.StorylineManager.Instance != null)
-            {
-                isCutscenePlaying = FeaturesStoryline.StorylineManager.Instance.IsCutsceneActive();
-            }
+            bool isCutscenePlaying = IsAnyCutscenePlaying();
 
             if (!isCutscenePlaying && VehicleDrivingHUD.Instance != null)
             {
@@ -1143,16 +1118,11 @@ namespace FarmBeware.Features.Vehicles
 
         private void SetupEngineAudio()
         {
-            if (engineAudio == null)
-            {
-                engineAudio = GetComponent<AudioSource>();
-                if (engineAudio == null) engineAudio = gameObject.AddComponent<AudioSource>();
-                engineAudio.loop = true;
-                engineAudio.playOnAwake = false;
-                engineAudio.spatialBlend = 0.8f;
-                engineAudio.minDistance = 2f;
-                engineAudio.maxDistance = 35f;
-            }
+            if (engineAudio != null) return;
+            engineAudio = RuntimeUnityHelpers.EnsureAudioSource(gameObject, playOnAwake: false, spatialBlend: 0.8f);
+            engineAudio.loop = true;
+            engineAudio.minDistance = 2f;
+            engineAudio.maxDistance = 35f;
         }
 
         public void PlayHorn()
@@ -1248,19 +1218,8 @@ namespace FarmBeware.Features.Vehicles
             }
         }
 
-        private static bool HasAnimatorParameter(Animator anim, string paramName, AnimatorControllerParameterType type)
-        {
-            if (anim == null || anim.runtimeAnimatorController == null || string.IsNullOrEmpty(paramName))
-                return false;
-
-            var parameters = anim.parameters;
-            for (int i = 0; i < parameters.Length; i++)
-            {
-                if (parameters[i].type == type && parameters[i].name == paramName)
-                    return true;
-            }
-            return false;
-        }
+        private static bool HasAnimatorParameter(Animator anim, string paramName, AnimatorControllerParameterType type) =>
+            RuntimeUnityHelpers.HasAnimatorParameter(anim, paramName);
         #endregion
     }
 }

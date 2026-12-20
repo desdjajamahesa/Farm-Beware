@@ -44,6 +44,8 @@ namespace FeaturesCombat.UI
         private Vector3 initialScale = Vector3.one;
 
         private static Sprite cachedFrameSprite;
+        private static readonly WaitForSeconds WaitPunchShake = new WaitForSeconds(0.08f);
+        private static readonly WaitForSeconds WaitDefeatedHold = new WaitForSeconds(0.8f);
 
         private void Awake()
         {
@@ -212,7 +214,7 @@ namespace FeaturesCombat.UI
         private IEnumerator RoutinePunchShake()
         {
             transform.localScale = initialScale * 1.035f;
-            yield return new WaitForSeconds(0.08f);
+            yield return WaitPunchShake;
             transform.localScale = initialScale;
             shakeCoroutine = null;
         }
@@ -246,7 +248,7 @@ namespace FeaturesCombat.UI
             if (mainFillImage != null) mainFillImage.color = new Color(0.3f, 0.3f, 0.35f, 0.8f);
 
             // Hold 0.8s so the player can clearly read the DEFEATED banner
-            yield return new WaitForSeconds(0.8f);
+            yield return WaitDefeatedHold;
 
             // Smooth fade out
             float elapsed = 0f;

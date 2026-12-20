@@ -128,45 +128,37 @@ namespace FeaturesFarming
 
         private void Start()
         {
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-                TimeManager.Instance.OnDayChanged += HandleDayChanged;
-            }
+            SetDaySubscribed(true);
             UpdateVisuals();
             UpdatePromptLabel();
         }
 
         private void OnEnable()
         {
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
-            TimeManager.OnAnyDayChanged += HandleDayChanged;
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-                TimeManager.Instance.OnDayChanged += HandleDayChanged;
-            }
+            SetDaySubscribed(true);
             UpdateVisuals();
             UpdatePromptLabel();
         }
 
         private void OnDisable()
         {
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
-            if (TimeManager.Instance != null)
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
-
+            SetDaySubscribed(false);
             StopAudio();
         }
 
         private void OnDestroy()
         {
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
-            if (TimeManager.Instance != null)
-                TimeManager.Instance.OnDayChanged -= HandleDayChanged;
+            SetDaySubscribed(false);
+            if (Instance == this) Instance = null;
+        }
 
-            if (Instance == this)
-                Instance = null;
+        private void SetDaySubscribed(bool subscribe)
+        {
+            TimeManager.OnAnyDayChanged -= HandleDayChanged;
+            if (TimeManager.Instance != null) TimeManager.Instance.OnDayChanged -= HandleDayChanged;
+            if (!subscribe) return;
+            TimeManager.OnAnyDayChanged += HandleDayChanged;
+            if (TimeManager.Instance != null) TimeManager.Instance.OnDayChanged += HandleDayChanged;
         }
 
         private void HandleDayChanged(int newDay)
@@ -239,9 +231,7 @@ namespace FeaturesFarming
 
         public void Interact(GameObject interactor)
         {
-            var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-            int currentDay = timeService != null ? timeService.CurrentDay : (FeaturesTime.DayNightTimeManager.Instance != null ? FeaturesTime.DayNightTimeManager.Instance.CurrentDay : 1);
-            if (currentDay == 0)
+            if (RuntimeUnityHelpers.ResolveCurrentDay() == 0)
             {
                 SpawnFloatingAlert("Rest first. The harvest begins tomorrow.");
                 return;
@@ -306,71 +296,50 @@ namespace FeaturesFarming
             return true;
         }
 
-        public bool CancelAndRetrieveWaterer(GameObject interactor)
+        public bool CancelAndRetrieveWaterer(GameObject interactor) => RetrieveWaterer(interactor, filled: false);
+
+        public bool CollectFilledWaterer(GameObject interactor) => RetrieveWaterer(interactor, filled: true);
+
+        private bool RetrieveWaterer(GameObject interactor, bool filled)
         {
-            if (!hasWatererInWell || isWatererReadyToCollect) return false;
+            if (!hasWatererInWell || isWatererReadyToCollect != filled) return false;
 
             var pInv = GetPlayerInventory(interactor);
             var watererItem = GetWatererItemData();
             if (pInv == null || watererItem == null) return false;
 
-            // Attempt to return tool to inventory
-            int added = pInv.AddItemAmount(watererItem, 1);
-            if (added <= 0)
+            if (pInv.AddItemAmount(watererItem, 1) <= 0)
             {
-                SpawnFloatingAlert("Inventory full! Free space to retrieve Plant Waterer.");
-                return false;
-            }
-
-            // Restore starting water volume without consuming a refill quota on early cancel
-            if (PlantWaterer.Instance != null)
-            {
-                PlantWaterer.Instance.SetWater(watererStartAmount);
-            }
-
-            _refillFSM.ResetToEmpty();
-            SyncRefillFieldsFromFSM();
-
-            StopAudio();
-            UpdateVisuals();
-            UpdatePromptLabel();
-
-            int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
-            SpawnFloatingAlert($"Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/100L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
-            return true;
-        }
-
-        public bool CollectFilledWaterer(GameObject interactor)
-        {
-            if (!hasWatererInWell || !isWatererReadyToCollect) return false;
-
-            var pInv = GetPlayerInventory(interactor);
-            var watererItem = GetWatererItemData();
-            if (pInv == null || watererItem == null) return false;
-
-            int added = pInv.AddItemAmount(watererItem, 1);
-            if (added <= 0)
-            {
-                SpawnFloatingAlert("Inventory full! Free space to take Plant Waterer.");
+                SpawnFloatingAlert(filled
+                    ? "Inventory full! Free space to take Plant Waterer."
+                    : "Inventory full! Free space to retrieve Plant Waterer.");
                 return false;
             }
 
             if (PlantWaterer.Instance != null)
             {
-                PlantWaterer.Instance.RefillWater(100f);
+                if (filled) PlantWaterer.Instance.RefillWater(100f);
+                else PlantWaterer.Instance.SetWater(watererStartAmount);
             }
 
             _refillFSM.ResetToEmpty();
             SyncRefillFieldsFromFSM();
 
-            PlayAudioOneShot(chimeClip, 0.7f);
+            if (filled) PlayAudioOneShot(chimeClip, 0.7f);
+            else StopAudio();
             UpdateVisuals();
             UpdatePromptLabel();
 
-            OnWaterWellRefilled?.Invoke(100);
-
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
-            SpawnFloatingAlert($"Taken Full Plant Waterer (100/100 L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
+            if (filled)
+            {
+                OnWaterWellRefilled?.Invoke(100);
+                SpawnFloatingAlert($"Taken Full Plant Waterer (100/100 L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
+            }
+            else
+            {
+                SpawnFloatingAlert($"Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/100L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
+            }
             return true;
         }
 
@@ -379,9 +348,7 @@ namespace FeaturesFarming
             if (worldLabel == null) worldLabel = GetComponent<WorldLabel>();
             if (worldLabel == null) return;
 
-            var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-            int currentDay = timeService != null ? timeService.CurrentDay : (FeaturesTime.DayNightTimeManager.Instance != null ? FeaturesTime.DayNightTimeManager.Instance.CurrentDay : 1);
-            if (currentDay == 0)
+            if (RuntimeUnityHelpers.ResolveCurrentDay() == 0)
             {
                 worldLabel.displayName = $"{promptLabel} (Rest First)";
                 return;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using FarmBeware.Core.Runtime;
 
 /// <summary>
 /// PauseMenuAnimator brings the Farm Beware fantasy pause menu to life:
@@ -64,6 +65,7 @@ public class PauseMenuAnimator : MonoBehaviour
     // Button initial states
     private List<Vector2> buttonInitialPositions = new List<Vector2>();
     private List<float> buttonSwayPhases = new List<float>();
+    private List<CanvasGroup> buttonHaloGroups = new List<CanvasGroup>();
 
     // Spore and Sparkle particle pools
     private class SporeParticle
@@ -132,7 +134,7 @@ public class PauseMenuAnimator : MonoBehaviour
             var child = cardRect.GetChild(i);
             if (child.name.StartsWith("ChomperCreature") || child.name.StartsWith("Chomper_Head"))
             {
-                DestroyImmediate(child.gameObject);
+                RuntimeUnityHelpers.SafeDestroy(child.gameObject);
             }
         }
 
@@ -170,84 +172,13 @@ public class PauseMenuAnimator : MonoBehaviour
             backgroundOverlay.color = new Color(0.02f, 0.03f, 0.06f, 0.72f);
         }
 
-        // 3. Resolve or Create Cottage Hearth Light (warm light in cottage window/door)
-        if (hearthGlowGroup == null)
-        {
-            var hObj = cardRect.Find("CottageHearthGlow");
-            if (hObj != null) hearthGlowGroup = hObj.GetComponent<CanvasGroup>();
-        }
-        if (hearthGlowGroup == null)
-        {
-            var go = new GameObject("CottageHearthGlow", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup));
-            go.transform.SetParent(cardRect, false);
-            go.transform.SetSiblingIndex(0);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchoredPosition = new Vector2(-325f, -20f);
-            rt.sizeDelta = new Vector2(140f, 140f);
-
-            var img = go.GetComponent<Image>();
-            img.raycastTarget = false;
-#if UNITY_EDITOR
-            var s = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Textures/PauseMenu/Cottage_Hearth_Glow.png");
-            if (s != null) img.sprite = s;
-#endif
-            hearthGlowGroup = go.GetComponent<CanvasGroup>();
-            hearthGlowGroup.alpha = 0.6f;
-        }
-
-        // 4. Resolve or Create Crystals Aurora Glow
-        if (crystalsGlowGroup == null)
-        {
-            var crObj = cardRect.Find("CrystalsAuroraGlow");
-            if (crObj != null) crystalsGlowGroup = crObj.GetComponent<CanvasGroup>();
-        }
-        if (crystalsGlowGroup == null)
-        {
-            var go = new GameObject("CrystalsAuroraGlow", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup));
-            go.transform.SetParent(cardRect, false);
-            go.transform.SetSiblingIndex(1);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchoredPosition = new Vector2(85f, -195f);
-            rt.sizeDelta = new Vector2(380f, 160f);
-
-            var img = go.GetComponent<Image>();
-            img.raycastTarget = false;
-#if UNITY_EDITOR
-            var s = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Textures/PauseMenu/Crystals_Aura_Glow.png");
-            if (s != null) img.sprite = s;
-#endif
-            crystalsGlowGroup = go.GetComponent<CanvasGroup>();
-            crystalsGlowGroup.alpha = 0.5f;
-        }
+        // 3. Resolve or Create glow layers
+        EnsureGlowLayer(ref hearthGlowGroup, "CottageHearthGlow", 0, new Vector2(-325f, -20f), new Vector2(140f, 140f), "Assets/Art/Textures/PauseMenu/Cottage_Hearth_Glow.png", 0.6f);
+        EnsureGlowLayer(ref crystalsGlowGroup, "CrystalsAuroraGlow", 1, new Vector2(85f, -195f), new Vector2(380f, 160f), "Assets/Art/Textures/PauseMenu/Crystals_Aura_Glow.png", 0.5f);
 
         // 5. Resolve Particle Containers
-        if (sporeContainer == null)
-        {
-            var sc = cardRect.Find("SporeContainer");
-            if (sc != null) sporeContainer = sc.GetComponent<RectTransform>();
-            else
-            {
-                var go = new GameObject("SporeContainer", typeof(RectTransform));
-                go.transform.SetParent(cardRect, false);
-                sporeContainer = go.GetComponent<RectTransform>();
-                sporeContainer.anchoredPosition = Vector2.zero;
-                sporeContainer.sizeDelta = cardRect.sizeDelta;
-            }
-        }
-
-        if (sparkleContainer == null)
-        {
-            var spc = cardRect.Find("SparkleContainer");
-            if (spc != null) sparkleContainer = spc.GetComponent<RectTransform>();
-            else
-            {
-                var go = new GameObject("SparkleContainer", typeof(RectTransform));
-                go.transform.SetParent(cardRect, false);
-                sparkleContainer = go.GetComponent<RectTransform>();
-                sparkleContainer.anchoredPosition = Vector2.zero;
-                sparkleContainer.sizeDelta = cardRect.sizeDelta;
-            }
-        }
+        EnsureParticleContainer(ref sporeContainer, "SporeContainer");
+        EnsureParticleContainer(ref sparkleContainer, "SparkleContainer");
 
 #if UNITY_EDITOR
         if (sporeSprite == null)
@@ -262,18 +193,58 @@ public class PauseMenuAnimator : MonoBehaviour
         SetupButtons();
     }
 
+    private void EnsureGlowLayer(ref CanvasGroup group, string layerName, int siblingIndex, Vector2 pos, Vector2 size, string editorAssetPath, float defaultAlpha)
+    {
+        if (group == null)
+        {
+            var existing = cardRect.Find(layerName);
+            if (existing != null) group = existing.GetComponent<CanvasGroup>();
+        }
+        if (group != null) return;
+
+        var go = new GameObject(layerName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup));
+        go.transform.SetParent(cardRect, false);
+        go.transform.SetSiblingIndex(siblingIndex);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+
+        var img = go.GetComponent<Image>();
+        img.raycastTarget = false;
+#if UNITY_EDITOR
+        var s = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(editorAssetPath);
+        if (s != null) img.sprite = s;
+#endif
+        group = go.GetComponent<CanvasGroup>();
+        group.alpha = defaultAlpha;
+    }
+
+    private void EnsureParticleContainer(ref RectTransform container, string containerName)
+    {
+        if (container != null) return;
+        var existing = cardRect.Find(containerName);
+        if (existing != null)
+        {
+            container = existing.GetComponent<RectTransform>();
+            return;
+        }
+        var go = new GameObject(containerName, typeof(RectTransform));
+        go.transform.SetParent(cardRect, false);
+        container = go.GetComponent<RectTransform>();
+        container.anchoredPosition = Vector2.zero;
+        container.sizeDelta = cardRect.sizeDelta;
+    }
+
     private void CleanDuplicateChildren(string childName)
     {
         if (cardRect == null) return;
-        var found = new List<Transform>();
-        for (int i = 0; i < cardRect.childCount; i++)
+        bool keptFirst = false;
+        for (int i = cardRect.childCount - 1; i >= 0; i--)
         {
             var t = cardRect.GetChild(i);
-            if (t.name == childName) found.Add(t);
-        }
-        for (int i = 1; i < found.Count; i++)
-        {
-            DestroyImmediate(found[i].gameObject);
+            if (t.name != childName) continue;
+            if (!keptFirst) keptFirst = true;
+            else RuntimeUnityHelpers.SafeDestroy(t.gameObject);
         }
     }
 
@@ -389,9 +360,8 @@ public class PauseMenuAnimator : MonoBehaviour
 
         // Clean up redundant EventTriggers
         var triggers = btnT.GetComponents<EventTrigger>();
-        for (int i = 1; i < triggers.Length; i++) DestroyImmediate(triggers[i]);
-        var trigger = btnT.GetComponent<EventTrigger>();
-        if (trigger == null) trigger = btnT.gameObject.AddComponent<EventTrigger>();
+        for (int i = 1; i < triggers.Length; i++) RuntimeUnityHelpers.SafeDestroy(triggers[i]);
+        var trigger = triggers.Length > 0 ? triggers[0] : btnT.gameObject.AddComponent<EventTrigger>();
         trigger.triggers.Clear();
 
         var enterEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
@@ -399,7 +369,7 @@ public class PauseMenuAnimator : MonoBehaviour
         trigger.triggers.Add(enterEntry);
 
         var exitEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
-        exitEntry.callback.AddListener((_) => OnButtonHoverExit(rt));
+        exitEntry.callback.AddListener((_) => OnButtonHoverExit(rt, index));
         trigger.triggers.Add(exitEntry);
 
         buttonPlanks.Add(rt);
@@ -417,14 +387,24 @@ public class PauseMenuAnimator : MonoBehaviour
 
         buttonInitialPositions.Clear();
         buttonSwayPhases.Clear();
+        buttonHaloGroups.Clear();
         for (int i = 0; i < buttonPlanks.Count; i++)
         {
-            if (buttonPlanks[i] != null)
+            var rt = buttonPlanks[i];
+            if (rt != null)
             {
-                buttonPlanks[i].localScale = Vector3.one;
-                buttonPlanks[i].localEulerAngles = Vector3.zero;
-                buttonInitialPositions.Add(buttonPlanks[i].anchoredPosition);
+                rt.localScale = Vector3.one;
+                rt.localEulerAngles = Vector3.zero;
+                buttonInitialPositions.Add(rt.anchoredPosition);
                 buttonSwayPhases.Add(i * 0.95f);
+                var halo = rt.Find("BacklightHalo");
+                buttonHaloGroups.Add(halo != null ? halo.GetComponent<CanvasGroup>() : null);
+            }
+            else
+            {
+                buttonInitialPositions.Add(Vector2.zero);
+                buttonSwayPhases.Add(i * 0.95f);
+                buttonHaloGroups.Add(null);
             }
         }
     }
@@ -462,12 +442,7 @@ public class PauseMenuAnimator : MonoBehaviour
             {
                 rt.anchoredPosition = buttonInitialPositions[i];
             }
-            var backlight = rt.Find("BacklightHalo");
-            if (backlight != null)
-            {
-                var bcg = backlight.GetComponent<CanvasGroup>();
-                if (bcg != null) bcg.alpha = 0f;
-            }
+            SetHaloAlpha(i, rt, 0f);
         }
     }
 
@@ -565,31 +540,28 @@ public class PauseMenuAnimator : MonoBehaviour
     #endregion
 
     #region Button Interactions
+    private void SetHaloAlpha(int index, RectTransform btn, float alpha)
+    {
+        CanvasGroup cg = (index >= 0 && index < buttonHaloGroups.Count) ? buttonHaloGroups[index] : null;
+        if (cg == null && btn != null)
+        {
+            var halo = btn.Find("BacklightHalo");
+            if (halo != null) cg = halo.GetComponent<CanvasGroup>();
+        }
+        if (cg != null) cg.alpha = alpha;
+    }
+
     private void OnButtonHoverEnter(RectTransform btn, int index)
     {
         btn.localScale = new Vector3(1.06f, 1.06f, 1f);
-
-        var halo = btn.Find("BacklightHalo");
-        if (halo != null)
-        {
-            var cg = halo.GetComponent<CanvasGroup>();
-            if (cg != null) cg.alpha = 1f;
-        }
-
-        // Spawn a burst of glowing spore droplets from monster flower mouth
+        SetHaloAlpha(index, btn, 1f);
         SpawnSporeBurst(2);
     }
 
-    private void OnButtonHoverExit(RectTransform btn)
+    private void OnButtonHoverExit(RectTransform btn, int index)
     {
         btn.localScale = Vector3.one;
-
-        var halo = btn.Find("BacklightHalo");
-        if (halo != null)
-        {
-            var cg = halo.GetComponent<CanvasGroup>();
-            if (cg != null) cg.alpha = 0f;
-        }
+        SetHaloAlpha(index, btn, 0f);
     }
     #endregion
 

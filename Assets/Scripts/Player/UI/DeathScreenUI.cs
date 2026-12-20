@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.EventSystems;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesSaveSystem;
 
 /// <summary>
@@ -348,10 +349,7 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
 
         modalCanvasGroup = modalPanel.GetComponent<CanvasGroup>();
         if (backdropImage == null)
-        {
-            var bd = modalPanel.transform.Find("Backdrop");
-            if (bd != null) backdropImage = bd.GetComponent<Image>();
-        }
+            backdropImage = ProceduralUIFactory.FindChildComponent<Image>(modalPanel.transform, "Backdrop");
 
         if (bannerContainer == null)
         {
@@ -360,22 +358,12 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
             {
                 bannerContainer = b.GetComponent<RectTransform>();
                 bannerCanvasGroup = b.GetComponent<CanvasGroup>();
-
                 var oldGlow = b.Find("BackglowHalo");
-                if (oldGlow != null) DestroyImmediate(oldGlow.gameObject);
-
-                var img = b.Find("Image_YouDied");
-                if (img != null) youDiedImage = img.GetComponent<Image>();
-
-                var txt = b.Find("Text_YouDiedFallback");
-                if (txt != null) youDiedFallbackText = txt.GetComponent<TextMeshProUGUI>();
-
-                var sub = b.Find("SubtitleText");
-                if (sub != null)
-                {
-                    subtitleCanvasGroup = sub.GetComponent<CanvasGroup>();
-                    subtitleText = sub.GetComponent<TextMeshProUGUI>();
-                }
+                if (oldGlow != null) RuntimeUnityHelpers.SafeDestroy(oldGlow.gameObject);
+                youDiedImage = ProceduralUIFactory.FindChildComponent<Image>(b, "Image_YouDied");
+                youDiedFallbackText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(b, "Text_YouDiedFallback");
+                subtitleCanvasGroup = ProceduralUIFactory.FindChildComponent<CanvasGroup>(b, "SubtitleText");
+                subtitleText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(b, "SubtitleText");
             }
         }
 
@@ -386,72 +374,31 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
             {
                 menuCard = mc.GetComponent<RectTransform>();
                 menuCanvasGroup = mc.GetComponent<CanvasGroup>();
-
-                var cp = mc.Find("Btn_Checkpoint");
-                if (cp != null) checkpointButton = cp.GetComponent<Button>();
-
-                var ld = mc.Find("Btn_LoadGame");
-                if (ld != null) loadGameButton = ld.GetComponent<Button>();
-
-                var mm = mc.Find("Btn_MainMenu");
-                if (mm != null) mainMenuButton = mm.GetComponent<Button>();
-
-                var fb = mc.Find("FeedbackText");
-                if (fb != null) feedbackText = fb.GetComponent<TextMeshProUGUI>();
+                checkpointButton = ProceduralUIFactory.FindChildComponent<Button>(mc, "Btn_Checkpoint");
+                loadGameButton = ProceduralUIFactory.FindChildComponent<Button>(mc, "Btn_LoadGame");
+                mainMenuButton = ProceduralUIFactory.FindChildComponent<Button>(mc, "Btn_MainMenu");
+                feedbackText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(mc, "FeedbackText");
             }
         }
     }
 
     private void BuildUI(Transform canvasTr)
     {
-        // 1. Root Panel
-        modalPanel = new GameObject("Panel_DeathScreen", typeof(RectTransform), typeof(CanvasGroup));
-        modalPanel.transform.SetParent(canvasTr, false);
-        var rootRT = modalPanel.GetComponent<RectTransform>();
-        rootRT.anchorMin = Vector2.zero;
-        rootRT.anchorMax = Vector2.one;
-        rootRT.sizeDelta = Vector2.zero;
-
-        modalCanvasGroup = modalPanel.GetComponent<CanvasGroup>();
+        Vector2 center = new Vector2(0.5f, 0.5f);
+        modalPanel = ProceduralUIFactory.CreateContainer("Panel_DeathScreen", canvasTr, Vector2.zero, Vector2.one);
+        modalCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(modalPanel);
         modalCanvasGroup.alpha = 0f;
 
-        // 2. Backdrop (Transparent)
-        var backdropGO = new GameObject("Backdrop", typeof(RectTransform), typeof(Image));
-        backdropGO.transform.SetParent(modalPanel.transform, false);
-        var bdRT = backdropGO.GetComponent<RectTransform>();
-        bdRT.anchorMin = Vector2.zero;
-        bdRT.anchorMax = Vector2.one;
-        bdRT.sizeDelta = Vector2.zero;
-        backdropImage = backdropGO.GetComponent<Image>();
-        backdropImage.color = new Color(0f, 0f, 0f, backdropMaxAlpha);
-        backdropImage.raycastTarget = true;
+        backdropImage = ProceduralUIFactory.CreatePanel("Backdrop", modalPanel.transform, Vector2.zero, Vector2.one, new Color(0f, 0f, 0f, backdropMaxAlpha), true).GetComponent<Image>();
 
-        // 3. Banner 'YOU DIED' Container (Purely transparent, no background box)
-        var bannerGO = new GameObject("Banner_YouDied", typeof(RectTransform), typeof(CanvasGroup));
-        bannerGO.transform.SetParent(modalPanel.transform, false);
+        GameObject bannerGO = ProceduralUIFactory.CreateContainer("Banner_YouDied", modalPanel.transform, center, center);
         bannerContainer = bannerGO.GetComponent<RectTransform>();
-        bannerContainer.anchorMin = new Vector2(0.5f, 0.5f);
-        bannerContainer.anchorMax = new Vector2(0.5f, 0.5f);
-        bannerContainer.pivot = new Vector2(0.5f, 0.5f);
-        bannerContainer.sizeDelta = new Vector2(580f, 210f);
-        bannerContainer.anchoredPosition = bannerCenterPos;
-        bannerCanvasGroup = bannerGO.GetComponent<CanvasGroup>();
+        ProceduralUIFactory.SetAnchoredRect(bannerContainer, center, center, center, bannerCenterPos, new Vector2(580f, 210f));
+        bannerCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(bannerGO);
         bannerCanvasGroup.alpha = 0f;
 
-        // Graphic Image "YOU DIED" (Transparent PNG)
-        var imgGO = new GameObject("Image_YouDied", typeof(RectTransform), typeof(Image));
-        imgGO.transform.SetParent(bannerContainer, false);
-        var imgRT = imgGO.GetComponent<RectTransform>();
-        imgRT.anchorMin = new Vector2(0.5f, 0.5f);
-        imgRT.anchorMax = new Vector2(0.5f, 0.5f);
-        imgRT.pivot = new Vector2(0.5f, 0.5f);
-        imgRT.sizeDelta = new Vector2(560f, 186f);
-        imgRT.anchoredPosition = new Vector2(0f, 15f);
-
-        youDiedImage = imgGO.GetComponent<Image>();
-        youDiedImage.preserveAspect = true;
-        youDiedImage.raycastTarget = false;
-
+        youDiedImage = ProceduralUIFactory.CreateImage("Image_YouDied", bannerContainer, center, center);
+        ProceduralUIFactory.SetAnchoredRect(youDiedImage.rectTransform, center, center, center, new Vector2(0f, 15f), new Vector2(560f, 186f));
         Sprite loadedSprite = LoadYouDiedSprite();
         if (loadedSprite != null)
         {
@@ -459,137 +406,50 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
             youDiedImage.color = Color.white;
         }
 
-        // 3c. Fallback TextMeshPro if sprite graphic is unavailable
-        var textGO = new GameObject("Text_YouDiedFallback", typeof(RectTransform), typeof(TextMeshProUGUI));
-        textGO.transform.SetParent(bannerContainer, false);
-        var textRT = textGO.GetComponent<RectTransform>();
-        textRT.anchorMin = new Vector2(0.5f, 0.5f);
-        textRT.anchorMax = new Vector2(0.5f, 0.5f);
-        textRT.pivot = new Vector2(0.5f, 0.5f);
-        textRT.sizeDelta = new Vector2(560f, 100f);
-        textRT.anchoredPosition = new Vector2(0f, 15f);
-
-        youDiedFallbackText = textGO.GetComponent<TextMeshProUGUI>();
-        youDiedFallbackText.text = "<b>YOU DIED</b>";
-        youDiedFallbackText.fontSize = 58;
+        youDiedFallbackText = ProceduralUIFactory.CreateLabel("Text_YouDiedFallback", bannerContainer, center, center,
+            "<b>YOU DIED</b>", 58, new Color(0.98f, 0.78f, 0.25f, 1f), TextAlignmentOptions.Center, wordWrap: false);
+        ProceduralUIFactory.SetAnchoredRect(youDiedFallbackText.rectTransform, center, center, center, new Vector2(0f, 15f), new Vector2(560f, 100f));
         youDiedFallbackText.characterSpacing = 12f;
-        youDiedFallbackText.color = new Color(0.98f, 0.78f, 0.25f, 1f);
-        youDiedFallbackText.alignment = TextAlignmentOptions.Center;
-        youDiedFallbackText.raycastTarget = false;
+        if (loadedSprite != null) youDiedFallbackText.gameObject.SetActive(false);
 
-        if (loadedSprite != null)
-        {
-            textGO.SetActive(false);
-        }
-
-        // 3d. Subtitle Text
-        var subGO = new GameObject("SubtitleText", typeof(RectTransform), typeof(CanvasGroup), typeof(TextMeshProUGUI));
-        subGO.transform.SetParent(bannerContainer, false);
-        var subRT = subGO.GetComponent<RectTransform>();
-        subRT.anchorMin = new Vector2(0.5f, 0.5f);
-        subRT.anchorMax = new Vector2(0.5f, 0.5f);
-        subRT.pivot = new Vector2(0.5f, 0.5f);
-        subRT.sizeDelta = new Vector2(520f, 28f);
-        subRT.anchoredPosition = new Vector2(0f, -76f);
-
-        subtitleCanvasGroup = subGO.GetComponent<CanvasGroup>();
+        subtitleText = ProceduralUIFactory.CreateLabel("SubtitleText", bannerContainer, center, center,
+            "Exhaustion overtook you in the fields of darkness...", 14, new Color(0.90f, 0.75f, 0.80f, 0.95f),
+            TextAlignmentOptions.Center, FontStyles.Italic, wordWrap: false);
+        ProceduralUIFactory.SetAnchoredRect(subtitleText.rectTransform, center, center, center, new Vector2(0f, -76f), new Vector2(520f, 28f));
+        subtitleCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(subtitleText.gameObject);
         subtitleCanvasGroup.alpha = 0f;
 
-        subtitleText = subGO.GetComponent<TextMeshProUGUI>();
-        subtitleText.text = "Exhaustion overtook you in the fields of darkness...";
-        subtitleText.fontSize = 14;
-        subtitleText.fontStyle = FontStyles.Italic;
-        subtitleText.color = new Color(0.90f, 0.75f, 0.80f, 0.95f);
-        subtitleText.alignment = TextAlignmentOptions.Center;
-        subtitleText.raycastTarget = false;
-
-        // 4. Central Modal Card (Options Menu: Checkpoint, Load, Main Menu)
-        var cardGO = new GameObject("DeathMenuCard", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
-        cardGO.transform.SetParent(modalPanel.transform, false);
+        GameObject cardGO = ProceduralUIFactory.CreatePanel("DeathMenuCard", modalPanel.transform, center, center, new Color(0.08f, 0.05f, 0.07f, 0.95f), true);
         menuCard = cardGO.GetComponent<RectTransform>();
-        menuCard.anchorMin = new Vector2(0.5f, 0.5f);
-        menuCard.anchorMax = new Vector2(0.5f, 0.5f);
-        menuCard.pivot = new Vector2(0.5f, 0.5f);
-        menuCard.sizeDelta = new Vector2(520f, 275f);
-        menuCard.anchoredPosition = menuFinalPos;
-
-        menuCanvasGroup = cardGO.GetComponent<CanvasGroup>();
+        ProceduralUIFactory.SetAnchoredRect(menuCard, center, center, center, menuFinalPos, new Vector2(520f, 275f));
+        menuCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(cardGO);
         menuCanvasGroup.alpha = 0f;
         menuCanvasGroup.interactable = false;
         menuCanvasGroup.blocksRaycasts = false;
-
-        var cardImg = cardGO.GetComponent<Image>();
-        cardImg.color = new Color(0.08f, 0.05f, 0.07f, 0.95f);
-
         var outline = cardGO.AddComponent<Outline>();
         outline.effectColor = new Color(0.68f, 0.18f, 0.22f, 0.85f);
         outline.effectDistance = new Vector2(2f, -2f);
 
-        // Divider line above buttons
-        var divGO = new GameObject("DividerLine", typeof(RectTransform), typeof(Image));
-        divGO.transform.SetParent(menuCard, false);
-        var dRT = divGO.GetComponent<RectTransform>();
-        dRT.anchorMin = new Vector2(0.5f, 0.5f);
-        dRT.anchorMax = new Vector2(0.5f, 0.5f);
-        dRT.pivot = new Vector2(0.5f, 0.5f);
-        dRT.sizeDelta = new Vector2(440f, 2f);
-        dRT.anchoredPosition = new Vector2(0f, 108f);
-        var divImg = divGO.GetComponent<Image>();
-        divImg.color = new Color(0.60f, 0.16f, 0.20f, 0.75f);
+        GameObject divGO = ProceduralUIFactory.CreatePanel("DividerLine", menuCard, center, center, new Color(0.60f, 0.16f, 0.20f, 0.75f));
+        ProceduralUIFactory.SetAnchoredRect(divGO.GetComponent<RectTransform>(), center, center, center, new Vector2(0f, 108f), new Vector2(440f, 2f));
 
-        // Button 1: Checkpoint (Bed Recovery)
-        checkpointButton = CreateMenuButton(
-            menuCard,
-            "Btn_Checkpoint",
-            "<b>CHECKPOINT (BED RECOVERY)</b>",
+        Vector2 btnSize = new Vector2(450f, 52f);
+        checkpointButton = CreateMenuButton(menuCard, "Btn_Checkpoint", "<b>CHECKPOINT (BED RECOVERY)</b>",
             "Awaken in bedroom at morning with restored vitals",
-            new Color(0.72f, 0.38f, 0.06f, 1f),
-            new Color(0.88f, 0.50f, 0.12f, 1f),
-            new Color(0.50f, 0.24f, 0.03f, 1f),
-            new Vector2(450f, 52f),
-            new Vector2(0f, 64f),
-            OnCheckpointClicked);
-
-        // Button 2: Load Game
-        loadGameButton = CreateMenuButton(
-            menuCard,
-            "Btn_LoadGame",
-            "<b>LOAD SAVED GAME</b>",
+            new Color(0.72f, 0.38f, 0.06f, 1f), new Color(0.88f, 0.50f, 0.12f, 1f), new Color(0.50f, 0.24f, 0.03f, 1f),
+            btnSize, new Vector2(0f, 64f), OnCheckpointClicked);
+        loadGameButton = CreateMenuButton(menuCard, "Btn_LoadGame", "<b>LOAD SAVED GAME</b>",
             "Select and resume from a saved file slot",
-            new Color(0.12f, 0.35f, 0.78f, 1f),
-            new Color(0.20f, 0.48f, 0.94f, 1f),
-            new Color(0.08f, 0.22f, 0.55f, 1f),
-            new Vector2(450f, 52f),
-            new Vector2(0f, 2f),
-            OnLoadGameClicked);
-
-        // Button 3: Main Menu
-        mainMenuButton = CreateMenuButton(
-            menuCard,
-            "Btn_MainMenu",
-            "<b>RETURN TO MAIN MENU</b>",
+            new Color(0.12f, 0.35f, 0.78f, 1f), new Color(0.20f, 0.48f, 0.94f, 1f), new Color(0.08f, 0.22f, 0.55f, 1f),
+            btnSize, new Vector2(0f, 2f), OnLoadGameClicked);
+        mainMenuButton = CreateMenuButton(menuCard, "Btn_MainMenu", "<b>RETURN TO MAIN MENU</b>",
             "Exit current session and return to title screen",
-            new Color(0.22f, 0.26f, 0.34f, 1f),
-            new Color(0.32f, 0.38f, 0.48f, 1f),
-            new Color(0.15f, 0.18f, 0.24f, 1f),
-            new Vector2(450f, 52f),
-            new Vector2(0f, -60f),
-            OnMainMenuClicked);
+            new Color(0.22f, 0.26f, 0.34f, 1f), new Color(0.32f, 0.38f, 0.48f, 1f), new Color(0.15f, 0.18f, 0.24f, 1f),
+            btnSize, new Vector2(0f, -60f), OnMainMenuClicked);
 
-        // Footer Feedback Text
-        var fbGO = new GameObject("FeedbackText", typeof(RectTransform), typeof(TextMeshProUGUI));
-        fbGO.transform.SetParent(menuCard, false);
-        var fbRT = fbGO.GetComponent<RectTransform>();
-        fbRT.anchorMin = new Vector2(0.5f, 0.5f);
-        fbRT.anchorMax = new Vector2(0.5f, 0.5f);
-        fbRT.pivot = new Vector2(0.5f, 0.5f);
-        fbRT.sizeDelta = new Vector2(460f, 24f);
-        fbRT.anchoredPosition = new Vector2(0f, -108f);
-        feedbackText = fbGO.GetComponent<TextMeshProUGUI>();
-        feedbackText.text = "Select an option above to continue.";
-        feedbackText.fontSize = 12;
-        feedbackText.color = new Color(0.72f, 0.72f, 0.78f, 0.85f);
-        feedbackText.alignment = TextAlignmentOptions.Center;
+        feedbackText = ProceduralUIFactory.CreateLabel("FeedbackText", menuCard, center, center,
+            "Select an option above to continue.", 12, new Color(0.72f, 0.72f, 0.78f, 0.85f), TextAlignmentOptions.Center, wordWrap: false);
+        ProceduralUIFactory.SetAnchoredRect(feedbackText.rectTransform, center, center, center, new Vector2(0f, -108f), new Vector2(460f, 24f));
 
         modalPanel.SetActive(false);
     }
@@ -630,81 +490,32 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
     }
 
     private Button CreateMenuButton(
-        Transform parent,
-        string name,
-        string title,
-        string subtitle,
-        Color normalColor,
-        Color hoverColor,
-        Color pressedColor,
-        Vector2 size,
-        Vector2 pos,
-        UnityEngine.Events.UnityAction onClick)
+        Transform parent, string name, string title, string subtitle,
+        Color normalColor, Color hoverColor, Color pressedColor,
+        Vector2 size, Vector2 pos, UnityEngine.Events.UnityAction onClick)
     {
-        var btnGO = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        btnGO.transform.SetParent(parent, false);
-
-        var rt = btnGO.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = size;
-        rt.anchoredPosition = pos;
-
-        var img = btnGO.GetComponent<Image>();
-        img.color = normalColor;
+        Vector2 center = new Vector2(0.5f, 0.5f);
+        GameObject btnGO = ProceduralUIFactory.CreateButton(name, parent, center, center, title, normalColor, 14, Vector2.zero, Vector2.zero, out Button btn, out TextMeshProUGUI titleTmp);
+        ProceduralUIFactory.SetAnchoredRect(btnGO.GetComponent<RectTransform>(), center, center, center, pos, size);
 
         var outline = btnGO.AddComponent<Outline>();
         outline.effectColor = new Color(0f, 0f, 0f, 0.50f);
         outline.effectDistance = new Vector2(1.5f, -1.5f);
 
-        var btn = btnGO.GetComponent<Button>();
+        ProceduralUIFactory.ApplyButtonColors(btn, normalColor, hoverColor, pressedColor, WoodenBoardStyle.BtnDisabled);
         var colors = btn.colors;
-        colors.normalColor = normalColor;
-        colors.highlightedColor = hoverColor;
-        colors.pressedColor = pressedColor;
         colors.selectedColor = normalColor;
-        colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.1f;
         btn.colors = colors;
+        if (onClick != null) btn.onClick.AddListener(onClick);
 
-        if (onClick != null)
-        {
-            btn.onClick.AddListener(onClick);
-        }
-
-        // Title TMP
-        var textGO = new GameObject("Text_Title", typeof(RectTransform), typeof(TextMeshProUGUI));
-        textGO.transform.SetParent(btnGO.transform, false);
-        var tRT = textGO.GetComponent<RectTransform>();
-        tRT.anchorMin = Vector2.zero;
-        tRT.anchorMax = Vector2.one;
-        tRT.sizeDelta = Vector2.zero;
-        tRT.anchoredPosition = new Vector2(0, 8);
-        var tmp = textGO.GetComponent<TextMeshProUGUI>();
-        tmp.text = title;
-        tmp.fontSize = 14;
-        tmp.color = Color.white;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.raycastTarget = false;
-
-        // Subtitle TMP
-        var subTextGO = new GameObject("Text_Subtitle", typeof(RectTransform), typeof(TextMeshProUGUI));
-        subTextGO.transform.SetParent(btnGO.transform, false);
-        var sRT = subTextGO.GetComponent<RectTransform>();
-        sRT.anchorMin = Vector2.zero;
-        sRT.anchorMax = Vector2.one;
-        sRT.sizeDelta = Vector2.zero;
-        sRT.anchoredPosition = new Vector2(0, -10);
-        var subTmp = subTextGO.GetComponent<TextMeshProUGUI>();
-        subTmp.text = subtitle;
-        subTmp.fontSize = 11;
-        subTmp.color = new Color(0.92f, 0.92f, 0.96f, 0.78f);
-        subTmp.alignment = TextAlignmentOptions.Center;
-        subTmp.raycastTarget = false;
+        titleTmp.gameObject.name = "Text_Title";
+        titleTmp.rectTransform.anchoredPosition = new Vector2(0, 8);
+        TextMeshProUGUI subTmp = ProceduralUIFactory.CreateLabel("Text_Subtitle", btnGO.transform, Vector2.zero, Vector2.one,
+            subtitle, 11, new Color(0.92f, 0.92f, 0.96f, 0.78f), TextAlignmentOptions.Center, wordWrap: false);
+        subTmp.rectTransform.anchoredPosition = new Vector2(0, -10);
 
         btnGO.AddComponent<DeathMenuButtonAnimator>();
-
         return btn;
     }
 

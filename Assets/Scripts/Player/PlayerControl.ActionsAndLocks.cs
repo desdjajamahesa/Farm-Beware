@@ -29,80 +29,12 @@ public partial class PlayerControl
     /// <summary>
     /// Triggers the planting animation contextually (e.g., when interacting with a FarmlandTile).
     /// </summary>
-    public void TriggerPlantAnimation()
-    {
-        if (isPlanting || isAttacking) return;
-        if (farmActionRoutine != null) StopCoroutine(farmActionRoutine);
-        farmActionRoutine = StartCoroutine(RoutinePlantSeed());
-    }
+    public void TriggerPlantAnimation() => StartFarmAction("PlantSeed", plantDuration, 0.15f, 0.25f);
 
     /// <summary>
     /// Triggers the crop harvesting animation.
     /// </summary>
-    public void TriggerHarvestAnimation()
-    {
-        if (isPlanting || isAttacking) return;
-        if (farmActionRoutine != null) StopCoroutine(farmActionRoutine);
-        farmActionRoutine = StartCoroutine(RoutinePlantSeed());
-    }
-
-    private IEnumerator RoutinePlantSeed()
-    {
-        isPlanting = true;
-        inputVector = Vector3.zero;
-
-        if (rb != null)
-        {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-            rb.angularVelocity = Vector3.zero;
-        }
-
-        if (animator != null)
-        {
-            animator.SetTrigger("PlantSeed");
-            animator.SetFloat("Vel", 0f);
-            animator.SetBool("Idle", true);
-            animator.SetBool("Sprinting", false);
-        }
-
-        // Wait one frame for the Animator transition into PlantSeed to begin
-        yield return null;
-
-        float timer = 0f;
-        while (timer < plantDuration)
-        {
-            timer += Time.deltaTime;
-
-            // Early cancel if the player starts moving
-            if (timer > 0.15f && inputActions != null)
-            {
-                Vector2 moveInput = inputActions.Player.Move.ReadValue<Vector2>();
-                if (moveInput.sqrMagnitude > 0.04f)
-                {
-                    break;
-                }
-            }
-
-            // Break once animation completes and transitions back to Idle/Moving after at least 0.25s (2x speed)
-            if (timer > 0.25f && animator != null)
-            {
-                var stateInfo = animator.GetCurrentAnimatorStateInfo(0);
-                if (!stateInfo.IsName("PlantSeed") && !animator.GetNextAnimatorStateInfo(0).IsName("PlantSeed"))
-                {
-                    break;
-                }
-            }
-
-            yield return null;
-        }
-
-        if (animator != null)
-        {
-            animator.ResetTrigger("PlantSeed");
-        }
-        isPlanting = false;
-        farmActionRoutine = null;
-    }
+    public void TriggerHarvestAnimation() => StartFarmAction("PlantSeed", plantDuration, 0.15f, 0.25f);
 
     /// <summary>
     /// Triggers the watering animation contextually (e.g., when watering a FarmlandTile).
@@ -111,28 +43,29 @@ public partial class PlayerControl
     {
         if (isPlanting || isAttacking) return;
         FeaturesFarming.PlantWaterer waterer = ResolvePlantWaterer();
-        if (waterer != null && waterer.CurrentWater < 10f)
-        {
-            return;
-        }
-        if (farmActionRoutine != null) StopCoroutine(farmActionRoutine);
-        farmActionRoutine = StartCoroutine(RoutineWaterCrop());
+        if (waterer != null && waterer.CurrentWater < 10f) return;
+        StartFarmAction("Watering", waterDuration, 0.12f, 0.2f);
     }
 
-    private IEnumerator RoutineWaterCrop()
+    private void StartFarmAction(string triggerName, float duration, float minCancelTime, float minAnimCheckTime)
+    {
+        if (isPlanting || isAttacking) return;
+        if (farmActionRoutine != null) StopCoroutine(farmActionRoutine);
+        farmActionRoutine = StartCoroutine(RoutineFarmAction(triggerName, duration, minCancelTime, minAnimCheckTime));
+    }
+
+    private IEnumerator RoutineFarmAction(string triggerName, float duration, float minCancelTime, float minAnimCheckTime)
     {
         isPlanting = true;
         inputVector = Vector3.zero;
-
         if (rb != null)
         {
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
             rb.angularVelocity = Vector3.zero;
         }
-
         if (animator != null)
         {
-            animator.SetTrigger("Watering");
+            animator.SetTrigger(triggerName);
             animator.SetFloat("Vel", 0f);
             animator.SetBool("Idle", true);
             animator.SetBool("Sprinting", false);
@@ -141,36 +74,21 @@ public partial class PlayerControl
         yield return null;
 
         float timer = 0f;
-        while (timer < waterDuration)
+        while (timer < duration)
         {
             timer += Time.deltaTime;
+            if (timer > minCancelTime && inputActions != null && inputActions.Player.Move.ReadValue<Vector2>().sqrMagnitude > 0.04f)
+                break;
 
-            // Early cancel if the player starts moving
-            if (timer > 0.12f && inputActions != null)
-            {
-                Vector2 moveInput = inputActions.Player.Move.ReadValue<Vector2>();
-                if (moveInput.sqrMagnitude > 0.04f)
-                {
-                    break;
-                }
-            }
-
-            if (timer > 0.2f && animator != null)
-            {
-                var stateInfo = animator.GetCurrentAnimatorStateInfo(0);
-                if (!stateInfo.IsName("Watering") && !animator.GetNextAnimatorStateInfo(0).IsName("Watering"))
-                {
-                    break;
-                }
-            }
+            if (timer > minAnimCheckTime && animator != null &&
+                !animator.GetCurrentAnimatorStateInfo(0).IsName(triggerName) &&
+                !animator.GetNextAnimatorStateInfo(0).IsName(triggerName))
+                break;
 
             yield return null;
         }
 
-        if (animator != null)
-        {
-            animator.ResetTrigger("Watering");
-        }
+        if (animator != null) animator.ResetTrigger(triggerName);
         isPlanting = false;
         farmActionRoutine = null;
     }
@@ -361,37 +279,24 @@ public partial class PlayerControl
         }
     }
 
+    private bool TryCancelAttackForDefense(FeaturesCombat.Core.PureLogic.PlayerCancelAction action)
+    {
+        if (!isAttacking) return true;
+        if (animator == null) return false;
+        var state = animator.GetCurrentAnimatorStateInfo(0);
+        var currentAction = playerEquipment != null
+            ? playerEquipment.CurrentCombatActionID
+            : FeaturesCombat.Core.PureLogic.CombatActionID.Light1;
+        if (!FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(currentAction, state.normalizedTime, action, isInAttackRecovery))
+            return false;
+        CancelActiveCombatAction();
+        return true;
+    }
+
     public bool PerformDodgeRoll()
     {
         if (isDodging || isPlanting || isInputLocked) return false;
-
-        // Allow dodge-canceling evaluated against the 2D Cancel Priority Matrix
-        if (isAttacking)
-        {
-            if (animator != null)
-            {
-                var state = animator.GetCurrentAnimatorStateInfo(0);
-                var currentAction = playerEquipment != null
-                    ? playerEquipment.CurrentCombatActionID
-                    : FeaturesCombat.Core.PureLogic.CombatActionID.Light1;
-                if (FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(
-                        currentAction,
-                        state.normalizedTime,
-                        FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge,
-                        isInAttackRecovery))
-                {
-                    CancelActiveCombatAction();
-                }
-                else
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                return false;
-            }
-        }
+        if (!TryCancelAttackForDefense(FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge)) return false;
 
         var armorState = ResolveArmorUpgradeState();
         float bonusDodgeReduction = armorState != null ? armorState.GetAggregatedArmorStats().BonusDodgeStaminaReduction : 0f;
@@ -509,34 +414,7 @@ public partial class PlayerControl
     public bool PerformParry()
     {
         if (isDodging || isPlanting || isInputLocked) return false;
-
-        // Allow parry-canceling evaluated against the 2D Cancel Priority Matrix
-        if (isAttacking)
-        {
-            if (animator != null)
-            {
-                var state = animator.GetCurrentAnimatorStateInfo(0);
-                var currentAction = playerEquipment != null
-                    ? playerEquipment.CurrentCombatActionID
-                    : FeaturesCombat.Core.PureLogic.CombatActionID.Light1;
-                if (FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(
-                        currentAction,
-                        state.normalizedTime,
-                        FeaturesCombat.Core.PureLogic.PlayerCancelAction.Parry,
-                        isInAttackRecovery))
-                {
-                    CancelActiveCombatAction();
-                }
-                else
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                return false;
-            }
-        }
+        if (!TryCancelAttackForDefense(FeaturesCombat.Core.PureLogic.PlayerCancelAction.Parry)) return false;
 
         // Reject parry if already parrying or currently in whiff lockout
         if (playerStats != null && !playerStats.DefenseEvaluator.CanInitiateParry)
@@ -837,35 +715,19 @@ public partial class PlayerControl
     /// and resets movement velocity without altering external named input locks.
     /// Used during forced transitions such as 18:00 Auto-Sleep.
     /// </summary>
-    public void CancelDodgeAndCombatForTransition()
+    public void CancelDodgeAndCombatForTransition() => ResetActiveActionState();
+
+    private void ResetActiveActionState()
     {
         _lungeTimer = 0f;
         _combatInputBuffer.Clear();
         StopMovement();
         CancelActiveCombatAction();
-
-        if (dodgeCoroutine != null)
-        {
-            StopCoroutine(dodgeCoroutine);
-            dodgeCoroutine = null;
-        }
-
-        dodgeElapsed = 0f;
-        isDodging = false;
-
-        if (rb != null)
-        {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-        }
-
+        CancelDodgeForCombatTransition();
         CheckGrounded();
         if (animator != null && !animator.GetBool("Driving"))
         {
             animator.SetBool("Grounded", isGrounded);
-            animator.SetFloat("Vel", 0f);
-            animator.SetBool("Idle", true);
-            animator.SetBool("Sprinting", false);
-            animator.SetBool("Sliding", false);
             animator.SetBool("IsAttacking", false);
         }
     }
@@ -875,27 +737,7 @@ public partial class PlayerControl
         _isInputLocked = locked;
         if (locked)
         {
-            _lungeTimer = 0f;
-            _combatInputBuffer.Clear();
-            StopMovement();
-            CancelActiveCombatAction();
-            if (dodgeCoroutine != null)
-            {
-                StopCoroutine(dodgeCoroutine);
-                dodgeCoroutine = null;
-            }
-            dodgeElapsed = 0f;
-            isDodging = false;
-            CheckGrounded();
-            if (animator != null && !animator.GetBool("Driving"))
-            {
-                animator.SetBool("Grounded", isGrounded);
-                animator.SetFloat("Vel", 0f);
-                animator.SetBool("Idle", true);
-                animator.SetBool("Sprinting", false);
-                animator.SetBool("Sliding", false);
-                animator.SetBool("IsAttacking", false);
-            }
+            ResetActiveActionState();
         }
     }
 

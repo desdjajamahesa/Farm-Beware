@@ -148,7 +148,7 @@ namespace PlayerUI
                 }
                 else
                 {
-                    targetCamera = Camera.main;
+                    targetCamera = CameraCacheUtility.Main;
                 }
             }
         }

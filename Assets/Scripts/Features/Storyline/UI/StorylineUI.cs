@@ -1308,7 +1308,7 @@ namespace FeaturesStoryline.UI
                 return;
             }
 
-            var cam = UnityEngine.Camera.main;
+            var cam = CameraCacheUtility.Main;
             if (cam != null)
             {
                 StartCoroutine(RoutineCameraShake(cam.transform, intensity, duration));

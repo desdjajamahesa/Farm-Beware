@@ -592,99 +592,93 @@ namespace FeaturesStoryline
         private void HandleEngineChapterChanged(int chapter) => OnChapterChanged?.Invoke(chapter);
         private void HandleEngineStoryCompleted() => OnStoryCompleted?.Invoke();
 
-        private void SubscribeToGameEvents()
+        private void SubscribeToGameEvents() => SetGameEventsSubscribed(true);
+        private void UnsubscribeFromGameEvents() => SetGameEventsSubscribed(false);
+
+        private void SetGameEventsSubscribed(bool subscribe)
         {
-            UnsubscribeFromGameEvents();
+            if (subscribe) SetGameEventsSubscribed(false);
 
             var clockEvents = ResolveDayNightEvents();
             if (clockEvents != null)
             {
-                clockEvents.OnTimePhaseChanged += HandleTimePhaseChanged;
-                clockEvents.OnDayChanged += HandleDayChanged;
-                clockEvents.OnDuskWarning += HandleDuskWarning;
+                if (subscribe)
+                {
+                    clockEvents.OnTimePhaseChanged += HandleTimePhaseChanged;
+                    clockEvents.OnDayChanged += HandleDayChanged;
+                    clockEvents.OnDuskWarning += HandleDuskWarning;
+                }
+                else
+                {
+                    clockEvents.OnTimePhaseChanged -= HandleTimePhaseChanged;
+                    clockEvents.OnDayChanged -= HandleDayChanged;
+                    clockEvents.OnDuskWarning -= HandleDuskWarning;
+                }
             }
-
-            EnemyBase.OnAnyEnemyDied += HandleAnyEnemyDied;
 
             var nightBrawl = ResolveNightBrawl();
             if (nightBrawl != null && nightBrawl.WaveEngine != null)
             {
-                nightBrawl.WaveEngine.OnWaveStarted += HandleWaveStarted;
-                nightBrawl.WaveEngine.OnAllWavesCleared += HandleAllWavesCleared;
+                if (subscribe)
+                {
+                    nightBrawl.WaveEngine.OnWaveStarted += HandleWaveStarted;
+                    nightBrawl.WaveEngine.OnAllWavesCleared += HandleAllWavesCleared;
+                }
+                else
+                {
+                    nightBrawl.WaveEngine.OnWaveStarted -= HandleWaveStarted;
+                    nightBrawl.WaveEngine.OnAllWavesCleared -= HandleAllWavesCleared;
+                }
             }
             if (nightBrawl != null)
             {
-                nightBrawl.OnEnemySpawned += HandleEnemySpawned;
+                if (subscribe) nightBrawl.OnEnemySpawned += HandleEnemySpawned;
+                else nightBrawl.OnEnemySpawned -= HandleEnemySpawned;
             }
 
-            FeaturesInteraction.BedInteractable.OnBedSleepExecuted += HandleBedSleep;
-            FarmlandTile.OnAnySoilTilled += HandleSoilTilled;
-            FarmlandTile.OnAnyCropPlanted += HandleCropPlanted;
-            FarmlandTile.OnAnyCropHarvested += HandleCropHarvested;
-            WaterWellInteractable.OnWaterWellRefilled += HandleWellWaterRefilled;
-            NarrativeTelemetry.OnCropWashed += HandleCropWashed;
-            NarrativeTelemetry.OnPlayerSafeZoneChanged += HandleInteriorStateChanged;
-            NarrativeTelemetry.OnWeaponUpgraded += HandleWeaponUpgradesChanged;
-            NarrativeTelemetry.OnWeaponProgressChanged += HandleWeaponProgressChanged;
-            NarrativeTelemetryHooks.OnMerchantOpened += HandleMerchantOpened;
-            NarrativeTelemetryHooks.OnTrophyInspected += HandleTrophyInspected;
-            NarrativeTelemetryHooks.OnCookingCompleted += HandleCookingCompleted;
-            NarrativeTelemetryHooks.OnCropWithered += HandleCropWithered;
+            if (subscribe)
+            {
+                EnemyBase.OnAnyEnemyDied += HandleAnyEnemyDied;
+                FeaturesInteraction.BedInteractable.OnBedSleepExecuted += HandleBedSleep;
+                FarmlandTile.OnAnySoilTilled += HandleSoilTilled;
+                FarmlandTile.OnAnyCropPlanted += HandleCropPlanted;
+                FarmlandTile.OnAnyCropHarvested += HandleCropHarvested;
+                WaterWellInteractable.OnWaterWellRefilled += HandleWellWaterRefilled;
+                NarrativeTelemetry.OnCropWashed += HandleCropWashed;
+                NarrativeTelemetry.OnPlayerSafeZoneChanged += HandleInteriorStateChanged;
+                NarrativeTelemetry.OnWeaponUpgraded += HandleWeaponUpgradesChanged;
+                NarrativeTelemetry.OnWeaponProgressChanged += HandleWeaponProgressChanged;
+                NarrativeTelemetryHooks.OnMerchantOpened += HandleMerchantOpened;
+                NarrativeTelemetryHooks.OnTrophyInspected += HandleTrophyInspected;
+                NarrativeTelemetryHooks.OnCookingCompleted += HandleCookingCompleted;
+                NarrativeTelemetryHooks.OnCropWithered += HandleCropWithered;
+            }
+            else
+            {
+                EnemyBase.OnAnyEnemyDied -= HandleAnyEnemyDied;
+                FeaturesInteraction.BedInteractable.OnBedSleepExecuted -= HandleBedSleep;
+                FarmlandTile.OnAnySoilTilled -= HandleSoilTilled;
+                FarmlandTile.OnAnyCropPlanted -= HandleCropPlanted;
+                FarmlandTile.OnAnyCropHarvested -= HandleCropHarvested;
+                WaterWellInteractable.OnWaterWellRefilled -= HandleWellWaterRefilled;
+                NarrativeTelemetry.OnCropWashed -= HandleCropWashed;
+                NarrativeTelemetry.OnPlayerSafeZoneChanged -= HandleInteriorStateChanged;
+                NarrativeTelemetry.OnWeaponUpgraded -= HandleWeaponUpgradesChanged;
+                NarrativeTelemetry.OnWeaponProgressChanged -= HandleWeaponProgressChanged;
+                NarrativeTelemetryHooks.OnMerchantOpened -= HandleMerchantOpened;
+                NarrativeTelemetryHooks.OnTrophyInspected -= HandleTrophyInspected;
+                NarrativeTelemetryHooks.OnCookingCompleted -= HandleCookingCompleted;
+                NarrativeTelemetryHooks.OnCropWithered -= HandleCropWithered;
+            }
 
-            var dayTransition = ResolveDayTransitionUI(checkHasInstance: false);
+            var dayTransition = ResolveDayTransitionUI(checkHasInstance: !subscribe);
             if (dayTransition != null)
             {
-                dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
-                dayTransition.OnTransitionCompleted += HandleDayTransitionCompleted;
+                if (subscribe) dayTransition.OnTransitionCompleted += HandleDayTransitionCompleted;
+                else dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
             }
 
-            SubscribeCutsceneEnded();
-        }
-
-        private void UnsubscribeFromGameEvents()
-        {
-            var clockEvents = ResolveDayNightEvents();
-            if (clockEvents != null)
-            {
-                clockEvents.OnTimePhaseChanged -= HandleTimePhaseChanged;
-                clockEvents.OnDayChanged -= HandleDayChanged;
-                clockEvents.OnDuskWarning -= HandleDuskWarning;
-            }
-
-            EnemyBase.OnAnyEnemyDied -= HandleAnyEnemyDied;
-
-            var nightBrawl = ResolveNightBrawl();
-            if (nightBrawl != null && nightBrawl.WaveEngine != null)
-            {
-                nightBrawl.WaveEngine.OnWaveStarted -= HandleWaveStarted;
-                nightBrawl.WaveEngine.OnAllWavesCleared -= HandleAllWavesCleared;
-            }
-            if (nightBrawl != null)
-            {
-                nightBrawl.OnEnemySpawned -= HandleEnemySpawned;
-            }
-
-            FeaturesInteraction.BedInteractable.OnBedSleepExecuted -= HandleBedSleep;
-            FarmlandTile.OnAnySoilTilled -= HandleSoilTilled;
-            FarmlandTile.OnAnyCropPlanted -= HandleCropPlanted;
-            FarmlandTile.OnAnyCropHarvested -= HandleCropHarvested;
-            WaterWellInteractable.OnWaterWellRefilled -= HandleWellWaterRefilled;
-            NarrativeTelemetry.OnCropWashed -= HandleCropWashed;
-            NarrativeTelemetry.OnPlayerSafeZoneChanged -= HandleInteriorStateChanged;
-            NarrativeTelemetry.OnWeaponUpgraded -= HandleWeaponUpgradesChanged;
-            NarrativeTelemetry.OnWeaponProgressChanged -= HandleWeaponProgressChanged;
-            NarrativeTelemetryHooks.OnMerchantOpened -= HandleMerchantOpened;
-            NarrativeTelemetryHooks.OnTrophyInspected -= HandleTrophyInspected;
-            NarrativeTelemetryHooks.OnCookingCompleted -= HandleCookingCompleted;
-            NarrativeTelemetryHooks.OnCropWithered -= HandleCropWithered;
-
-            var dayTransition = ResolveDayTransitionUI(checkHasInstance: true);
-            if (dayTransition != null)
-            {
-                dayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
-            }
-
-            UnsubscribeCutsceneEnded();
+            SetCutsceneEndedSubscribed(subscribe);
         }
 
         #region Event Handlers
@@ -1229,42 +1223,27 @@ namespace FeaturesStoryline
             return false;
         }
 
-        private void SubscribeCutsceneEnded()
-        {
-            if (ServiceLocator.TryResolve<ICutsceneService>(out var cutsceneService) && cutsceneService != null)
-            {
-                cutsceneService.OnCutsceneEnded -= HandleCutsceneEnded;
-                cutsceneService.OnCutsceneEnded += HandleCutsceneEnded;
-            }
-            var night1 = ResolveNight1Cutscene();
-            if (night1 != null)
-            {
-                night1.OnCutsceneEnded -= HandleCutsceneEnded;
-                night1.OnCutsceneEnded += HandleCutsceneEnded;
-            }
-            var opening = ResolveOpeningCutscene();
-            if (opening != null)
-            {
-                opening.OnCutsceneEnded -= HandleCutsceneEnded;
-                opening.OnCutsceneEnded += HandleCutsceneEnded;
-            }
-        }
+        private void SubscribeCutsceneEnded() => SetCutsceneEndedSubscribed(true);
+        private void UnsubscribeCutsceneEnded() => SetCutsceneEndedSubscribed(false);
 
-        private void UnsubscribeCutsceneEnded()
+        private void SetCutsceneEndedSubscribed(bool subscribe)
         {
             if (ServiceLocator.TryResolve<ICutsceneService>(out var cutsceneService) && cutsceneService != null)
             {
                 cutsceneService.OnCutsceneEnded -= HandleCutsceneEnded;
+                if (subscribe) cutsceneService.OnCutsceneEnded += HandleCutsceneEnded;
             }
             var night1 = ResolveNight1Cutscene();
             if (night1 != null)
             {
                 night1.OnCutsceneEnded -= HandleCutsceneEnded;
+                if (subscribe) night1.OnCutsceneEnded += HandleCutsceneEnded;
             }
             var opening = ResolveOpeningCutscene();
             if (opening != null)
             {
                 opening.OnCutsceneEnded -= HandleCutsceneEnded;
+                if (subscribe) opening.OnCutsceneEnded += HandleCutsceneEnded;
             }
         }
 

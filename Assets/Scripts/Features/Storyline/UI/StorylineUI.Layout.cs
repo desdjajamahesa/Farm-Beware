@@ -482,46 +482,23 @@ namespace FeaturesStoryline.UI
 
         private static TextMeshProUGUI CreateOffsetLabel(
             string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax,
-            float fontSize, Color color, TextAlignmentOptions alignment, FontStyles style = FontStyles.Normal)
-        {
-            var tmp = ProceduralUIFactory.CreateLabel(name, parent, anchorMin, anchorMax, null, fontSize, color, alignment, style);
-            tmp.rectTransform.offsetMin = offsetMin;
-            tmp.rectTransform.offsetMax = offsetMax;
-            return tmp;
-        }
+            float fontSize, Color color, TextAlignmentOptions alignment, FontStyles style = FontStyles.Normal) =>
+            ProceduralUIFactory.CreateLabelOffset(name, parent, anchorMin, anchorMax, offsetMin.x, offsetMin.y, -offsetMax.x, -offsetMax.y, null, fontSize, color, alignment, style);
 
-        private static T FindChildComponent<T>(Transform root, string path) where T : Component
-        {
-            if (root == null) return null;
-            Transform tr = root.Find(path);
-            return tr != null && tr.TryGetComponent(out T comp) ? comp : null;
-        }
+        private static T FindChildComponent<T>(Transform root, string path) where T : Component =>
+            ProceduralUIFactory.FindChildComponent<T>(root, path);
 
-        private static CanvasGroup EnsureCanvasGroup(GameObject panel)
-        {
-            if (panel == null) return null;
-            return panel.TryGetComponent(out CanvasGroup cg) ? cg : panel.AddComponent<CanvasGroup>();
-        }
+        private static CanvasGroup EnsureCanvasGroup(GameObject panel) =>
+            ProceduralUIFactory.EnsureCanvasGroup(panel);
 
-        private static void EnsureCanvasOverlay(GameObject panel, int sortingOrder)
-        {
-            if (panel == null) return;
-            if (!panel.TryGetComponent(out Canvas canvas)) canvas = panel.AddComponent<Canvas>();
-            canvas.overrideSorting = true;
-            canvas.sortingOrder = sortingOrder;
-            if (!panel.TryGetComponent<GraphicRaycaster>(out _)) panel.AddComponent<GraphicRaycaster>();
-        }
+        private static void EnsureCanvasOverlay(GameObject panel, int sortingOrder) =>
+            ProceduralUIFactory.EnsureCanvasOverlay(panel, sortingOrder);
 
         private void EnsureTypewriterAudio()
         {
             if (typewriterAudioSource == null)
             {
-                if (!TryGetComponent<AudioSource>(out typewriterAudioSource))
-                {
-                    typewriterAudioSource = gameObject.AddComponent<AudioSource>();
-                }
-                typewriterAudioSource.playOnAwake = false;
-                typewriterAudioSource.spatialBlend = 0f;
+                typewriterAudioSource = RuntimeUnityHelpers.EnsureAudioSource(gameObject, playOnAwake: false, spatialBlend: 0f);
             }
 
             if (typewriterAudioChit == null)

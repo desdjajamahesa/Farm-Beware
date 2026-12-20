@@ -536,8 +536,6 @@ namespace FarmBeware.Features.Quest
             return null;
         }
 
-        public NarrativeObjective GetObject(string objectiveId) => GetObjective(objectiveId);
-
         public void AssignStoryObjective(string objectiveId, string title, string description, int targetCount)
         {
             AssignStoryObjective(objectiveId, NarrativeObjectiveCategory.MainStory, title, description, targetCount, NarrativeFactKey.CurrentDay);
