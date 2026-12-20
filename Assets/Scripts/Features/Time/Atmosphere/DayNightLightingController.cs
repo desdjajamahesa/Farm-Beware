@@ -20,31 +20,31 @@ namespace FeaturesTime.Atmosphere
         [Tooltip("Durasi transisi interpolasi halus (lerp) dalam detik.")]
         [SerializeField] private float transitionDuration = 2.0f;
 
-        [Header("Day Preset (Siang Hari - Hangat & Damai)")]
-        [SerializeField] private Color dayLightColor = new Color(1.0f, 0.95f, 0.88f);
-        [SerializeField] private float dayLightIntensity = 1.0f;
+        [Header("Day Preset (Siang Hari - Mediterranean Toon)")]
+        [SerializeField] private Color dayLightColor = new Color(1.0f, 0.984f, 0.902f);
+        [SerializeField] private float dayLightIntensity = 1.60f;
         [SerializeField] private Vector3 dayLightRotation = new Vector3(50f, -30f, 0f);
-        [SerializeField] private Color dayAmbientSky = new Color(0.70f, 0.74f, 0.80f);
-        [SerializeField] private Color dayAmbientEquator = new Color(0.55f, 0.52f, 0.48f);
-        [SerializeField] private Color dayAmbientGround = new Color(0.35f, 0.32f, 0.28f);
+        [SerializeField] private Color dayAmbientSky = new Color(0.510f, 0.851f, 1.0f);
+        [SerializeField] private Color dayAmbientEquator = new Color(0.749f, 0.886f, 0.933f);
+        [SerializeField] private Color dayAmbientGround = new Color(0.890f, 0.722f, 0.533f);
         [SerializeField] private bool dayFogEnabled = true;
-        [SerializeField] private Color dayFogColor = new Color(0.65f, 0.72f, 0.80f);
+        [SerializeField] private Color dayFogColor = new Color(0.620f, 0.878f, 1.0f);
         [SerializeField] private float dayFogStart = 35f;
         [SerializeField] private float dayFogEnd = 120f;
-        [SerializeField] private Color dayCameraBackground = new Color(0.12f, 0.15f, 0.20f);
+        [SerializeField] private Color dayCameraBackground = new Color(0.510f, 0.851f, 1.0f);
 
-        [Header("Night Preset (Malam Hari - Atmospheric Moonlight & Rim)")]
-        [SerializeField] private Color nightLightColor = new Color(0.58f, 0.76f, 1.0f);    // Colder Crisp Moonlight
-        [SerializeField] private float nightLightIntensity = 1.3f;                          // Moonlight 1.3f (Matches Night_LightingTheme)
-        [SerializeField] private Vector3 nightLightRotation = new Vector3(55f, 35f, 0f);   // Pitch 55, Yaw 35
-        [SerializeField] private Color nightAmbientSky = new Color(0.36f, 0.40f, 0.55f);    // Atmospheric Moonlight Sky Trilight
-        [SerializeField] private Color nightAmbientEquator = new Color(0.26f, 0.30f, 0.42f); // Midtone Equator Fill
-        [SerializeField] private Color nightAmbientGround = new Color(0.22f, 0.24f, 0.28f); // Stylized Ground Floor (Prevents Black Crush)
+        [Header("Night Preset (Malam Hari - Royal Blue Moonlight)")]
+        [SerializeField] private Color nightLightColor = new Color(0.502f, 0.749f, 1.0f);
+        [SerializeField] private float nightLightIntensity = 0.80f;
+        [SerializeField] private Vector3 nightLightRotation = new Vector3(55f, 35f, 0f);
+        [SerializeField] private Color nightAmbientSky = new Color(0.231f, 0.435f, 0.769f);
+        [SerializeField] private Color nightAmbientEquator = new Color(0.196f, 0.325f, 0.565f);
+        [SerializeField] private Color nightAmbientGround = new Color(0.165f, 0.235f, 0.380f);
         [SerializeField] private bool nightFogEnabled = true;
-        [SerializeField] private Color nightFogColor = new Color(0.18f, 0.24f, 0.34f);     // Atmospheric night fog
-        [SerializeField] private float nightFogStart = 52f;  // Fog outside gameplay area
-        [SerializeField] private float nightFogEnd = 115f;   // Perimeter gradient
-        [SerializeField] private Color nightCameraBackground = new Color(0.14f, 0.18f, 0.26f); // Clear night background
+        [SerializeField] private Color nightFogColor = new Color(0.122f, 0.243f, 0.471f);
+        [SerializeField] private float nightFogStart = 52f;
+        [SerializeField] private float nightFogEnd = 115f;
+        [SerializeField] private Color nightCameraBackground = new Color(0.122f, 0.243f, 0.471f);
 
         [Header("Camera Projection Settings")]
         [Tooltip("Jika true, mengontrol orthographic size kamera utama saat transisi fase.")]
@@ -75,6 +75,12 @@ namespace FeaturesTime.Atmosphere
             }
         }
 
+        private bool HasActiveDirector()
+        {
+            return LightingAndAtmosphereDirector.Instance != null
+                || GetComponent<Features.Time.Atmosphere.LightingAndAtmosphereDirector>() != null;
+        }
+
         private void Awake()
         {
             if (mainDirectionalLight == null)
@@ -90,8 +96,11 @@ namespace FeaturesTime.Atmosphere
             }
 
             mainCamera = CameraCacheUtility.Main;
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.fogMode = FogMode.Linear;
+            if (!HasActiveDirector())
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+                RenderSettings.fogMode = FogMode.Linear;
+            }
         }
 
         private void Start()
@@ -99,7 +108,7 @@ namespace FeaturesTime.Atmosphere
             if (_isCutsceneAtmosphereOverridden) return;
 
             // If centralized director is managing lighting, yield control entirely
-            if (LightingAndAtmosphereDirector.Instance != null)
+            if (HasActiveDirector())
             {
                 return;
             }
@@ -117,7 +126,7 @@ namespace FeaturesTime.Atmosphere
         private void OnEnable()
         {
             // If centralized director is managing lighting, yield control entirely
-            if (LightingAndAtmosphereDirector.Instance != null)
+            if (HasActiveDirector())
             {
                 return;
             }
@@ -141,7 +150,7 @@ namespace FeaturesTime.Atmosphere
             if (_isCutsceneAtmosphereOverridden) return;
 
             // If centralized director is managing lighting, yield control to prevent race conditions
-            if (LightingAndAtmosphereDirector.Instance != null)
+            if (HasActiveDirector())
             {
                 return;
             }

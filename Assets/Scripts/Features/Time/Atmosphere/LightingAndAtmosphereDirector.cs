@@ -86,16 +86,16 @@ namespace Features.Time.Atmosphere
         [SerializeField] private float kelvinFalloffExponent = 2.2f;
 
         [Min(0f)]
-        [SerializeField] private float maxDayIntensity = 1.15f;
+        [SerializeField] private float maxDayIntensity = 1.60f;
 
         [Min(0f)]
-        [SerializeField] private float minDayIntensity = 0.2f;
+        [SerializeField] private float minDayIntensity = 0.85f;
 
         [Header("Night Preset Parameters")]
         [Range(0.05f, 3.0f)]
-        [SerializeField] private float nightIntensity = 1.3f;
+        [SerializeField] private float nightIntensity = 0.80f;
 
-        [SerializeField] private Color nightMoonlightColor = new Color(0.58f, 0.76f, 1.0f);
+        [SerializeField] private Color nightMoonlightColor = new Color(0.502f, 0.749f, 1.0f);
         [SerializeField] private Vector3 nightEulerAngles = new Vector3(55f, 35f, 0f);
 
         [Header("Character Night Highlight & Shading Floor")]
@@ -225,7 +225,7 @@ namespace Features.Time.Atmosphere
                 var sunObserver = sunLight.GetComponent<DaySunLightingObserver>();
                 if (sunObserver != null)
                 {
-                    sunObserver.YieldToDirector = true;
+                    sunObserver.ForceYieldToDirector();
                 }
             }
 

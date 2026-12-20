@@ -51,7 +51,17 @@ namespace FeaturesRendering.Lighting
         public bool YieldToDirector
         {
             get => yieldToDirector;
-            set => yieldToDirector = value;
+            set
+            {
+                yieldToDirector = value;
+                if (value) UnsubscribeTimeService();
+            }
+        }
+
+        public void ForceYieldToDirector()
+        {
+            yieldToDirector = true;
+            UnsubscribeTimeService();
         }
 
         [Header("1. Trajektori Matematis Matahari (Solar Trajectory)")]
@@ -192,16 +202,19 @@ namespace FeaturesRendering.Lighting
 
         private void OnDisable()
         {
-            if (isSubscribed)
+            UnsubscribeTimeService();
+        }
+
+        private void UnsubscribeTimeService()
+        {
+            if (!isSubscribed) return;
+            var timeService = ServiceLocator.Resolve<ITimeService>();
+            if (timeService != null)
             {
-                var timeService = ServiceLocator.Resolve<ITimeService>();
-                if (timeService != null)
-                {
-                    timeService.OnMinuteChanged -= HandleMinuteChanged;
-                    timeService.OnPhaseChanged -= HandlePhaseChanged;
-                }
-                isSubscribed = false;
+                timeService.OnMinuteChanged -= HandleMinuteChanged;
+                timeService.OnPhaseChanged -= HandlePhaseChanged;
             }
+            isSubscribed = false;
         }
 
         // ARCHITECTURE NOTE:

@@ -93,7 +93,7 @@ MonoBehaviour:
   active: 1
   lift:
     m_OverrideState: 1
-    m_Value: {x: 0.23076928, y: 0.38461545, z: 1, w: 0}
+    m_Value: {x: 1, y: 1, z: 1, w: 0}
   gamma:
     m_OverrideState: 1
     m_Value: {x: 1, y: 1, z: 1, w: 0}
@@ -119,8 +119,6 @@ MonoBehaviour:
   - {fileID: -3357603926938260329}
   - {fileID: -995599277744512216}
   - {fileID: 5767095352365484714}
-  - {fileID: 0}
-  - {fileID: 0}
 --- !u!114 &849379129802519247
 MonoBehaviour:
   m_ObjectHideFlags: 3
