@@ -32,7 +32,11 @@ namespace FarmBeware.Core.Runtime
             for (int i = parent.childCount - 1; i >= 0; i--)
             {
                 Transform child = parent.GetChild(i);
-                if (child != null) SafeDestroy(child.gameObject);
+                if (child != null)
+                {
+                    child.SetParent(null, false);
+                    SafeDestroy(child.gameObject);
+                }
             }
         }
 

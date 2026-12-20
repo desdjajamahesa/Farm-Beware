@@ -65,6 +65,8 @@ namespace FeaturesEconomy
             lastDayCropsSold = 0;
             lastDayGoldEarnedTrading = 0;
 
+            _lastRolledTimeService = null;
+            _lastRolledDay = int.MinValue;
             RollDailyMarketPrices();
             Debug.Log("[DailyEconomyManager] Economy state fully reset for New Game.");
         }
@@ -84,6 +86,9 @@ namespace FeaturesEconomy
         public int lastDayGoldEarnedTrading { get; private set; }
 
         public event Action OnMarketPricesChanged;
+
+        private ITimeService _lastRolledTimeService;
+        private int _lastRolledDay = int.MinValue;
 
         private void Awake()
         {
@@ -179,6 +184,10 @@ namespace FeaturesEconomy
 
         private void HandleDayChanged(int newDay)
         {
+            if (ReferenceEquals(_subscribedTimeService, _lastRolledTimeService) && newDay == _lastRolledDay) return;
+            // Skip duplicate roll when Day 0/initial Awake already rolled today's prices
+            if (newDay <= 0 && _lastRolledDay != int.MinValue) return;
+
             // Snapshot yesterday's stats before rolling new day
             lastDayMonstersSlain = dailyMonstersSlain;
             lastDayGoldEarnedCombat = dailyGoldEarnedCombat;
@@ -188,6 +197,8 @@ namespace FeaturesEconomy
 
             // Roll new market prices for the new day
             RollDailyMarketPrices();
+            _lastRolledTimeService = _subscribedTimeService;
+            _lastRolledDay = newDay;
 
             // Reset current daily accumulators
             dailyCropsHarvested = 0;
@@ -224,6 +235,15 @@ namespace FeaturesEconomy
             sweetPotatoPrice = UnityEngine.Random.Range(375, 501);
             taroPrice = UnityEngine.Random.Range(700, 901);
             cornPrice = UnityEngine.Random.Range(700, 901);
+            if (ServiceLocator.TryResolve(out ITimeService timeSvc) && timeSvc != null)
+            {
+                _lastRolledTimeService = timeSvc;
+                _lastRolledDay = timeSvc.CurrentDay;
+            }
+            else if (_lastRolledDay == int.MinValue)
+            {
+                _lastRolledDay = 0;
+            }
 
             Debug.Log($"[DailyEconomyManager] Market prices updated today: Sweet Potato={sweetPotatoPrice}G, Taro={taroPrice}G, Corn={cornPrice}G");
             OnMarketPricesChanged?.Invoke();

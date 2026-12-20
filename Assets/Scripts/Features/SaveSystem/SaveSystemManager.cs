@@ -964,7 +964,7 @@ namespace FeaturesSaveSystem
 
             ResetSessionNarrativeAndAchievements();
 
-            if (DailyEconomyManager.Instance != null)
+            if (DailyEconomyManager.HasInstance && DailyEconomyManager.Instance != null)
                 DailyEconomyManager.Instance.ResetEconomyState();
 
             if (FeaturesFarming.FarmlandExpansionManager.Instance != null)

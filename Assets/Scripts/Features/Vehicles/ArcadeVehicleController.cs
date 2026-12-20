@@ -288,14 +288,23 @@ namespace FarmBeware.Features.Vehicles
         }
 
         #region IInteractable Implementation
+        private static bool IsNightRestricted()
+        {
+            if (RuntimeUnityHelpers.ResolveIsNight(false))
+                return true;
+            if (ServiceLocator.TryResolve(out ITimeService timeService) && timeService != null && timeService.IsNight)
+                return true;
+            return TimeManager.Instance != null &&
+                   TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night &&
+                   !TimeManager.Instance.isNightEncounterCleared;
+        }
+
         public bool CanInteract(GameObject interactor)
         {
             if (_isDriverOccupied) return false;
             if (interactor == null) return false;
             if (IsCutsceneOrInputBlocked()) return false;
-            if (TimeManager.Instance != null &&
-                TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night &&
-                !TimeManager.Instance.isNightEncounterCleared)
+            if (IsNightRestricted())
             {
                 return false;
             }
@@ -348,6 +357,7 @@ namespace FarmBeware.Features.Vehicles
         public void EnterVehicle(GameObject player)
         {
             if (_isDriverOccupied || player == null) return;
+            if (IsNightRestricted() && !IsAnyCutscenePlaying()) return;
 
             // Ensure event subscriptions are active even in edit mode / headless test environments
             TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;

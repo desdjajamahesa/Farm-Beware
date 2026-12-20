@@ -393,11 +393,8 @@ namespace FeaturesSaveSystem
         {
             if (slotsContentContainer == null) return;
 
-            // Clear old slot cards
-            for (int i = slotsContentContainer.childCount - 1; i >= 0; i--)
-            {
-                Destroy(slotsContentContainer.GetChild(i).gameObject);
-            }
+            // Clear old slot cards immediately from hierarchy before deferred Destroy
+            ProceduralUIFactory.ClearChildren(slotsContentContainer);
 
             var mgr = SaveSystemManager.Instance;
             var saves = mgr != null ? mgr.GetSaveList() : new List<SaveMetadata>();
