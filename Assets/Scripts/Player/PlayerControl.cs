@@ -525,7 +525,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
                 // Use 0.12f dampTime for smooth speed and footstep transitions
                 animator.SetFloat(AnimVel, targetSpeed, 0.12f, Time.deltaTime);
-                animator.SetBool(AnimGrounded, isGrounded);
+                animator.SetBool(AnimGrounded, isGrounded || isDodging);
                 // Idle active when there is no movement input and body velocity has slowed down
                 bool isIdleNow = !isMoving && currentSpeed < 0.25f;
                 animator.SetBool(AnimIdle, isIdleNow);
@@ -613,6 +613,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
             {
                 float speedScale = PlayerLocomotionMath.ComputeDodgeVelocityScale(dodgeElapsed, dodgeDuration);
                 rb.linearVelocity = new Vector3(dodgeRollDirection.x * dodgeSpeed * speedScale, rb.linearVelocity.y, dodgeRollDirection.z * dodgeSpeed * speedScale);
+                HandleStepUp(dodgeRollDirection);
             }
             return;
         }

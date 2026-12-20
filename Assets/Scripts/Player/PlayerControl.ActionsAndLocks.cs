@@ -374,7 +374,7 @@ public partial class PlayerControl
         int obstacleMask = NonAllocPhysics.GetDefaultObstacleLayerMask();
         Vector3 castOffset = Vector3.up * 0.65f;
         float castRadius = 0.32f;
-        float castDistance = 0.55f;
+        float castDistance = 0.20f;
 
         while (elapsed < dodgeDuration)
         {
@@ -382,20 +382,48 @@ public partial class PlayerControl
             elapsed += stepDt;
             dodgeElapsed = elapsed;
 
-            // Continuous obstacle check (BUG 031): stop slide velocity & exit Sliding early on wall/obstacle hit.
+            // Continuous obstacle check (BUG 031): ignore steppable lips/ramps, slide along angled walls,
+            // and stop slide velocity early only on genuine head-on solid wall hits.
             Vector3 castOrigin = transform.position + castOffset;
-            float probeDist = Mathf.Max(castDistance, dodgeSpeed * stepDt + 0.15f);
-            if (Physics.SphereCast(castOrigin, castRadius, rollDir, out RaycastHit hit, probeDist, obstacleMask, QueryTriggerInteraction.Ignore)
+            float probeDist = Mathf.Max(castDistance, dodgeSpeed * stepDt + 0.10f);
+            if (Physics.SphereCast(castOrigin, castRadius, dodgeRollDirection, out RaycastHit hit, probeDist, obstacleMask, QueryTriggerInteraction.Ignore)
                 && hit.collider != null
                 && !hit.collider.transform.IsChildOf(transform)
                 && hit.collider.gameObject != gameObject
                 && Mathf.Abs(hit.normal.y) < 0.6f)
             {
-                if (rb != null)
+                float stepDelta = hit.collider.bounds.max.y - transform.position.y;
+                if (stepDelta > stepUpHeight)
                 {
-                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                    Vector3 flatNormal = new Vector3(hit.normal.x, 0f, hit.normal.z);
+                    if (flatNormal.sqrMagnitude > 0.0001f)
+                    {
+                        flatNormal.Normalize();
+                        float intoWallDot = Vector3.Dot(dodgeRollDirection, flatNormal);
+                        if (intoWallDot < -0.05f)
+                        {
+                            if (intoWallDot > -0.85f)
+                            {
+                                Vector3 slideDir = PlayerLocomotionMath.ProjectWallSlideDirection(dodgeRollDirection, flatNormal, zeroOnPerpendicular: true);
+                                if (slideDir.sqrMagnitude > 0.01f)
+                                {
+                                    dodgeRollDirection = slideDir;
+                                    Quaternion slideRot = Quaternion.LookRotation(slideDir, Vector3.up);
+                                    transform.rotation = slideRot;
+                                    if (rb != null) rb.rotation = slideRot;
+                                    yield return null;
+                                    continue;
+                                }
+                            }
+
+                            if (rb != null)
+                            {
+                                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                            }
+                            break;
+                        }
+                    }
                 }
-                break;
             }
 
             yield return null;
@@ -544,6 +572,7 @@ public partial class PlayerControl
         );
 
         bool hitGround = false;
+        float groundNormalY = 1f;
         for (int i = 0; i < hitCount; i++)
         {
             RaycastHit h = _groundCastHits[i];
@@ -564,16 +593,28 @@ public partial class PlayerControl
                     continue;
                 }
                 hitGround = true;
+                groundNormalY = downHit.normal.y;
                 break;
             }
 
             if (h.normal.y < 0.55f) continue;
 
             hitGround = true;
+            groundNormalY = h.normal.y;
             break;
         }
 
-        if (hitGround && (rb == null || rb.linearVelocity.y <= 0.5f))
+        // Allow slope-induced upward velocity while grounded on ramps/inclines without falsely entering AirBorn.
+        float maxAllowedUpVel = 0.5f;
+        if (hitGround && rb != null && groundNormalY < 0.999f)
+        {
+            float horizSpeed = new Vector2(rb.linearVelocity.x, rb.linearVelocity.z).magnitude;
+            float clampedNormalY = Mathf.Max(0.55f, groundNormalY);
+            float slopeTangent = Mathf.Sqrt(Mathf.Max(0f, 1f - clampedNormalY * clampedNormalY)) / clampedNormalY;
+            maxAllowedUpVel = Mathf.Max(0.5f, horizSpeed * slopeTangent + 0.75f);
+        }
+
+        if (hitGround && (rb == null || rb.linearVelocity.y <= maxAllowedUpVel))
         {
             isGrounded = true;
             groundBufferTimer = GroundBufferDuration;
