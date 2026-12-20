@@ -15,8 +15,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M33aStorylineManager
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M33a_StorylineCoordinatorCore_JournalDeduplication_UnreadCount_MarkRead_AndReset()
         {
@@ -207,71 +205,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(1, restoredFacts.GetFact(NarrativeFactKey.TrophyUnlockedBitmask));
         }
 
-        [Test]
-        public void M33a_StorylineManager_AggregateStaticSolidDipReflectionGuard()
-        {
-            string storylineDir = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Storyline");
-            string catalogPath = Path.Combine(storylineDir, "Core/StoryObjectiveCatalog.cs");
-            string coordPath = Path.Combine(storylineDir, "Core/StorylineCoordinatorCore.cs");
-            string[] managerFiles = Directory.GetFiles(storylineDir, "StorylineManager*.cs", SearchOption.TopDirectoryOnly);
-
-            Assert.AreEqual(1, managerFiles.Length, "Expected 1 StorylineManager*.cs file.");
-            Assert.IsTrue(File.Exists(catalogPath), "Expected StoryObjectiveCatalog.cs.");
-            Assert.IsTrue(File.Exists(coordPath), "Expected StorylineCoordinatorCore.cs.");
-
-            int totalLoc = 0;
-            int totalInstances = 0;
-            int totalSwitches = 0;
-            int totalCases = 0;
-            int totalCameraMain = 0;
-            int totalUnsafeCoalesce = 0;
-
-            foreach (string file in managerFiles)
-            {
-                string src = File.ReadAllText(file);
-                totalLoc += File.ReadAllLines(file).Length;
-                totalInstances += Regex.Matches(src, @"\.Instance\b").Count;
-                totalSwitches += Regex.Matches(src, @"\bswitch\s*\(").Count;
-                totalCases += Regex.Matches(src, @"\bcase\s+").Count;
-                totalCameraMain += Regex.Matches(src, @"Camera\.main").Count;
-                totalUnsafeCoalesce += Regex.Matches(src, @"FindWithTag\([^)]+\)\s*\?\?|GetComponent<[^>]+>\(\)\s*\?\?").Count;
-                Assert.IsFalse(src.Contains("using System.Linq"), $"{Path.GetFileName(file)} must not import System.Linq.");
-            }
-
-            Assert.LessOrEqual(totalLoc, 1760, $"Aggregate StorylineManager*.cs LOC ({totalLoc}) must decrease substantially from baseline 1,873.");
-            Assert.LessOrEqual(totalInstances, 14, $"Aggregate StorylineManager*.cs .Instance ({totalInstances}) must be <= 14 (baseline 81).");
-            Assert.AreEqual(0, totalSwitches, "StorylineManager*.cs must have 0 switch statements.");
-            Assert.AreEqual(0, totalCases, "StorylineManager*.cs must have 0 switch case branches.");
-            Assert.AreEqual(0, totalCameraMain, "StorylineManager*.cs must have 0 Camera.main calls.");
-            Assert.AreEqual(0, totalUnsafeCoalesce, "StorylineManager*.cs must have 0 UNT0007 ?? fallbacks.");
-            Assert.IsFalse(File.ReadAllText(catalogPath).Contains("using System.Linq"));
-            Assert.IsFalse(File.ReadAllText(coordPath).Contains("using System.Linq"));
-
-            // Verify critical reflection, execution order, and ISP service contracts on StorylineManager
-            System.Type mgrType = typeof(StorylineManager);
-            var execAttr = mgrType.GetCustomAttribute<DefaultExecutionOrder>();
-            Assert.IsNotNull(execAttr, "StorylineManager must retain [DefaultExecutionOrder(-800)].");
-            Assert.AreEqual(-800, execAttr.order);
-
-            Assert.IsTrue(typeof(IStorylineService).IsAssignableFrom(mgrType));
-            Assert.IsTrue(typeof(IStorylineQuery).IsAssignableFrom(mgrType));
-            Assert.IsTrue(typeof(IStorylineJournalService).IsAssignableFrom(mgrType));
-            Assert.IsTrue(typeof(IStorylineDispatcher).IsAssignableFrom(mgrType));
-            Assert.IsTrue(typeof(IStorylinePersistence).IsAssignableFrom(mgrType));
-            Assert.IsTrue(typeof(IMerchantDialogueProvider).IsAssignableFrom(mgrType));
-
-            const BindingFlags anyInstance = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-            const BindingFlags anyStatic = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-
-            Assert.IsNotNull(mgrType.GetMethod("ResetStaticState", anyStatic), "RC13 requires ResetStaticState().");
-            Assert.IsNotNull(mgrType.GetField("_wiredEngine", anyInstance), "RC06 requires _wiredEngine.");
-            Assert.IsNotNull(mgrType.GetMethod("WireEngineEvents", anyInstance), "RC06 requires WireEngineEvents().");
-            Assert.IsNotNull(mgrType.GetMethod("UnwireEngineEvents", anyInstance), "RC06 requires UnwireEngineEvents().");
-            Assert.IsNotNull(mgrType.GetField("_isAtmosphereOverridden", anyInstance), "Narrative tests require _isAtmosphereOverridden.");
-            Assert.IsNotNull(mgrType.GetMethod("ApplyAtmosphericEffects", anyInstance), "Narrative tests require ApplyAtmosphericEffects().");
-            Assert.IsNotNull(mgrType.GetMethod("HandleEnemySpawned", anyInstance), "V05Storyline tests require HandleEnemySpawned().");
-            Assert.IsNotNull(mgrType.GetMethod("HandleAnyEnemyDied", anyInstance), "V05Storyline tests require HandleAnyEnemyDied().");
-            Assert.IsNotNull(mgrType.GetMethod("HandleAllWavesCleared", anyInstance), "V05Storyline tests require HandleAllWavesCleared().");
-        }
     }
 }

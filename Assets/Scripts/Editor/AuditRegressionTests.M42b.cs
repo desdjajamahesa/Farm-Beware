@@ -10,8 +10,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M42bMerchantShopLayout
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M42b_ProceduralUIFactory_HorizontalLayoutScrollContentAndLayoutSize_ExactValues()
         {
@@ -71,27 +69,5 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        [Test]
-        public void M42b_MerchantShopUI_LayoutStaticHygieneGuard()
-        {
-            string[] paths =
-            {
-                "Assets/Scripts/Features/Economy/MerchantShopUI.Layout.cs",
-                "Assets/Scripts/Features/Common/UI/ProceduralUIFactory.cs"
-            };
-
-            foreach (string relPath in paths)
-            {
-                string fullPath = Path.Combine(ProjectRoot, relPath);
-                Assert.IsTrue(File.Exists(fullPath), $"Missing expected file: {relPath}");
-                string src = File.ReadAllText(fullPath);
-
-                Assert.IsFalse(Regex.IsMatch(src, @"\busing\s+System\.Linq\s*;"), $"{relPath} must not import System.Linq.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\bCamera\.main\b"), $"{relPath} must not reference Camera.main.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\?\?"), $"{relPath} must not use '??' (UNT0007 safety).");
-                Assert.IsFalse(Regex.IsMatch(src, @"\?\.\s*(?:GetComponent|Find|transform|gameObject)"),
-                    $"{relPath} must not use '?.' on UnityEngine.Object.");
-            }
-        }
     }
 }

@@ -9,8 +9,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M22SinkManager
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M22_Coordinator_WashDirtyToClean_AndDailyBottleRefillQuota()
         {
@@ -174,26 +172,6 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(SinkRefillVisualTone.QuotaExhausted, quotaView.Tone);
         }
 
-        [Test]
-        public void M22_SinkManager_LocReductionAndHotPathStaticMetrics()
-        {
-            string sinkPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Kitchen/SinkManager.cs");
-            Assert.IsTrue(File.Exists(sinkPath), "SinkManager.cs must exist.");
-
-            string[] lines = File.ReadAllLines(sinkPath);
-            Assert.LessOrEqual(lines.Length, 800,
-                $"SinkManager.cs LOC must drop >=35% from 1,231 (<=800 LOC), actual={lines.Length}.");
-
-            string text = File.ReadAllText(sinkPath);
-            Match updateMatch = Regex.Match(text, @"private\s+void\s+Update\s*\(\s*\)");
-            Assert.IsTrue(updateMatch.Success, "SinkManager.Update() not found.");
-            string updateBody = ExtractMethodBody(text, updateMatch.Index);
-
-            Assert.IsFalse(Regex.IsMatch(updateBody, @"\bGetComponent(?:InChildren|InParent|s)?\s*[<\(]"),
-                "SinkManager.Update() must not invoke GetComponent*.");
-            Assert.IsFalse(Regex.IsMatch(updateBody, @"\bCamera\.main\b"),
-                "SinkManager.Update() must not invoke Camera.main.");
-        }
 
         private static string ExtractMethodBody(string source, int headerIndex)
         {

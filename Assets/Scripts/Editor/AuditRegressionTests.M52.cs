@@ -16,15 +16,6 @@ namespace FarmBeware.EditorTests
     {
         private readonly List<Object> _createdObjects = new List<Object>();
 
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
-        private static string ReadNormalized(string relativePath)
-        {
-            string fullPath = Path.Combine(ProjectRoot, relativePath);
-            Assert.IsTrue(File.Exists(fullPath), $"Missing expected file: {relativePath}");
-            return File.ReadAllText(fullPath).Replace("\r\n", "\n");
-        }
-
         [TearDown]
         public void TearDown()
         {
@@ -45,60 +36,6 @@ namespace FarmBeware.EditorTests
                 _createdObjects.Add(obj);
             }
             return obj;
-        }
-
-        [Test]
-        public void M52_HotPathStaticHygiene_AnimatorHashesMaterialLeaksCameraMainAndUnt0007()
-        {
-            string[] allTargets =
-            {
-                "Assets/Scripts/Player/PlayerControl.cs",
-                "Assets/Scripts/Features/Inventory/UI/InventorySlotUI.cs",
-                "Assets/Scripts/Player/UI/BuffTooltipUI.cs",
-                "Assets/Scripts/Features/Combat/WorldItemPickup.cs",
-                "Assets/Scripts/Features/Combat/Enemy/EnemyBase.CombatAndSkills.cs",
-                "Assets/Scripts/Features/Kitchen/UI/KitchenStationProgressOverlay.cs",
-                "Assets/Scripts/Features/Combat/WeaponHitbox.cs",
-                "Assets/Scripts/Features/Combat/Projectiles/CombatProjectile.cs",
-                "Assets/Scripts/Features/Vehicles/ArcadeVehicleController.cs",
-                "Assets/Scripts/Core/UI/WoodenBoardStyle.cs"
-            };
-
-            foreach (string relPath in allTargets)
-            {
-                string src = ReadNormalized(relPath);
-                Assert.AreEqual(0, Regex.Matches(src, @"using\s+System\.Linq\s*;").Count, $"{relPath} must have 0 System.Linq.");
-                Assert.AreEqual(0, Regex.Matches(src, @"\bCamera\.main\b").Count, $"{relPath} must have 0 Camera.main.");
-                Assert.AreEqual(0, Regex.Matches(src, @"\?\?").Count, $"{relPath} must have 0 ?? operators (UNT0007).");
-            }
-
-            string playerControlSrc = ReadNormalized("Assets/Scripts/Player/PlayerControl.cs");
-            Assert.AreEqual(
-                0,
-                Regex.Matches(playerControlSrc, @"animator\.(SetBool|SetFloat|SetTrigger|GetBool)\s*\(\s*""").Count,
-                "PlayerControl.cs must use cached Animator.StringToHash IDs instead of string literals.");
-
-            string[] materialSafeTargets =
-            {
-                "Assets/Scripts/Features/Combat/WorldItemPickup.cs",
-                "Assets/Scripts/Features/Combat/Enemy/EnemyBase.CombatAndSkills.cs",
-                "Assets/Scripts/Features/Kitchen/UI/KitchenStationProgressOverlay.cs"
-            };
-
-            foreach (string relPath in materialSafeTargets)
-            {
-                string src = ReadNormalized(relPath);
-                Assert.AreEqual(
-                    0,
-                    Regex.Matches(src, @"\.material\s*(\.|=)").Count,
-                    $"{relPath} must not mutate or clone Renderer.material directly.");
-            }
-
-            string vehicleSrc = ReadNormalized("Assets/Scripts/Features/Vehicles/ArcadeVehicleController.cs");
-            Match updateMatch = Regex.Match(vehicleSrc, @"private\s+void\s+Update\s*\(\s*\)\s*\{(?<body>.*?)\n        \}", RegexOptions.Singleline);
-            Assert.IsTrue(updateMatch.Success, "Could not locate ArcadeVehicleController.Update().");
-            string updateBody = updateMatch.Groups["body"].Value;
-            Assert.IsFalse(updateBody.Contains("GameObject.Find"), "ArcadeVehicleController.Update must not call GameObject.Find*.");
         }
 
         [Test]

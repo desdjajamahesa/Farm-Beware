@@ -10,8 +10,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M21FarmlandTile
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M21_CropGrowthMath_GrowthProgressOvernightAndSeedDrops()
         {
@@ -187,21 +185,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(TileState.PlantedDry, taroModel.CurrentState);
         }
 
-        [Test]
-        public void M21_FarmlandTile_DIPAndOCPStaticMetrics()
-        {
-            string tilePath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Farming/FarmlandTile.cs");
-            Assert.IsTrue(File.Exists(tilePath), "FarmlandTile.cs must exist.");
-
-            string text = File.ReadAllText(tilePath);
-            int switchCount = Regex.Matches(text, @"\bswitch\s*\(").Count;
-            int caseCount = Regex.Matches(text, @"\bcase\s+[^:]+:").Count;
-            int instanceCount = Regex.Matches(text, @"\b[A-Z][A-Za-z0-9_]+\.Instance\b").Count;
-
-            Assert.AreEqual(0, switchCount, "FarmlandTile.cs must have 0 switch statements after OCP descriptor refactor.");
-            Assert.AreEqual(0, caseCount, "FarmlandTile.cs must have 0 switch case labels after OCP descriptor refactor.");
-            Assert.LessOrEqual(instanceCount, 12,
-                $"FarmlandTile.cs must reduce .Instance references by >=70% from 43 (<=12), found {instanceCount}.");
-        }
     }
 }

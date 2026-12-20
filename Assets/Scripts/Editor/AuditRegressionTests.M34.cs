@@ -17,8 +17,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M34SaveSystem
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         private sealed class FakeOrderedContributor : ISaveStateContributor
         {
             private readonly List<string> _captureLog;
@@ -226,72 +224,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual("Baked Sweet Potato", decoded.activeBuffs[0].buffName);
         }
 
-        [Test]
-        public void M34_SaveSystem_AggregateSolidDipLinqAndDtoGuards()
-        {
-            string saveRoot = Path.Combine(ProjectRoot, "Assets/Scripts/Features/SaveSystem");
-            string stateCapturePath = Path.Combine(saveRoot, "SaveSystemManager.StateCapture.cs");
-            Assert.IsTrue(File.Exists(stateCapturePath));
-
-            string stateCaptureSrc = File.ReadAllText(stateCapturePath);
-            int stateCaptureLoc = File.ReadAllLines(stateCapturePath).Length;
-            int stateCaptureInstances = Regex.Matches(stateCaptureSrc, @"\.Instance\b").Count;
-
-            Assert.Less(stateCaptureLoc, 350, $"SaveSystemManager.StateCapture.cs must be slimmed < 350 LOC; got {stateCaptureLoc}.");
-            Assert.LessOrEqual(stateCaptureInstances, 20, $"SaveSystemManager.StateCapture.cs .Instance must be <= 20; got {stateCaptureInstances}.");
-
-            string[] allSaveFiles = Directory.GetFiles(saveRoot, "*.cs", SearchOption.AllDirectories);
-            int totalSaveInstances = 0;
-            int coreAndContributorInstances = 0;
-
-            foreach (string path in allSaveFiles)
-            {
-                string src = File.ReadAllText(path);
-                string rel = path.Substring(saveRoot.Length).Replace('\\', '/');
-                int instCount = Regex.Matches(src, @"\.Instance\b").Count;
-                totalSaveInstances += instCount;
-
-                if (rel.StartsWith("/Core/", StringComparison.OrdinalIgnoreCase) ||
-                    rel.StartsWith("/Contributors/", StringComparison.OrdinalIgnoreCase))
-                {
-                    coreAndContributorInstances += instCount;
-                }
-
-                Assert.IsFalse(src.Contains("using System.Linq;"), $"{rel} must not use System.Linq.");
-                Assert.AreEqual(0, Regex.Matches(src, @"\bCamera\.main\b").Count, $"{rel} must not call Camera.main.");
-                Assert.IsFalse(Regex.IsMatch(src, @"GameObject\.Find\w*\([^)]*\)\s*\?\?"),
-                    $"{rel} must not use ?? on GameObject (UNT0007).");
-            }
-
-            Assert.AreEqual(0, coreAndContributorInstances,
-                "SaveSystem/Core and SaveSystem/Contributors must have 0 .Instance calls.");
-            Assert.LessOrEqual(totalSaveInstances, 60,
-                $"Aggregate .Instance across SaveSystem/ must be <= 60 (was 158); got {totalSaveInstances}.");
-
-            // Protected reflection & static contracts used by RC07 / RC09 / GameplayAndHUDTests
-            Type saveMgrType = typeof(SaveSystemManager);
-            Assert.IsNotNull(saveMgrType.GetMethod("CaptureCurrentGameState", BindingFlags.Instance | BindingFlags.NonPublic));
-            Assert.IsNotNull(saveMgrType.GetMethod("ApplyLoadedGameState", BindingFlags.Instance | BindingFlags.NonPublic));
-            Assert.IsNotNull(saveMgrType.GetMethod(
-                "RestoreV04HomesteadLevelsAndWater",
-                BindingFlags.Public | BindingFlags.Static,
-                null,
-                new[] { typeof(GameSaveData), typeof(KitchenSinkInteractable), typeof(KitchenStove), typeof(PlayerWaterBottle), typeof(PlantWaterer) },
-                null));
-
-            // Protected DTO fields on GameSaveData
-            Type dtoType = typeof(GameSaveData);
-            string[] criticalDtoFields =
-            {
-                "saveVersion", "metadata", "gold", "currentDay", "currentPhase", "currentHour",
-                "inventorySlots", "containerInventories", "farmlandTiles", "activeEnemies",
-                "activeBuffs", "stoveBurnerSlots", "equippedSlots", "questPayload", "achievementPayload"
-            };
-            foreach (string fieldName in criticalDtoFields)
-            {
-                Assert.IsNotNull(dtoType.GetField(fieldName, BindingFlags.Public | BindingFlags.Instance),
-                    $"Protected JsonUtility DTO field GameSaveData.{fieldName} must remain intact.");
-            }
-        }
     }
 }

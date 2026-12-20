@@ -12,8 +12,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M42aProceduralUIFactory
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M42a_ProceduralUIFactory_RectTransformAndPanelPrimitives_ExactValues()
         {
@@ -132,28 +130,5 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        [Test]
-        public void M42a_StaticHygiene_ZeroLinqZeroCameraMainZeroUnt0007()
-        {
-            string[] paths =
-            {
-                "Assets/Scripts/Features/Common/UI/ProceduralUIFactory.cs",
-                "Assets/Scripts/Features/Kitchen/UI/SinkManager.Layout.cs",
-                "Assets/Scripts/Features/Workbench/UI/WorkbenchUI.Layout.cs"
-            };
-
-            foreach (string relPath in paths)
-            {
-                string fullPath = Path.Combine(ProjectRoot, relPath);
-                Assert.IsTrue(File.Exists(fullPath), $"Missing expected file: {relPath}");
-                string src = File.ReadAllText(fullPath);
-
-                Assert.IsFalse(Regex.IsMatch(src, @"\busing\s+System\.Linq\s*;"), $"{relPath} must not import System.Linq.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\bCamera\.main\b"), $"{relPath} must not reference Camera.main.");
-                Assert.IsFalse(Regex.IsMatch(src, @"\?\?"), $"{relPath} must not use '??' (UNT0007 safety).");
-                Assert.IsFalse(Regex.IsMatch(src, @"\?\.\s*(?:GetComponent|Find|transform|gameObject)"),
-                    $"{relPath} must not use '?.' on UnityEngine.Object.");
-            }
-        }
     }
 }

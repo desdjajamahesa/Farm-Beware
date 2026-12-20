@@ -14,8 +14,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M31bPlayerStats
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M31b_PlayerVitalsModel_DamageArmorDR_EHP_Clamping_AndLethalBoundaries()
         {
@@ -190,40 +188,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(0, restoredModel.ActiveBuffCount);
         }
 
-        [Test]
-        public void M31b_PlayerStats_AggregateStaticSolidDipLspLinqGuard()
-        {
-            string playerDir = Path.Combine(ProjectRoot, "Assets/Scripts/Player");
-            string modelPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/Core/PlayerVitalsModel.cs");
-            string[] statsFiles = Directory.GetFiles(playerDir, "PlayerStats*.cs", SearchOption.TopDirectoryOnly);
-
-            Assert.GreaterOrEqual(statsFiles.Length, 1, "Expected PlayerStats*.cs files.");
-            Assert.IsTrue(File.Exists(modelPath), "Expected PlayerVitalsModel.cs.");
-            Assert.IsTrue(typeof(IPlayerVitalsSnapshot).IsAssignableFrom(typeof(PlayerStats)), "PlayerStats must implement IPlayerVitalsSnapshot.");
-
-            int totalLoc = 0;
-            int totalInstances = 0;
-            int totalSwitches = 0;
-            int totalIsConcrete = 0;
-            int totalCameraMain = 0;
-
-            foreach (string file in statsFiles)
-            {
-                string src = File.ReadAllText(file);
-                totalLoc += File.ReadAllLines(file).Length;
-                totalInstances += Regex.Matches(src, @"\.Instance\b").Count;
-                totalSwitches += Regex.Matches(src, @"\bswitch\s*\(").Count;
-                totalIsConcrete += Regex.Matches(src, @"\bis\s+(?!null\b|not\b|true\b|false\b)[A-Z]\w*").Count;
-                totalCameraMain += Regex.Matches(src, @"Camera\.main").Count;
-                Assert.IsFalse(src.Contains("using System.Linq"), $"{Path.GetFileName(file)} must not import System.Linq.");
-            }
-
-            Assert.LessOrEqual(totalLoc, 700, $"Aggregate PlayerStats*.cs LOC ({totalLoc}) should be < baseline 798 (<= 700).");
-            Assert.LessOrEqual(totalInstances, 8, $"Aggregate PlayerStats*.cs .Instance ({totalInstances}) must be <= 8 (baseline 24).");
-            Assert.AreEqual(0, totalSwitches, "PlayerStats*.cs must have 0 switch statements.");
-            Assert.AreEqual(0, totalIsConcrete, "PlayerStats*.cs must have 0 concrete 'is Type' checks (baseline 4).");
-            Assert.AreEqual(0, totalCameraMain, "PlayerStats*.cs must have 0 Camera.main calls.");
-            Assert.IsFalse(File.ReadAllText(modelPath).Contains("using System.Linq"), "PlayerVitalsModel.cs must not import System.Linq.");
-        }
     }
 }

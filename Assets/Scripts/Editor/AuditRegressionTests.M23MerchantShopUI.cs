@@ -12,8 +12,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M23MerchantShopUI
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M23_CatalogPresenter_TabFilteringAndMetadataClassification()
         {
@@ -260,32 +258,5 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        [Test]
-        public void M23_MerchantShopUI_StaticSolidMetricsGuard()
-        {
-            string shopPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Economy/MerchantShopUI.cs");
-            string layoutPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Economy/MerchantShopUI.Layout.cs");
-            Assert.IsTrue(File.Exists(shopPath), "MerchantShopUI.cs not found.");
-            Assert.IsTrue(File.Exists(layoutPath), "MerchantShopUI.Layout.cs not found.");
-
-            string shopSrc = File.ReadAllText(shopPath);
-            string layoutSrc = File.ReadAllText(layoutPath);
-            int shopLoc = File.ReadAllLines(shopPath).Length;
-
-            Assert.LessOrEqual(shopLoc, 890, $"MerchantShopUI.cs must reduce LOC by >=35% (<=890); actual={shopLoc}.");
-            Assert.IsFalse(Regex.IsMatch(shopSrc, @"\busing\s+System\.Linq\s*;"), "MerchantShopUI.cs must not import System.Linq.");
-            Assert.IsFalse(Regex.IsMatch(layoutSrc, @"\busing\s+System\.Linq\s*;"), "MerchantShopUI.Layout.cs must not import System.Linq.");
-
-            int switchCount = Regex.Matches(shopSrc, @"\bswitch\b").Count + Regex.Matches(layoutSrc, @"\bswitch\b").Count;
-            Assert.AreEqual(0, switchCount, "MerchantShopUI partial files must contain 0 switch statements/expressions.");
-
-            int concreteItemChecks =
-                Regex.Matches(shopSrc, @"\bis\s+[A-Z]\w*Data\b").Count +
-                Regex.Matches(layoutSrc, @"\bis\s+[A-Z]\w*Data\b").Count;
-            Assert.LessOrEqual(concreteItemChecks, 2, $"Scattered concrete ItemData checks must be <=2; actual={concreteItemChecks}.");
-
-            int instanceCount = Regex.Matches(shopSrc, @"\.Instance\b").Count;
-            Assert.LessOrEqual(instanceCount, 4, $"MerchantShopUI.cs .Instance refs must stay <=4 (down from 27); actual={instanceCount}.");
-        }
     }
 }

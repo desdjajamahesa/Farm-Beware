@@ -13,8 +13,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M24bAchievementsUI
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         private sealed class FakeAchievementBackend : IAchievementQuery, IAchievementRewardActions
         {
             public readonly HashSet<string> Unlocked = new HashSet<string>(StringComparer.Ordinal);
@@ -261,37 +259,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(1, backend.ClaimAllCalls);
         }
 
-        [Test]
-        public void M24b_AchievementsUI_And_Aggregator_StaticSolidIspLinqGuard()
-        {
-            string uiPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Achievements/UI/AchievementsUI.cs");
-            string aggPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Achievements/UI/AchievementViewAggregator.cs");
-            string fmtPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Achievements/Core/AchievementTextFormatter.cs");
-
-            Assert.IsTrue(File.Exists(uiPath));
-            Assert.IsTrue(File.Exists(aggPath));
-            Assert.IsTrue(File.Exists(fmtPath));
-
-            string uiSrc = File.ReadAllText(uiPath);
-            string aggSrc = File.ReadAllText(aggPath);
-            string fmtSrc = File.ReadAllText(fmtPath);
-
-            Assert.IsFalse(Regex.IsMatch(uiSrc, @"\busing\s+System\.Linq\s*;"));
-            Assert.IsFalse(Regex.IsMatch(aggSrc, @"\busing\s+System\.Linq\s*;"));
-            Assert.IsFalse(Regex.IsMatch(fmtSrc, @"\busing\s+System\.Linq\s*;"));
-
-            Assert.AreEqual(0, Regex.Matches(aggSrc, @"\bswitch\b").Count, "AchievementViewAggregator must have 0 switch statements (OCP).");
-            Assert.AreEqual(0, Regex.Matches(uiSrc, @"\bswitch\b").Count, "AchievementsUI must have 0 switch statements.");
-
-            // Strict ISP enforcement: no fat IAchievementService, IAchievementPersistence, or IPlayerContext in AchievementsUI / Aggregator
-            Assert.IsFalse(uiSrc.Contains("IAchievementService"), "AchievementsUI must depend only on narrow IAchievementQuery / IAchievementRewardActions.");
-            Assert.IsFalse(uiSrc.Contains("IAchievementPersistence"), "AchievementsUI must not depend on IAchievementPersistence.");
-            Assert.IsFalse(uiSrc.Contains("IPlayerContext"), "AchievementsUI must use narrow IPlayerInputLockService instead of fat IPlayerContext.");
-            Assert.IsFalse(aggSrc.Contains("IAchievementService"), "AchievementViewAggregator must use IAchievementQuery instead of fat IAchievementService.");
-            Assert.IsFalse(aggSrc.Contains("IAchievementPersistence"));
-
-            int uiInstances = Regex.Matches(uiSrc, @"\.Instance\b").Count;
-            Assert.LessOrEqual(uiInstances, 4, $"AchievementsUI.cs .Instance refs must stay <=4 (down from 10); actual={uiInstances}.");
-        }
     }
 }

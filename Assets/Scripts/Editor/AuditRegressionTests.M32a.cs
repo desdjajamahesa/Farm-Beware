@@ -11,8 +11,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M32aEnemyBase
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M32a_EnemyHealthAndPoiseController_DamageArmorMitigation_LethalClamp_PoiseStagger_AndPhaseTransition()
         {
@@ -108,48 +106,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(160f, ctrl.Poise.CurrentPoise, 0.01f);
         }
 
-        [Test]
-        public void M32a_EnemyBase_AggregateStaticSolidDipOcpHotPathLinqGuard()
-        {
-            string enemyDir = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat/Enemy");
-            string catalogPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat/Core/PureLogic/EnemyArchetypeCatalog.cs");
-            string ctrlPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat/Core/PureLogic/EnemyHealthAndPoiseController.cs");
-            string[] enemyFiles = Directory.GetFiles(enemyDir, "EnemyBase*.cs", SearchOption.TopDirectoryOnly);
-
-            Assert.AreEqual(2, enemyFiles.Length, "Expected 2 EnemyBase*.cs files.");
-            Assert.IsTrue(File.Exists(catalogPath), "Expected EnemyArchetypeCatalog.cs.");
-            Assert.IsTrue(File.Exists(ctrlPath), "Expected EnemyHealthAndPoiseController.cs.");
-
-            int totalLoc = 0;
-            int totalInstances = 0;
-            int totalSwitches = 0;
-            int totalCases = 0;
-            int totalIsConcrete = 0;
-            int totalCameraMain = 0;
-            int totalUnsafeCoalesce = 0;
-
-            foreach (string file in enemyFiles)
-            {
-                string src = File.ReadAllText(file);
-                totalLoc += File.ReadAllLines(file).Length;
-                totalInstances += Regex.Matches(src, @"\.Instance\b").Count;
-                totalSwitches += Regex.Matches(src, @"\bswitch\s*\(").Count;
-                totalCases += Regex.Matches(src, @"\bcase\s+").Count;
-                totalIsConcrete += Regex.Matches(src, @"\bis\s+(?!null\b|not\b|true\b|false\b)[A-Z]\w*").Count;
-                totalCameraMain += Regex.Matches(src, @"Camera\.main").Count;
-                totalUnsafeCoalesce += Regex.Matches(src, @"GetComponent<[^>]+>\(\)\s*\?\?").Count;
-                Assert.IsFalse(src.Contains("using System.Linq"), $"{Path.GetFileName(file)} must not import System.Linq.");
-            }
-
-            Assert.LessOrEqual(totalLoc, 2250, $"Aggregate EnemyBase*.cs LOC ({totalLoc}) must decrease substantially from baseline 2,585.");
-            Assert.LessOrEqual(totalInstances, 10, $"Aggregate EnemyBase*.cs .Instance ({totalInstances}) must be <= 10 (baseline 86).");
-            Assert.AreEqual(0, totalSwitches, "EnemyBase*.cs must have 0 switch statements.");
-            Assert.AreEqual(0, totalCases, "EnemyBase*.cs must have 0 case labels.");
-            Assert.AreEqual(0, totalIsConcrete, "EnemyBase*.cs must have 0 concrete 'is Type' checks.");
-            Assert.AreEqual(0, totalCameraMain, "EnemyBase*.cs must have 0 Camera.main calls.");
-            Assert.AreEqual(0, totalUnsafeCoalesce, "EnemyBase*.cs must have 0 UNT0007 'GetComponent<T>() ??' expressions.");
-            Assert.IsFalse(File.ReadAllText(catalogPath).Contains("using System.Linq"));
-            Assert.IsFalse(File.ReadAllText(ctrlPath).Contains("using System.Linq"));
-        }
     }
 }

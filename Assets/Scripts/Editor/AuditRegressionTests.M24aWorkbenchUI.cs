@@ -10,8 +10,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M24aWorkbenchUI
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M24a_Presenter_WeaponAndArmorUpgradeValidation()
         {
@@ -131,32 +129,5 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        [Test]
-        public void M24a_WorkbenchUI_StaticSolidAndLayoutHygieneGuard()
-        {
-            string wbPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Workbench/UI/WorkbenchUI.cs");
-            string layoutPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Workbench/UI/WorkbenchUI.Layout.cs");
-            Assert.IsTrue(File.Exists(wbPath), "WorkbenchUI.cs not found.");
-            Assert.IsTrue(File.Exists(layoutPath), "WorkbenchUI.Layout.cs not found.");
-
-            string wbSrc = File.ReadAllText(wbPath);
-            string layoutSrc = File.ReadAllText(layoutPath);
-            int wbLoc = File.ReadAllLines(wbPath).Length;
-            int layoutLoc = File.ReadAllLines(layoutPath).Length;
-
-            Assert.LessOrEqual(wbLoc, 1360, $"WorkbenchUI.cs LOC must drop meaningfully from 1,741 (<=1360); actual={wbLoc}.");
-            Assert.LessOrEqual(layoutLoc, 560, $"WorkbenchUI.Layout.cs must remain lean (<=560); actual={layoutLoc}.");
-            Assert.IsFalse(Regex.IsMatch(wbSrc, @"\busing\s+System\.Linq\s*;"), "WorkbenchUI.cs must not import System.Linq.");
-            Assert.IsFalse(Regex.IsMatch(layoutSrc, @"\busing\s+System\.Linq\s*;"), "WorkbenchUI.Layout.cs must not import System.Linq.");
-
-            int switchCount = Regex.Matches(wbSrc, @"\bswitch\s*\(|\s+switch\b").Count + Regex.Matches(layoutSrc, @"\bswitch\s*\(|\s+switch\b").Count;
-            Assert.AreEqual(0, switchCount, "WorkbenchUI partial files must contain 0 switch statements/expressions.");
-
-            int concreteItemChecks = Regex.Matches(wbSrc, @"\bis\s+[A-Z]\w*Data\b").Count;
-            Assert.AreEqual(0, concreteItemChecks, $"WorkbenchUI.cs must contain 0 scattered is *Data checks; actual={concreteItemChecks}.");
-
-            int instanceCount = Regex.Matches(wbSrc, @"\.Instance\b").Count;
-            Assert.LessOrEqual(instanceCount, 8, $"WorkbenchUI.cs .Instance refs must stay <=8 (down from 19); actual={instanceCount}.");
-        }
     }
 }

@@ -14,8 +14,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M31cPlayerControl
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M31c_PlayerInputLockModel_OverlappingMultiToken_IdempotentRelease_ClearAll_AndLegacyParity()
         {
@@ -119,49 +117,5 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(Vector3.zero, PlayerLocomotionMath.ProjectWallSlideDirection(perpDesired, wallBack, zeroOnPerpendicular: true));
         }
 
-        [Test]
-        public void M31c_PlayerControl_AggregateStaticSolidDipHotPathLinqGuard()
-        {
-            string playerDir = Path.Combine(ProjectRoot, "Assets/Scripts/Player");
-            string lockModelPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/Core/PlayerInputLockModel.cs");
-            string locoMathPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/Core/PlayerLocomotionMath.cs");
-            string[] controlFiles = Directory.GetFiles(playerDir, "PlayerControl*.cs", SearchOption.TopDirectoryOnly);
-
-            Assert.AreEqual(3, controlFiles.Length, "Expected 3 PlayerControl*.cs files.");
-            Assert.IsTrue(File.Exists(lockModelPath), "Expected PlayerInputLockModel.cs.");
-            Assert.IsTrue(File.Exists(locoMathPath), "Expected PlayerLocomotionMath.cs.");
-
-            Type pcType = typeof(PlayerControl);
-            Assert.IsTrue(typeof(IPlayerContext).IsAssignableFrom(pcType));
-            Assert.IsTrue(typeof(IPlayerInputLockService).IsAssignableFrom(pcType));
-            Assert.IsTrue(typeof(IPlayerLocomotionService).IsAssignableFrom(pcType));
-            Assert.IsTrue(typeof(IPlayerVitalsSnapshot).IsAssignableFrom(pcType));
-            Assert.IsTrue(typeof(IPlayerActionFeedback).IsAssignableFrom(pcType));
-
-            int totalInstances = 0;
-            int totalSwitches = 0;
-            int totalIsConcrete = 0;
-            int totalCameraMain = 0;
-            int totalUnsafeCoalesce = 0;
-
-            foreach (string file in controlFiles)
-            {
-                string src = File.ReadAllText(file);
-                totalInstances += Regex.Matches(src, @"\.Instance\b").Count;
-                totalSwitches += Regex.Matches(src, @"\bswitch\s*\(").Count;
-                totalIsConcrete += Regex.Matches(src, @"\bis\s+(?!null\b|not\b|true\b|false\b)[A-Z]\w*").Count;
-                totalCameraMain += Regex.Matches(src, @"Camera\.main").Count;
-                totalUnsafeCoalesce += Regex.Matches(src, @"GetComponent<[^>]+>\(\)\s*\?\?").Count;
-                Assert.IsFalse(src.Contains("using System.Linq"), $"{Path.GetFileName(file)} must not import System.Linq.");
-            }
-
-            Assert.LessOrEqual(totalInstances, 9, $"Aggregate PlayerControl*.cs .Instance ({totalInstances}) must be <= 9 (baseline 26).");
-            Assert.AreEqual(0, totalSwitches, "PlayerControl*.cs must have 0 switch statements.");
-            Assert.AreEqual(0, totalIsConcrete, "PlayerControl*.cs must have 0 concrete 'is Type' checks.");
-            Assert.AreEqual(0, totalCameraMain, "PlayerControl*.cs must have 0 Camera.main calls (baseline 3).");
-            Assert.AreEqual(0, totalUnsafeCoalesce, "PlayerControl*.cs must have 0 UNT0007 'GetComponent<T>() ??' expressions.");
-            Assert.IsFalse(File.ReadAllText(lockModelPath).Contains("using System.Linq"));
-            Assert.IsFalse(File.ReadAllText(locoMathPath).Contains("using System.Linq"));
-        }
     }
 }

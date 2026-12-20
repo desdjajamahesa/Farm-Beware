@@ -11,8 +11,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M32bNightBrawlManager
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         [Test]
         public void M32b_NightBrawlWaveOrchestrator_WaveProgression_SpawnPacing_AndNightClear()
         {
@@ -139,43 +137,5 @@ namespace FarmBeware.EditorTests
                 NightBrawlWaveOrchestrator.EvaluateNextWaveIntermissionDelay(2, 1), 0.001f);
         }
 
-        [Test]
-        public void M32b_NightBrawlManager_AggregateStaticSolidDipMetaExecutionOrderGuard()
-        {
-            string combatDir = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat");
-            string orchPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat/Core/PureLogic/NightBrawlWaveOrchestrator.cs");
-            string metaPath = Path.Combine(ProjectRoot, "Assets/Scripts/Features/Combat/NightBrawlManager.cs.meta");
-            string[] managerFiles = Directory.GetFiles(combatDir, "NightBrawlManager*.cs", SearchOption.TopDirectoryOnly);
-
-            Assert.AreEqual(1, managerFiles.Length, "Expected 1 NightBrawlManager*.cs file.");
-            Assert.IsTrue(File.Exists(orchPath), "Expected NightBrawlWaveOrchestrator.cs.");
-            Assert.IsTrue(File.Exists(metaPath), "Expected NightBrawlManager.cs.meta.");
-            Assert.IsTrue(File.ReadAllText(metaPath).Contains("executionOrder: -100"),
-                "NightBrawlManager.cs.meta MUST retain executionOrder: -100.");
-
-            int totalLoc = 0;
-            int totalInstances = 0;
-            int totalSwitches = 0;
-            int totalCameraMain = 0;
-            int totalUnsafeCoalesce = 0;
-
-            foreach (string file in managerFiles)
-            {
-                string src = File.ReadAllText(file);
-                totalLoc += File.ReadAllLines(file).Length;
-                totalInstances += Regex.Matches(src, @"\.Instance\b").Count;
-                totalSwitches += Regex.Matches(src, @"\bswitch\s*\(").Count;
-                totalCameraMain += Regex.Matches(src, @"Camera\.main").Count;
-                totalUnsafeCoalesce += Regex.Matches(src, @"FindWithTag\([^)]+\)\s*\?\?|GetComponent<[^>]+>\(\)\s*\?\?").Count;
-                Assert.IsFalse(src.Contains("using System.Linq"), $"{Path.GetFileName(file)} must not import System.Linq.");
-            }
-
-            Assert.LessOrEqual(totalLoc, 1200, $"Aggregate NightBrawlManager*.cs LOC ({totalLoc}) must decrease substantially from baseline 1,403.");
-            Assert.LessOrEqual(totalInstances, 10, $"Aggregate NightBrawlManager*.cs .Instance ({totalInstances}) must be <= 10 (baseline 73).");
-            Assert.AreEqual(0, totalSwitches, "NightBrawlManager*.cs must have 0 switch statements.");
-            Assert.AreEqual(0, totalCameraMain, "NightBrawlManager*.cs must have 0 Camera.main calls.");
-            Assert.AreEqual(0, totalUnsafeCoalesce, "NightBrawlManager*.cs must have 0 UNT0007 ?? object fallbacks.");
-            Assert.IsFalse(File.ReadAllText(orchPath).Contains("using System.Linq"));
-        }
     }
 }

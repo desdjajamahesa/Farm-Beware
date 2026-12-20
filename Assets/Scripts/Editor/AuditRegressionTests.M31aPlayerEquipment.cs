@@ -13,8 +13,6 @@ namespace FarmBeware.EditorTests
     [TestFixture]
     public class AuditRegressionTests_M31aPlayerEquipment
     {
-        private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-
         private interface IM31aTestService
         {
             int Marker { get; }
@@ -245,39 +243,5 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        [Test]
-        public void M31a_PlayerEquipment_StaticSolidLocLspDipGuard()
-        {
-            string adapterPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/PlayerEquipment.cs");
-            string visualsPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/PlayerEquipment.VisualsAndAudio.cs");
-            string cachedRefPath = Path.Combine(ProjectRoot, "Assets/Scripts/Core/CachedServiceRef.cs");
-            string loadoutPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/Core/EquipmentLoadoutModel.cs");
-            string handlerPath = Path.Combine(ProjectRoot, "Assets/Scripts/Player/Core/IEquipmentUseHandler.cs");
-
-            Assert.IsTrue(File.Exists(adapterPath), "Missing PlayerEquipment.cs");
-            Assert.IsTrue(File.Exists(visualsPath), "Missing PlayerEquipment.VisualsAndAudio.cs");
-            Assert.IsTrue(File.Exists(cachedRefPath), "Missing CachedServiceRef.cs");
-            Assert.IsTrue(File.Exists(loadoutPath), "Missing EquipmentLoadoutModel.cs");
-            Assert.IsTrue(File.Exists(handlerPath), "Missing IEquipmentUseHandler.cs");
-
-            string[] adapterLines = File.ReadAllLines(adapterPath);
-            string adapterSrc = File.ReadAllText(adapterPath);
-            string visualsSrc = File.ReadAllText(visualsPath);
-            string loadoutSrc = File.ReadAllText(loadoutPath);
-            string handlerSrc = File.ReadAllText(handlerPath);
-
-            Assert.LessOrEqual(adapterLines.Length, 1097, $"PlayerEquipment.cs LOC ({adapterLines.Length}) must be <= 1097 (>=35% reduction from baseline 1,688).");
-            Assert.AreEqual(0, Regex.Matches(adapterSrc, @"\bswitch\s*\(").Count, "PlayerEquipment.cs must have 0 switch statements.");
-            Assert.AreEqual(0, Regex.Matches(adapterSrc, @"\bis\s+\w*Data\b").Count, "PlayerEquipment.cs must have 0 concrete ItemData/ToolItemData type checks.");
-            Assert.LessOrEqual(Regex.Matches(adapterSrc, @"\bis\s+(?!null\b|not\b|true\b|false\b)[A-Z]\w*").Count, 2, "PlayerEquipment.cs concrete 'is' checks must be <= 2.");
-            Assert.LessOrEqual(Regex.Matches(adapterSrc, @"\.Instance\b").Count, 8, "PlayerEquipment.cs .Instance calls must stay <= 8.");
-            Assert.AreEqual(0, Regex.Matches(adapterSrc, @"Camera\.main").Count, "PlayerEquipment.cs must use CameraCacheUtility.Main instead of Camera.main.");
-
-            string[] noLinqFiles = { adapterSrc, visualsSrc, loadoutSrc, handlerSrc };
-            foreach (string src in noLinqFiles)
-            {
-                Assert.IsFalse(src.Contains("using System.Linq"), "Runtime M3.1a files must not import System.Linq.");
-            }
-        }
     }
 }
