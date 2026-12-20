@@ -12,25 +12,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
   m_Name: Day_LightingTheme
   m_EditorClassIdentifier: Assembly-CSharp::FeaturesRendering.Lighting.EnvironmentLightingTheme
-  themeName: Day Warm Sunlight
+  themeName: Mediterranean Toon Day
   associatedPhase: 1
-  colorTemperatureKelvin: 5000
-  lightColorFilter: {r: 1, g: 0.95, b: 0.88, a: 1}
-  mainLightIntensity: 1.1
+  colorTemperatureKelvin: 5600
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 1, g: 0.9843137, b: 0.9019608, a: 1}
+  mainLightIntensity: 1.6
   mainLightEulerAngles: {x: 50, y: -30, z: 0}
-  ambientSkyColor: {r: 0.7, g: 0.74, b: 0.8, a: 1}
-  ambientEquatorColor: {r: 0.55, g: 0.52, b: 0.48, a: 1}
-  ambientGroundColor: {r: 0.42, g: 0.38, b: 0.3, a: 1}
+  ambientSkyColor: {r: 0.50980395, g: 0.8509804, b: 1, a: 1}
+  ambientEquatorColor: {r: 0.7490196, g: 0.8862745, b: 0.93333334, a: 1}
+  ambientGroundColor: {r: 0.8901961, g: 0.72156864, b: 0.53333336, a: 1}
   apvIntensityMultiplier: 1
   reflectionIntensity: 1
   fogEnabled: 1
-  fogMode: 1
-  fogColor: {r: 0.65, g: 0.72, b: 0.8, a: 1}
+  fogMode: 3
+  fogColor: {r: 0.61960787, g: 0.8784314, b: 1, a: 1}
   fogStartDistance: 35
   fogEndDistance: 120
-  fogDensity: 0.01
-  exposureCompensationEV: 0.1
-  contrast: 12
+  fogDensity: 0.004
+  exposureCompensationEV: 0.11
+  contrast: 2
   colorFilter: {r: 1, g: 1, b: 1, a: 1}
   bloomIntensity: 0.25
-  cameraBackgroundColor: {r: 0.12, g: 0.15, b: 0.2, a: 1}
+  bloomThreshold: 0.9
+  bloomScatter: 0.62
+  saturation: 12
+  vignetteIntensity: 0
+  vignetteSmoothness: 0.35
+  vignetteColor: {r: 0, g: 0, b: 0, a: 1}
+  filmGrainIntensity: 0
+  practicalLightTint: {r: 1, g: 0.81960785, b: 0.4, a: 1}
+  practicalLightMultiplier: 0.1
+  cameraBackgroundColor: {r: 0.50980395, g: 0.8509804, b: 1, a: 1}

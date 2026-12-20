@@ -12,25 +12,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
   m_Name: Dusk_LightingTheme
   m_EditorClassIdentifier: Assembly-CSharp::FeaturesRendering.Lighting.EnvironmentLightingTheme
-  themeName: Dusk Golden Sunset
+  themeName: Mediterranean Toon Dusk
   associatedPhase: 2
   colorTemperatureKelvin: 3200
-  lightColorFilter: {r: 1, g: 0.65, b: 0.45, a: 1}
-  mainLightIntensity: 0.85
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 1, g: 0.61960787, b: 0.34117648, a: 1}
+  mainLightIntensity: 1.25
   mainLightEulerAngles: {x: 20, y: 60, z: 0}
-  ambientSkyColor: {r: 0.5, g: 0.4, b: 0.45, a: 1}
-  ambientEquatorColor: {r: 0.38, g: 0.3, b: 0.32, a: 1}
-  ambientGroundColor: {r: 0.25, g: 0.2, b: 0.22, a: 1}
+  ambientSkyColor: {r: 0.49, g: 0.56, b: 0.82, a: 1}
+  ambientEquatorColor: {r: 0.92, g: 0.59, b: 0.41, a: 1}
+  ambientGroundColor: {r: 0.51, g: 0.36, b: 0.32, a: 1}
   apvIntensityMultiplier: 0.8
   reflectionIntensity: 1
   fogEnabled: 1
-  fogMode: 1
-  fogColor: {r: 0.55, g: 0.4, b: 0.45, a: 1}
+  fogMode: 3
+  fogColor: {r: 0.6117647, g: 0.43137255, b: 0.44705883, a: 1}
   fogStartDistance: 40
   fogEndDistance: 115
-  fogDensity: 0.01
-  exposureCompensationEV: -0.3
-  contrast: 15
-  colorFilter: {r: 1, g: 1, b: 1, a: 1}
-  bloomIntensity: 0.25
-  cameraBackgroundColor: {r: 0.12, g: 0.15, b: 0.2, a: 1}
+  fogDensity: 0.0058
+  exposureCompensationEV: 0.14
+  contrast: 6
+  colorFilter: {r: 1, g: 0.95, b: 0.9, a: 1}
+  bloomIntensity: 0.42
+  bloomThreshold: 0.85
+  bloomScatter: 0.65
+  saturation: 16
+  vignetteIntensity: 0.06
+  vignetteSmoothness: 0.36
+  vignetteColor: {r: 0.05, g: 0.03, b: 0.06, a: 1}
+  filmGrainIntensity: 0
+  practicalLightTint: {r: 1, g: 0.74509805, b: 0.33333334, a: 1}
+  practicalLightMultiplier: 0.75
+  cameraBackgroundColor: {r: 0.32156864, g: 0.25882354, b: 0.36078432, a: 1}

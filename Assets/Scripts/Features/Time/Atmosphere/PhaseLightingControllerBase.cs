@@ -25,6 +25,8 @@ namespace FeaturesTime.Atmosphere
         protected virtual void Start()
         {
             EnsureSubscriptions();
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null)
+                return;
             bool isNight = ResolveIsNight();
             ApplyInstant(isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
         }
@@ -77,6 +79,8 @@ namespace FeaturesTime.Atmosphere
 
         private void HandlePhaseChanged(TimeManager.DayPhase newPhase)
         {
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null)
+                return;
             if (transitionCoroutine != null) StopCoroutine(transitionCoroutine);
             transitionCoroutine = StartCoroutine(TransitionRoutine(newPhase));
         }

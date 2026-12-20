@@ -12,25 +12,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
   m_Name: Night_LightingTheme
   m_EditorClassIdentifier: Assembly-CSharp::FeaturesRendering.Lighting.EnvironmentLightingTheme
-  themeName: Night Atmospheric Moonlight
+  themeName: Mediterranean Toon Royal Blue Night
   associatedPhase: 3
-  colorTemperatureKelvin: 11500
-  lightColorFilter: {r: 0.58, g: 0.76, b: 1, a: 1}
-  mainLightIntensity: 1.3
+  colorTemperatureKelvin: 9500
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 0.5019608, g: 0.7490196, b: 1, a: 1}
+  mainLightIntensity: 0.82
   mainLightEulerAngles: {x: 55, y: 35, z: 0}
-  ambientSkyColor: {r: 0.36, g: 0.4, b: 0.55, a: 1}
-  ambientEquatorColor: {r: 0.26, g: 0.3, b: 0.42, a: 1}
-  ambientGroundColor: {r: 0.22, g: 0.24, b: 0.28, a: 1}
+  ambientSkyColor: {r: 0.22, g: 0.44, b: 0.8, a: 1}
+  ambientEquatorColor: {r: 0.18, g: 0.31, b: 0.565, a: 1}
+  ambientGroundColor: {r: 0.145, g: 0.215, b: 0.36, a: 1}
   apvIntensityMultiplier: 0.5
   reflectionIntensity: 1
   fogEnabled: 1
-  fogMode: 1
-  fogColor: {r: 0.18, g: 0.24, b: 0.34, a: 1}
+  fogMode: 3
+  fogColor: {r: 0.11, g: 0.225, b: 0.46, a: 1}
   fogStartDistance: 52
   fogEndDistance: 115
-  fogDensity: 0.01
-  exposureCompensationEV: -0.3
-  contrast: 8
-  colorFilter: {r: 0.94, g: 0.96, b: 1, a: 1}
-  bloomIntensity: 0.35
-  cameraBackgroundColor: {r: 0.14, g: 0.18, b: 0.26, a: 1}
+  fogDensity: 0.0068
+  exposureCompensationEV: 0.08
+  contrast: 6
+  colorFilter: {r: 0.92, g: 0.96, b: 1, a: 1}
+  bloomIntensity: 0.52
+  bloomThreshold: 0.82
+  bloomScatter: 0.66
+  saturation: 10
+  vignetteIntensity: 0.1
+  vignetteSmoothness: 0.4
+  vignetteColor: {r: 0.02, g: 0.05, b: 0.14, a: 1}
+  filmGrainIntensity: 0
+  practicalLightTint: {r: 1, g: 0.72156864, b: 0.3019608, a: 1}
+  practicalLightMultiplier: 1
+  cameraBackgroundColor: {r: 0.12156863, g: 0.24313726, b: 0.47058824, a: 1}

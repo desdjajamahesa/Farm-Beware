@@ -33,6 +33,9 @@ namespace FeaturesEnvironment
         private float noiseOffset;
         private bool isNightActive = true;
         private bool isSubscribed = false;
+        private bool _hasThemeOverride;
+        private float _activeBaseIntensity;
+        private bool _activeAllowFlicker;
         private MaterialPropertyBlock propBlock;
         private static readonly int EmissionColorID = Shader.PropertyToID("_EmissionColor");
 
@@ -92,6 +95,8 @@ namespace FeaturesEnvironment
         private void OnEnable()
         {
             EnsureSubscriptions();
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnOutdoorPracticalThemeChanged -= HandlePracticalThemeChanged;
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnOutdoorPracticalThemeChanged += HandlePracticalThemeChanged;
         }
 
         private void EnsureSubscriptions()
@@ -128,16 +133,24 @@ namespace FeaturesEnvironment
             {
                 DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleDayNightPhaseChanged;
             }
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnOutdoorPracticalThemeChanged -= HandlePracticalThemeChanged;
             isSubscribed = false;
+        }
+
+        private void HandlePracticalThemeChanged(Color tint, float multiplier, bool isLit)
+        {
+            ApplyThemeState(tint, multiplier, isLit);
         }
 
         private void HandleTimeManagerPhaseChanged(TimeManager.DayPhase newPhase)
         {
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null) return;
             SetCampfireState(newPhase == TimeManager.DayPhase.Night, instant: false);
         }
 
         private void HandleDayNightPhaseChanged(EnvironmentPhase envPhase)
         {
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null) return;
             SetCampfireState(envPhase == EnvironmentPhase.Night, instant: false);
         }
 
@@ -190,6 +203,44 @@ namespace FeaturesEnvironment
             }
         }
 
+        public void ApplyThemeState(Color tint, float relativeMultiplier, bool isLit)
+        {
+            ResolveReferences();
+            _hasThemeOverride = true;
+            _activeAllowFlicker = isLit && relativeMultiplier > 0.05f;
+            _activeBaseIntensity = Mathf.Max(0f, baseIntensity * relativeMultiplier);
+            isNightActive = _activeAllowFlicker;
+
+            if (fireLight != null)
+            {
+                fireLight.color = tint;
+                fireLight.enabled = _activeAllowFlicker;
+                fireLight.intensity = _activeAllowFlicker ? _activeBaseIntensity : 0f;
+                if (!_activeAllowFlicker) transform.localPosition = basePosition;
+            }
+
+            if (flameParticles != null)
+            {
+                if (_activeAllowFlicker) { if (!flameParticles.isPlaying) flameParticles.Play(); }
+                else flameParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+
+            if (sparkParticles != null)
+            {
+                if (_activeAllowFlicker) { if (!sparkParticles.isPlaying) sparkParticles.Play(); }
+                else sparkParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+
+            if (embersRenderer != null)
+            {
+                if (propBlock == null) propBlock = new MaterialPropertyBlock();
+                embersRenderer.GetPropertyBlock(propBlock);
+                Color emissiveColor = _activeAllowFlicker ? (nightEmbersColor * Mathf.Max(0.35f, relativeMultiplier)) : dayEmbersColor;
+                propBlock.SetColor(EmissionColorID, emissiveColor);
+                embersRenderer.SetPropertyBlock(propBlock);
+            }
+        }
+
         private void Update()
         {
             if (!isSubscribed)
@@ -200,7 +251,8 @@ namespace FeaturesEnvironment
             if (fireLight == null || !isNightActive) return;
 
             float noise = Mathf.PerlinNoise(Time.time * flickerSpeed, noiseOffset);
-            fireLight.intensity = baseIntensity + (noise - 0.5f) * flickerRange;
+            float effectiveBase = _hasThemeOverride ? _activeBaseIntensity : baseIntensity;
+            fireLight.intensity = Mathf.Max(0f, effectiveBase + (noise - 0.5f) * flickerRange);
 
             // Micro offset for flame position
             float posX = (Mathf.PerlinNoise(Time.time * 4f, noiseOffset + 10f) - 0.5f) * 0.08f;

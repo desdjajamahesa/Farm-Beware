@@ -60,6 +60,10 @@ namespace FeaturesTime.Atmosphere
         private static readonly int EmissionColorID = Shader.PropertyToID("_EmissionColor");
         private float seed;
         private bool isNightActive = false;
+        private bool _hasThemeOverride;
+        private float _activeThemeIntensity;
+        private Color _activeThemeEmission = Color.black;
+        private bool _allowThemeFlicker;
 
         public Light LanternLight => lanternLight;
         public Renderer GlassRenderer => glassRenderer;
@@ -166,11 +170,13 @@ namespace FeaturesTime.Atmosphere
 
         private void HandleTimeManagerPhaseChanged(TimeManager.DayPhase newPhase)
         {
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null) return;
             SetNightState(newPhase == TimeManager.DayPhase.Night);
         }
 
         private void HandleDayNightServicePhaseChanged(EnvironmentPhase envPhase)
         {
+            if (Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null) return;
             bool isNight = (envPhase == EnvironmentPhase.Night);
             SetNightState(isNight);
         }
@@ -280,6 +286,31 @@ namespace FeaturesTime.Atmosphere
             }
         }
 
+        public void ApplyThemeState(Color tint, float relativeMultiplier, bool allowFlicker)
+        {
+            ResolveReferences();
+            StopAllActiveCoroutines();
+
+            _hasThemeOverride = true;
+            _activeThemeIntensity = Mathf.Max(0f, nightIntensity * relativeMultiplier);
+            _activeThemeEmission = new Color(tint.r * 1.35f, tint.g * 1.35f, tint.b * 1.35f, 1.0f) * Mathf.Clamp01(relativeMultiplier);
+            _allowThemeFlicker = allowFlicker;
+            isNightActive = _activeThemeIntensity > 0.001f;
+
+            if (lanternLight != null)
+            {
+                lanternLight.color = tint;
+                lanternLight.enabled = isNightActive;
+            }
+
+            ApplyValues(_activeThemeIntensity, _activeThemeEmission);
+
+            if (allowFlicker && isNightActive && enableFlicker && Application.isPlaying && gameObject.activeInHierarchy)
+            {
+                flickerCoroutine = StartCoroutine(FlickerRoutine());
+            }
+        }
+
         private IEnumerator FlickerRoutine()
         {
             while (isNightActive)
@@ -288,16 +319,19 @@ namespace FeaturesTime.Atmosphere
                 float noise = Mathf.PerlinNoise(time * flickerSpeed + seed, 0f);
                 float flickerFactor = 1.0f + (noise - 0.5f) * 2.0f * flickerAmount;
 
+                float baseInt = _hasThemeOverride ? _activeThemeIntensity : nightIntensity;
+                Color baseEm = _hasThemeOverride ? _activeThemeEmission : nightEmissionColor;
+
                 if (lanternLight != null && lanternLight.enabled)
                 {
-                    lanternLight.intensity = nightIntensity * flickerFactor;
+                    lanternLight.intensity = baseInt * flickerFactor;
                 }
 
                 if (glassRenderer != null)
                 {
                     if (propBlock == null) propBlock = new MaterialPropertyBlock();
                     glassRenderer.GetPropertyBlock(propBlock);
-                    propBlock.SetColor(EmissionColorID, nightEmissionColor * flickerFactor);
+                    propBlock.SetColor(EmissionColorID, baseEm * flickerFactor);
                     glassRenderer.SetPropertyBlock(propBlock);
                 }
 

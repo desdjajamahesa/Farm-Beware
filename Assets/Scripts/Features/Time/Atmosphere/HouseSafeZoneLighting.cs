@@ -237,6 +237,41 @@ namespace FeaturesTime.Atmosphere
             }
         }
 
+        public void ApplyThemeState(bool isHarvestMoon, bool isNight)
+        {
+            StopActiveCoroutines();
+            float mult = isNight ? (isHarvestMoon ? 1.25f : 1.08f) : 0.0f;
+            Color warmOverride = isHarvestMoon
+                ? new Color(1.0f, 0.78f, 0.52f, 1.0f)
+                : new Color(1.0f, 0.86f, 0.68f, 1.0f);
+
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                var r = rooms[i];
+                Color col = r.GetEvaluatedColor() * warmOverride;
+                float targetDown = isNight ? (r.nightDownlightIntensity * mult) : r.dayDownlightIntensity;
+                float targetFill = isNight ? (r.nightFillIntensity * mult) : r.dayFillIntensity;
+                if (r.downlight != null)
+                {
+                    r.downlight.color = col;
+                    r.downlight.intensity = targetDown;
+                    r.downlight.enabled = targetDown > 0.001f;
+                    r.currentDownlightBaseIntensity = targetDown;
+                }
+                if (r.fillLight != null)
+                {
+                    r.fillLight.color = col;
+                    r.fillLight.intensity = targetFill;
+                    r.fillLight.enabled = targetFill > 0.001f;
+                    r.currentFillBaseIntensity = targetFill;
+                }
+                UpdateFixtureEmission(r, isNight ? mult : 0.0f);
+            }
+
+            if (ShouldRunFlicker(isNight))
+                flickerCoroutine = StartCoroutine(FlickerRoutine());
+        }
+
         public void RegisterLight(Light l, float nightIntensity = 4.0f, float dayIntensity = 0.0f)
         {
             if (l == null) return;

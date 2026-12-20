@@ -100,6 +100,25 @@ namespace FeaturesRendering.Vision
         /// Updates the global shader constants used by WorldSpaceVisionMask.shader
         /// and controls real-time lantern light intensity.
         /// </summary>
+        private bool _hasNightAtmosphereOverride;
+        private Color _overrideNightTint;
+        private float _overrideDarkness;
+        private float _overrideSaturation;
+        private float _overrideCenterBoost;
+
+        public void SetNightAtmosphereTint(Color tint, float darkness, float saturation, float centerBoost)
+        {
+            _hasNightAtmosphereOverride = true;
+            _overrideNightTint = tint;
+            _overrideDarkness = Mathf.Clamp01(darkness);
+            _overrideSaturation = Mathf.Clamp01(saturation);
+            _overrideCenterBoost = Mathf.Clamp01(centerBoost);
+            if (isPrimarySource)
+            {
+                UpdateShaderGlobals();
+            }
+        }
+
         public void UpdateShaderGlobals(float blendWeight = -1f)
         {
             if (blendWeight < 0f)
@@ -107,15 +126,20 @@ namespace FeaturesRendering.Vision
                 blendWeight = VisionManager.Instance != null ? VisionManager.Instance.VisionWeight : 1.0f;
             }
 
+            Color activeTint = _hasNightAtmosphereOverride ? _overrideNightTint : nightTint;
+            float activeDarkness = _hasNightAtmosphereOverride ? _overrideDarkness : darknessMultiplier;
+            float activeSaturation = _hasNightAtmosphereOverride ? _overrideSaturation : saturationMultiplier;
+            float activeBoost = _hasNightAtmosphereOverride ? _overrideCenterBoost : centerBoost;
+
             Vector3 pos = WorldPosition;
             Shader.SetGlobalVector(VisionWorldPosId, new Vector4(pos.x, pos.y, pos.z, 1.0f));
             Shader.SetGlobalFloat(VisionRadiusId, radius);
             Shader.SetGlobalFloat(VisionSmoothnessId, smoothness);
-            Shader.SetGlobalFloat(VisionDarknessId, darknessMultiplier);
-            Shader.SetGlobalFloat(VisionSaturationId, saturationMultiplier);
+            Shader.SetGlobalFloat(VisionDarknessId, activeDarkness);
+            Shader.SetGlobalFloat(VisionSaturationId, activeSaturation);
             Shader.SetGlobalFloat(VisionBlendId, blendWeight);
-            Shader.SetGlobalColor(VisionNightColorId, nightTint);
-            Shader.SetGlobalFloat(VisionCenterBoostId, centerBoost);
+            Shader.SetGlobalColor(VisionNightColorId, activeTint);
+            Shader.SetGlobalFloat(VisionCenterBoostId, activeBoost);
         }
 
         public void SetRadius(float newRadius, float newSmoothness = -1f)

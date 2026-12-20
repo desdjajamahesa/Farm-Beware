@@ -12,7 +12,7 @@ namespace FeaturesTime.Atmosphere
     [DisallowMultipleComponent]
     public class OutdoorGardenLamp : MonoBehaviour
     {
-        [Header("Lamp References")]
+        [Header("Light References")]
         [Tooltip("Komponen Point Light untuk pencahayaan ambient sekeliling (karakter, monster, tiang).")]
         [SerializeField] private Light lampLight;
 
@@ -74,6 +74,13 @@ namespace FeaturesTime.Atmosphere
         private static readonly int BaseColorID = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorID = Shader.PropertyToID("_EmissionColor");
         private float seed;
+        private bool _baseCached;
+        private Color _baseLightColor;
+        private Color _baseNightBulbColor;
+        private Color _baseNightFilamentColor;
+        private float _activeMultiplier = 1.0f;
+        private Color _activeTint = Color.white;
+        private bool _hasThemeOverride;
 
         public Light LampLight => lampLight;
         public Light DownLight => downLight;
@@ -91,7 +98,18 @@ namespace FeaturesTime.Atmosphere
         {
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
             seed = (transform.position.x * 12.9898f + transform.position.z * 78.233f) % 1000f;
+            CacheBaseValues();
             ApplyLightSettings();
+        }
+
+        private void CacheBaseValues()
+        {
+            if (_baseCached) return;
+            _baseLightColor = lightColor;
+            _baseNightBulbColor = nightBulbColor;
+            _baseNightFilamentColor = nightFilamentColor;
+            _activeTint = lightColor;
+            _baseCached = true;
         }
 
         private void OnValidate()
@@ -125,35 +143,61 @@ namespace FeaturesTime.Atmosphere
         }
 
         /// <summary>
-        /// Sets lighting intensity based on Day-Night interpolation (0.0 = Pure Day, 1.0 = Pure Night).
+        /// Applies theme tint and relative multiplier (e.g., 0.10x Normal Day, 1.00x Normal Night, 0.35x Overcast Day, 1.35x Blood Moon Night).
+        /// Preserves castShadows = false by default so URP's 1024x1024 additional shadow atlas never overflows.
+        /// </summary>
+        public void ApplyThemeModulation(Color tint, float relativeMultiplier, float flickerFactor = 1.0f)
+        {
+            CacheBaseValues();
+            _hasThemeOverride = true;
+            _activeTint = tint;
+            _activeMultiplier = Mathf.Max(0f, relativeMultiplier);
+            SetNormalizedNight(_activeMultiplier, flickerFactor);
+        }
+
+        /// <summary>
+        /// Sets lighting intensity based on Day-Night interpolation (0.0 = Pure Day, 1.0+ = Night / Blood Moon boost).
         /// </summary>
         public void SetNormalizedNight(float t, float flickerFactor = 1.0f)
         {
+            CacheBaseValues();
+            float clampedLerp = Mathf.Max(0f, t);
+            Color effectiveLightCol = _hasThemeOverride ? _activeTint : _baseLightColor;
+            Color effectiveBulbCol = _hasThemeOverride
+                ? new Color(_activeTint.r * 1.35f, _activeTint.g * 1.35f, _activeTint.b * 1.35f, 1.0f)
+                : _baseNightBulbColor;
+            Color effectiveFilCol = _hasThemeOverride
+                ? new Color(_activeTint.r * 2.1f, _activeTint.g * 2.1f, _activeTint.b * 2.1f, 1.0f)
+                : _baseNightFilamentColor;
+
             if (lampLight != null)
             {
-                float targetPoint = Mathf.Lerp(dayIntensity, nightPointIntensity, t);
-                float finalPoint = targetPoint * flickerFactor;
+                lampLight.color = effectiveLightCol;
+                float targetPoint = Mathf.LerpUnclamped(dayIntensity, nightPointIntensity, clampedLerp);
+                float finalPoint = Mathf.Max(0f, targetPoint * flickerFactor);
                 lampLight.intensity = finalPoint;
                 lampLight.enabled = finalPoint > 0.001f;
             }
 
             if (downLight != null)
             {
-                float targetDown = Mathf.Lerp(dayIntensity, nightDownIntensity, t);
-                float finalDown = targetDown * flickerFactor;
+                downLight.color = effectiveLightCol;
+                float targetDown = Mathf.LerpUnclamped(dayIntensity, nightDownIntensity, clampedLerp);
+                float finalDown = Mathf.Max(0f, targetDown * flickerFactor);
                 downLight.intensity = finalDown;
                 downLight.enabled = finalDown > 0.001f;
             }
 
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
 
+            float visT = Mathf.Clamp01(clampedLerp);
             // Configure outer bulb visuals
             if (bulbRenderer != null)
             {
                 bulbRenderer.GetPropertyBlock(propBlock);
-                Color targetBulb = Color.Lerp(dayBulbColor, nightBulbColor * flickerFactor, t);
+                Color targetBulb = Color.Lerp(dayBulbColor, effectiveBulbCol * flickerFactor, visT);
                 propBlock.SetColor(BaseColorID, targetBulb);
-                Color targetBulbEmission = Color.Lerp(Color.black, nightBulbColor * flickerFactor, t);
+                Color targetBulbEmission = Color.Lerp(Color.black, effectiveBulbCol * (flickerFactor * clampedLerp), Mathf.Clamp01(clampedLerp > 0.001f ? 1f : 0f));
                 propBlock.SetColor(EmissionColorID, targetBulbEmission);
                 bulbRenderer.SetPropertyBlock(propBlock);
             }
@@ -162,9 +206,9 @@ namespace FeaturesTime.Atmosphere
             if (filamentRenderer != null)
             {
                 filamentRenderer.GetPropertyBlock(propBlock);
-                Color targetFil = Color.Lerp(dayFilamentColor, nightFilamentColor * flickerFactor, t);
+                Color targetFil = Color.Lerp(dayFilamentColor, effectiveFilCol * flickerFactor, visT);
                 propBlock.SetColor(BaseColorID, targetFil);
-                Color targetFilEmission = Color.Lerp(Color.black, nightFilamentColor * flickerFactor, t);
+                Color targetFilEmission = Color.Lerp(Color.black, effectiveFilCol * (flickerFactor * clampedLerp), Mathf.Clamp01(clampedLerp > 0.001f ? 1f : 0f));
                 propBlock.SetColor(EmissionColorID, targetFilEmission);
                 filamentRenderer.SetPropertyBlock(propBlock);
             }

@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
+  m_Name: HarvestMoon_Dawn_LightingTheme
+  m_EditorClassIdentifier: FarmBeware.Rendering.Runtime::FeaturesRendering.Lighting.EnvironmentLightingTheme
+  themeName: Harvest Moon Dawn
+  associatedPhase: 0
+  colorTemperatureKelvin: 4600
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 0.72156864, g: 0.59607846, b: 0.5803922, a: 1}
+  mainLightIntensity: 0.82
+  mainLightEulerAngles: {x: 24, y: -58, z: 0}
+  ambientSkyColor: {r: 0.47843137, g: 0.3882353, b: 0.40784314, a: 1}
+  ambientEquatorColor: {r: 0.43137255, g: 0.3137255, b: 0.32156864, a: 1}
+  ambientGroundColor: {r: 0.18039216, g: 0.13333334, b: 0.13725491, a: 1}
+  apvIntensityMultiplier: 1
+  reflectionIntensity: 1
+  fogEnabled: 1
+  fogMode: 3
+  fogColor: {r: 0.41960785, g: 0.33333334, b: 0.34509805, a: 1}
+  fogStartDistance: 35
+  fogEndDistance: 115
+  fogDensity: 0.0108
+  exposureCompensationEV: -0.04
+  contrast: 8
+  colorFilter: {r: 0.97, g: 0.94, b: 0.94, a: 1}
+  bloomIntensity: 0.48
+  bloomThreshold: 0.8
+  bloomScatter: 0.68
+  saturation: -28
+  vignetteIntensity: 0.2
+  vignetteSmoothness: 0.38
+  vignetteColor: {r: 0.08, g: 0.02, b: 0.03, a: 1}
+  filmGrainIntensity: 0.055
+  practicalLightTint: {r: 1, g: 0.44705883, b: 0.16078432, a: 1}
+  practicalLightMultiplier: 0.7
+  cameraBackgroundColor: {r: 0.21960784, g: 0.16862746, b: 0.18039216, a: 1}

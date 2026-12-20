@@ -73,14 +73,23 @@ namespace FeaturesTime.Atmosphere
             public Color vignetteColor;
 
             [Header("Lift Gamma Gain (Shadows Midtones Highlights)")]
-            [Tooltip("Offset warna bayangan (Lift). Malam: offset indigo/safir untuk mencegah blacks crush.")]
+            [Tooltip("Offset warna bayangan (Lift). Neutral URP: (1, 1, 1, 0).")]
             public Vector4 lift;
 
-            [Tooltip("Pengaturan midtone (Gamma).")]
+            [Tooltip("Pengaturan midtone (Gamma). Neutral URP: (1, 1, 1, 0).")]
             public Vector4 gamma;
 
-            [Tooltip("Pengaturan highlight (Gain).")]
+            [Tooltip("Pengaturan highlight (Gain). Neutral URP: (1, 1, 1, 0).")]
             public Vector4 gain;
+
+            [Header("Film Grain")]
+            [Range(0f, 1f)] public float filmGrainIntensity;
+            [Range(0f, 1f)] public float filmGrainResponse;
+
+            [Header("Split Toning")]
+            public Color splitToningShadows;
+            public Color splitToningHighlights;
+            [Range(-100f, 100f)] public float splitToningBalance;
         }
 
         #endregion
@@ -102,11 +111,17 @@ namespace FeaturesTime.Atmosphere
         [Tooltip("Kurva transisi visual organik (opsional). Jika tidak diisi, menggunakan kurva Mathf.SmoothStep.")]
         [SerializeField] private AnimationCurve transitionCurve;
 
-        [Header("Phase Presets")]
+        [Header("Phase Presets (Normal: Mediterranean Toon)")]
         [SerializeField] private VolumePhaseSettings dawnSettings = CreateDefaultDawnSettings();
         [SerializeField] private VolumePhaseSettings daySettings = CreateDefaultDaySettings();
         [SerializeField] private VolumePhaseSettings duskSettings = CreateDefaultDuskSettings();
         [SerializeField] private VolumePhaseSettings nightSettings = CreateDefaultNightSettings();
+
+        [Header("Harvest Moon Presets (Gothic Grimdark / Blood Moon)")]
+        [SerializeField] private VolumePhaseSettings harvestMoonDawnSettings = CreateDefaultHarvestMoonDawnSettings();
+        [SerializeField] private VolumePhaseSettings harvestMoonDaySettings = CreateDefaultHarvestMoonDaySettings();
+        [SerializeField] private VolumePhaseSettings harvestMoonDuskSettings = CreateDefaultHarvestMoonDuskSettings();
+        [SerializeField] private VolumePhaseSettings harvestMoonNightSettings = CreateDefaultHarvestMoonNightSettings();
 
         [Header("Combat Juice & Impact Settings")]
         [Tooltip("Jika aktif, otomatis mendengarkan event damage player untuk memicu getaran aberasi kromatik.")]
@@ -163,19 +178,28 @@ namespace FeaturesTime.Atmosphere
         private Vignette _vignette;
         private ChromaticAberration _chromaticAberration;
         private LiftGammaGain _liftGammaGain;
+        private FilmGrain _filmGrain;
+        private SplitToning _splitToning;
 
         private Coroutine _transitionCoroutine;
         private Coroutine _impulseCoroutine;
         private IPlayerDamageNotifier _cachedPlayerStats;
+        private bool _isHarvestMoonThemeActive;
+        private bool _hasExplicitDirectorControl;
 
         #endregion
 
         #region Public Properties
 
         public EnvironmentPhase CurrentActivePhase => currentActivePhase;
+        public bool IsHarvestMoonThemeActive => _isHarvestMoonThemeActive;
         public bool IsTransitioning => isTransitioning;
         public float TransitionDuration { get => transitionDuration; set => transitionDuration = Mathf.Max(0.1f, value); }
         public ChromaticAberration ChromaticAberrationOverride => _chromaticAberration;
+        public FilmGrain FilmGrainOverride => _filmGrain;
+        public ColorAdjustments ColorAdjustmentsOverride => _colorAdjustments;
+        public Vignette VignetteOverride => _vignette;
+        public Bloom BloomOverride => _bloom;
 
         #endregion
 
@@ -186,21 +210,26 @@ namespace FeaturesTime.Atmosphere
             return new VolumePhaseSettings
             {
                 tonemappingMode = TonemappingMode.ACES,
-                bloomThreshold = 1.15f,
-                bloomIntensity = 0.25f,
+                bloomThreshold = 0.85f,
+                bloomIntensity = 0.35f,
                 bloomScatter = 0.65f,
-                postExposure = -0.2f,
-                contrast = 8f,
-                saturation = 5f,
-                colorFilter = new Color(1.0f, 0.95f, 0.90f),
+                postExposure = 0.05f,
+                contrast = 4f,
+                saturation = 14f,
+                colorFilter = Color.white,
                 temperature = 8f,
                 tint = 0f,
-                vignetteIntensity = 0.18f,
+                vignetteIntensity = 0.04f,
                 vignetteSmoothness = 0.35f,
-                vignetteColor = Color.black,
-                lift = Vector4.zero,
-                gamma = Vector4.zero,
-                gain = Vector4.one
+                vignetteColor = new Color(0.06f, 0.04f, 0.03f, 1f),
+                lift = new Vector4(1f, 1f, 1f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.0f,
+                filmGrainResponse = 0.8f,
+                splitToningShadows = Color.gray,
+                splitToningHighlights = Color.gray,
+                splitToningBalance = 0f
             };
         }
 
@@ -209,21 +238,26 @@ namespace FeaturesTime.Atmosphere
             return new VolumePhaseSettings
             {
                 tonemappingMode = TonemappingMode.ACES,
-                bloomThreshold = 1.15f,
-                bloomIntensity = 0.35f,
-                bloomScatter = 0.70f,
-                postExposure = 0.0f,
-                contrast = 10f,
-                saturation = 8f,
+                bloomThreshold = 0.90f,
+                bloomIntensity = 0.25f,
+                bloomScatter = 0.62f,
+                postExposure = 0.11f,
+                contrast = 2f,
+                saturation = 12f,
                 colorFilter = Color.white,
-                temperature = 5f,
+                temperature = 4f,
                 tint = 0f,
-                vignetteIntensity = 0.16f,
+                vignetteIntensity = 0.00f,
                 vignetteSmoothness = 0.35f,
                 vignetteColor = Color.black,
-                lift = Vector4.zero,
-                gamma = Vector4.zero,
-                gain = Vector4.one
+                lift = new Vector4(1f, 1f, 1f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.0f,
+                filmGrainResponse = 0.8f,
+                splitToningShadows = Color.gray,
+                splitToningHighlights = Color.gray,
+                splitToningBalance = 0f
             };
         }
 
@@ -232,21 +266,26 @@ namespace FeaturesTime.Atmosphere
             return new VolumePhaseSettings
             {
                 tonemappingMode = TonemappingMode.ACES,
-                bloomThreshold = 1.05f,
-                bloomIntensity = 0.30f,
+                bloomThreshold = 0.85f,
+                bloomIntensity = 0.42f,
                 bloomScatter = 0.65f,
-                postExposure = -0.4f,
-                contrast = 12f,
-                saturation = 12f,
-                colorFilter = new Color(1.0f, 0.90f, 0.82f),
+                postExposure = 0.14f,
+                contrast = 6f,
+                saturation = 16f,
+                colorFilter = new Color(1.0f, 0.95f, 0.90f),
                 temperature = 14f,
-                tint = -2f,
-                vignetteIntensity = 0.22f,
-                vignetteSmoothness = 0.38f,
-                vignetteColor = Color.black,
-                lift = new Vector4(0.01f, 0.005f, 0.0f, 0.0f),
-                gamma = Vector4.zero,
-                gain = Vector4.one
+                tint = -1f,
+                vignetteIntensity = 0.06f,
+                vignetteSmoothness = 0.36f,
+                vignetteColor = new Color(0.05f, 0.03f, 0.06f, 1f),
+                lift = new Vector4(1f, 1f, 1f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.0f,
+                filmGrainResponse = 0.8f,
+                splitToningShadows = new Color(0.46f, 0.46f, 0.56f, 1f),
+                splitToningHighlights = new Color(0.58f, 0.50f, 0.44f, 1f),
+                splitToningBalance = 10f
             };
         }
 
@@ -255,21 +294,138 @@ namespace FeaturesTime.Atmosphere
             return new VolumePhaseSettings
             {
                 tonemappingMode = TonemappingMode.ACES,
-                bloomThreshold = 1.05f,
-                bloomIntensity = 0.32f,
-                bloomScatter = 0.65f,
-                postExposure = -0.30f,
-                contrast = 8f,
-                saturation = 4f,
-                colorFilter = new Color(0.92f, 0.95f, 1.0f),
+                bloomThreshold = 0.82f,
+                bloomIntensity = 0.52f,
+                bloomScatter = 0.66f,
+                postExposure = 0.08f,
+                contrast = 6f,
+                saturation = 10f,
+                colorFilter = new Color(0.92f, 0.96f, 1.0f),
                 temperature = -14f,
-                tint = -3f,
-                vignetteIntensity = 0.22f,
-                vignetteSmoothness = 0.35f,
-                vignetteColor = Color.black,
-                lift = new Vector4(0.015f, 0.025f, 0.065f, 0.0f),
-                gamma = Vector4.zero,
-                gain = Vector4.one
+                tint = -2f,
+                vignetteIntensity = 0.10f,
+                vignetteSmoothness = 0.40f,
+                vignetteColor = new Color(0.02f, 0.05f, 0.14f, 1f),
+                lift = new Vector4(0.98f, 1.00f, 1.05f, 0.0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.0f,
+                filmGrainResponse = 0.8f,
+                splitToningShadows = new Color(0.40f, 0.46f, 0.60f, 1f),
+                splitToningHighlights = new Color(0.54f, 0.51f, 0.46f, 1f),
+                splitToningBalance = -15f
+            };
+        }
+
+        public static VolumePhaseSettings CreateDefaultHarvestMoonDawnSettings()
+        {
+            return new VolumePhaseSettings
+            {
+                tonemappingMode = TonemappingMode.ACES,
+                bloomThreshold = 0.80f,
+                bloomIntensity = 0.48f,
+                bloomScatter = 0.68f,
+                postExposure = -0.04f,
+                contrast = 8f,
+                saturation = -28f,
+                colorFilter = new Color(0.97f, 0.94f, 0.94f),
+                temperature = -4f,
+                tint = 3f,
+                vignetteIntensity = 0.20f,
+                vignetteSmoothness = 0.38f,
+                vignetteColor = new Color(0.08f, 0.02f, 0.03f, 1f),
+                lift = new Vector4(1f, 0.98f, 0.98f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.055f,
+                filmGrainResponse = 0.78f,
+                splitToningShadows = new Color(0.52f, 0.44f, 0.46f, 1f),
+                splitToningHighlights = new Color(0.54f, 0.48f, 0.46f, 1f),
+                splitToningBalance = -15f
+            };
+        }
+
+        public static VolumePhaseSettings CreateDefaultHarvestMoonDaySettings()
+        {
+            return new VolumePhaseSettings
+            {
+                tonemappingMode = TonemappingMode.ACES,
+                bloomThreshold = 0.85f,
+                bloomIntensity = 0.35f,
+                bloomScatter = 0.65f,
+                postExposure = 0.08f,
+                contrast = 5f,
+                saturation = -35f,
+                colorFilter = new Color(0.96f, 0.97f, 0.96f),
+                temperature = -8f,
+                tint = 0f,
+                vignetteIntensity = 0.15f,
+                vignetteSmoothness = 0.38f,
+                vignetteColor = new Color(0.05f, 0.05f, 0.05f, 1f),
+                lift = new Vector4(1f, 1f, 1f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.05f,
+                filmGrainResponse = 0.80f,
+                splitToningShadows = new Color(0.47f, 0.49f, 0.48f, 1f),
+                splitToningHighlights = new Color(0.51f, 0.51f, 0.50f, 1f),
+                splitToningBalance = 0f
+            };
+        }
+
+        public static VolumePhaseSettings CreateDefaultHarvestMoonDuskSettings()
+        {
+            return new VolumePhaseSettings
+            {
+                tonemappingMode = TonemappingMode.ACES,
+                bloomThreshold = 0.75f,
+                bloomIntensity = 0.65f,
+                bloomScatter = 0.70f,
+                postExposure = 0.00f,
+                contrast = 12f,
+                saturation = -20f,
+                colorFilter = new Color(1.0f, 0.90f, 0.89f),
+                temperature = 4f,
+                tint = 6f,
+                vignetteIntensity = 0.25f,
+                vignetteSmoothness = 0.40f,
+                vignetteColor = new Color(0.10f, 0.01f, 0.02f, 1f),
+                lift = new Vector4(1.02f, 0.98f, 0.98f, 0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1f, 1f, 1f, 0f),
+                filmGrainIntensity = 0.058f,
+                filmGrainResponse = 0.78f,
+                splitToningShadows = new Color(0.56f, 0.42f, 0.44f, 1f),
+                splitToningHighlights = new Color(0.58f, 0.46f, 0.42f, 1f),
+                splitToningBalance = -10f
+            };
+        }
+
+        public static VolumePhaseSettings CreateDefaultHarvestMoonNightSettings()
+        {
+            return new VolumePhaseSettings
+            {
+                tonemappingMode = TonemappingMode.ACES,
+                bloomThreshold = 0.72f,
+                bloomIntensity = 0.82f,
+                bloomScatter = 0.70f,
+                postExposure = 0.08f,
+                contrast = 18f,
+                saturation = 2f,
+                colorFilter = new Color(1.0f, 0.90f, 0.91f),
+                temperature = -2f,
+                tint = 8f,
+                vignetteIntensity = 0.32f,
+                vignetteSmoothness = 0.42f,
+                vignetteColor = new Color(0.10f, 0.01f, 0.02f, 1f),
+                lift = new Vector4(1.02f, 0.96f, 0.97f, 0.0f),
+                gamma = new Vector4(1f, 1f, 1f, 0f),
+                gain = new Vector4(1.02f, 0.99f, 0.99f, 0f),
+                filmGrainIntensity = 0.06f,
+                filmGrainResponse = 0.75f,
+                splitToningShadows = new Color(0.60f, 0.36f, 0.42f, 1f),
+                splitToningHighlights = new Color(0.62f, 0.48f, 0.40f, 1f),
+                splitToningBalance = -20f
             };
         }
 
@@ -298,11 +454,26 @@ namespace FeaturesTime.Atmosphere
                 Instance = null;
         }
 
+        private bool ShouldYieldToDirector()
+        {
+            return _hasExplicitDirectorControl || Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance != null;
+        }
+
+        public void SetDirectorControl(bool active)
+        {
+            _hasExplicitDirectorControl = active;
+            if (active && DayNightTimeManager.Instance != null)
+            {
+                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
+            }
+        }
+
         private void OnEnable()
         {
-            // Subscribe to DayNightTimeManager.Instance.OnTimePhaseChanged
-            if (DayNightTimeManager.Instance != null)
+            // Subscribe to DayNightTimeManager.Instance.OnTimePhaseChanged only when standalone
+            if (!ShouldYieldToDirector() && DayNightTimeManager.Instance != null)
             {
+                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
                 DayNightTimeManager.Instance.OnTimePhaseChanged += HandleTimePhaseChanged;
             }
 
@@ -348,14 +519,24 @@ namespace FeaturesTime.Atmosphere
                 BindPlayerStats();
             }
 
-            // Defensive resolution: ensure event is registered if DayNightTimeManager was not ready during Awake/OnEnable
+            // Defensive resolution: ensure event is registered only when no LightingAndAtmosphereDirector owns transitions
+            if (ShouldYieldToDirector())
+            {
+                if (DayNightTimeManager.Instance != null)
+                {
+                    DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
+                }
+                return;
+            }
+
             if (DayNightTimeManager.Instance != null)
             {
                 DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
                 DayNightTimeManager.Instance.OnTimePhaseChanged += HandleTimePhaseChanged;
 
                 // Initial sync on active phase
-                ApplyPhaseSettingsInstant(DayNightTimeManager.Instance.CurrentPhase);
+                bool hm = EnvironmentLightingTheme.IsHarvestMoonThemeActive(DayNightTimeManager.Instance.CurrentDay);
+                ApplyPhaseSettingsInstant(DayNightTimeManager.Instance.CurrentPhase, hm);
             }
             else if (TimeManager.Instance != null)
             {
@@ -363,11 +544,12 @@ namespace FeaturesTime.Atmosphere
                 EnvironmentPhase legacyPhase = TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night
                     ? EnvironmentPhase.Night
                     : EnvironmentPhase.Day;
-                ApplyPhaseSettingsInstant(legacyPhase);
+                bool hm = EnvironmentLightingTheme.IsHarvestMoonThemeActive(TimeManager.Instance.currentDay);
+                ApplyPhaseSettingsInstant(legacyPhase, hm);
             }
             else
             {
-                ApplyPhaseSettingsInstant(EnvironmentPhase.Day);
+                ApplyPhaseSettingsInstant(EnvironmentPhase.Day, false);
             }
         }
 
@@ -432,6 +614,14 @@ namespace FeaturesTime.Atmosphere
 
             _liftGammaGain = GetOrAddOverride<LiftGammaGain>();
             _liftGammaGain.lift.overrideState = _liftGammaGain.gamma.overrideState = _liftGammaGain.gain.overrideState = true;
+
+            _filmGrain = GetOrAddOverride<FilmGrain>();
+            _filmGrain.type.overrideState = _filmGrain.intensity.overrideState = _filmGrain.response.overrideState = true;
+            _filmGrain.type.value = FilmGrainLookup.Medium1;
+            _filmGrain.intensity.value = 0f;
+
+            _splitToning = GetOrAddOverride<SplitToning>();
+            _splitToning.shadows.overrideState = _splitToning.highlights.overrideState = _splitToning.balance.overrideState = true;
         }
 
         private void ValidatePresetsIntegrity()
@@ -448,6 +638,18 @@ namespace FeaturesTime.Atmosphere
 
             if (duskSettings.bloomThreshold <= 0.001f && duskSettings.bloomIntensity <= 0.001f)
                 duskSettings = CreateDefaultDuskSettings();
+
+            if (harvestMoonDawnSettings.bloomThreshold <= 0.001f && harvestMoonDawnSettings.bloomIntensity <= 0.001f)
+                harvestMoonDawnSettings = CreateDefaultHarvestMoonDawnSettings();
+
+            if (harvestMoonDaySettings.bloomThreshold <= 0.001f && harvestMoonDaySettings.bloomIntensity <= 0.001f)
+                harvestMoonDaySettings = CreateDefaultHarvestMoonDaySettings();
+
+            if (harvestMoonDuskSettings.bloomThreshold <= 0.001f && harvestMoonDuskSettings.bloomIntensity <= 0.001f)
+                harvestMoonDuskSettings = CreateDefaultHarvestMoonDuskSettings();
+
+            if (harvestMoonNightSettings.bloomThreshold <= 0.001f && harvestMoonNightSettings.bloomIntensity <= 0.001f)
+                harvestMoonNightSettings = CreateDefaultHarvestMoonNightSettings();
         }
 
         #endregion
@@ -494,7 +696,12 @@ namespace FeaturesTime.Atmosphere
             vignetteColor = _vignette != null ? _vignette.color.value : fallback.vignetteColor,
             lift = _liftGammaGain != null ? _liftGammaGain.lift.value : fallback.lift,
             gamma = _liftGammaGain != null ? _liftGammaGain.gamma.value : fallback.gamma,
-            gain = _liftGammaGain != null ? _liftGammaGain.gain.value : fallback.gain
+            gain = _liftGammaGain != null ? _liftGammaGain.gain.value : fallback.gain,
+            filmGrainIntensity = _filmGrain != null ? _filmGrain.intensity.value : fallback.filmGrainIntensity,
+            filmGrainResponse = _filmGrain != null ? _filmGrain.response.value : fallback.filmGrainResponse,
+            splitToningShadows = _splitToning != null ? _splitToning.shadows.value : fallback.splitToningShadows,
+            splitToningHighlights = _splitToning != null ? _splitToning.highlights.value : fallback.splitToningHighlights,
+            splitToningBalance = _splitToning != null ? _splitToning.balance.value : fallback.splitToningBalance
         };
 
         private void ApplySettings(in VolumePhaseSettings s)
@@ -505,13 +712,25 @@ namespace FeaturesTime.Atmosphere
             if (_whiteBalance != null) { _whiteBalance.temperature.value = s.temperature; _whiteBalance.tint.value = s.tint; }
             if (_vignette != null) { _vignette.intensity.value = s.vignetteIntensity; _vignette.smoothness.value = s.vignetteSmoothness; _vignette.color.value = s.vignetteColor; }
             if (_liftGammaGain != null) { _liftGammaGain.lift.value = s.lift; _liftGammaGain.gamma.value = s.gamma; _liftGammaGain.gain.value = s.gain; }
+            if (_filmGrain != null)
+            {
+                _filmGrain.active = s.filmGrainIntensity > 0.001f;
+                _filmGrain.intensity.value = s.filmGrainIntensity;
+                _filmGrain.response.value = s.filmGrainResponse > 0.001f ? s.filmGrainResponse : 0.8f;
+            }
+            if (_splitToning != null)
+            {
+                _splitToning.shadows.value = s.splitToningShadows.a > 0f ? s.splitToningShadows : Color.gray;
+                _splitToning.highlights.value = s.splitToningHighlights.a > 0f ? s.splitToningHighlights : Color.gray;
+                _splitToning.balance.value = s.splitToningBalance;
+            }
         }
 
         private IEnumerator TransitionToPhaseRoutine(EnvironmentPhase targetPhase)
         {
             isTransitioning = true;
             currentActivePhase = targetPhase;
-            VolumePhaseSettings target = GetSettingsForPhase(targetPhase);
+            VolumePhaseSettings target = GetSettingsForPhase(targetPhase, _isHarvestMoonThemeActive);
             VolumePhaseSettings start = CaptureCurrentSettings(in target);
             float startNightWeight = nightVolume != null ? nightVolume.weight : 0f;
             float targetNightWeight = (targetPhase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
@@ -543,12 +762,17 @@ namespace FeaturesTime.Atmosphere
                     vignetteColor = Color.Lerp(start.vignetteColor, target.vignetteColor, blend),
                     lift = Vector4.Lerp(start.lift, target.lift, blend),
                     gamma = Vector4.Lerp(start.gamma, target.gamma, blend),
-                    gain = Vector4.Lerp(start.gain, target.gain, blend)
+                    gain = Vector4.Lerp(start.gain, target.gain, blend),
+                    filmGrainIntensity = Mathf.Lerp(start.filmGrainIntensity, target.filmGrainIntensity, blend),
+                    filmGrainResponse = Mathf.Lerp(start.filmGrainResponse, target.filmGrainResponse, blend),
+                    splitToningShadows = Color.Lerp(start.splitToningShadows, target.splitToningShadows, blend),
+                    splitToningHighlights = Color.Lerp(start.splitToningHighlights, target.splitToningHighlights, blend),
+                    splitToningBalance = Mathf.Lerp(start.splitToningBalance, target.splitToningBalance, blend)
                 });
                 yield return null;
             }
 
-            ApplyPhaseSettingsInstant(targetPhase);
+            ApplyPhaseSettingsInstant(targetPhase, _isHarvestMoonThemeActive);
             _transitionCoroutine = null;
             isTransitioning = false;
         }
@@ -562,22 +786,74 @@ namespace FeaturesTime.Atmosphere
         /// </summary>
         public void ApplyPhaseSettingsInstant(EnvironmentPhase phase)
         {
+            ApplyPhaseSettingsInstant(phase, _isHarvestMoonThemeActive);
+        }
+
+        public void ApplyPhaseSettingsInstant(EnvironmentPhase phase, bool isHarvestMoon)
+        {
             if (_transitionCoroutine != null) { StopCoroutine(_transitionCoroutine); _transitionCoroutine = null; isTransitioning = false; }
             if (_impulseCoroutine != null) { StopCoroutine(_impulseCoroutine); _impulseCoroutine = null; }
             if (_runtimeProfile == null) { ValidatePresetsIntegrity(); CacheOverrides(); }
 
+            _isHarvestMoonThemeActive = isHarvestMoon;
             currentActivePhase = phase;
             if (nightVolume != null) nightVolume.weight = (phase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
-            VolumePhaseSettings target = GetSettingsForPhase(phase);
+            VolumePhaseSettings target = GetSettingsForPhase(phase, isHarvestMoon);
             ApplySettings(in target);
             if (_chromaticAberration != null) _chromaticAberration.intensity.value = 0f;
         }
 
         /// <summary>
-        /// Gets the preset configuration struct for the specified phase.
+        /// Zero-GC continuous state update driven by LightingAndAtmosphereDirector across Dawn/Dusk perceptual stops.
+        /// Preserves ACES tonemapping, WhiteBalance, LiftGammaGain, and SplitToning from the active phase preset.
+        /// </summary>
+        public void ApplyEvaluatedState(in EnvironmentLightingTheme.EvaluatedAtmosphereState state, EnvironmentPhase phase, bool isHarvestMoon)
+        {
+            if (_transitionCoroutine != null) { StopCoroutine(_transitionCoroutine); _transitionCoroutine = null; isTransitioning = false; }
+            if (_runtimeProfile == null) { ValidatePresetsIntegrity(); CacheOverrides(); }
+
+            _isHarvestMoonThemeActive = isHarvestMoon;
+            currentActivePhase = phase;
+            if (nightVolume != null) nightVolume.weight = (phase == EnvironmentPhase.Night) ? 1.0f : 0.0f;
+
+            VolumePhaseSettings basePreset = GetSettingsForPhase(phase, isHarvestMoon);
+            basePreset.tonemappingMode = TonemappingMode.ACES;
+            basePreset.bloomThreshold = state.BloomThreshold;
+            basePreset.bloomIntensity = state.BloomIntensity;
+            basePreset.bloomScatter = state.BloomScatter;
+            basePreset.postExposure = state.PostExposure;
+            basePreset.contrast = state.Contrast;
+            basePreset.saturation = state.Saturation;
+            basePreset.colorFilter = state.ColorFilter;
+            basePreset.vignetteIntensity = state.VignetteIntensity;
+            basePreset.vignetteSmoothness = state.VignetteSmoothness;
+            basePreset.vignetteColor = state.VignetteColor;
+            basePreset.filmGrainIntensity = state.FilmGrainIntensity;
+            ApplySettings(in basePreset);
+        }
+
+        /// <summary>
+        /// Gets the preset configuration struct for the specified phase (active theme).
         /// </summary>
         public VolumePhaseSettings GetSettingsForPhase(EnvironmentPhase phase)
         {
+            return GetSettingsForPhase(phase, _isHarvestMoonThemeActive);
+        }
+
+        public VolumePhaseSettings GetSettingsForPhase(EnvironmentPhase phase, bool isHarvestMoon)
+        {
+            if (isHarvestMoon)
+            {
+                switch (phase)
+                {
+                    case EnvironmentPhase.Dawn: return harvestMoonDawnSettings;
+                    case EnvironmentPhase.Day: return harvestMoonDaySettings;
+                    case EnvironmentPhase.Dusk: return harvestMoonDuskSettings;
+                    case EnvironmentPhase.Night: return harvestMoonNightSettings;
+                    default: return harvestMoonDaySettings;
+                }
+            }
+
             switch (phase)
             {
                 case EnvironmentPhase.Dawn: return dawnSettings;

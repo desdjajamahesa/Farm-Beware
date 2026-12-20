@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
+  m_Name: HarvestMoon_Night_LightingTheme
+  m_EditorClassIdentifier: FarmBeware.Rendering.Runtime::FeaturesRendering.Lighting.EnvironmentLightingTheme
+  themeName: Harvest Moon Blood Moon Night
+  associatedPhase: 3
+  colorTemperatureKelvin: 2400
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 1, g: 0.23921569, b: 0.32941177, a: 1}
+  mainLightIntensity: 0.78
+  mainLightEulerAngles: {x: 55, y: 35, z: 0}
+  ambientSkyColor: {r: 0.42, g: 0.086, b: 0.149, a: 1}
+  ambientEquatorColor: {r: 0.235, g: 0.063, b: 0.098, a: 1}
+  ambientGroundColor: {r: 0.098, g: 0.043, b: 0.055, a: 1}
+  apvIntensityMultiplier: 1
+  reflectionIntensity: 1
+  fogEnabled: 1
+  fogMode: 3
+  fogColor: {r: 0.161, g: 0.043, b: 0.071, a: 1}
+  fogStartDistance: 45
+  fogEndDistance: 110
+  fogDensity: 0.0085
+  exposureCompensationEV: 0.08
+  contrast: 18
+  colorFilter: {r: 1, g: 0.9, b: 0.91, a: 1}
+  bloomIntensity: 0.82
+  bloomThreshold: 0.72
+  bloomScatter: 0.7
+  saturation: 2
+  vignetteIntensity: 0.32
+  vignetteSmoothness: 0.42
+  vignetteColor: {r: 0.1, g: 0.01, b: 0.02, a: 1}
+  filmGrainIntensity: 0.06
+  practicalLightTint: {r: 1, g: 0.53333336, b: 0.14901961, a: 1}
+  practicalLightMultiplier: 1.35
+  cameraBackgroundColor: {r: 0.10980392, g: 0.03137255, b: 0.050980393, a: 1}

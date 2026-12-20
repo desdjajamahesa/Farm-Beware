@@ -12,25 +12,36 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b9f6d3de2a2d80429610b8e375be20b, type: 3}
   m_Name: Dawn_LightingTheme
   m_EditorClassIdentifier: Assembly-CSharp::FeaturesRendering.Lighting.EnvironmentLightingTheme
-  themeName: Dawn Crisp Morning
+  themeName: Mediterranean Toon Dawn
   associatedPhase: 0
-  colorTemperatureKelvin: 4800
-  lightColorFilter: {r: 0.95, g: 0.88, b: 0.82, a: 1}
-  mainLightIntensity: 0.9
-  mainLightEulerAngles: {x: 25, y: -60, z: 0}
-  ambientSkyColor: {r: 0.58, g: 0.62, b: 0.7, a: 1}
-  ambientEquatorColor: {r: 0.48, g: 0.45, b: 0.42, a: 1}
-  ambientGroundColor: {r: 0.3, g: 0.28, b: 0.25, a: 1}
+  colorTemperatureKelvin: 4100
+  lightColorFilter: {r: 1, g: 1, b: 1, a: 1}
+  useDirectLightColor: 1
+  directLightColor: {r: 1, g: 0.8, b: 0.56078434, a: 1}
+  mainLightIntensity: 1.12
+  mainLightEulerAngles: {x: 24, y: -60, z: 0}
+  ambientSkyColor: {r: 0.5568628, g: 0.77254903, b: 1, a: 1}
+  ambientEquatorColor: {r: 0.9411765, g: 0.7254902, b: 0.54901963, a: 1}
+  ambientGroundColor: {r: 0.61960787, g: 0.49803922, b: 0.39607844, a: 1}
   apvIntensityMultiplier: 0.9
   reflectionIntensity: 1
   fogEnabled: 1
-  fogMode: 1
-  fogColor: {r: 0.6, g: 0.65, b: 0.72, a: 1}
-  fogStartDistance: 30
-  fogEndDistance: 105
-  fogDensity: 0.01
-  exposureCompensationEV: -0.1
-  contrast: 8
+  fogMode: 3
+  fogColor: {r: 0.8509804, g: 0.7490196, b: 0.65882355, a: 1}
+  fogStartDistance: 35
+  fogEndDistance: 120
+  fogDensity: 0.0055
+  exposureCompensationEV: 0.05
+  contrast: 4
   colorFilter: {r: 1, g: 1, b: 1, a: 1}
-  bloomIntensity: 0.25
-  cameraBackgroundColor: {r: 0.12, g: 0.15, b: 0.2, a: 1}
+  bloomIntensity: 0.35
+  bloomThreshold: 0.85
+  bloomScatter: 0.65
+  saturation: 14
+  vignetteIntensity: 0.04
+  vignetteSmoothness: 0.35
+  vignetteColor: {r: 0.06, g: 0.04, b: 0.03, a: 1}
+  filmGrainIntensity: 0
+  practicalLightTint: {r: 1, g: 0.81960785, b: 0.4, a: 1}
+  practicalLightMultiplier: 0.45
+  cameraBackgroundColor: {r: 0.6509804, g: 0.72156864, b: 0.81960785, a: 1}

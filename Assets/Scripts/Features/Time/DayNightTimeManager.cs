@@ -748,21 +748,29 @@ namespace FeaturesTime
 
             if (TimeManager.Instance != null)
             {
-                if (notifyEvents)
+                _suppressTimeManagerMirrorCallbacks = true;
+                try
                 {
-                    if (currentPhase == EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Night)
+                    if (notifyEvents)
                     {
-                        TimeManager.Instance.StartNightPhase();
+                        if (currentPhase == EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Night)
+                        {
+                            TimeManager.Instance.StartNightPhase();
+                        }
+                        else if (currentPhase != EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
+                        {
+                            TimeManager.Instance.SetTimeState(TimeManager.Instance.currentDay, TimeManager.DayPhase.Day, false, notifyPhaseChanged: true);
+                        }
                     }
-                    else if (currentPhase != EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
+                    else
                     {
-                        TimeManager.Instance.SetTimeState(TimeManager.Instance.currentDay, TimeManager.DayPhase.Day, false, notifyPhaseChanged: true);
+                        TimeManager.DayPhase mappedPhase = currentPhase == EnvironmentPhase.Night ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
+                        TimeManager.Instance.SetTimeState(currentDay, mappedPhase, TimeManager.Instance.isNightEncounterCleared, notifyPhaseChanged: false, notifyDayChanged: false);
                     }
                 }
-                else
+                finally
                 {
-                    TimeManager.DayPhase mappedPhase = currentPhase == EnvironmentPhase.Night ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
-                    TimeManager.Instance.SetTimeState(currentDay, mappedPhase, TimeManager.Instance.isNightEncounterCleared, notifyPhaseChanged: false, notifyDayChanged: false);
+                    _suppressTimeManagerMirrorCallbacks = false;
                 }
             }
 
