@@ -18,7 +18,7 @@ namespace FeaturesStoryline.UI
     public class JournalUI : SingletonBehaviour<JournalUI>, IModalWindow
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState() => ResetSingletonState();
+        internal static void ResetStaticState() => ResetSingletonState();
 
         public static JournalUI Instance
         {

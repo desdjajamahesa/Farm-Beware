@@ -17,7 +17,7 @@ namespace FeaturesStoryline.Data
         private static List<JournalEntryData> _cachedJournals;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _triggerBuckets = null;
             _cachedBeats = null;

@@ -114,6 +114,8 @@ namespace FarmBeware.EditorTests
                 typeof(FeaturesAchievements.UI.AchievementToastUI)
             };
 
+            OpeningCutsceneController.ResetStaticState();
+            Night1CutsceneController.ResetStaticState();
             foreach (var t in singletonTypes)
             {
                 var qf = FindStaticField(t, "_isQuitting");

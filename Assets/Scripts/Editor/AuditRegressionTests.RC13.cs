@@ -53,18 +53,17 @@ namespace FarmBeware.EditorTests
 
         private static void ResetStaticStates()
         {
-            MethodInfo resetModalMi = typeof(UIModalHelper).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic);
-            resetModalMi?.Invoke(null, null);
+            UIModalHelper.ResetStaticState();
             UIModalHelper.ClearAllPauseLocks();
             UIModalHelper.ClearAllPauseMenuBlocks();
             UIModalHelper.IsSaveUIOpen = false;
 
-            typeof(QuestManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(JournalUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(DayTransitionUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(ModalStackManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
+            QuestManager.ResetStaticState();
+            StorylineManager.ResetStaticState();
+            StorylineUI.ResetStaticState();
+            JournalUI.ResetStaticState();
+            DayTransitionUI.ResetStaticState();
+            ModalStackManager.ResetStaticState();
         }
 
         private static void CleanupArtifacts()

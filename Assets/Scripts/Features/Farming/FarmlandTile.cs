@@ -46,7 +46,7 @@ namespace FeaturesFarming
         public static event Action<FarmlandTile> OnAnySoilTilled;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             OnAnyCropPlanted = null;
             OnAnyCropHarvested = null;

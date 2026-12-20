@@ -22,7 +22,7 @@ namespace FarmBeware.Core.Runtime
         private static Sprite _moonIconSprite;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _circleSprite = null;
             _ringSprite = null;
@@ -263,7 +263,7 @@ namespace FarmBeware.Core.Runtime
         private static Shader _particleUnlitShader;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _litShader = null;
             _unlitShader = null;

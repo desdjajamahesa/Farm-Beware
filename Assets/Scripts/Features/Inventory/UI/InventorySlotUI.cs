@@ -575,7 +575,8 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
         lastLoggedFill = p;
     }
 
-    private void SetProgressPercent(int percent)
+    internal void SetProgressTextForTests(Text text) => progressText = text;
+    internal void SetProgressPercent(int percent)
     {
         int clamped = Mathf.Clamp(percent, 0, 100);
         if (clamped == _lastProgressPercent)
@@ -585,7 +586,7 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
         SetProgressText(PercentStrings[clamped]);
     }
 
-    private void ResetProgressTextCache()
+    internal void ResetProgressTextCache()
     {
         _lastProgressPercent = -1;
     }

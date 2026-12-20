@@ -11,7 +11,7 @@ namespace FarmBeware.Core.Runtime
         public static bool IsPendingNewGameIntroCutscene { get; set; } = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             IsPendingNewGameIntroCutscene = false;
         }

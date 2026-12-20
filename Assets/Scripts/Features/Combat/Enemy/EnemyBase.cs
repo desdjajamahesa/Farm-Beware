@@ -29,7 +29,7 @@ namespace FeaturesCombat
         public static event Action<EnemyBase> OnAnyEnemyDied;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             OnAnyEnemyDied = null;
         }

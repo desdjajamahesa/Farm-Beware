@@ -125,4 +125,90 @@ namespace FarmBeware.Core.Runtime
             ReleaseSingleton();
         }
     }
+
+    /// <summary>
+    /// Composition-based singleton state slot for MonoBehaviours that already inherit
+    /// from another base class (e.g., CutsceneDirectorBase). Registers automatic resets
+    /// with SingletonRegistry so Domain Reload Disabled runs remain deterministic.
+    /// </summary>
+    public static class SingletonSlot<T> where T : MonoBehaviour
+    {
+        private static T _instance;
+        private static int _lastSearchedSceneHandle = -1;
+        private static bool _isQuitting;
+
+        static SingletonSlot()
+        {
+            SingletonRegistry.Register(Reset);
+        }
+
+        public static T RawInstance
+        {
+            get => _instance;
+            set => _instance = value;
+        }
+
+        public static bool IsQuitting
+        {
+            get => _isQuitting;
+            set => _isQuitting = value;
+        }
+
+        public static void Reset()
+        {
+            _instance = null;
+            _lastSearchedSceneHandle = -1;
+            _isQuitting = false;
+        }
+
+        public static bool HasInstanceInActiveScene()
+        {
+            if (_instance != null) return true;
+            int activeHandle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (_lastSearchedSceneHandle != activeHandle)
+            {
+                _lastSearchedSceneHandle = activeHandle;
+                _instance = UnityEngine.Object.FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            }
+            return _instance != null;
+        }
+
+        public static T ResolveOrCreateUnderParent(string objectName, string parentName = "_SYSTEMS", string skipSceneName = "MainMenuScene")
+        {
+            if (!Application.isPlaying) _isQuitting = false;
+            if (_instance == null)
+            {
+                _instance = UnityEngine.Object.FindFirstObjectByType<T>(FindObjectsInactive.Include);
+                if (_instance == null && Application.isPlaying && !_isQuitting)
+                {
+                    var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                    if (activeScene.isLoaded && (string.IsNullOrEmpty(skipSceneName) || activeScene.name != skipSceneName))
+                    {
+                        var parent = !string.IsNullOrEmpty(parentName) ? GameObject.Find(parentName) : null;
+                        var go = new GameObject(objectName);
+                        if (parent != null) go.transform.SetParent(parent.transform, false);
+                        _instance = go.AddComponent<T>();
+                    }
+                }
+            }
+            return _instance;
+        }
+
+        public static bool Claim(T self)
+        {
+            _isQuitting = false;
+            if (_instance != null && _instance != self)
+            {
+                RuntimeUnityHelpers.SafeDestroy(self.gameObject);
+                return false;
+            }
+            _instance = self;
+            return true;
+        }
+
+        public static void Release(T self)
+        {
+            if (_instance == self) _instance = null;
+        }
+    }
 }

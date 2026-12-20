@@ -23,6 +23,14 @@ namespace FeaturesStoryline.Cutscenes
         /// <summary>Normalized hold-to-skip duration (0.75s) across all cutscenes.</summary>
         public float SkipHoldThreshold => skipHoldThreshold;
 
+        internal float SkipHoldThresholdInternal
+        {
+            get => skipHoldThreshold;
+            set => skipHoldThreshold = value;
+        }
+
+        internal void InvokeOnEnableForTests() => OnEnable();
+
         protected virtual void Awake()
         {
             // Normalize legacy scene overrides (e.g. 1.0f / 0.5f) to unified V0.5 threshold.

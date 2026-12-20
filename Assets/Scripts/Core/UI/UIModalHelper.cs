@@ -21,7 +21,7 @@ namespace FarmBeware.Core.Runtime
         private static readonly HashSet<string> _pauseMenuBlockSources = new HashSet<string>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             LastFrameUIPanelClosed = -1;
             LastFramePointerConsumedByUI = -1;

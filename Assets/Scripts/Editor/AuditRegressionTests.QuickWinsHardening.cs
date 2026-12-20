@@ -147,51 +147,38 @@ namespace FarmBeware.EditorTests
         public void SubsystemRegistration_StaticResets_RestoreCleanDefaults()
         {
             // StoryDatabase
-            var storyReset = typeof(StoryDatabase).GetMethod("ResetStaticState", BindingFlags.NonPublic | BindingFlags.Static);
-            Assert.IsNotNull(storyReset, "StoryDatabase.ResetStaticState must exist.");
-            Assert.IsNotNull(storyReset.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>());
             var beats = StoryDatabase.CreateDefaultStoryBeats();
             StoryDatabase.BakeTriggerBuckets(beats);
-            storyReset.Invoke(null, null);
+            StoryDatabase.ResetStaticState();
             Assert.IsNull(typeof(StoryDatabase).GetField("_triggerBuckets", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null));
             Assert.IsNull(typeof(StoryDatabase).GetField("_cachedBeats", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null));
             Assert.IsNull(typeof(StoryDatabase).GetField("_cachedJournals", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null));
 
             // CoreBootstrapper
-            var bootReset = typeof(CoreBootstrapper).GetMethod("ResetStaticState", BindingFlags.NonPublic | BindingFlags.Static);
-            Assert.IsNotNull(bootReset, "CoreBootstrapper.ResetStaticState must exist.");
-            Assert.IsNotNull(bootReset.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>());
             CoreBootstrapper.InitializeCoreSubsystems();
             Assert.IsTrue(CoreBootstrapper.IsInitialized);
-            bootReset.Invoke(null, null);
+            CoreBootstrapper.ResetStaticState();
             Assert.IsFalse(CoreBootstrapper.IsInitialized, "CoreBootstrapper.IsInitialized must reset to false.");
 
             // GameSessionState
-            var sessionReset = typeof(GameSessionState).GetMethod("ResetStaticState", BindingFlags.NonPublic | BindingFlags.Static);
-            Assert.IsNotNull(sessionReset, "GameSessionState.ResetStaticState must exist.");
-            Assert.IsNotNull(sessionReset.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>());
             GameSessionState.IsPendingNewGameIntroCutscene = true;
-            sessionReset.Invoke(null, null);
+            GameSessionState.ResetStaticState();
             Assert.IsFalse(GameSessionState.IsPendingNewGameIntroCutscene, "GameSessionState flag must reset to false.");
 
-            // ProceduralUIAssetCache, EnemyBase, FarmlandTile, KitchenStove
-            Type[] additionalTypes =
-            {
-                typeof(ProceduralUIAssetCache),
-                typeof(ShaderFallbackResolver),
-                typeof(EnemyBase),
-                typeof(FarmlandTile),
-                typeof(KitchenStove)
-            };
+            // ProceduralUIAssetCache, ShaderFallbackResolver, EnemyBase, FarmlandTile, KitchenStove
+            Assert.DoesNotThrow(() => ProceduralUIAssetCache.ResetStaticState());
+            Assert.DoesNotThrow(() => ShaderFallbackResolver.ResetStaticState());
+            Assert.DoesNotThrow(() => EnemyBase.ResetStaticState());
+            Assert.DoesNotThrow(() => FarmlandTile.ResetStaticState());
+            Assert.DoesNotThrow(() => KitchenStove.ResetStaticState());
 
-            foreach (Type t in additionalTypes)
+            // Verify SubsystemRegistration attribute remains wired for Domain Reload Disabled safety
+            Action[] resets = { StoryDatabase.ResetStaticState, CoreBootstrapper.ResetStaticState, GameSessionState.ResetStaticState, ProceduralUIAssetCache.ResetStaticState, ShaderFallbackResolver.ResetStaticState, EnemyBase.ResetStaticState, FarmlandTile.ResetStaticState, KitchenStove.ResetStaticState };
+            foreach (Action reset in resets)
             {
-                var resetMethod = t.GetMethod("ResetStaticState", BindingFlags.NonPublic | BindingFlags.Static);
-                Assert.IsNotNull(resetMethod, $"{t.Name}.ResetStaticState must exist.");
-                var attr = resetMethod.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>();
-                Assert.IsNotNull(attr, $"{t.Name}.ResetStaticState must have [RuntimeInitializeOnLoadMethod].");
+                var attr = reset.Method.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>();
+                Assert.IsNotNull(attr, $"{reset.Method.DeclaringType?.Name}.ResetStaticState must have [RuntimeInitializeOnLoadMethod].");
                 Assert.AreEqual(RuntimeInitializeLoadType.SubsystemRegistration, attr.loadType);
-                Assert.DoesNotThrow(() => resetMethod.Invoke(null, null));
             }
         }
     }

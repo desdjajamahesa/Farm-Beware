@@ -45,14 +45,16 @@ namespace PlayerUI
             ResetDurationCache();
         }
 
-        private void ResetDurationCache()
+        internal void SetDurationTextForTests(TextMeshProUGUI text) => durationText = text;
+    internal void SetCurrentBuffForTests(PlayerBuffManager.ActiveBuff buff) => currentBuff = buff;
+    internal void ResetDurationCache()
         {
             _lastFormattedBuff = null;
             _lastRemainingKey = -1;
             _lastTotalKey = -1;
         }
 
-        private void UpdateDurationText(bool force)
+        internal void UpdateDurationText(bool force)
         {
             if (durationText == null || currentBuff == null || currentBuff.data == null)
                 return;

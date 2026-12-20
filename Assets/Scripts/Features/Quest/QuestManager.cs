@@ -19,7 +19,7 @@ namespace FarmBeware.Features.Quest
         private static bool _isQuitting = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _instance = null;
             _isQuitting = false;

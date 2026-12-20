@@ -36,7 +36,7 @@ namespace FeaturesStoryline
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _instance = null;
         }

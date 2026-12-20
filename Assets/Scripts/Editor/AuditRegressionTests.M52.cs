@@ -55,22 +55,17 @@ namespace FarmBeware.EditorTests
             InventorySlotUI slotUi = slotGo.AddComponent<InventorySlotUI>();
             GameObject textGo = Track(new GameObject("M52_SlotText", typeof(RectTransform), typeof(Text)));
             Text progressText = textGo.GetComponent<Text>();
-            typeof(InventorySlotUI).GetField("progressText", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(slotUi, progressText);
+            slotUi.SetProgressTextForTests(progressText);
 
-            MethodInfo setPercent = typeof(InventorySlotUI).GetMethod("SetProgressPercent", BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo resetPercent = typeof(InventorySlotUI).GetMethod("ResetProgressTextCache", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(setPercent);
-            Assert.IsNotNull(resetPercent);
-
-            setPercent.Invoke(slotUi, new object[] { 42 });
+            slotUi.SetProgressPercent(42);
             Assert.AreEqual("42%", progressText.text);
 
             progressText.text = "STALE";
-            setPercent.Invoke(slotUi, new object[] { 42 });
+            slotUi.SetProgressPercent(42);
             Assert.AreEqual("STALE", progressText.text, "Same percentage must short-circuit without touching UI text.");
 
-            resetPercent.Invoke(slotUi, null);
-            setPercent.Invoke(slotUi, new object[] { 42 });
+            slotUi.ResetProgressTextCache();
+            slotUi.SetProgressPercent(42);
             Assert.AreEqual("42%", progressText.text, "ResetProgressTextCache must allow clean rewrite after hide/clear.");
 
             // 2. BuffTooltipUI duration dirty check & reset
@@ -78,35 +73,30 @@ namespace FarmBeware.EditorTests
             BuffTooltipUI tooltip = tooltipGo.AddComponent<BuffTooltipUI>();
             GameObject durGo = Track(new GameObject("M52_DurText", typeof(RectTransform), typeof(TextMeshProUGUI)));
             TextMeshProUGUI durText = durGo.GetComponent<TextMeshProUGUI>();
-            typeof(BuffTooltipUI).GetField("durationText", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(tooltip, durText);
+            tooltip.SetDurationTextForTests(durText);
 
             BuffEffectData buffData = new BuffEffectData { buffName = "Test", duration = 30f };
             PlayerBuffManager.ActiveBuff activeBuff = new PlayerBuffManager.ActiveBuff(buffData)
             {
                 remainingDuration = 12.4f
             };
-            typeof(BuffTooltipUI).GetField("currentBuff", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(tooltip, activeBuff);
+            tooltip.SetCurrentBuffForTests(activeBuff);
 
-            MethodInfo updateDuration = typeof(BuffTooltipUI).GetMethod("UpdateDurationText", BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo resetDuration = typeof(BuffTooltipUI).GetMethod("ResetDurationCache", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(updateDuration);
-            Assert.IsNotNull(resetDuration);
-
-            updateDuration.Invoke(tooltip, new object[] { false });
+            tooltip.UpdateDurationText(false);
             StringAssert.Contains("13s", durText.text);
 
             durText.text = "STALE";
             activeBuff.remainingDuration = 12.1f; // Still rounds to 13s
-            updateDuration.Invoke(tooltip, new object[] { false });
+            tooltip.UpdateDurationText(false);
             Assert.AreEqual("STALE", durText.text, "Unchanged displayed seconds must skip TMP text rebuild.");
 
             activeBuff.remainingDuration = 11.9f; // Transitions to 12s
-            updateDuration.Invoke(tooltip, new object[] { false });
+            tooltip.UpdateDurationText(false);
             StringAssert.Contains("12s", durText.text);
 
             durText.text = "STALE_AFTER_RESET";
-            resetDuration.Invoke(tooltip, null);
-            updateDuration.Invoke(tooltip, new object[] { false });
+            tooltip.ResetDurationCache();
+            tooltip.UpdateDurationText(false);
             StringAssert.Contains("12s", durText.text);
         }
 

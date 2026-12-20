@@ -15,60 +15,29 @@ namespace FeaturesStoryline.Cutscenes
     [DisallowMultipleComponent]
     public class Night1CutsceneController : CutsceneDirectorBase, ICutsceneService
     {
-        private static Night1CutsceneController _instance;
-        private static int _lastSearchedSceneHandle = -1;
-        public static bool HasInstance
-        {
-            get
-            {
-                if (_instance != null) return true;
-                int activeHandle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
-                if (_lastSearchedSceneHandle != activeHandle)
-                {
-                    _lastSearchedSceneHandle = activeHandle;
-                    _instance = FindFirstObjectByType<Night1CutsceneController>(FindObjectsInactive.Include);
-                }
-                return _instance != null;
-            }
-        }
-        private static bool _isQuitting = false;
+        public static bool HasInstance => SingletonSlot<Night1CutsceneController>.HasInstanceInActiveScene();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
-            _instance = null;
-            _lastSearchedSceneHandle = -1;
-            _isQuitting = false;
+            SingletonSlot<Night1CutsceneController>.Reset();
             _soilParticleMaterial = null;
             _mistParticleMaterial = null;
         }
 
+        internal static void SetInstanceForTests(Night1CutsceneController value) =>
+            SingletonSlot<Night1CutsceneController>.RawInstance = value;
+
+        internal bool IsCutscenePlayingInternal
+        {
+            get => _isCutscenePlaying;
+            set => _isCutscenePlaying = value;
+        }
+
         public static Night1CutsceneController Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<Night1CutsceneController>(FindObjectsInactive.Include);
-                    if (_instance == null && Application.isPlaying && !_isQuitting)
-                    {
-                        var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-                        if (activeScene.isLoaded && activeScene.name != "MainMenuScene")
-                        {
-                            var systems = GameObject.Find("_SYSTEMS");
-                            var go = new GameObject("Night1CutsceneController");
-                            if (systems != null)
-                            {
-                                go.transform.SetParent(systems.transform, false);
-                            }
-                            _instance = go.AddComponent<Night1CutsceneController>();
-                        }
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => SingletonSlot<Night1CutsceneController>.ResolveOrCreateUnderParent("Night1CutsceneController");
+            private set => SingletonSlot<Night1CutsceneController>.RawInstance = value;
         }
 
         [Header("Cinematic Coordinates")]
@@ -123,18 +92,10 @@ namespace FeaturesStoryline.Cutscenes
         protected override void Awake()
         {
             base.Awake();
-            _isQuitting = false;
-            if (_instance != null && _instance != this)
-            {
-                CutsceneCameraAndHudGuard.SafeDestroy(gameObject);
-                return;
-            }
-            _instance = this;
+            if (!SingletonSlot<Night1CutsceneController>.Claim(this)) return;
 
             if (!ServiceLocator.TryResolve<ICutsceneService>(out var existing) || existing == null)
-            {
                 ServiceLocator.Register<ICutsceneService>(this);
-            }
 
             audioSource = CutsceneCameraAndHudGuard.Ensure2DAudioSource(gameObject, audioSource);
         }
@@ -142,11 +103,9 @@ namespace FeaturesStoryline.Cutscenes
         protected override void OnEnable()
         {
             base.OnEnable();
-            _isQuitting = false;
+            SingletonSlot<Night1CutsceneController>.IsQuitting = false;
             if (!ServiceLocator.TryResolve<ICutsceneService>(out var existing) || existing == null)
-            {
                 ServiceLocator.Register<ICutsceneService>(this);
-            }
         }
 
         protected override void OnDisable()
@@ -160,21 +119,14 @@ namespace FeaturesStoryline.Cutscenes
             TeardownCutscene();
         }
 
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
+        private void OnApplicationQuit() => SingletonSlot<Night1CutsceneController>.IsQuitting = true;
 
         private void OnDestroy()
         {
             TeardownCutscene();
             _guard.HandOffActiveCutsceneServiceToOpening(this);
             _guard.ClearCaches();
-
-            if (_instance == this)
-            {
-                _instance = null;
-            }
+            SingletonSlot<Night1CutsceneController>.Release(this);
         }
 
         /// <summary>
@@ -213,7 +165,7 @@ namespace FeaturesStoryline.Cutscenes
             _guard.HandOffActiveCutsceneServiceToOpening(this);
             OnCutsceneEnded?.Invoke();
 
-            if (!_isQuitting)
+            if (!SingletonSlot<Night1CutsceneController>.IsQuitting)
             {
                 Action callback = _onCompleteCallback;
                 _onCompleteCallback = null;
@@ -277,7 +229,7 @@ namespace FeaturesStoryline.Cutscenes
             SetGameplayHUDVisible(false);
             _guard.SuppressDialogueAndModals();
 
-            IPlayerContext player = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
+            IPlayerContext player = _guard.ResolveValidPlayerContext(SingletonSlot<Night1CutsceneController>.IsQuitting, gameObject.scene.isLoaded);
             AcquireCutsceneRuntimeLocks("Night1Cutscene", CutsceneCameraAndHudGuard.ResolvePlayerGameObject(player));
             _guard.State.MarkLockAcquired();
 

@@ -13,7 +13,7 @@ namespace FarmBeware.Core.Runtime
         public static bool IsInitialized => _isInitialized;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _isInitialized = false;
         }

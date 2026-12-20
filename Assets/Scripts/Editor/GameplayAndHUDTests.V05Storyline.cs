@@ -327,11 +327,9 @@ namespace FarmBeware.EditorTests
             var cleanup = new List<Object>();
             var prevCutscene = ServiceLocator.Resolve<ICutsceneService>();
             var prevTimeMgr = DayNightTimeManager.Instance;
-            var openingInstField = typeof(OpeningCutsceneController).GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
-            var nightInstField = typeof(Night1CutsceneController).GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
+            var prevOpening = OpeningCutsceneController.HasInstance ? OpeningCutsceneController.Instance : null;
+            var prevNight = Night1CutsceneController.HasInstance ? Night1CutsceneController.Instance : null;
             var milestoneInstProp = typeof(MilestoneCutsceneDirector).GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
-            var prevOpening = openingInstField?.GetValue(null);
-            var prevNight = nightInstField?.GetValue(null);
             var prevMilestone = milestoneInstProp?.GetValue(null);
 
             try
@@ -339,32 +337,30 @@ namespace FarmBeware.EditorTests
                 ResetTestAuditHarness();
 
                 // 1. Verify skipHoldThreshold normalization to 0.75f overriding stale serialized 1.0f
-                var skipField = typeof(CutsceneDirectorBase).GetField("skipHoldThreshold", BindingFlags.NonPublic | BindingFlags.Instance);
                 var openGo = new GameObject("Test133_Opening");
                 openGo.SetActive(false);
                 cleanup.Add(openGo);
                 var openCtrl = openGo.AddComponent<OpeningCutsceneController>();
-                skipField.SetValue(openCtrl, 1.0f);
+                openCtrl.SkipHoldThresholdInternal = 1.0f;
                 openGo.SetActive(true);
 
                 var nightGo = new GameObject("Test133_Night1");
                 nightGo.SetActive(false);
                 cleanup.Add(nightGo);
                 var nightCtrl = nightGo.AddComponent<Night1CutsceneController>();
-                skipField.SetValue(nightCtrl, 1.25f);
+                nightCtrl.SkipHoldThresholdInternal = 1.25f;
                 nightGo.SetActive(true);
 
                 var mileGo = new GameObject("Test133_Milestone");
                 mileGo.SetActive(false);
                 cleanup.Add(mileGo);
                 var mileCtrl = mileGo.AddComponent<MilestoneCutsceneDirector>();
-                skipField.SetValue(mileCtrl, 1.0f);
+                mileCtrl.SkipHoldThresholdInternal = 1.0f;
                 mileGo.SetActive(true);
 
-                var onEnableMethod = typeof(CutsceneDirectorBase).GetMethod("OnEnable", BindingFlags.NonPublic | BindingFlags.Instance);
-                onEnableMethod?.Invoke(openCtrl, null);
-                onEnableMethod?.Invoke(nightCtrl, null);
-                onEnableMethod?.Invoke(mileCtrl, null);
+                openCtrl.InvokeOnEnableForTests();
+                nightCtrl.InvokeOnEnableForTests();
+                mileCtrl.InvokeOnEnableForTests();
 
                 if (Mathf.Abs(openCtrl.SkipHoldThreshold - 0.75f) > 0.001f ||
                     Mathf.Abs(nightCtrl.SkipHoldThreshold - 0.75f) > 0.001f ||
@@ -497,8 +493,8 @@ namespace FarmBeware.EditorTests
                 {
                     if (cleanup[i] != null) Object.DestroyImmediate(cleanup[i]);
                 }
-                openingInstField?.SetValue(null, prevOpening);
-                nightInstField?.SetValue(null, prevNight);
+                OpeningCutsceneController.SetInstanceForTests(prevOpening);
+                Night1CutsceneController.SetInstanceForTests(prevNight);
                 milestoneInstProp?.SetValue(null, prevMilestone);
                 if (prevTimeMgr != null) DayNightTimeManager.Instance = prevTimeMgr;
                 if (prevCutscene != null) ServiceLocator.Register<ICutsceneService>(prevCutscene);

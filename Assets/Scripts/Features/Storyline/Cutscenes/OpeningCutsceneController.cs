@@ -18,56 +18,24 @@ namespace FeaturesStoryline.Cutscenes
     [RequireComponent(typeof(PlayableDirector))]
     public class OpeningCutsceneController : CutsceneDirectorBase, ICutsceneService
     {
-        private static OpeningCutsceneController _instance;
-        private static int _lastSearchedSceneHandle = -1;
-        private static bool _isQuitting = false;
-
-        public static bool HasInstance
-        {
-            get
-            {
-                if (_instance != null) return true;
-                int activeHandle = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
-                if (_lastSearchedSceneHandle != activeHandle)
-                {
-                    _lastSearchedSceneHandle = activeHandle;
-                    _instance = FindFirstObjectByType<OpeningCutsceneController>(FindObjectsInactive.Include);
-                }
-                return _instance != null;
-            }
-        }
+        public static bool HasInstance => SingletonSlot<OpeningCutsceneController>.HasInstanceInActiveScene();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState() => SingletonSlot<OpeningCutsceneController>.Reset();
+
+        internal static void SetInstanceForTests(OpeningCutsceneController value) =>
+            SingletonSlot<OpeningCutsceneController>.RawInstance = value;
+
+        internal bool IsCutscenePlayingInternal
         {
-            _instance = null;
-            _lastSearchedSceneHandle = -1;
-            _isQuitting = false;
+            get => _isCutscenePlaying;
+            set => _isCutscenePlaying = value;
         }
 
         public static OpeningCutsceneController Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<OpeningCutsceneController>(FindObjectsInactive.Include);
-                    if (_instance == null && Application.isPlaying && !_isQuitting)
-                    {
-                        var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-                        if (activeScene.isLoaded && activeScene.name != "MainMenuScene")
-                        {
-                            var systems = GameObject.Find("_SYSTEMS");
-                            var go = new GameObject("OpeningCutsceneController");
-                            if (systems != null) go.transform.SetParent(systems.transform, false);
-                            _instance = go.AddComponent<OpeningCutsceneController>();
-                        }
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => SingletonSlot<OpeningCutsceneController>.ResolveOrCreateUnderParent("OpeningCutsceneController");
+            private set => SingletonSlot<OpeningCutsceneController>.RawInstance = value;
         }
 
         [Header("Legacy Timeline References (Preserved)")]
@@ -138,9 +106,7 @@ namespace FeaturesStoryline.Cutscenes
         protected override void Awake()
         {
             base.Awake();
-            _isQuitting = false;
-            if (_instance != null && _instance != this) { Destroy(gameObject); return; }
-            _instance = this;
+            if (!SingletonSlot<OpeningCutsceneController>.Claim(this)) return;
             ServiceLocator.Register<ICutsceneService>(this);
 
             if (playableDirector == null) TryGetComponent(out playableDirector);
@@ -151,10 +117,11 @@ namespace FeaturesStoryline.Cutscenes
         protected override void OnEnable()
         {
             base.OnEnable();
-            _isQuitting = false;
-            if (_instance == null || _instance == this)
+            SingletonSlot<OpeningCutsceneController>.IsQuitting = false;
+            var cur = SingletonSlot<OpeningCutsceneController>.RawInstance;
+            if (cur == null || cur == this)
             {
-                _instance = this;
+                SingletonSlot<OpeningCutsceneController>.RawInstance = this;
                 ServiceLocator.Register<ICutsceneService>(this);
             }
         }
@@ -201,27 +168,26 @@ namespace FeaturesStoryline.Cutscenes
             cb?.Invoke();
         }
 
-        private void OnApplicationQuit() => _isQuitting = true;
+        private void OnApplicationQuit() => SingletonSlot<OpeningCutsceneController>.IsQuitting = true;
 
         private void OnDestroy()
         {
             UnwireOverlayCallbacks();
             _guard.CleanupMainCameraAnimator();
-            if (!_isQuitting)
+            bool quitting = SingletonSlot<OpeningCutsceneController>.IsQuitting;
+            if (!quitting)
             {
-                IPlayerContext player = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
+                IPlayerContext player = _guard.ResolveValidPlayerContext(quitting, gameObject.scene.isLoaded);
                 if (player != null) player.RemoveInputLock("OpeningCutscene");
             }
             _stageRef.Clear(); _overlayRef.Clear(); _audioRef.Clear(); _arrivalRef.Clear(); _night1Ref.Clear();
             _guard.ClearCaches();
 
-            if (_instance == this)
+            if (SingletonSlot<OpeningCutsceneController>.RawInstance == this)
             {
                 if (ServiceLocator.TryResolve<ICutsceneService>(out var reg) && ReferenceEquals(reg, this))
-                {
                     ServiceLocator.Unregister<ICutsceneService>();
-                }
-                _instance = null;
+                SingletonSlot<OpeningCutsceneController>.Release(this);
             }
         }
 
@@ -263,7 +229,7 @@ namespace FeaturesStoryline.Cutscenes
                 if (arrival != null && arrival.Phase == TruckArrivalPhase.Inactive)
                 {
                     GameObject pObj = CutsceneCameraAndHudGuard.ResolvePlayerGameObject(
-                        _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded));
+                        _guard.ResolveValidPlayerContext(SingletonSlot<OpeningCutsceneController>.IsQuitting, gameObject.scene.isLoaded));
                     arrival.BeginArrival(stage, overlay, targetCanvas, pObj,
                         vehicleRoadStartPosition, vehicleGateStopPosition, vehicleRoadRotationEuler);
                     holdingForDriveIn = arrival.IsHoldingBeat7;
@@ -361,7 +327,7 @@ namespace FeaturesStoryline.Cutscenes
             OnCutsceneStarted?.Invoke();
             SetGameplayHUDVisible(false);
 
-            IPlayerContext playerCtx = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
+            IPlayerContext playerCtx = _guard.ResolveValidPlayerContext(SingletonSlot<OpeningCutsceneController>.IsQuitting, gameObject.scene.isLoaded);
             GameObject playerObj = CutsceneCameraAndHudGuard.ResolvePlayerGameObject(playerCtx);
             NightDriveTreadmillStage.PurgePlayerDay0Inventory(playerObj);
 
@@ -461,7 +427,7 @@ namespace FeaturesStoryline.Cutscenes
             {
                 NightDriveTreadmillStage.ParkTruckAndDismount(vehicleGateStopPosition, vehicleRoadRotationEuler);
                 RepositionPlayerAtGate();
-                IPlayerContext playerCtx = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
+                IPlayerContext playerCtx = _guard.ResolveValidPlayerContext(SingletonSlot<OpeningCutsceneController>.IsQuitting, gameObject.scene.isLoaded);
                 NightDriveTreadmillStage.PurgePlayerDay0Inventory(CutsceneCameraAndHudGuard.ResolvePlayerGameObject(playerCtx));
             }
         }
@@ -559,7 +525,7 @@ namespace FeaturesStoryline.Cutscenes
 
         private void RepositionPlayerAtGate()
         {
-            IPlayerContext player = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
+            IPlayerContext player = _guard.ResolveValidPlayerContext(SingletonSlot<OpeningCutsceneController>.IsQuitting, gameObject.scene.isLoaded);
             if (player != null) { player.Teleport(gateArrivalPosition, Quaternion.Euler(gateArrivalRotationEuler)); return; }
 
             GameObject playerObj = CutsceneCameraAndHudGuard.FindPlayerObject();

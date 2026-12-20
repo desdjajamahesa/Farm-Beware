@@ -14,7 +14,7 @@ namespace FarmBeware.Core.Runtime
         private static bool _isApplicationQuitting = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             _isApplicationQuitting = false;
             _instance = null;
