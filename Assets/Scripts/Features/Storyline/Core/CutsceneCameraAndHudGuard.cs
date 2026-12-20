@@ -769,9 +769,10 @@ namespace FeaturesStoryline.Core
                 return;
             }
 
-            if (DayTransitionUI.HasInstance && DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
+            DayTransitionUI dayTransition = UnityEngine.Object.FindFirstObjectByType<DayTransitionUI>(FindObjectsInactive.Include);
+            if (dayTransition != null && dayTransition.IsPlayingTransition)
             {
-                DayTransitionUI.Instance.CancelTransition();
+                dayTransition.CancelTransition();
             }
 
             _hiddenHudPanels.Clear();

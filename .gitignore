@@ -88,6 +88,10 @@ crashlytics-build.properties
 /[Aa]ssets/_Recovery/
 /[Aa]ssets/_Recovery.meta
 
+# Temporary Unity Test Runner init scenes
+/[Aa]ssets/InitTestScene*.unity
+/[Aa]ssets/InitTestScene*.unity.meta
+
 # Scratch and temporary tools
 /scratch/
 update_*.py

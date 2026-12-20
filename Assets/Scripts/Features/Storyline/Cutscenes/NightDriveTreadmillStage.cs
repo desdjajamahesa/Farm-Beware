@@ -1087,7 +1087,7 @@ namespace FeaturesStoryline.Cutscenes
                 _dayNightLighting.SetCutsceneAtmosphereOverride(true);
             }
 
-            _atmosphereDirector = Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance;
+            _atmosphereDirector = FindFirstObjectByType<Features.Time.Atmosphere.LightingAndAtmosphereDirector>(FindObjectsInactive.Exclude);
             if (_atmosphereDirector != null)
             {
                 _atmosphereDirector.SetCutsceneAtmosphereOverride(true);

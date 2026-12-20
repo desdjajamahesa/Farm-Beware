@@ -526,9 +526,9 @@ namespace FeaturesTime
 
             // 1. Dismiss all active UI modals (Shop, Cooking, Inventory, etc.) and clear any lingering pause locks.
             var modalStack = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IModalStackService>();
-            if (modalStack == null && FarmBeware.Core.Runtime.ModalStackManager.HasInstance)
+            if (modalStack == null)
             {
-                modalStack = FarmBeware.Core.Runtime.ModalStackManager.Instance;
+                modalStack = FindFirstObjectByType<FarmBeware.Core.Runtime.ModalStackManager>(FindObjectsInactive.Include);
             }
             if (modalStack != null && modalStack.HasActiveModal)
             {

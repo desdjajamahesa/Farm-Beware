@@ -167,7 +167,17 @@ namespace FeaturesTime.Atmosphere
                 crossfadeCoroutine = null;
             }
 
-            bool isNight = TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night;
+            var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
+            bool isNight;
+            if (timeService != null)
+            {
+                isNight = timeService.IsNight;
+            }
+            else
+            {
+                var legacyTime = FindFirstObjectByType<TimeManager>(FindObjectsInactive.Include);
+                isNight = legacyTime != null && legacyTime.currentPhase == TimeManager.DayPhase.Night;
+            }
             float targetDay = (isNight || daySource == null || daySource.clip == null) ? 0f : maxVolume;
             float targetNight = (!isNight || nightSource == null || nightSource.clip == null) ? 0f : maxVolume;
 

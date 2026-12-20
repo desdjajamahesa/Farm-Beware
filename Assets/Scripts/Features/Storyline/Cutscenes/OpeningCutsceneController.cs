@@ -96,6 +96,14 @@ namespace FeaturesStoryline.Cutscenes
         private CachedServiceRef<OpeningVignetteOverlayUI> _overlayRef;
         private CachedServiceRef<NightDriveAudioController> _audioRef;
         private CachedServiceRef<OpeningTruckArrivalSequence> _arrivalRef;
+        private CachedServiceRef<Night1CutsceneController> _night1Ref;
+
+        private Night1CutsceneController ResolveNight1Controller(bool allowSceneSearch)
+        {
+            Night1CutsceneController r = _night1Ref.Resolve();
+            if (r != null || (!allowSceneSearch && !Night1CutsceneController.HasInstance)) return r;
+            return _night1Ref.ResolveOrFallback(() => FindFirstObjectByType<Night1CutsceneController>(FindObjectsInactive.Include));
+        }
 
         private float _skipHoldTimer = 0f;
         private bool _isCutscenePlaying = false;
@@ -115,7 +123,8 @@ namespace FeaturesStoryline.Cutscenes
             get
             {
                 if (_isCutscenePlaying) return true;
-                if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsNight1CutscenePlaying) return true;
+                Night1CutsceneController night1 = ResolveNight1Controller(allowSceneSearch: false);
+                if (night1 != null && night1.IsNight1CutscenePlaying) return true;
                 return CutsceneCameraAndHudGuard.IsMilestoneCutscenePlaying();
             }
         }
@@ -158,10 +167,7 @@ namespace FeaturesStoryline.Cutscenes
             if (audioCtrl != null) audioCtrl.StopImmediate(restoreDayNightAmbience: true);
             OpeningTruckArrivalSequence arrival = _arrivalRef.Resolve();
             if (arrival != null && arrival.IsActive) arrival.TeardownArrival();
-            _stageRef.Clear();
-            _overlayRef.Clear();
-            _audioRef.Clear();
-            _arrivalRef.Clear();
+            _stageRef.Clear(); _overlayRef.Clear(); _audioRef.Clear(); _arrivalRef.Clear(); _night1Ref.Clear();
             _guard.ClearCaches();
         }
 
@@ -206,10 +212,7 @@ namespace FeaturesStoryline.Cutscenes
                 IPlayerContext player = _guard.ResolveValidPlayerContext(_isQuitting, gameObject.scene.isLoaded);
                 if (player != null) player.RemoveInputLock("OpeningCutscene");
             }
-            _stageRef.Clear();
-            _overlayRef.Clear();
-            _audioRef.Clear();
-            _arrivalRef.Clear();
+            _stageRef.Clear(); _overlayRef.Clear(); _audioRef.Clear(); _arrivalRef.Clear(); _night1Ref.Clear();
             _guard.ClearCaches();
 
             if (_instance == this)
@@ -324,7 +327,8 @@ namespace FeaturesStoryline.Cutscenes
 
         public void PlayNight1Cutscene(Action onComplete = null)
         {
-            if (Night1CutsceneController.Instance != null) Night1CutsceneController.Instance.PlayNight1Cutscene(onComplete);
+            Night1CutsceneController night1 = ResolveNight1Controller(allowSceneSearch: true);
+            if (night1 != null) night1.PlayNight1Cutscene(onComplete);
             else onComplete?.Invoke();
         }
 
@@ -391,10 +395,9 @@ namespace FeaturesStoryline.Cutscenes
             UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
             if (!_isCutscenePlaying)
             {
-                if (Night1CutsceneController.HasInstance && Night1CutsceneController.Instance.IsNight1CutscenePlaying)
-                    Night1CutsceneController.Instance.SkipCurrentCutscene();
-                else
-                    CutsceneCameraAndHudGuard.TrySkipMilestoneCutscene();
+                Night1CutsceneController night1 = ResolveNight1Controller(false);
+                if (night1 != null && night1.IsNight1CutscenePlaying) night1.SkipCurrentCutscene();
+                else CutsceneCameraAndHudGuard.TrySkipMilestoneCutscene();
                 return;
             }
 

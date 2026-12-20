@@ -6,6 +6,9 @@
 - **Engine & Pipeline:** Unity 6000.3.20f1 (Unity 6), Universal Render Pipeline (URP Deferred+), Input System 1.19.0, AI Navigation 2.0.13, Cinemachine 3.1.7, uGUI 2.0.0.
 - **Language Standard:** C# (.NET / Roslyn), CSharp 9.0+, Unity MCP integration (`com.coplaydev.unity-mcp`).
 - **Language Mandate:** 100% English across all code identifiers, comments, logs, Inspector attributes (`Header`, `Tooltip`), and user-facing UI text.
+- **Domain Glossary & Navigation Pointers:**
+  - Read [GLOSSARY.md](GLOSSARY.md) for canonical domain terms and synonym mappings.
+  - Whenever editing `EnemyArchetypeCatalog.cs`, also inspect and keep in sync `Assets/Data/Enemies/EnemyData_*.asset` and fallback fields in `Assets/Resources/Enemies/*.prefab` (enforced by `AuditRegressionTests.EnemySpecSync.cs`).
 
 ---
 
@@ -69,13 +72,10 @@
      1. **Compilation Validation:**
         - Check Unity Console via `read_console(count: 20)` for 0 compilation errors and 0 warnings.
         - Verify compilation state via `mcpforunity://editor/state` (`compilation.is_compiling == false` and `advice.ready_for_tools == true`).
-        - Optional terminal check: `dotnet build Assembly-CSharp.csproj --no-incremental`
+        - Terminal check (only if Unity has generated `.csproj` files in the repo root): `dotnet build Assembly-CSharp.csproj --no-incremental`; otherwise rely on Unity Console + Test Runner.
      2. **Automated Test Suite:**
-        - Execute project test suite via Unity MCP:
-          `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
-        - Or run tests via `run_tests` MCP tool:
-          - `EditMode` (`FarmBeware.Editor.Tests`): `175/175` Passed (`67` `GameplayAndHUDNUnitSuite` + `31` `RC01..RC13` + `77` `M01..M53`).
-          - `PlayMode` (`FarmBeware.PlayMode.Tests`): `58/58` Passed (`0` failures, `0` skipped, including real-scene `MainScene.unity` smoke gate).
+        - Run `EditMode` (`FarmBeware.Editor.Tests`) and relevant `PlayMode` (`FarmBeware.PlayMode.Tests`) suites via Unity MCP `run_tests` and verify `0` failures, `0` skipped.
+        - Always revert `ProjectSettings/EditorSettings.asset` after PlayMode test runs.
      3. **Autonomous Auto-Healing:**
         - If any compilation error or test failure occurs, autonomously diagnose and resolve it immediately before concluding the turn.
 
