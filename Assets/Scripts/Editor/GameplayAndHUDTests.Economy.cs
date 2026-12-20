@@ -646,19 +646,19 @@ namespace FarmBeware.EditorTests
         {
             var expectedRecipes = new (string path, float expectedSeconds, string expectedLabel)[]
             {
-                ("Assets/Data/Recipes/Cooking/Recipe_SteamedSweetPotatoCup.asset", 45f, "45s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_HeartyTaroBroth.asset", 75f, "1m 15s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_GoldenElixirSoup.asset", 120f, "2m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_GreenhollowBerserkerPlatter.asset", 300f, "5m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroChip.asset", 60f, "1m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_RoastedSweetPotato.asset", 60f, "1m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_CornPorridge.asset", 60f, "1m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroDumpling.asset", 80f, "1m 20s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset", 120f, "2m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoPorridge.asset", 120f, "2m"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroCoconutStew.asset", 200f, "3m 20s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset", 200f, "3m 20s"),
-                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoFeast.asset", 280f, "4m 40s")
+                ("Assets/Data/Recipes/Cooking/Recipe_SteamedSweetPotatoCup.asset", 20f, "20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_HeartyTaroBroth.asset", 20f, "20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_GoldenElixirSoup.asset", 20f, "20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_GreenhollowBerserkerPlatter.asset", 45f, "45s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroChip.asset", 30f, "30s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_RoastedSweetPotato.asset", 30f, "30s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_CornPorridge.asset", 30f, "30s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroDumpling.asset", 20f, "20s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset", 45f, "45s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoPorridge.asset", 30f, "30s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroCoconutStew.asset", 45f, "45s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_TaroCornStew.asset", 45f, "45s"),
+                ("Assets/Data/Recipes/Cooking/Recipe_SweetPotatoFeast.asset", 45f, "45s")
             };
 
             var loadedPaths = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
@@ -757,11 +757,11 @@ namespace FarmBeware.EditorTests
                 }
             }
 
-            // Verify Recipe_PurpleYamCake waterRequired == 15 and all FoodItemData assets have positive buy/sell prices
+            // Verify Recipe_PurpleYamCake waterRequired == 10 (per Food buff CSV / BUG 015) and all FoodItemData assets have positive buy/sell prices
             var purpleCake = AssetDatabase.LoadAssetAtPath<KitchenRecipe>("Assets/Data/Recipes/Cooking/Recipe_PurpleYamCake.asset");
-            if (purpleCake == null || !Mathf.Approximately(purpleCake.WaterLitersRequired, 15f))
+            if (purpleCake == null || !Mathf.Approximately(purpleCake.WaterLitersRequired, 10f))
             {
-                Debug.LogError($"[Test 123] Recipe_PurpleYamCake waterRequired mismatch: got {purpleCake?.WaterLitersRequired}, expected 15!");
+                Debug.LogError($"[Test 123] Recipe_PurpleYamCake waterRequired mismatch: got {purpleCake?.WaterLitersRequired}, expected 10!");
                 return false;
             }
 

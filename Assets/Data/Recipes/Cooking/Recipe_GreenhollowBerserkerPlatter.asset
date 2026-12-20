@@ -26,5 +26,5 @@ MonoBehaviour:
     for 150s.'
   output: {fileID: 11400000, guid: 89e64cb80ba998d4db79bd4251da7841, type: 2}
   outputCount: 1
-  processTime: 300
+  processTime: 45
   waterRequired: 15

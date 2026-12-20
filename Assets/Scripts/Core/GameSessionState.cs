@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace FarmBeware.Core.Runtime
 {
     /// <summary>
@@ -7,5 +9,11 @@ namespace FarmBeware.Core.Runtime
     public static class GameSessionState
     {
         public static bool IsPendingNewGameIntroCutscene { get; set; } = false;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            IsPendingNewGameIntroCutscene = false;
+        }
     }
 }

@@ -225,6 +225,13 @@ public class KitchenStove : MonoBehaviour, IInteractable
     public event Action<float, float> OnCookingProgress;         // (progress01, remainingSeconds)
     public event Action<KitchenRecipe> OnCookingCompleted;       // (recipe)
     public static event Action<KitchenRecipe> OnAnyCookingCompleted; // Static decoupled event for quest/narrative systems
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        OnAnyCookingCompleted = null;
+        _instance = null;
+    }
     public event Action<KitchenRecipe> OnCookingCancelled;       // (recipe)
     public event Action<ItemData, int> OnCookedOutputChanged;    // (item, count)
     public event Action<ItemData, int> OnPendingOutputChanged;   // (item, count)

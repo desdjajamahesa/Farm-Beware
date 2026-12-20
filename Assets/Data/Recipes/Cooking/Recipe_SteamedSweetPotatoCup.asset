@@ -23,5 +23,5 @@ MonoBehaviour:
   description: Instant Recovery (+10% Max HP). Preserves active battle buff.
   output: {fileID: 11400000, guid: 6da46099192678e40b1998d0d71bd260, type: 2}
   outputCount: 2
-  processTime: 45
+  processTime: 20
   waterRequired: 10

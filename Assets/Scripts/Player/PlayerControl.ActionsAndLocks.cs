@@ -466,10 +466,33 @@ public partial class PlayerControl
         }
 
         float elapsed = 0f;
+        int obstacleMask = NonAllocPhysics.GetDefaultObstacleLayerMask();
+        Vector3 castOffset = Vector3.up * 0.65f;
+        float castRadius = 0.32f;
+        float castDistance = 0.55f;
+
         while (elapsed < dodgeDuration)
         {
-            elapsed += Time.deltaTime;
+            float stepDt = Time.deltaTime;
+            elapsed += stepDt;
             dodgeElapsed = elapsed;
+
+            // Continuous obstacle check (BUG 031): stop slide velocity & exit Sliding early on wall/obstacle hit.
+            Vector3 castOrigin = transform.position + castOffset;
+            float probeDist = Mathf.Max(castDistance, dodgeSpeed * stepDt + 0.15f);
+            if (Physics.SphereCast(castOrigin, castRadius, rollDir, out RaycastHit hit, probeDist, obstacleMask, QueryTriggerInteraction.Ignore)
+                && hit.collider != null
+                && !hit.collider.transform.IsChildOf(transform)
+                && hit.collider.gameObject != gameObject
+                && Mathf.Abs(hit.normal.y) < 0.6f)
+            {
+                if (rb != null)
+                {
+                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                }
+                break;
+            }
+
             yield return null;
         }
 
@@ -808,6 +831,44 @@ public partial class PlayerControl
     public bool HasInputLock(string source) => _inputLockModel.HasLock(source);
 
     public bool HasLockOtherThan(string excludedSource) => _inputLockModel.HasLockOtherThan(excludedSource);
+
+    /// <summary>
+    /// Cancels any in-progress dodge roll, lunge, buffered combat input, or attack animation
+    /// and resets movement velocity without altering external named input locks.
+    /// Used during forced transitions such as 18:00 Auto-Sleep.
+    /// </summary>
+    public void CancelDodgeAndCombatForTransition()
+    {
+        _lungeTimer = 0f;
+        _combatInputBuffer.Clear();
+        StopMovement();
+        CancelActiveCombatAction();
+
+        if (dodgeCoroutine != null)
+        {
+            StopCoroutine(dodgeCoroutine);
+            dodgeCoroutine = null;
+        }
+
+        dodgeElapsed = 0f;
+        isDodging = false;
+
+        if (rb != null)
+        {
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+        }
+
+        CheckGrounded();
+        if (animator != null && !animator.GetBool("Driving"))
+        {
+            animator.SetBool("Grounded", isGrounded);
+            animator.SetFloat("Vel", 0f);
+            animator.SetBool("Idle", true);
+            animator.SetBool("Sprinting", false);
+            animator.SetBool("Sliding", false);
+            animator.SetBool("IsAttacking", false);
+        }
+    }
 
     private void ApplyLockState(bool locked)
     {

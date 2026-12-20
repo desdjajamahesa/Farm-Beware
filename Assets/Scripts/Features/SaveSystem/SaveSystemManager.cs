@@ -396,8 +396,7 @@ namespace FeaturesSaveSystem
                         bool changed = false;
                         for (int i = cachedManifest.slots.Count - 1; i >= 0; i--)
                         {
-                            string fPath = Path.Combine(SavesDirectory, cachedManifest.slots[i].fileName);
-                            if (!File.Exists(fPath))
+                            if (!TryResolveSafeSavePath(cachedManifest.slots[i].fileName, out string fPath) || !File.Exists(fPath))
                             {
                                 cachedManifest.slots.RemoveAt(i);
                                 changed = true;
@@ -485,7 +484,7 @@ namespace FeaturesSaveSystem
             if (!string.IsNullOrEmpty(cachedManifest.lastPlayedSaveId))
             {
                 var meta = GetMetadataById(cachedManifest.lastPlayedSaveId);
-                if (meta != null && File.Exists(Path.Combine(SavesDirectory, meta.fileName)))
+                if (meta != null && TryResolveSafeSavePath(meta.fileName, out string lastFilePath) && File.Exists(lastFilePath))
                     return cachedManifest.lastPlayedSaveId;
             }
 
@@ -518,14 +517,15 @@ namespace FeaturesSaveSystem
 
             if (meta == null)
             {
-                // Try disk recovery if file exists directly
-                string candidate = Path.Combine(SavesDirectory, saveId.EndsWith(".json") ? saveId : $"{saveId}.json");
-                if (File.Exists(candidate))
+                // Try disk recovery if file exists directly inside SavesDirectory
+                string rawCandidate = saveId.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? saveId : $"{saveId}.json";
+                if (TryResolveSafeSavePath(rawCandidate, out string candidate) && File.Exists(candidate))
                 {
                     RebuildManifestFromDisk();
+                    string safeFileName = Path.GetFileName(candidate);
                     meta = cachedManifest.slots.Find(s =>
                         s.saveId == saveId ||
-                        (!string.IsNullOrEmpty(s.fileName) && s.fileName.Equals(Path.GetFileName(candidate), StringComparison.OrdinalIgnoreCase))
+                        (!string.IsNullOrEmpty(s.fileName) && s.fileName.Equals(safeFileName, StringComparison.OrdinalIgnoreCase))
                     );
                 }
             }
@@ -535,20 +535,149 @@ namespace FeaturesSaveSystem
 
         #endregion
 
-        #region Atomic File Operations
+        #region Path Safety & Atomic File Operations
 
         /// <summary>
-        /// Writes data safely using a temporary file to avoid corrupting saves if interrupted.
+        /// Validates and resolves a save file name strictly inside <see cref="SavesDirectory"/>,
+        /// blocking path traversal segments, directory separators, rooted paths, and illegal characters.
+        /// </summary>
+        internal static bool TryResolveSafeSavePath(string fileNameOrId, out string fullPath)
+        {
+            fullPath = null;
+            if (string.IsNullOrWhiteSpace(fileNameOrId))
+            {
+                return false;
+            }
+
+            string trimmed = fileNameOrId.Trim();
+            if (trimmed.Contains("..") ||
+                trimmed.IndexOf(Path.DirectorySeparatorChar) >= 0 ||
+                trimmed.IndexOf(Path.AltDirectorySeparatorChar) >= 0 ||
+                Path.IsPathRooted(trimmed) ||
+                trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return false;
+            }
+
+            string fileNameOnly = Path.GetFileName(trimmed);
+            if (!string.Equals(fileNameOnly, trimmed, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            try
+            {
+                string rootFull = Path.GetFullPath(SavesDirectory);
+                if (!rootFull.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                {
+                    rootFull += Path.DirectorySeparatorChar;
+                }
+
+                string combinedFull = Path.GetFullPath(Path.Combine(rootFull, fileNameOnly));
+                if (!combinedFull.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                fullPath = combinedFull;
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Writes data safely using a temporary file and atomic <see cref="File.Replace"/> with a `.bak` rollback file.
         /// </summary>
         private static void WriteAtomicFile(string targetPath, string content)
         {
             string tempPath = targetPath + ".tmp";
+            string backupPath = targetPath + ".bak";
             File.WriteAllText(tempPath, content);
             if (File.Exists(targetPath))
             {
-                File.Delete(targetPath);
+                File.Replace(tempPath, targetPath, backupPath, ignoreMetadataErrors: true);
             }
-            File.Move(tempPath, targetPath);
+            else
+            {
+                File.Move(tempPath, targetPath);
+            }
+        }
+
+        private static GameSaveData TryReadValidSaveFile(string path, out string json)
+        {
+            json = null;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                json = File.ReadAllText(path);
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    return null;
+                }
+
+                return JsonUtility.FromJson<GameSaveData>(json);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveSystemManager] Failed to parse save candidate '{path}': {ex.Message}");
+                return null;
+            }
+        }
+
+        private static GameSaveData LoadWithFallbackRecovery(string filePath, out string recoveredSourcePath)
+        {
+            recoveredSourcePath = null;
+
+            // 1. Primary save file
+            var primary = TryReadValidSaveFile(filePath, out _);
+            if (primary != null)
+            {
+                recoveredSourcePath = filePath;
+                return primary;
+            }
+
+            // 2. Fallback order: .tmp then .bak
+            string[] fallbacks = { filePath + ".tmp", filePath + ".bak" };
+            for (int i = 0; i < fallbacks.Length; i++)
+            {
+                string fbPath = fallbacks[i];
+                var recovered = TryReadValidSaveFile(fbPath, out string fbJson);
+                if (recovered != null)
+                {
+                    try
+                    {
+                        WriteAtomicFile(filePath, fbJson);
+                        Debug.LogWarning($"[SaveSystemManager] Recovered corrupted/missing save '{filePath}' from '{fbPath}'.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[SaveSystemManager] Loaded backup '{fbPath}' but failed to rewrite primary '{filePath}': {ex.Message}");
+                    }
+                    recoveredSourcePath = fbPath;
+                    return recovered;
+                }
+            }
+
+            return null;
+        }
+
+        private static void DeleteSidecarFiles(string filePath)
+        {
+            string[] sidecars = { filePath + ".tmp", filePath + ".bak" };
+            for (int i = 0; i < sidecars.Length; i++)
+            {
+                if (File.Exists(sidecars[i]))
+                {
+                    File.Delete(sidecars[i]);
+                }
+            }
         }
 
         #endregion
@@ -587,7 +716,11 @@ namespace FeaturesSaveSystem
             string safeDisplayName = SanitizeSaveName(customName);
             string saveId = "save_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             string fileName = $"{saveId}.json";
-            string filePath = Path.Combine(SavesDirectory, fileName);
+            if (!TryResolveSafeSavePath(fileName, out string filePath))
+            {
+                statusMessage = "Invalid save file path.";
+                return false;
+            }
 
             try
             {
@@ -654,7 +787,11 @@ namespace FeaturesSaveSystem
                 return false;
             }
 
-            string filePath = Path.Combine(SavesDirectory, existingMeta.fileName);
+            if (!TryResolveSafeSavePath(existingMeta.fileName, out string filePath))
+            {
+                statusMessage = "Invalid save file path.";
+                return false;
+            }
 
             try
             {
@@ -725,9 +862,11 @@ namespace FeaturesSaveSystem
             var meta = GetMetadataById(saveId);
             if (meta == null)
             {
-                // Try finding save file directly on disk
-                string directFile = Path.Combine(SavesDirectory, saveId.EndsWith(".json") ? saveId : $"{saveId}.json");
-                if (File.Exists(directFile))
+                // Try finding save file directly inside SavesDirectory
+                string rawDirect = !string.IsNullOrEmpty(saveId) && saveId.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                    ? saveId
+                    : $"{saveId}.json";
+                if (TryResolveSafeSavePath(rawDirect, out string directFile) && File.Exists(directFile))
                 {
                     RebuildManifestFromDisk();
                     meta = GetMetadataById(saveId);
@@ -741,42 +880,27 @@ namespace FeaturesSaveSystem
                 return false;
             }
 
-            string filePath = Path.Combine(SavesDirectory, meta.fileName);
-            if (!File.Exists(filePath))
+            if (!TryResolveSafeSavePath(meta.fileName, out string filePath))
             {
-                string tmpPath = filePath + ".tmp";
-                if (File.Exists(tmpPath))
-                {
-                    try
-                    {
-                        File.Move(tmpPath, filePath);
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.LogWarning($"[SaveSystemManager] Failed to recover temporary save '{tmpPath}': {ex.Message}");
-                    }
-                }
-            }
-
-            if (!File.Exists(filePath))
-            {
-                statusMessage = "Save file is missing on disk!";
-                ShowNotification("[Error] Save file missing on disk!", new Color(1f, 0.35f, 0.35f));
-                // Clean manifest
-                cachedManifest.slots.Remove(meta);
-                SaveManifestToDisk();
-                OnSaveListChanged?.Invoke();
+                statusMessage = "Invalid save file path!";
+                ShowNotification("[Error] Invalid Save Path!", new Color(1f, 0.35f, 0.35f));
                 return false;
             }
 
             try
             {
-                string json = File.ReadAllText(filePath);
-                var data = JsonUtility.FromJson<GameSaveData>(json);
+                var data = LoadWithFallbackRecovery(filePath, out string loadedSource);
                 if (data == null)
                 {
-                    statusMessage = "Save data is corrupted.";
-                    ShowNotification("[Error] Corrupt Save Data!", new Color(1f, 0.35f, 0.35f));
+                    bool primaryExists = File.Exists(filePath);
+                    statusMessage = primaryExists ? "Save data is corrupted." : "Save file is missing on disk!";
+                    ShowNotification(primaryExists ? "[Error] Corrupt Save Data!" : "[Error] Save file missing on disk!", new Color(1f, 0.35f, 0.35f));
+                    if (!primaryExists && !File.Exists(filePath + ".tmp") && !File.Exists(filePath + ".bak"))
+                    {
+                        cachedManifest.slots.Remove(meta);
+                        SaveManifestToDisk();
+                        OnSaveListChanged?.Invoke();
+                    }
                     return false;
                 }
 
@@ -789,7 +913,7 @@ namespace FeaturesSaveSystem
                 SaveManifestToDisk();
 
                 statusMessage = $"Loaded '{meta.displayName}'!";
-                Debug.Log($"[SaveSystemManager] Game loaded from {filePath}");
+                Debug.Log($"[SaveSystemManager] Game loaded from {loadedSource}");
 
                 ShowNotification($"[Loaded] '{meta.displayName}' (Day {data.currentDay})", new Color(0.35f, 0.85f, 1f));
                 CaptureSessionCheckpoint();
@@ -806,7 +930,7 @@ namespace FeaturesSaveSystem
         }
 
         /// <summary>
-        /// Deletes a save slot and its file from disk.
+        /// Deletes a save slot and its file from disk (including `.tmp` and `.bak` sidecar files).
         /// </summary>
         public bool DeleteSave(string saveId, out string statusMessage)
         {
@@ -817,13 +941,19 @@ namespace FeaturesSaveSystem
                 return false;
             }
 
-            string filePath = Path.Combine(SavesDirectory, meta.fileName);
+            if (!TryResolveSafeSavePath(meta.fileName, out string filePath))
+            {
+                statusMessage = "Invalid save file path.";
+                return false;
+            }
+
             try
             {
                 if (File.Exists(filePath))
                 {
                     File.Delete(filePath);
                 }
+                DeleteSidecarFiles(filePath);
 
                 cachedManifest.slots.Remove(meta);
                 if (cachedManifest.lastPlayedSaveId == saveId)

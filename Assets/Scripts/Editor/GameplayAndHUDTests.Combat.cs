@@ -749,12 +749,33 @@ namespace FarmBeware.EditorTests
                     return false;
                 }
 
-                // With no weapon equipped in armorState, fallback weapon (Root Cleaver / DummySword) must be returned
-                var activeCombatWeapon = equip.CurrentEquippedItem;
-                if (activeCombatWeapon == null || !(activeCombatWeapon is ToolItemData tool && tool.isWeapon))
+                // Explicit hotbar selection of Hoe/Waterer at night must stay non-weapon and block attacks (BUG 027 / BUG 035).
+                if (equip.CurrentEquippedItem != hoeItem || equip.CanPerformAttackWithCurrentItem())
                 {
-                    Debug.LogError($"[Test 86] Combat weapon was not auto-equipped at night! Got: {activeCombatWeapon?.itemName ?? "null"}");
+                    Debug.LogError($"[Test 86] Farming tool Hoe must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
                     return false;
+                }
+
+                inv.SelectHotbarSlot(1); // Select Waterer
+                if (equip.CurrentEquippedItem != watererItem || equip.CanPerformAttackWithCurrentItem())
+                {
+                    Debug.LogError($"[Test 86] Farming tool Waterer must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
+                    return false;
+                }
+
+                // Restore slot 0 for subsequent hotbar trigger checks, and verify empty slot with no weapon does not fake a farming tool weapon.
+                inv.SelectHotbarSlot(0);
+                if (dummySword != null)
+                {
+                    armorState.EquipItem(EquipmentSlotType.MainWeapon, dummySword, out _);
+                    inv.SelectHotbarSlot(3); // Empty slot -> resolves equipped MainWeapon
+                    var activeCombatWeapon = equip.CurrentEquippedItem;
+                    if (activeCombatWeapon != dummySword)
+                    {
+                        Debug.LogError($"[Test 86] Equipped combat weapon was not returned on empty hotbar slot at night! Got: {activeCombatWeapon?.itemName ?? "null"}");
+                        return false;
+                    }
+                    armorState.UnequipItem(EquipmentSlotType.MainWeapon, out _);
                 }
 
                 // 3. Hotbar Rules at Night (MVP Guideline)

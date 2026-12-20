@@ -18,6 +18,7 @@ namespace FeaturesTime
     public class DayNightTimeManager : MonoBehaviour, IDayNightTimeService, FarmBeware.Core.Runtime.ITimeService, FarmBeware.Core.Runtime.IDuskStateProvider
     {
         public static event Action<int> OnAnyDayTransitioned;
+        public static event Action OnAnyAutoSleepTriggered;
         #region Singleton (Awake-Safe Pattern §1.1)
 
         private static DayNightTimeManager _instance;
@@ -29,6 +30,7 @@ namespace FeaturesTime
         {
             _instance = null;
             _isApplicationQuitting = false;
+            OnAnyAutoSleepTriggered = null;
         }
 
         public static DayNightTimeManager Instance
@@ -519,9 +521,24 @@ namespace FeaturesTime
 
             currentSpeedMultiplier = 1.0f;
             autoSleepTriggered = true;
-            OnAutoSleepTriggered?.Invoke();
 
             Debug.Log("[DayNightTimeManager] 🌙 Auto-Sleep triggered at 18:00! Night begins.");
+
+            // 1. Dismiss all active UI modals (Shop, Cooking, Inventory, etc.) and clear any lingering pause locks.
+            var modalStack = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IModalStackService>();
+            if (modalStack == null && FarmBeware.Core.Runtime.ModalStackManager.HasInstance)
+            {
+                modalStack = FarmBeware.Core.Runtime.ModalStackManager.Instance;
+            }
+            if (modalStack != null && modalStack.HasActiveModal)
+            {
+                modalStack.CloseAll();
+            }
+            FarmBeware.Core.Runtime.UIModalHelper.ClearAllPauseLocks();
+
+            // 2. Notify decoupled subscribers (e.g., PlayerControl cancels active dodge/combat actions) before teleporting.
+            OnAutoSleepTriggered?.Invoke();
+            OnAnyAutoSleepTriggered?.Invoke();
 
             // Floating text alert
             var floatingText = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>();
@@ -534,17 +551,10 @@ namespace FeaturesTime
                     new Color(1f, 0.45f, 0.45f));
             }
 
-            // Dismiss active modal if any
-            var modalStack = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IModalStackService>();
-            if (modalStack != null && modalStack.HasActiveModal)
-            {
-                modalStack.CloseAll();
-            }
-
-            // Teleport player safely into the farmhouse kitchen per MVP design
+            // 3. Teleport player safely into the farmhouse kitchen per MVP design
             TeleportPlayerToKitchen();
 
-            // Transition to night phase
+            // 4. Transition to night phase
             if (TimeManager.Instance != null)
             {
                 TimeManager.Instance.StartNightPhase();

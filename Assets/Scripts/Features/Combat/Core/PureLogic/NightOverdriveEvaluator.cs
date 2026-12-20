@@ -28,18 +28,12 @@ namespace FeaturesCombat.Core.PureLogic
 
         /// <summary>
         /// Evaluates crop growth timer progression during Night Phase.
-        /// Returns 0f on standard nights (honoring MVP Guideline "Crop growth: Only counts during the Day phase"),
-        /// and 50% growth speed during an active Overdrive night.
+        /// Always returns 0f per MVP Version Guideline V0.1 ("Crop growth: Daytime only; frozen at night, progress is kept"),
+        /// including during active Overdrive nights (BUG 029).
         /// </summary>
         public static float EvaluateCropNightGrowthDelta(float deltaTime, float fastForwardMultiplier, bool isOverdriveActive)
         {
-            if (!isOverdriveActive || deltaTime <= 0f)
-            {
-                return 0f;
-            }
-
-            float mult = fastForwardMultiplier > 0f ? fastForwardMultiplier : 1.0f;
-            return deltaTime * mult * NocturnalCropGrowthMultiplier;
+            return 0f;
         }
 
         /// <summary>

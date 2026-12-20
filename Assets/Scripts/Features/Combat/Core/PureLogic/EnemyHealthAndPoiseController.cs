@@ -276,7 +276,7 @@ namespace FeaturesCombat.Core.PureLogic
             float currentTime,
             float retreatHealCooldown)
         {
-            if (enemyType != EnemyType.TuberMaw || IsDead || isRetreatingAndHealing)
+            if (!EnemyArchetypeCatalog.GetSpec(enemyType).CanRetreatAndHeal || IsDead || isRetreatingAndHealing)
             {
                 return false;
             }

@@ -45,6 +45,16 @@ namespace FeaturesFarming
         /// </summary>
         public static event Action<FarmlandTile> OnAnySoilTilled;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            OnAnyCropPlanted = null;
+            OnAnyCropHarvested = null;
+            OnCropPlanted = null;
+            OnCropWatered = null;
+            OnAnySoilTilled = null;
+        }
+
         /// <summary>
         /// Explicit helper to broadcast soil tilled signal across the game.
         /// </summary>

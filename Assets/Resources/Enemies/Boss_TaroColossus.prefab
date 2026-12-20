@@ -166,8 +166,8 @@ MonoBehaviour:
   moveSpeed: 2
   contactDamage: 45
   attackRate: 0.5
-  attackRange: 3
-  aggroRange: 10
+  attackRange: 2
+  aggroRange: 8
   knockbackResistance: 1
   dropMaterial: {fileID: 11400000, guid: 177b90592ae6123419e80276b292945a, type: 2}
   minDropCount: 1

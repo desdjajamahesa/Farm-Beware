@@ -195,6 +195,7 @@ public partial class PlayerEquipment
     {
         ItemData item = CurrentEquippedItem;
         if (item == null) return allowBareHandsAttack;
+        if (FarmBeware.Player.Core.EquipmentLoadoutModel.IsFarmingTool(item)) return false;
         return FarmBeware.Player.Core.EquipmentLoadoutModel.DescribeWeapon(item).IsWeapon || allowBareHandsAttack;
     }
 

@@ -46,17 +46,13 @@ namespace PlayerUI
 
         private void Start()
         {
-            EnsureBuffManagerBound();
+            BindAndSubscribeBuffManager();
             RefreshHUD();
         }
 
         private void OnEnable()
         {
-            EnsureBuffManagerBound();
-            if (buffManager != null)
-            {
-                buffManager.OnBuffsChanged += RefreshHUD;
-            }
+            BindAndSubscribeBuffManager();
             RefreshHUD();
         }
 
@@ -68,20 +64,42 @@ namespace PlayerUI
             }
         }
 
-        private void EnsureBuffManagerBound()
+        private void BindAndSubscribeBuffManager()
         {
             if (buffManager == null)
             {
-                buffManager = FindFirstObjectByType<PlayerBuffManager>();
+                if (FarmBeware.Core.Runtime.ServiceLocator.TryResolve<FarmBeware.Core.Runtime.IBuffStateService>(out var svc)
+                    && svc is PlayerBuffManager mgr)
+                {
+                    buffManager = mgr;
+                }
+                else
+                {
+                    buffManager = FindFirstObjectByType<PlayerBuffManager>();
+                }
+            }
+
+            if (buffManager != null)
+            {
+                buffManager.OnBuffsChanged -= RefreshHUD;
+                buffManager.OnBuffsChanged += RefreshHUD;
             }
         }
 
         private void EnsureLayoutGroup()
         {
-            var hlg = containerTransform.GetComponent<HorizontalLayoutGroup>();
+            if (containerTransform == null)
+            {
+                containerTransform = transform;
+            }
+
+            // Capture GameObject first: adding HorizontalLayoutGroup/ContentSizeFitter to a plain Transform
+            // upgrades it to RectTransform, which invalidates the previously cached Transform reference.
+            GameObject containerGo = containerTransform.gameObject;
+            var hlg = containerGo.GetComponent<HorizontalLayoutGroup>();
             if (hlg == null)
             {
-                hlg = containerTransform.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hlg = containerGo.AddComponent<HorizontalLayoutGroup>();
                 hlg.spacing = 8f;
                 hlg.childAlignment = TextAnchor.MiddleLeft;
                 hlg.childControlWidth = false;
@@ -90,13 +108,15 @@ namespace PlayerUI
                 hlg.childForceExpandHeight = false;
             }
 
-            var csf = containerTransform.GetComponent<ContentSizeFitter>();
+            var csf = containerGo.GetComponent<ContentSizeFitter>();
             if (csf == null)
             {
-                csf = containerTransform.gameObject.AddComponent<ContentSizeFitter>();
+                csf = containerGo.AddComponent<ContentSizeFitter>();
                 csf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
                 csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             }
+
+            containerTransform = containerGo.transform;
         }
 
         public void RefreshHUD()

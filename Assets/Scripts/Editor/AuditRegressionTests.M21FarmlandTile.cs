@@ -33,8 +33,8 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(3f, CropGrowthMath.ResolveDaysRequired("seed_corn"), 0.001f);
             Assert.AreEqual(1f, CropGrowthMath.ResolveDaysRequired(null), 0.001f);
 
-            Assert.AreEqual(120f, CropGrowthMath.CalculateOvernightGrowthCredit(240f, 240f, "seed_taro"), 0.001f);
-            Assert.AreEqual(80f, CropGrowthMath.CalculateOvernightGrowthCredit(240f, 240f, "seed_corn"), 0.001f);
+            Assert.AreEqual(0f, CropGrowthMath.CalculateOvernightGrowthCredit(240f, 240f, "seed_taro"), 0.001f);
+            Assert.AreEqual(0f, CropGrowthMath.CalculateOvernightGrowthCredit(240f, 240f, "seed_corn"), 0.001f);
 
             // Perfect timing window calculation & reconstruction
             Assert.AreEqual(-1f, CropGrowthMath.CalculateRemainingPerfectTiming(TileState.PlantedWatered, true, 10f, 12f), 0.001f);
@@ -162,7 +162,7 @@ namespace FarmBeware.EditorTests
             Assert.AreEqual(5f, nightModel.CurrentTimer, 0.001f);
             Assert.IsTrue(nightModel.RipenedDuringOverdrive);
 
-            // Multi-day AdvanceDay: Taro (2 days) dries to PlantedDry after 1st night, completes on 2nd
+            // Multi-day AdvanceDay: per MVP Version Guideline V0.1 (BUG 028), crops stay strictly frozen on sleep.
             var taroModel = new FarmlandTileStateModel();
             taroModel.Plant(200f, 0f);
             taroModel.Water(200f, 1f);
@@ -170,18 +170,21 @@ namespace FarmBeware.EditorTests
             Assert.IsTrue(day1.Progressed);
             Assert.IsTrue(day1.DriedOvernight);
             Assert.IsFalse(day1.TransitionedToReady);
+            Assert.AreEqual(0f, taroModel.CurrentTimer, 0.001f);
             Assert.AreEqual(TileState.PlantedDry, taroModel.CurrentState);
 
             // Dry crop does not advance overnight
             TileAdvanceDayResult dryNight = taroModel.AdvanceDay(200f, "seed_taro", 20f);
             Assert.IsFalse(dryNight.Progressed);
 
-            // Water again -> 2nd overnight advance reaches ReadyToHarvest
+            // Water again -> 2nd sleep still grants 0 overnight credit (stays frozen)
             taroModel.Water(200f, 21f);
             TileAdvanceDayResult day2 = taroModel.AdvanceDay(200f, "seed_taro", 30f);
             Assert.IsTrue(day2.Progressed);
-            Assert.IsTrue(day2.TransitionedToReady);
-            Assert.AreEqual(TileState.ReadyToHarvest, taroModel.CurrentState);
+            Assert.IsTrue(day2.DriedOvernight);
+            Assert.IsFalse(day2.TransitionedToReady);
+            Assert.AreEqual(0f, taroModel.CurrentTimer, 0.001f);
+            Assert.AreEqual(TileState.PlantedDry, taroModel.CurrentState);
         }
 
         [Test]

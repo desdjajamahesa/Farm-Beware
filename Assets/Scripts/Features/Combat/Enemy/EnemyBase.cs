@@ -27,6 +27,12 @@ namespace FeaturesCombat
         }
 
         public static event Action<EnemyBase> OnAnyEnemyDied;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            OnAnyEnemyDied = null;
+        }
         public event Action<int, int> OnHealthChanged;
         public event Action OnActionInterrupted;
 
@@ -216,13 +222,29 @@ namespace FeaturesCombat
 
         private float GetLinearVelocityY() => (rb != null && !rb.isKinematic) ? rb.linearVelocity.y : 0f;
 
+        private float _nextPlayerSearchTime = 0f;
+        private float _nextHouseEjectTime = 0f;
+        private bool _pendingHouseEject = false;
+        private Vector3 _pendingHouseEjectPos;
+        private const float PlayerSearchCooldownSeconds = 0.5f;
+        private const float HouseEjectCooldownSeconds = 0.25f;
+
         private void FixedUpdate()
         {
             if (rb == null || rb.isKinematic)
             {
                 _pendingImpulse = Vector3.zero;
                 _hasPendingImpulse = false;
+                _pendingHouseEject = false;
                 return;
+            }
+
+            if (_pendingHouseEject)
+            {
+                _pendingHouseEject = false;
+                rb.MovePosition(_pendingHouseEjectPos);
+                SetLinearVelocity(Vector3.zero);
+                SetAngularVelocity(Vector3.zero);
             }
 
             if (_knockbackLocomotionSuppressTimer > 0f)
@@ -621,9 +643,16 @@ namespace FeaturesCombat
             if (_playerLocomotionRef.TryResolve(out IPlayerLocomotionService playerLoc) && playerLoc.Transform != null)
             {
                 playerTarget = playerLoc.Transform;
+                _nextPlayerSearchTime = 0f;
                 return;
             }
 
+            if (Time.unscaledTime < _nextPlayerSearchTime)
+            {
+                return;
+            }
+
+            _nextPlayerSearchTime = Time.unscaledTime + PlayerSearchCooldownSeconds;
             GameObject p = GameObject.FindWithTag("Player");
             if (p == null) p = GameObject.Find("Player");
             if (p != null) playerTarget = p.transform;
@@ -718,13 +747,20 @@ namespace FeaturesCombat
 
             if (isPerformingSkill) return;
 
-            if (NightBrawlManager.IsInsideHouse(transform.position))
+            if (NightBrawlManager.IsInsideHouse(transform.position) && Time.unscaledTime >= _nextHouseEjectTime)
             {
+                _nextHouseEjectTime = Time.unscaledTime + HouseEjectCooldownSeconds;
                 Vector3 safeOutdoor = NightBrawlManager.GetNearestOutdoorPosition(transform.position, 1.5f);
-                if (rb != null) rb.position = safeOutdoor;
-                transform.position = safeOutdoor;
                 RequestStopMovement(preserveVerticalVelocity: false);
-                Physics.SyncTransforms();
+                if (rb != null && !rb.isKinematic)
+                {
+                    _pendingHouseEjectPos = safeOutdoor;
+                    _pendingHouseEject = true;
+                }
+                else
+                {
+                    transform.position = safeOutdoor;
+                }
             }
 
             if (playerTarget == null)

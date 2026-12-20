@@ -161,11 +161,11 @@ MonoBehaviour:
   maxHealth: 150
   currentHealth: 150
   armor: 15
-  moveSpeed: 1.5
+  moveSpeed: 1
   contactDamage: 25
   attackRate: 0.5
   attackRange: 2.5
-  aggroRange: 6
+  aggroRange: 5
   knockbackResistance: 0.8
   dropMaterial: {fileID: 11400000, guid: 6e678c35f5e44604dbb1e4a457c0cd52, type: 2}
   minDropCount: 1

@@ -18,11 +18,11 @@ MonoBehaviour:
   evolvedBossVariant: {fileID: 11400000, guid: 5678c68a171d33d4e8766fe68c96ea74, type: 2}
   maxHealth: 150
   armor: 15
-  moveSpeed: 1.5
+  moveSpeed: 1
   contactDamage: 25
   attackRate: 0.5
-  attackRange: 1.8
-  aggroRange: 6
+  attackRange: 2.5
+  aggroRange: 5
   knockbackResistance: 0.8
   maxPoise: 100
   poiseRegenRate: 25

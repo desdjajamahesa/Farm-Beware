@@ -21,8 +21,8 @@ MonoBehaviour:
   moveSpeed: 3
   contactDamage: 30
   attackRate: 0.4
-  attackRange: 2.4
-  aggroRange: 12
+  attackRange: 1.5
+  aggroRange: 10
   knockbackResistance: 0.35
   maxPoise: 100
   poiseRegenRate: 25

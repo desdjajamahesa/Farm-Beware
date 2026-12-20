@@ -20,6 +20,22 @@ namespace FarmBeware.Core.Runtime
         private static Sprite _sunIconSprite;
         private static Sprite _moonIconSprite;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _circleSprite = null;
+            _ringSprite = null;
+            _roundedBarSprite = null;
+            _boxSprite = null;
+            _beveledPanelSprite = null;
+            _slotFrameSprite = null;
+            _barGlossOverlaySprite = null;
+            _dropletIconSprite = null;
+            _coinIconSprite = null;
+            _sunIconSprite = null;
+            _moonIconSprite = null;
+        }
+
         public static Sprite GetCircleSprite()
         {
             if (_circleSprite != null) return _circleSprite;
@@ -482,6 +498,15 @@ namespace FarmBeware.Core.Runtime
         private static Shader _unlitShader;
         private static Shader _spritesDefaultShader;
         private static Shader _particleUnlitShader;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _litShader = null;
+            _unlitShader = null;
+            _spritesDefaultShader = null;
+            _particleUnlitShader = null;
+        }
 
         public static Shader ResolveLitShader()
         {

@@ -349,11 +349,11 @@ namespace FarmBeware.EditorTests
                 return false;
             }
 
-            // 2. Overdrive night enables 50% nocturnal crop growth
+            // 2. Per MVP Version Guideline V0.1 (BUG 029), crops stay strictly frozen at night even during Overdrive
             float overdriveNightDelta = NightOverdriveEvaluator.EvaluateCropNightGrowthDelta(10f, 1f, isOverdriveActive: true);
-            if (Mathf.Abs(overdriveNightDelta - 5.0f) > 0.01f)
+            if (overdriveNightDelta != 0f)
             {
-                Debug.LogError($"[Test 90] Overdrive night growth expected 5.0s for 10s deltaTime, got {overdriveNightDelta}!");
+                Debug.LogError($"[Test 90] Overdrive night crop growth must be 0 per GDD (BUG 029), got {overdriveNightDelta}!");
                 return false;
             }
 

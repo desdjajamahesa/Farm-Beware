@@ -76,12 +76,11 @@ namespace FeaturesFarming.Core
 
         /// <summary>
         /// Calculates the timer credit granted when advancing a watered crop overnight.
+        /// Crops are strictly frozen during night and sleep per MVP Version Guideline V0.1.
         /// </summary>
         public static float CalculateOvernightGrowthCredit(float seedBaseDuration, float currentDuration, string seedIdOrName)
         {
-            if (seedBaseDuration <= 0f) return currentDuration;
-            float daysRequired = ResolveDaysRequired(seedIdOrName);
-            return seedBaseDuration / daysRequired;
+            return 0f;
         }
 
         /// <summary>

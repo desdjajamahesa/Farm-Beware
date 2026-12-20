@@ -226,11 +226,24 @@ namespace FarmBeware.Player.Core
         };
 
         /// <summary>
+        /// Returns true when the given item is a non-combat farming tool (Hoe or Plant Waterer).
+        /// </summary>
+        public static bool IsFarmingTool(ItemData item)
+        {
+            if (item is not ToolItemData tool) return false;
+            if (tool.isHoe || tool.isWateringCan) return true;
+            if (string.Equals(tool.itemId, "tool_plant_waterer", StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(tool.itemName) && tool.itemName.IndexOf("water", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>
         /// Normalizes concrete ToolItemData inspection into a value-type weapon descriptor.
+        /// Farming tools (Hoe, Plant Waterer) are always treated as non-weapons.
         /// </summary>
         public static EquippedWeaponDescriptor DescribeWeapon(ItemData item)
         {
-            if (item is ToolItemData tool)
+            if (item is ToolItemData tool && !IsFarmingTool(tool))
             {
                 return new EquippedWeaponDescriptor(
                     item,
@@ -374,6 +387,13 @@ namespace FarmBeware.Player.Core
             ItemData stanceCombatWeapon,
             ItemData hotbarItem)
         {
+            // Respect explicit hotbar selection of farming tools (Hoe / Plant Waterer) even at night
+            // so the player cannot silently attack with a farming tool selected.
+            if (hotbarItem != null && IsFarmingTool(hotbarItem))
+            {
+                return hotbarItem;
+            }
+
             if (isNightOrCombatStance)
             {
                 if (mainWeaponSlotItem != null && isMainWeaponValidCombat)

@@ -12,6 +12,12 @@ namespace FarmBeware.Core.Runtime
         private static bool _isInitialized = false;
         public static bool IsInitialized => _isInitialized;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _isInitialized = false;
+        }
+
         private void Awake()
         {
             InitializeCoreSubsystems();

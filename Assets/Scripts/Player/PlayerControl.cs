@@ -370,6 +370,8 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // Register input action callbacks
         inputActions.Player.Jump.performed += OnJumpPerformed;
         inputActions.Player.Interact.performed += OnInteractPressed;
+        FeaturesTime.DayNightTimeManager.OnAnyAutoSleepTriggered -= CancelDodgeAndCombatForTransition;
+        FeaturesTime.DayNightTimeManager.OnAnyAutoSleepTriggered += CancelDodgeAndCombatForTransition;
     }
 
     void OnDisable()
@@ -381,6 +383,7 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         // Unregister input callbacks to prevent memory leaks
         inputActions.Player.Jump.performed -= OnJumpPerformed;
         inputActions.Player.Interact.performed -= OnInteractPressed;
+        FeaturesTime.DayNightTimeManager.OnAnyAutoSleepTriggered -= CancelDodgeAndCombatForTransition;
 
         inputActions.Player.Disable();
         ClearCachedServices();

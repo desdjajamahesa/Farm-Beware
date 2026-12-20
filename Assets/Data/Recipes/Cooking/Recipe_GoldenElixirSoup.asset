@@ -26,5 +26,5 @@ MonoBehaviour:
     buff.
   output: {fileID: 11400000, guid: d70dc66c363f966428f7b0cd644d0f7c, type: 2}
   outputCount: 1
-  processTime: 120
+  processTime: 20
   waterRequired: 20

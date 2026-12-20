@@ -7,6 +7,7 @@ public class ToolItemData : ItemData
     public GameObject equipPrefab;
     public bool isWeapon;
     public bool isHoe;
+    public bool isWateringCan;
 
     [Header("Combat Stats")]
     public int baseDamage = 25;
@@ -31,10 +32,31 @@ public class ToolItemData : ItemData
     {
         type = ItemType.Tool;
         category = ItemCategory.Tool;
+        if (IsFarmingTool())
+        {
+            isWeapon = false;
+        }
         if (isRangedWeapon && itemIcon == null)
         {
             itemIcon = GetDefaultRangedSlingshotSprite();
         }
+    }
+
+    protected override void OnValidate()
+    {
+        base.OnValidate();
+        if (IsFarmingTool())
+        {
+            isWeapon = false;
+        }
+    }
+
+    private bool IsFarmingTool()
+    {
+        if (isHoe || isWateringCan) return true;
+        if (string.Equals(itemId, "tool_plant_waterer", System.StringComparison.OrdinalIgnoreCase)) return true;
+        if (!string.IsNullOrEmpty(itemName) && itemName.IndexOf("water", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return false;
     }
 
     public static Sprite GetDefaultRangedSlingshotSprite()

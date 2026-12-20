@@ -16,6 +16,14 @@ namespace FeaturesStoryline.Data
         private static List<StoryBeatData> _cachedBeats;
         private static List<JournalEntryData> _cachedJournals;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _triggerBuckets = null;
+            _cachedBeats = null;
+            _cachedJournals = null;
+        }
+
         public static List<JournalEntryData> CreateDefaultJournalEntries()
         {
             var list = new List<JournalEntryData>(10)

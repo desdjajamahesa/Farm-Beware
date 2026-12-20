@@ -22,7 +22,7 @@ MonoBehaviour:
   contactDamage: 45
   attackRate: 0.5
   attackRange: 2
-  aggroRange: 12
+  aggroRange: 8
   knockbackResistance: 1
   maxPoise: 100
   poiseRegenRate: 25

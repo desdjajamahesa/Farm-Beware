@@ -478,12 +478,16 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
         }
     }
 
+    private bool CanAllowBareHandsForItem(ItemData item) =>
+        allowBareHandsAttack && !EquipmentLoadoutModel.IsFarmingTool(item);
+
     public bool TryPerformAttack()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
         ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
         EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Light, allowBareHandsAttack))
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Light, allowBareHands))
         {
             Debug.Log(item == null ? "[PlayerEquipment] Cannot attack: empty hands." : $"[PlayerEquipment] Item '{item.itemName}' is not a weapon; attack denied.");
             return false;
@@ -506,60 +510,71 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
         bool isRiposte = playerStats != null && playerStats.DefenseEvaluator != null && playerStats.DefenseEvaluator.TryConsumeRiposte();
         float staminaCost = isRiposte ? 0f : ((comboStaminaCosts != null && currentComboIndex < comboStaminaCosts.Length) ? comboStaminaCosts[currentComboIndex] : attackStaminaCost);
         bool is360 = (currentComboIndex >= 2) || isRiposte;
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Light, staminaCost, isRiposte, allowBareHandsAttack, currentComboIndex, currentHeavyComboIndex, is360, is360 ? attackHitRange * 1.15f : attackHitRange, is360);
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Light, staminaCost, isRiposte, allowBareHands, currentComboIndex, currentHeavyComboIndex, is360, is360 ? attackHitRange * 1.15f : attackHitRange, is360);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
     public bool TryPerformBranchingHeavyFinisher()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
+        ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
+        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyFinisher, allowBareHands)) return false;
+
         float staminaCost = attackStaminaCost * 1.4f;
         if (!HasSufficientStamina(staminaCost)) return false;
-
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(CurrentEquippedItem);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyFinisher, true)) return false;
         if (!combatStateMachine.TryTriggerHeavyFinisher(Time.time, normTime, out _)) return false;
 
         currentComboIndex = 3;
         currentHeavyComboIndex = combatStateMachine.HeavyComboIndex;
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.HeavyFinisher, staminaCost, false, true, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.25f, true);
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.HeavyFinisher, staminaCost, false, allowBareHands, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.25f, true);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
     public bool TryPerformHeavyAttack(float chargeRatio = 1.0f)
     {
         if (!EnsureAnimatorReadyForAttack()) return false;
+        ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
+        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Heavy, allowBareHands)) return false;
+
         float staminaCost = attackStaminaCost * 1.6f;
         if (!HasSufficientStamina(staminaCost)) { Debug.Log("[PlayerEquipment] Stamina not enough for heavy strike!"); combatStateMachine.ResetToIdle(); return false; }
-
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(CurrentEquippedItem);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Heavy, allowBareHandsAttack)) return false;
 
         combatStateMachine.ReleaseHeavy(Time.time, out _);
         currentComboIndex = 3;
         currentHeavyComboIndex = combatStateMachine.HeavyComboIndex;
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Heavy, staminaCost, false, allowBareHandsAttack, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.3f, false);
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Heavy, staminaCost, false, allowBareHands, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.3f, false);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
     public bool TryPerformHeavyChainAttack()
     {
         if (!EnsureAnimatorReadyForAttack() || !ResolveCombatStateProgress(out float normTime)) return false;
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(CurrentEquippedItem);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyChain, allowBareHandsAttack)) return false;
+        ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
+        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.HeavyChain, allowBareHands)) return false;
 
         float staminaCost = attackStaminaCost * 1.4f;
         if (!HasSufficientStamina(staminaCost) || !combatStateMachine.TryTriggerHeavyChain(Time.time, normTime, out _, out int heavyStep)) return false;
 
         currentComboIndex = 3;
         currentHeavyComboIndex = heavyStep;
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.HeavyChain, staminaCost, false, allowBareHandsAttack, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.3f, currentHeavyComboIndex >= 3);
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.HeavyChain, staminaCost, false, allowBareHands, currentComboIndex, currentHeavyComboIndex, true, attackHitRange * 1.3f, currentHeavyComboIndex >= 3);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
     public bool TryPerformDashAttack()
     {
         if (!EnsureAnimatorReadyForAttack()) return false;
+        ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
+        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Dash, allowBareHands)) return false;
+
         float staminaCost = attackStaminaCost * 1.2f;
         if (!HasSufficientStamina(staminaCost))
         {
@@ -568,11 +583,9 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
             return false;
         }
 
-        EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(CurrentEquippedItem);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Dash, allowBareHandsAttack)) return false;
         if (!combatStateMachine.TryTriggerDashAttack(Time.time)) return false;
 
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Dash, staminaCost, false, allowBareHandsAttack, 1, currentHeavyComboIndex, false, attackHitRange * 1.25f, false);
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Dash, staminaCost, false, allowBareHands, 1, currentHeavyComboIndex, false, attackHitRange * 1.25f, false);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
@@ -581,17 +594,18 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (isExecutingSkill) return false;
         if (animator != null && IsAttackState(animator.GetCurrentAnimatorStateInfo(0)) && animator.GetCurrentAnimatorStateInfo(0).normalizedTime < 0.40f) return false;
-        if (!HasSufficientStamina(skillStaminaCost)) { Debug.Log("[PlayerEquipment] Insufficient stamina for skill strike!"); return false; }
-
         ItemData item = CurrentEquippedItem;
+        bool allowBareHands = CanAllowBareHandsForItem(item);
         EquippedWeaponDescriptor weapon = EquipmentLoadoutModel.DescribeWeapon(item);
-        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Skill, allowBareHandsAttack))
+        if (!_useDispatcher.CanHandle(in weapon, EquipmentAttackKind.Skill, allowBareHands))
         {
             Debug.Log(item == null ? "[PlayerEquipment] Cannot execute skill: empty hands." : $"[PlayerEquipment] Item '{item.itemName}' is not a weapon; skill strike denied.");
             return false;
         }
 
-        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Skill, skillStaminaCost, false, allowBareHandsAttack, 0, currentHeavyComboIndex, true, skillHitRange, true);
+        if (!HasSufficientStamina(skillStaminaCost)) { Debug.Log("[PlayerEquipment] Insufficient stamina for skill strike!"); return false; }
+
+        var ctx = new EquipmentUseContext(in weapon, EquipmentAttackKind.Skill, skillStaminaCost, false, allowBareHands, 0, currentHeavyComboIndex, true, skillHitRange, true);
         return _useDispatcher.TryDispatch(in ctx, this);
     }
 
