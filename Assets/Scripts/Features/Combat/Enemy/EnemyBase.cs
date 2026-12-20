@@ -28,10 +28,17 @@ namespace FeaturesCombat
 
         public static event Action<EnemyBase> OnAnyEnemyDied;
 
+        private const float MeleeEngageEdgeMargin = 0.20f;
+        private const float MeleeTelegraphMargin = 0.55f;
+        private const float MeleePointBlankMargin = 0.25f;
+
+        private static PhysicsMaterial _sharedFrictionlessMaterial;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void ResetStaticState()
         {
             OnAnyEnemyDied = null;
+            _sharedFrictionlessMaterial = null;
         }
         public event Action<int, int> OnHealthChanged;
         public event Action OnActionInterrupted;
@@ -355,8 +362,10 @@ namespace FeaturesCombat
         private bool hasValidNavPath = false;
         private Vector3 smoothedAvoidanceDir = Vector3.forward;
         private Vector3 lastUnstuckPosition;
+        private float _unstuckSampleTimer = 0f;
         private float stuckDuration = 0f;
         private Vector3 unstuckEvasionVector = Vector3.zero;
+        private const float StuckSampleInterval = 0.25f;
 
         [Header("Tactical AI & Pack Dynamics")]
         private MonsterTacticalEvaluator tacticalEvaluator;
@@ -379,6 +388,21 @@ namespace FeaturesCombat
             rb = GetComponent<Rigidbody>();
             _cachedCollider = GetComponent<Collider>();
             _cachedAirborneAbility = GetComponent<ColossusAirborneAbility>();
+            if (_cachedCollider != null && _cachedCollider.sharedMaterial == null)
+            {
+                if (_sharedFrictionlessMaterial == null)
+                {
+                    _sharedFrictionlessMaterial = new PhysicsMaterial("EnemyFrictionless")
+                    {
+                        dynamicFriction = 0f,
+                        staticFriction = 0f,
+                        frictionCombine = PhysicsMaterialCombine.Minimum,
+                        bounciness = 0f,
+                        bounceCombine = PhysicsMaterialCombine.Minimum
+                    };
+                }
+                _cachedCollider.sharedMaterial = _sharedFrictionlessMaterial;
+            }
             if (rb != null)
             {
                 rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
@@ -433,6 +457,10 @@ namespace FeaturesCombat
 
             spawnAnchorPosition = transform.position;
             currentAmbientWanderTarget = transform.position;
+            lastUnstuckPosition = transform.position;
+            _unstuckSampleTimer = 0f;
+            stuckDuration = 0f;
+            unstuckEvasionVector = Vector3.zero;
             moraleSurgeTimer = 0f;
             moraleSurgeSpeedMult = 1.0f;
             OnAnyEnemyDied -= HandlePackMemberDied;
@@ -608,6 +636,67 @@ namespace FeaturesCombat
                 if (_cachedPlayerDamageable == null) _cachedPlayerDamageable = playerTarget.GetComponentInParent<IDamageable>();
             }
             return _cachedPlayerDamageable;
+        }
+
+        private float ResolveMeleeTouchDistance()
+        {
+            if (playerTarget == null) return 0f;
+            Collider myCol = ResolveMyCollider();
+            Collider playerCol = ResolvePlayerCollider();
+            if (myCol == null || playerCol == null) return 0f;
+
+            Vector3 flatToPlayer = playerCol.bounds.center - myCol.bounds.center;
+            flatToPlayer.y = 0f;
+            Vector3 flatDir = flatToPlayer.sqrMagnitude > 0.0001f ? flatToPlayer.normalized : transform.forward;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude > 0.0001f) flatDir.Normalize();
+            else flatDir = Vector3.forward;
+
+            return GetHorizontalColliderExtent(myCol, flatDir) + GetHorizontalColliderExtent(playerCol, -flatDir);
+        }
+
+        private float ResolveMeleeEngageDistance()
+        {
+            float touchDist = ResolveMeleeTouchDistance();
+            return touchDist > 0f ? touchDist + MeleeEngageEdgeMargin : attackRange;
+        }
+
+        private static float GetHorizontalColliderExtent(Collider col, Vector3 flatUnitDir)
+        {
+            if (col == null) return 0f;
+
+            if (col is CapsuleCollider cap)
+            {
+                Vector3 s = cap.transform.lossyScale;
+                return cap.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+            }
+
+            if (col is SphereCollider sph)
+            {
+                Vector3 s = sph.transform.lossyScale;
+                return sph.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+            }
+
+            if (col is BoxCollider box)
+            {
+                Vector3 s = box.transform.lossyScale;
+                float hx = box.size.x * 0.5f * Mathf.Abs(s.x);
+                float hz = box.size.z * 0.5f * Mathf.Abs(s.z);
+                if (flatUnitDir.sqrMagnitude > 0.0001f)
+                {
+                    Vector3 localDir = box.transform.InverseTransformDirection(flatUnitDir);
+                    float ax = Mathf.Abs(localDir.x);
+                    float az = Mathf.Abs(localDir.z);
+                    float tx = ax > 0.0001f ? hx / ax : float.MaxValue;
+                    float tz = az > 0.0001f ? hz / az : float.MaxValue;
+                    float rayDist = Mathf.Min(tx, tz);
+                    if (rayDist < float.MaxValue) return rayDist;
+                }
+                return Mathf.Max(hx, hz);
+            }
+
+            Vector3 ext = col.bounds.extents;
+            return Mathf.Max(ext.x, ext.z);
         }
 
         private void EnsureTelegraphElements()
@@ -812,13 +901,14 @@ namespace FeaturesCombat
                 else
                 {
                     bool isRanged = EnemyArchetypeCatalog.IsRangedArchetype(enemyType);
+                    float effectiveAttackRange = isRanged ? attackRange : ResolveMeleeEngageDistance();
                     AttackTokenDispatcher dispatcher = ResolveTokenDispatcher();
                     bool hasToken = dispatcher != null
                         ? dispatcher.HasToken(gameObject.GetInstanceID(), isRanged, Time.time)
                         : true;
 
                     bool isAttackReady = (Time.time - lastAttackTime >= (1f / Mathf.Max(0.1f, attackRate))) && !isPerformingSkill && !isPlayerInsideHouse;
-                    float approachThreshold = Mathf.Max(2.4f, attackRange + 1.4f);
+                    float approachThreshold = Mathf.Max(2.4f, effectiveAttackRange + 1.4f);
                     if (!hasToken && isAttackReady && distToPlayer <= approachThreshold && dispatcher != null)
                     {
                         AttackTokenPriority priority = isBoss ? AttackTokenPriority.Boss : AttackTokenPriority.Minion;
@@ -829,7 +919,7 @@ namespace FeaturesCombat
 
                     Vector3 tacticalDir = tacticalEvaluator.EvaluateMovement(
                         transform.position, effectiveTargetPos, distToPlayer, hasToken, isRanged,
-                        gameObject.GetInstanceID(), attackRange, isAttackReady, out currentTacticalState);
+                        gameObject.GetInstanceID(), effectiveAttackRange, isAttackReady, out currentTacticalState);
 
                     if (isDirectPathBlocked && currentTacticalState == MonsterTacticalState.FlankOrbit)
                     {
@@ -840,7 +930,7 @@ namespace FeaturesCombat
                     {
                         ChaseTarget(transform.position + tacticalDir * 4.2f, 1.15f * moraleSurgeSpeedMult);
                     }
-                    else if (!isPlayerInsideHouse && !isDirectPathBlocked && distToPlayer <= attackRange)
+                    else if (!isPlayerInsideHouse && !isDirectPathBlocked && distToPlayer <= effectiveAttackRange)
                     {
                         TryPerformAttack(distToPlayer);
                         if (currentTacticalState == MonsterTacticalState.FlankOrbit && moveSpeed > 0f && !isBurrowed)
@@ -918,40 +1008,53 @@ namespace FeaturesCombat
             desiredDir.y = 0f;
 
             Vector3 finalMoveDir = ApplyObstacleAvoidance(desiredDir);
+            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
             float effectiveSpeed = moveSpeed * speedMultiplier;
-            float deltaPos = Vector3.Distance(transform.position, lastUnstuckPosition);
-            if (deltaPos < 0.08f && effectiveSpeed > 0.5f)
+            _unstuckSampleTimer += Time.deltaTime;
+            if (_unstuckSampleTimer >= StuckSampleInterval)
             {
-                stuckDuration += Time.deltaTime;
-                if (stuckDuration > 0.35f)
-                {
-                    if (unstuckEvasionVector == Vector3.zero)
-                    {
-                        Vector3 lateral = Vector3.Cross(Vector3.up, desiredDir);
-                        unstuckEvasionVector = ((gameObject.GetInstanceID() % 2 == 0) ? lateral : -lateral).normalized;
-                    }
-                    finalMoveDir = (desiredDir * 0.2f + unstuckEvasionVector * 0.8f).normalized;
+                float windowSec = _unstuckSampleTimer;
+                _unstuckSampleTimer = 0f;
+                float movedDist = Vector3.Distance(transform.position, lastUnstuckPosition);
+                lastUnstuckPosition = transform.position;
+                float minExpectedMove = Mathf.Max(0.04f, effectiveSpeed * windowSec * 0.25f);
 
-                    if (stuckDuration > 1.2f)
-                    {
-                        if (NavMesh.SamplePosition(transform.position + unstuckEvasionVector * 1.5f, out NavMeshHit unHit, 3.0f, NavMesh.AllAreas))
-                        {
-                            transform.position = unHit.position;
-                            if (rb != null) rb.position = unHit.position;
-                        }
-                        stuckDuration = 0f;
-                        unstuckEvasionVector = Vector3.zero;
-                    }
+                if (movedDist < minExpectedMove && effectiveSpeed > 0.5f)
+                {
+                    stuckDuration += windowSec;
+                }
+                else
+                {
+                    stuckDuration = Mathf.Max(0f, stuckDuration - windowSec * 2f);
+                    if (stuckDuration <= 0f) unstuckEvasionVector = Vector3.zero;
                 }
             }
-            else
+
+            if (stuckDuration > 0.35f && effectiveSpeed > 0.5f)
             {
-                stuckDuration = Mathf.Max(0f, stuckDuration - Time.deltaTime * 2f);
-                if (stuckDuration <= 0f) unstuckEvasionVector = Vector3.zero;
-                lastUnstuckPosition = transform.position;
+                if (unstuckEvasionVector == Vector3.zero)
+                {
+                    Vector3 lateral = Vector3.Cross(Vector3.up, desiredDir);
+                    unstuckEvasionVector = ((gameObject.GetInstanceID() % 2 == 0) ? lateral : -lateral).normalized;
+                }
+                finalMoveDir = (desiredDir * 0.2f + unstuckEvasionVector * 0.8f).normalized;
+
+                if (stuckDuration > 1.2f)
+                {
+                    if (NavMesh.SamplePosition(transform.position + unstuckEvasionVector * 1.5f, out NavMeshHit unHit, 3.0f, NavMesh.AllAreas))
+                    {
+                        float bottomOffset = _cachedCollider != null ? Mathf.Max(0f, transform.position.y - _cachedCollider.bounds.min.y) : 0f;
+                        Vector3 safeUnstuckPos = new Vector3(unHit.position.x, unHit.position.y + bottomOffset, unHit.position.z);
+                        transform.position = safeUnstuckPos;
+                        if (rb != null) rb.position = safeUnstuckPos;
+                        lastUnstuckPosition = safeUnstuckPos;
+                    }
+                    stuckDuration = 0f;
+                    _unstuckSampleTimer = 0f;
+                    unstuckEvasionVector = Vector3.zero;
+                }
             }
 
-            EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
             float accel = profile.MoveAcceleration > 0.1f ? profile.MoveAcceleration : 16f;
             RequestHorizontalVelocity(new Vector3(finalMoveDir.x * effectiveSpeed, 0f, finalMoveDir.z * effectiveSpeed), accel, instant: false);
 
@@ -1215,6 +1318,10 @@ namespace FeaturesCombat
             smoothedAvoidanceDir = transform.forward;
             spawnAnchorPosition = transform.position;
             currentAmbientWanderTarget = transform.position;
+            lastUnstuckPosition = transform.position;
+            _unstuckSampleTimer = 0f;
+            stuckDuration = 0f;
+            unstuckEvasionVector = Vector3.zero;
             moraleSurgeTimer = 0f;
             moraleSurgeSpeedMult = 1.0f;
             currentTacticalState = MonsterTacticalState.IdlePatrol;

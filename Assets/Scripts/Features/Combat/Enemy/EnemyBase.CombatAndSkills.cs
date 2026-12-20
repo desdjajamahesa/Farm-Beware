@@ -115,7 +115,10 @@ namespace FeaturesCombat
             if (profile.WindupSuperArmor) poise.IsSuperArmorActive = true;
 
             float windupDuration = profile.WindupDurationSec;
-            float telegraphHitRange = attackRange + 0.55f;
+            float meleeTouchDist = ResolveMeleeTouchDistance();
+            float engageDist = meleeTouchDist > 0f ? meleeTouchDist + MeleeEngageEdgeMargin : attackRange;
+            float telegraphHitRange = engageDist + MeleeTelegraphMargin;
+            float pointBlankDist = meleeTouchDist > 0f ? meleeTouchDist + MeleePointBlankMargin : 0.75f;
             if (combatTelegraph != null)
             {
                 combatTelegraph.SetColors(new Color(1.8f, 0.35f, 0.1f, 0.95f), new Color(1.0f, 0.25f, 0.05f, 0.35f));
@@ -165,7 +168,7 @@ namespace FeaturesCombat
                 float currentDist = toPlayer.magnitude;
                 float dot = (currentDist > 0.01f) ? Vector3.Dot(LockedStrikeDirection, toPlayer.normalized) : 1f;
 
-                if (currentDist <= telegraphHitRange && (dot >= profile.HitboxConeDot || currentDist <= 0.75f))
+                if (currentDist <= telegraphHitRange && (dot >= profile.HitboxConeDot || currentDist <= pointBlankDist))
                 {
                     Vector3 enemyChest = transform.position + Vector3.up * 1f;
                     Vector3 playerChest = playerTarget.position + Vector3.up * 1f;
@@ -472,6 +475,7 @@ namespace FeaturesCombat
 
             Vector3 startScale = transform.localScale;
             transform.localScale = new Vector3(startScale.x, 0.1f, startScale.z);
+            RequestStopMovement(preserveVerticalVelocity: true);
 
             float timer = 0f;
             while (timer < 1.2f)
@@ -484,16 +488,28 @@ namespace FeaturesCombat
                     {
                         burrowDest = NightBrawlManager.GetNearestOutdoorPosition(burrowDest, 2.0f);
                     }
-                    transform.position = Vector3.MoveTowards(transform.position, burrowDest, (moveSpeed * 1.8f) * Time.deltaTime);
 
                     Vector3 diff = burrowDest - transform.position;
                     diff.y = 0f;
-                    if (diff.magnitude <= 1.2f) break;
+                    if (diff.magnitude <= 1.0f) break;
+
+                    float burrowSpeed = moveSpeed * 1.8f;
+                    if (rb != null && !rb.isKinematic)
+                    {
+                        RequestHorizontalVelocity(diff.normalized * burrowSpeed, 0f, instant: true);
+                    }
+                    else
+                    {
+                        transform.position = Vector3.MoveTowards(transform.position, burrowDest, burrowSpeed * Time.deltaTime);
+                    }
+                }
+                else
+                {
+                    RequestStopMovement(preserveVerticalVelocity: true);
                 }
                 yield return null;
             }
 
-            if (rb != null) rb.position = transform.position;
             RequestStopMovement(preserveVerticalVelocity: false);
 
             const float telegraphDuration = 0.55f;
@@ -512,12 +528,23 @@ namespace FeaturesCombat
                 yield return null;
             }
 
+            Collider myCol = ResolveMyCollider();
+            float prevMinY = myCol != null ? myCol.bounds.min.y : transform.position.y;
             transform.localScale = startScale;
+            Physics.SyncTransforms();
+            if (myCol != null)
+            {
+                float liftY = prevMinY - myCol.bounds.min.y;
+                if (liftY > 0.001f)
+                {
+                    transform.position += Vector3.up * liftY;
+                    if (rb != null) rb.position = transform.position;
+                    Physics.SyncTransforms();
+                }
+            }
             isBurrowed = false;
             if (combatTelegraph != null) combatTelegraph.Hide();
-            if (rb != null) rb.position = transform.position;
             RequestStopMovement(preserveVerticalVelocity: false);
-            Physics.SyncTransforms();
 
             ApplyGroundAoEDamageIfExposed(transform.position, eruptionRadius, contactDamage + 10, playerTarget != null ? playerTarget.position : transform.position, Vector3.up, checkLoS: true, flatDistance: false);
 
