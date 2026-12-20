@@ -121,10 +121,7 @@ namespace FeaturesAchievements
         {
             if (_instance != null && _instance != this)
             {
-                if (Application.isPlaying)
-                    Destroy(this);
-                else
-                    DestroyImmediate(this);
+                RuntimeUnityHelpers.SafeDestroy(this);
                 return;
             }
 

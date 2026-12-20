@@ -1,171 +1,50 @@
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 
 namespace FeaturesFarming
 {
     /// <summary>
-    /// Screen-Space Projected UI for crop growth countdown.
-    /// Draws a crisp, consistent countdown ring directly on the player's screen (ScreenSpaceOverlay)
-    /// projected from the 3D world position of the crop.
-    /// Ideal for a 3D Isometric Top-down camera without tilt or perspective distortion.
-    /// UI is ONLY active while the crop is growing (PlantedWatered). Hidden automatically when empty, mature, or harvested.
+    /// Screen-Space projected countdown ring for growing farmland crops (PlantedWatered).
     /// </summary>
-    public class CropGrowthCountdownUI : MonoBehaviour
+    public class CropGrowthCountdownUI : WorldSpaceProgressBarUI
     {
-        [Header("Offset")]
-        [Tooltip("Ketinggian posisi proyeksi di atas petak tanah.")]
-        [SerializeField] private Vector3 heightOffset = new Vector3(0f, 1.4f, 0f);
-
-        [Header("Colors")]
-        [SerializeField] private Color ringBgColor = new Color(0.05f, 0.07f, 0.11f, 0.92f);
-        [SerializeField] private Color progressColor = new Color(0.05f, 0.92f, 0.65f, 1f); // Vibrant Emerald-Mint
-
-        // UI References (Living on ScreenSpaceOverlay Canvas)
-        private GameObject indicatorGO;
-        private RectTransform indicatorRect;
-        private Image backgroundImage;
-        private Image radialFillImage;
-        private TextMeshProUGUI timerText;
-
-        private static Sprite cachedCircleSprite;
-        private static Sprite cachedRingSprite;
         private static Transform screenIndicatorContainer;
-
-        private Camera cachedCamera;
-        private bool isGrowing = false;
+        private bool isGrowing;
         private int _lastDisplayedSec = -1;
         public int LastDisplayedSeconds => _lastDisplayedSec;
 
-        private void Awake()
-        {
-            EnsureSprites();
-            BuildScreenUI();
-            SetVisible(false);
-        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticContainer() => screenIndicatorContainer = null;
 
-        private Camera GetPlayerCamera()
-        {
-            if (cachedCamera != null && cachedCamera.isActiveAndEnabled)
-                return cachedCamera;
-
-            var camService = ServiceLocator.Resolve<ICameraService>();
-            if (camService != null && camService.MainCamera != null)
-                cachedCamera = camService.MainCamera;
-            else if (CameraCacheUtility.Main != null)
-                cachedCamera = CameraCacheUtility.Main;
-            else
-                cachedCamera = FindFirstObjectByType<Camera>();
-
-            return cachedCamera;
-        }
-
-        private static IPlayerContext cachedPlayerControl;
+        protected override bool IsIndicatorActive => isGrowing;
+        protected override float ScreenEdgeMargin => 60f;
+        protected override string IndicatorPrefix => "CropCountdown";
+        protected override Color OuterBorderColor => new Color(0.18f, 0.24f, 0.33f, 0.85f);
+        protected override bool ShouldSuppressExtra() => ShouldSuppressCropSpecific();
+        protected override Transform ResolveIndicatorContainer() =>
+            ResolveOrCreateOverlayContainer(ref screenIndicatorContainer, "CropCountdownContainer", "CropHUD_ScreenCanvas");
 
         /// <summary>
-        /// Returns true if any modal window/menu is currently open (Inventory, Storage, Shop, Pause, etc.),
-        /// automatically hiding on-screen growth timers so they do not overlap or clutter UI windows.
+        /// Returns true if any modal window, pause state, or night phase hides crop growth timers.
         /// </summary>
-        public static bool ShouldSuppressIndicators()
+        public static bool ShouldSuppressIndicators() => ShouldSuppressCommon() || ShouldSuppressCropSpecific();
+
+        private static bool ShouldSuppressCropSpecific()
         {
-            // 1. Player inventory or storage chest/fridge/trophy/sink
             if (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.IsAnyInventoryUIRelatedOpen())
-            {
                 return true;
-            }
 
-            // 2. General input lock state (used when Shop, Workbench, Wardrobe, or Cooking modals are open)
-            if (cachedPlayerControl == null)
-            {
-                cachedPlayerControl = ServiceLocator.Resolve<IPlayerContext>();
-            }
-            if (cachedPlayerControl != null && cachedPlayerControl.IsInputLocked)
-            {
-                return true;
-            }
-
-            // 3. Save UI Modal
-            if (UIModalHelper.IsSaveUIOpen)
-            {
-                return true;
-            }
-
-            // 4. Game pause (Pause menu)
-            if (Time.timeScale <= 0f)
-            {
-                return true;
-            }
-
-            // 5. Night phase: time and growth are frozen, hide timer
             if (FeaturesTime.DayNightTimeManager.Instance != null &&
                 (FeaturesTime.DayNightTimeManager.Instance.CurrentHour >= 18f || FeaturesTime.DayNightTimeManager.Instance.CurrentHour < 5f))
-            {
                 return true;
-            }
+
             if (TimeManager.Instance != null && TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night)
-            {
                 return true;
-            }
-            var timeService = ServiceLocator.Resolve<ITimeService>();
-            if (timeService != null && timeService.IsNight)
-            {
-                return true;
-            }
 
-            return false;
+            return RuntimeUnityHelpers.ResolveIsNight();
         }
 
-        private void LateUpdate()
-        {
-            if (indicatorGO == null) return;
-
-            if (!isGrowing)
-            {
-                if (indicatorGO.activeSelf)
-                    indicatorGO.SetActive(false);
-                return;
-            }
-
-            // Hide indicator if the player has an inventory / modal menu open
-            if (ShouldSuppressIndicators())
-            {
-                if (indicatorGO.activeSelf)
-                    indicatorGO.SetActive(false);
-                return;
-            }
-
-            Camera cam = GetPlayerCamera();
-            if (cam == null) return;
-
-            Vector3 worldPos = transform.position + heightOffset;
-            Vector3 screenPos = cam.WorldToScreenPoint(worldPos);
-
-            // Check if in front of the camera and within the screen viewport
-            bool onScreen = screenPos.z > 0 &&
-                            screenPos.x >= -60f && screenPos.x <= Screen.width + 60f &&
-                            screenPos.y >= -60f && screenPos.y <= Screen.height + 60f;
-
-            if (onScreen)
-            {
-                // Set z = 0f to avoid breaking UI canvas depth ordering
-                indicatorRect.position = new Vector3(screenPos.x, screenPos.y, 0f);
-                if (!indicatorGO.activeSelf)
-                    indicatorGO.SetActive(true);
-            }
-            else
-            {
-                if (indicatorGO.activeSelf)
-                    indicatorGO.SetActive(false);
-            }
-        }
-
-        /// <summary>
-        /// Updates countdown visuals based on crop state.
-        /// UI is ONLY active while the crop is growing (PlantedWatered).
-        /// If the tile is empty (Untilled, Tilled), unwatered (PlantedDry), ready to harvest (ReadyToHarvest),
-        /// or has no crop, the UI is hidden immediately.
-        /// </summary>
         public void UpdateTileState(TileState state, float growthProgress, float remainingSeconds, string seedName)
         {
             if (state != TileState.PlantedWatered || growthProgress >= 1f || string.IsNullOrEmpty(seedName))
@@ -177,223 +56,14 @@ namespace FeaturesFarming
             }
 
             isGrowing = true;
+            if (radialFillImage != null) radialFillImage.fillAmount = Mathf.Clamp01(growthProgress);
 
-            if (radialFillImage != null)
-            {
-                radialFillImage.fillAmount = Mathf.Clamp01(growthProgress);
-            }
+            if (timerText == null) return;
+            int totalSec = Mathf.Max(0, Mathf.CeilToInt(remainingSeconds));
+            if (totalSec == _lastDisplayedSec) return;
 
-            if (timerText != null)
-            {
-                int totalSec = Mathf.Max(0, Mathf.CeilToInt(remainingSeconds));
-                if (totalSec != _lastDisplayedSec)
-                {
-                    _lastDisplayedSec = totalSec;
-                    if (totalSec >= 60)
-                    {
-                        int minutes = totalSec / 60;
-                        int seconds = totalSec % 60;
-                        timerText.text = $"{minutes}:{seconds:D2}";
-                    }
-                    else
-                    {
-                        timerText.text = $"{totalSec}s";
-                    }
-                }
-            }
-        }
-
-        public void SetVisible(bool visible)
-        {
-            if (indicatorGO != null && indicatorGO.activeSelf != visible)
-            {
-                indicatorGO.SetActive(visible);
-            }
-        }
-
-        private void OnDisable()
-        {
-            SetVisible(false);
-        }
-
-        private void OnDestroy()
-        {
-            if (indicatorGO != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(indicatorGO);
-                else
-                    DestroyImmediate(indicatorGO);
-                indicatorGO = null;
-            }
-        }
-
-        private void BuildScreenUI()
-        {
-            Transform parentContainer = GetOrCreateContainer();
-            if (parentContainer == null) return;
-
-            if (indicatorGO != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(indicatorGO);
-                else
-                    DestroyImmediate(indicatorGO);
-                indicatorGO = null;
-            }
-
-            // Root Screen Indicator GO
-            indicatorGO = new GameObject($"CropCountdown_{gameObject.name}", typeof(RectTransform));
-            indicatorGO.transform.SetParent(parentContainer, false);
-            indicatorRect = indicatorGO.GetComponent<RectTransform>();
-            indicatorRect.sizeDelta = new Vector2(68f, 68f);
-            indicatorRect.anchorMin = new Vector2(0.5f, 0.5f);
-            indicatorRect.anchorMax = new Vector2(0.5f, 0.5f);
-            indicatorRect.pivot = new Vector2(0.5f, 0.5f);
-
-            // Outer Glow / Border Disk
-            GameObject outerBorderGO = new GameObject("OuterBorder", typeof(RectTransform), typeof(Image));
-            outerBorderGO.transform.SetParent(indicatorGO.transform, false);
-            var obRect = outerBorderGO.GetComponent<RectTransform>();
-            obRect.anchorMin = Vector2.zero;
-            obRect.anchorMax = Vector2.one;
-            obRect.sizeDelta = Vector2.zero;
-            var obImg = outerBorderGO.GetComponent<Image>();
-            obImg.sprite = cachedCircleSprite;
-            obImg.color = new Color(0.18f, 0.24f, 0.33f, 0.85f);
-            obImg.raycastTarget = false;
-
-            // Background Disk
-            GameObject bgGO = new GameObject("BgDisk", typeof(RectTransform), typeof(Image));
-            bgGO.transform.SetParent(indicatorGO.transform, false);
-            var bgRect = bgGO.GetComponent<RectTransform>();
-            bgRect.anchorMin = Vector2.zero;
-            bgRect.anchorMax = Vector2.one;
-            bgRect.sizeDelta = new Vector2(-4f, -4f);
-
-            backgroundImage = bgGO.GetComponent<Image>();
-            backgroundImage.sprite = cachedCircleSprite;
-            backgroundImage.color = ringBgColor;
-            backgroundImage.raycastTarget = false;
-
-            // Radial Progress Ring
-            GameObject ringGO = new GameObject("RadialRing", typeof(RectTransform), typeof(Image));
-            ringGO.transform.SetParent(indicatorGO.transform, false);
-            var ringRect = ringGO.GetComponent<RectTransform>();
-            ringRect.anchorMin = Vector2.zero;
-            ringRect.anchorMax = Vector2.one;
-            ringRect.sizeDelta = new Vector2(-6f, -6f);
-
-            radialFillImage = ringGO.GetComponent<Image>();
-            radialFillImage.sprite = cachedRingSprite;
-            radialFillImage.type = Image.Type.Filled;
-            radialFillImage.fillMethod = Image.FillMethod.Radial360;
-            radialFillImage.fillOrigin = (int)Image.Origin360.Top;
-            radialFillImage.fillClockwise = true;
-            radialFillImage.fillAmount = 0f;
-            radialFillImage.color = progressColor;
-            radialFillImage.raycastTarget = false;
-
-            // Timer Text (e.g. "15s")
-            GameObject textGO = new GameObject("TimerText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            textGO.transform.SetParent(indicatorGO.transform, false);
-            var textRect = textGO.GetComponent<RectTransform>();
-            textRect.anchorMin = Vector2.zero;
-            textRect.anchorMax = Vector2.one;
-            textRect.sizeDelta = Vector2.zero;
-
-            timerText = textGO.GetComponent<TextMeshProUGUI>();
-            timerText.alignment = TextAlignmentOptions.Center;
-            timerText.fontSize = 20;
-            timerText.fontStyle = FontStyles.Bold;
-            timerText.color = Color.white;
-            timerText.outlineColor = new Color32(0, 0, 0, 220);
-            timerText.outlineWidth = 0.25f;
-            timerText.raycastTarget = false;
-
-            indicatorGO.SetActive(false);
-        }
-
-        private static Transform GetOrCreateContainer()
-        {
-            if (screenIndicatorContainer != null)
-                return screenIndicatorContainer;
-
-            // Find ScreenSpaceOverlay Canvas
-            Canvas screenCanvas = null;
-
-            // 1. Check UI_Canvas
-            var uiCanvasGO = GameObject.Find("UI_Canvas");
-            if (uiCanvasGO != null && uiCanvasGO.TryGetComponent<Canvas>(out var c) && c.renderMode == RenderMode.ScreenSpaceOverlay)
-            {
-                screenCanvas = c;
-            }
-
-            // 2. Check all ScreenSpaceOverlay Canvases in the scene
-            if (screenCanvas == null)
-            {
-                var allCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                foreach (var canvas in allCanvases)
-                {
-                    if (canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay)
-                    {
-                        screenCanvas = canvas;
-                        break;
-                    }
-                }
-            }
-
-            // 3. Fallback: Create a dedicated ScreenSpaceOverlay Canvas for HUD indicators if none exists
-            if (screenCanvas == null)
-            {
-                var canvasGO = new GameObject("CropHUD_ScreenCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-                screenCanvas = canvasGO.GetComponent<Canvas>();
-                screenCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                screenCanvas.sortingOrder = 0;
-                var scaler = canvasGO.GetComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920, 1080);
-            }
-
-            // Check if a container already exists in the scene
-            var existingContainer = GameObject.Find("CropCountdownContainer");
-            if (existingContainer != null)
-            {
-                existingContainer.transform.SetAsFirstSibling();
-                if (existingContainer.TryGetComponent<Canvas>(out var ec))
-                {
-                    ec.overrideSorting = false;
-                }
-                screenIndicatorContainer = existingContainer.transform;
-                return screenIndicatorContainer;
-            }
-
-            // Dedicated indicator container with an isolated Sub-Canvas.
-            // Placed as the first sibling (backmost) in UI_Canvas so it always renders
-            // behind modal/inventory windows, with overrideSorting = false to follow
-            // the main HUD canvas hierarchy.
-            var containerGO = new GameObject("CropCountdownContainer", typeof(RectTransform), typeof(Canvas));
-            containerGO.transform.SetParent(screenCanvas.transform, false);
-            containerGO.transform.SetAsFirstSibling();
-
-            var crt = containerGO.GetComponent<RectTransform>();
-            crt.anchorMin = Vector2.zero;
-            crt.anchorMax = Vector2.one;
-            crt.sizeDelta = Vector2.zero;
-            crt.anchoredPosition = Vector2.zero;
-
-            var subCanvas = containerGO.GetComponent<Canvas>();
-            subCanvas.overrideSorting = false;
-
-            screenIndicatorContainer = containerGO.transform;
-            return screenIndicatorContainer;
-        }
-
-        private static void EnsureSprites()
-        {
-            if (cachedCircleSprite != null && cachedRingSprite != null) return;
-            cachedCircleSprite = ProceduralUIAssetCache.GetCircleSprite();
-            cachedRingSprite = ProceduralUIAssetCache.GetRingSprite();
+            _lastDisplayedSec = totalSec;
+            timerText.text = totalSec >= 60 ? $"{totalSec / 60}:{totalSec % 60:D2}" : $"{totalSec}s";
         }
     }
 }

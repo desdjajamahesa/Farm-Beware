@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using FeaturesStoryline.Data;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 
 namespace FeaturesStoryline.UI
 {
@@ -194,28 +195,15 @@ namespace FeaturesStoryline.UI
         private void RebuildEntrySidebarList()
         {
             if (entryListContainer == null) return;
-
-            for (int i = entryListContainer.childCount - 1; i >= 0; i--)
-            {
-                var child = entryListContainer.GetChild(i);
-                child.SetParent(null);
-                if (Application.isPlaying) Destroy(child.gameObject);
-                else DestroyImmediate(child.gameObject);
-            }
+            RuntimeUnityHelpers.ClearChildren(entryListContainer);
             _entryButtonBackgrounds.Clear();
             _entryLabelTexts.Clear();
 
             if (_unlockedEntries.Count == 0)
             {
-                var emptyGO = new GameObject("EmptySidebarHint", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
-                emptyGO.transform.SetParent(entryListContainer, false);
-                emptyGO.GetComponent<LayoutElement>().preferredHeight = 60f;
-                var tmp = emptyGO.GetComponent<TextMeshProUGUI>();
-                tmp.text = "<i>No entries unlocked yet.</i>";
-                tmp.fontSize = 13f;
-                tmp.color = WoodenBoardStyle.TextMutedWarm;
-                tmp.alignment = TextAlignmentOptions.Center;
-                tmp.textWrappingMode = TextWrappingModes.Normal;
+                var emptyTxt = ProceduralUIFactory.CreateLabel("EmptySidebarHint", entryListContainer, Vector2.zero, Vector2.one,
+                    "<i>No entries unlocked yet.</i>", 13f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center, raycastTarget: false);
+                emptyTxt.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
                 return;
             }
 
@@ -223,37 +211,16 @@ namespace FeaturesStoryline.UI
             {
                 int capturedIdx = i;
                 var entry = _unlockedEntries[i];
-                var rowGO = new GameObject($"EntryBtn_{i}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-                rowGO.transform.SetParent(entryListContainer, false);
-
-                var le = rowGO.GetComponent<LayoutElement>();
-                le.minHeight = 44f;
-                le.preferredHeight = 44f;
-
-                var img = rowGO.GetComponent<Image>();
-                img.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                img.type = Image.Type.Sliced;
-                img.color = (i == _currentIndex) ? WoodenBoardStyle.TabActive : WoodenBoardStyle.TabInactive;
-                _entryButtonBackgrounds.Add(img);
-
-                var btn = rowGO.GetComponent<Button>();
-                btn.onClick.AddListener(() => SelectEntry(capturedIdx));
-
-                var txtGO = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-                txtGO.transform.SetParent(rowGO.transform, false);
-                var trt = txtGO.GetComponent<RectTransform>();
-                trt.anchorMin = Vector2.zero;
-                trt.anchorMax = Vector2.one;
-                trt.offsetMin = new Vector2(10f, 4f);
-                trt.offsetMax = new Vector2(-10f, -4f);
-
-                var tmp = txtGO.GetComponent<TextMeshProUGUI>();
-                tmp.text = FormatEntrySidebarLabel(i, entry);
-                tmp.fontSize = 13f;
-                tmp.color = WoodenBoardStyle.TextCream;
+                var btn = ProceduralUIFactory.CreateRoundedButton(
+                    $"EntryBtn_{i}", entryListContainer, FormatEntrySidebarLabel(i, entry),
+                    (i == _currentIndex) ? WoodenBoardStyle.TabActive : WoodenBoardStyle.TabInactive,
+                    13f, out var tmp, WoodenBoardStyle.TextCream, onClick: () => SelectEntry(capturedIdx));
+                ProceduralUIFactory.EnsureLayoutHeight(btn.transform, minHeight: 44f, preferredHeight: 44f);
                 tmp.alignment = TextAlignmentOptions.MidlineLeft;
                 tmp.overflowMode = TextOverflowModes.Ellipsis;
-                tmp.raycastTarget = false;
+                tmp.rectTransform.offsetMin = new Vector2(10f, 4f);
+                tmp.rectTransform.offsetMax = new Vector2(-10f, -4f);
+                _entryButtonBackgrounds.Add(btn.GetComponent<Image>());
                 _entryLabelTexts.Add(tmp);
             }
         }
@@ -347,12 +314,7 @@ namespace FeaturesStoryline.UI
 
         public void EnsureUIHierarchy()
         {
-            if (targetCanvas == null)
-            {
-                var canvasObj = GameObject.Find("UI_Canvas");
-                if (canvasObj != null) targetCanvas = canvasObj.GetComponent<Canvas>();
-                if (targetCanvas == null) targetCanvas = FindFirstObjectByType<Canvas>();
-            }
+            if (targetCanvas == null) targetCanvas = CanvasHelper.ResolveMainUICanvas();
 
             if (journalRoot == null && targetCanvas != null)
             {
@@ -362,226 +324,54 @@ namespace FeaturesStoryline.UI
                     journalRoot = existing.gameObject;
                     var existingRt = journalRoot.GetComponent<RectTransform>();
                     if (existingRt != null && existingRt.sizeDelta.x < 1200f)
-                    {
                         existingRt.sizeDelta = new Vector2(1280f, 715f);
-                    }
                 }
                 else
                 {
-                    // Procedural Two-Column Rustic Wooden Journal Panel (16:9 matching 1024x572)
                     journalRoot = new GameObject("JournalPanel", typeof(RectTransform), typeof(Image));
                     journalRoot.transform.SetParent(targetCanvas.transform, false);
-
-                    var rt = journalRoot.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0.5f, 0.5f);
-                    rt.anchorMax = new Vector2(0.5f, 0.5f);
-                    rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.sizeDelta = new Vector2(1280f, 715f);
-
+                    ProceduralUIFactory.SetAnchoredRect(journalRoot.GetComponent<RectTransform>(),
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1280f, 715f));
                     var img = journalRoot.GetComponent<Image>();
                     WoodenBoardStyle.ApplyBoardBackground(img);
                     img.raycastTarget = true;
+                    ProceduralUIFactory.EnsureWoodenPlaqueTitle(journalRoot.transform, "FARM JOURNAL [J]", 21f);
 
-                    // Header inside Wooden Plaque
-                    var plaqueTmp = WoodenBoardStyle.EnsurePlaqueTitle<TextMeshProUGUI>(journalRoot.transform);
-                    if (plaqueTmp != null)
-                    {
-                        plaqueTmp.text = "FARM JOURNAL [J]";
-                        plaqueTmp.fontSize = 21f;
-                        plaqueTmp.fontStyle = FontStyles.Bold;
-                        plaqueTmp.alignment = TextAlignmentOptions.Center;
-                    }
+                    var leftPaneImg = ProceduralUIFactory.CreateRoundedPanel("EntryListPane", journalRoot.transform, WoodenBoardStyle.DarkOakOverlay);
+                    WoodenBoardStyle.SetAnchorRegion(leftPaneImg.rectTransform, WoodenBoardStyle.LeftPaneMin, WoodenBoardStyle.LeftPaneMax, 8f, 8f, 8f, 8f);
+                    ProceduralUIFactory.CreateLabelOffset("LeftHeader", leftPaneImg.transform,
+                        new Vector2(0f, 0.90f), new Vector2(1f, 0.98f), 8f, 0f, 8f, 0f,
+                        "RECOVERED DOSSIERS", 13f, WoodenBoardStyle.TextGoldAccent, TextAlignmentOptions.Center, FontStyles.Bold);
 
-                    // Left Pane: Scrollable Document Entry List
-                    var leftPaneGO = new GameObject("EntryListPane", typeof(RectTransform), typeof(Image));
-                    leftPaneGO.transform.SetParent(journalRoot.transform, false);
-                    WoodenBoardStyle.SetAnchorRegion(leftPaneGO.GetComponent<RectTransform>(), WoodenBoardStyle.LeftPaneMin, WoodenBoardStyle.LeftPaneMax, 8f, 8f, 8f, 8f);
-                    var leftPaneImg = leftPaneGO.GetComponent<Image>();
-                    leftPaneImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    leftPaneImg.type = Image.Type.Sliced;
-                    leftPaneImg.color = WoodenBoardStyle.DarkOakOverlay;
+                    ProceduralUIFactory.CreateRectMaskScrollView("EntryScrollView", leftPaneImg.transform,
+                        new Vector2(0f, 0f), new Vector2(1f, 0.89f), 6f, 6f, 6f, 4f,
+                        Color.clear, out var contentRt, "EntryListContent", 4, 4, 6f, 25f);
+                    entryListContainer = contentRt;
 
-                    var leftHeaderGO = new GameObject("LeftHeader", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    leftHeaderGO.transform.SetParent(leftPaneGO.transform, false);
-                    var lhRT = leftHeaderGO.GetComponent<RectTransform>();
-                    lhRT.anchorMin = new Vector2(0f, 0.90f);
-                    lhRT.anchorMax = new Vector2(1f, 0.98f);
-                    lhRT.offsetMin = new Vector2(8f, 0f);
-                    lhRT.offsetMax = new Vector2(-8f, 0f);
-                    var lhTmp = leftHeaderGO.GetComponent<TextMeshProUGUI>();
-                    lhTmp.text = "RECOVERED DOSSIERS";
-                    lhTmp.fontSize = 13f;
-                    lhTmp.fontStyle = FontStyles.Bold;
-                    lhTmp.color = WoodenBoardStyle.TextGoldAccent;
-                    lhTmp.alignment = TextAlignmentOptions.Center;
+                    var rightPaneImg = ProceduralUIFactory.CreateRoundedPanel("PageViewPane", journalRoot.transform, WoodenBoardStyle.DarkOakOverlay);
+                    WoodenBoardStyle.SetAnchorRegion(rightPaneImg.rectTransform, WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
 
-                    var leftScrollGO = new GameObject("EntryScrollView", typeof(RectTransform), typeof(ScrollRect));
-                    leftScrollGO.transform.SetParent(leftPaneGO.transform, false);
-                    var lsRT = leftScrollGO.GetComponent<RectTransform>();
-                    lsRT.anchorMin = new Vector2(0f, 0f);
-                    lsRT.anchorMax = new Vector2(1f, 0.89f);
-                    lsRT.offsetMin = new Vector2(6f, 6f);
-                    lsRT.offsetMax = new Vector2(-6f, -4f);
+                    pageTitleText = ProceduralUIFactory.CreateLabel("PageTitle", rightPaneImg.transform,
+                        new Vector2(0.04f, 0.87f), new Vector2(0.96f, 0.96f), string.Empty, 21f, WoodenBoardStyle.TextGoldAccent, TextAlignmentOptions.Left, FontStyles.Bold);
+                    pageAuthorText = ProceduralUIFactory.CreateLabel("PageAuthor", rightPaneImg.transform,
+                        new Vector2(0.04f, 0.80f), new Vector2(0.96f, 0.87f), string.Empty, 14f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Left, FontStyles.Italic);
+                    pageBodyText = ProceduralUIFactory.CreateLabel("PageBody", rightPaneImg.transform,
+                        new Vector2(0.04f, 0.14f), new Vector2(0.96f, 0.78f), string.Empty, 16f, WoodenBoardStyle.TextCream, TextAlignmentOptions.TopLeft);
+                    pageNumberText = ProceduralUIFactory.CreateLabel("PageNumber", rightPaneImg.transform,
+                        new Vector2(0.38f, 0.03f), new Vector2(0.62f, 0.11f), string.Empty, 15f, WoodenBoardStyle.TextMutedWarm, TextAlignmentOptions.Center);
 
-                    var leftScroll = leftScrollGO.GetComponent<ScrollRect>();
-                    leftScroll.horizontal = false;
-                    leftScroll.vertical = true;
-                    leftScroll.scrollSensitivity = 25f;
+                    prevPageButton = ProceduralUIFactory.CreateRoundedButton("PrevButton", rightPaneImg.transform,
+                        "< Previous", WoodenBoardStyle.BtnSecondary, 14f, out _, WoodenBoardStyle.TextCream, new Vector2(115f, 36f), FontStyles.Bold, false, PrevPage);
+                    ProceduralUIFactory.SetAnchoredRect(prevPageButton.GetComponent<RectTransform>(), new Vector2(0.04f, 0.03f), new Vector2(0.04f, 0.03f), Vector2.zero, Vector2.zero, new Vector2(115f, 36f));
 
-                    var leftVpGO = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D));
-                    leftVpGO.transform.SetParent(leftScrollGO.transform, false);
-                    var lvpRT = leftVpGO.GetComponent<RectTransform>();
-                    lvpRT.anchorMin = Vector2.zero;
-                    lvpRT.anchorMax = Vector2.one;
-                    lvpRT.offsetMin = Vector2.zero;
-                    lvpRT.offsetMax = Vector2.zero;
-                    leftScroll.viewport = lvpRT;
+                    nextPageButton = ProceduralUIFactory.CreateRoundedButton("NextButton", rightPaneImg.transform,
+                        "Next >", WoodenBoardStyle.BtnSecondary, 14f, out _, WoodenBoardStyle.TextCream, new Vector2(115f, 36f), FontStyles.Bold, false, NextPage);
+                    ProceduralUIFactory.SetAnchoredRect(nextPageButton.GetComponent<RectTransform>(), new Vector2(0.96f, 0.03f), new Vector2(0.96f, 0.03f), new Vector2(1f, 0f), Vector2.zero, new Vector2(115f, 36f));
 
-                    var leftContentGO = new GameObject("EntryListContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
-                    leftContentGO.transform.SetParent(leftVpGO.transform, false);
-                    var lcRT = leftContentGO.GetComponent<RectTransform>();
-                    lcRT.anchorMin = new Vector2(0f, 1f);
-                    lcRT.anchorMax = new Vector2(1f, 1f);
-                    lcRT.pivot = new Vector2(0.5f, 1f);
-                    lcRT.sizeDelta = Vector2.zero;
-
-                    var lcVlg = leftContentGO.GetComponent<VerticalLayoutGroup>();
-                    lcVlg.padding = new RectOffset(4, 4, 4, 4);
-                    lcVlg.spacing = 6f;
-                    lcVlg.childControlWidth = true;
-                    lcVlg.childControlHeight = false;
-                    lcVlg.childForceExpandWidth = true;
-                    lcVlg.childForceExpandHeight = false;
-                    leftContentGO.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-                    leftScroll.content = lcRT;
-                    entryListContainer = leftContentGO.transform;
-
-                    // Right Pane: Page View & Navigation
-                    var rightPaneGO = new GameObject("PageViewPane", typeof(RectTransform), typeof(Image));
-                    rightPaneGO.transform.SetParent(journalRoot.transform, false);
-                    WoodenBoardStyle.SetAnchorRegion(rightPaneGO.GetComponent<RectTransform>(), WoodenBoardStyle.RightPaneMin, WoodenBoardStyle.RightPaneMax, 10f, 8f, 10f, 8f);
-                    var rightPaneImg = rightPaneGO.GetComponent<Image>();
-                    rightPaneImg.sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    rightPaneImg.type = Image.Type.Sliced;
-                    rightPaneImg.color = WoodenBoardStyle.DarkOakOverlay;
-
-                    // Page Title
-                    var titleGO = new GameObject("PageTitle", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    titleGO.transform.SetParent(rightPaneGO.transform, false);
-                    var tRT = titleGO.GetComponent<RectTransform>();
-                    tRT.anchorMin = new Vector2(0.04f, 0.87f);
-                    tRT.anchorMax = new Vector2(0.96f, 0.96f);
-                    tRT.offsetMin = Vector2.zero;
-                    tRT.offsetMax = Vector2.zero;
-                    pageTitleText = titleGO.GetComponent<TextMeshProUGUI>();
-                    pageTitleText.fontSize = 21;
-                    pageTitleText.fontStyle = FontStyles.Bold;
-                    pageTitleText.color = WoodenBoardStyle.TextGoldAccent;
-
-                    // Page Author
-                    var authorGO = new GameObject("PageAuthor", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    authorGO.transform.SetParent(rightPaneGO.transform, false);
-                    var aRT = authorGO.GetComponent<RectTransform>();
-                    aRT.anchorMin = new Vector2(0.04f, 0.80f);
-                    aRT.anchorMax = new Vector2(0.96f, 0.87f);
-                    aRT.offsetMin = Vector2.zero;
-                    aRT.offsetMax = Vector2.zero;
-                    pageAuthorText = authorGO.GetComponent<TextMeshProUGUI>();
-                    pageAuthorText.fontSize = 14;
-                    pageAuthorText.fontStyle = FontStyles.Italic;
-                    pageAuthorText.color = WoodenBoardStyle.TextMutedWarm;
-
-                    // Page Body
-                    var bodyGO = new GameObject("PageBody", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    bodyGO.transform.SetParent(rightPaneGO.transform, false);
-                    var bRT = bodyGO.GetComponent<RectTransform>();
-                    bRT.anchorMin = new Vector2(0.04f, 0.14f);
-                    bRT.anchorMax = new Vector2(0.96f, 0.78f);
-                    bRT.offsetMin = Vector2.zero;
-                    bRT.offsetMax = Vector2.zero;
-                    pageBodyText = bodyGO.GetComponent<TextMeshProUGUI>();
-                    pageBodyText.fontSize = 16;
-                    pageBodyText.color = WoodenBoardStyle.TextCream;
-                    pageBodyText.textWrappingMode = TextWrappingModes.Normal;
-
-                    // Page Number
-                    var numGO = new GameObject("PageNumber", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    numGO.transform.SetParent(rightPaneGO.transform, false);
-                    var nRT = numGO.GetComponent<RectTransform>();
-                    nRT.anchorMin = new Vector2(0.38f, 0.03f);
-                    nRT.anchorMax = new Vector2(0.62f, 0.11f);
-                    nRT.offsetMin = Vector2.zero;
-                    nRT.offsetMax = Vector2.zero;
-                    pageNumberText = numGO.GetComponent<TextMeshProUGUI>();
-                    pageNumberText.fontSize = 15;
-                    pageNumberText.alignment = TextAlignmentOptions.Center;
-                    pageNumberText.color = WoodenBoardStyle.TextMutedWarm;
-
-                    // Previous Button
-                    var prevGO = new GameObject("PrevButton", typeof(RectTransform), typeof(Image), typeof(Button));
-                    prevGO.transform.SetParent(rightPaneGO.transform, false);
-                    var pRT = prevGO.GetComponent<RectTransform>();
-                    pRT.anchorMin = new Vector2(0.04f, 0.03f);
-                    pRT.anchorMax = new Vector2(0.04f, 0.03f);
-                    pRT.pivot = new Vector2(0f, 0f);
-                    pRT.sizeDelta = new Vector2(115f, 36f);
-                    prevGO.GetComponent<Image>().sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    prevGO.GetComponent<Image>().type = Image.Type.Sliced;
-                    prevGO.GetComponent<Image>().color = WoodenBoardStyle.BtnSecondary;
-                    prevPageButton = prevGO.GetComponent<Button>();
-                    prevPageButton.onClick.AddListener(PrevPage);
-                    var pTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    pTxtGO.transform.SetParent(prevGO.transform, false);
-                    var pt = pTxtGO.GetComponent<TextMeshProUGUI>();
-                    pt.text = "< Previous";
-                    pt.fontSize = 14;
-                    pt.fontStyle = FontStyles.Bold;
-                    pt.color = WoodenBoardStyle.TextCream;
-                    pt.alignment = TextAlignmentOptions.Center;
-
-                    // Next Button
-                    var nextGO = new GameObject("NextButton", typeof(RectTransform), typeof(Image), typeof(Button));
-                    nextGO.transform.SetParent(rightPaneGO.transform, false);
-                    var nxtRT = nextGO.GetComponent<RectTransform>();
-                    nxtRT.anchorMin = new Vector2(0.96f, 0.03f);
-                    nxtRT.anchorMax = new Vector2(0.96f, 0.03f);
-                    nxtRT.pivot = new Vector2(1f, 0f);
-                    nxtRT.sizeDelta = new Vector2(115f, 36f);
-                    nextGO.GetComponent<Image>().sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    nextGO.GetComponent<Image>().type = Image.Type.Sliced;
-                    nextGO.GetComponent<Image>().color = WoodenBoardStyle.BtnSecondary;
-                    nextPageButton = nextGO.GetComponent<Button>();
-                    nextPageButton.onClick.AddListener(NextPage);
-                    var nTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    nTxtGO.transform.SetParent(nextGO.transform, false);
-                    var nt = nTxtGO.GetComponent<TextMeshProUGUI>();
-                    nt.text = "Next >";
-                    nt.fontSize = 14;
-                    nt.fontStyle = FontStyles.Bold;
-                    nt.color = WoodenBoardStyle.TextCream;
-                    nt.alignment = TextAlignmentOptions.Center;
-
-                    // Close Button (upper-right rim corner)
-                    var closeGO = new GameObject("CloseButton", typeof(RectTransform), typeof(Image), typeof(Button));
-                    closeGO.transform.SetParent(journalRoot.transform, false);
-                    var cRT = closeGO.GetComponent<RectTransform>();
-                    cRT.anchorMin = WoodenBoardStyle.CloseButtonAnchor;
-                    cRT.anchorMax = WoodenBoardStyle.CloseButtonAnchor;
-                    cRT.pivot = new Vector2(0.5f, 0.5f);
-                    cRT.anchoredPosition = Vector2.zero;
-                    cRT.sizeDelta = new Vector2(36f, 36f);
-                    closeGO.GetComponent<Image>().sprite = ProceduralUIAssetCache.GetRoundedBarSprite();
-                    closeGO.GetComponent<Image>().type = Image.Type.Sliced;
-                    closeGO.GetComponent<Image>().color = WoodenBoardStyle.BtnDanger;
-                    closeButton = closeGO.GetComponent<Button>();
-                    closeButton.onClick.AddListener(CloseJournal);
-                    var cTxtGO = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    cTxtGO.transform.SetParent(closeGO.transform, false);
-                    var ct = cTxtGO.GetComponent<TextMeshProUGUI>();
-                    ct.text = "X";
-                    ct.fontSize = 18;
-                    ct.alignment = TextAlignmentOptions.Center;
+                    closeButton = ProceduralUIFactory.CreateRoundedButton("CloseButton", journalRoot.transform,
+                        "X", WoodenBoardStyle.BtnDanger, 18f, out _, WoodenBoardStyle.TextCream, new Vector2(36f, 36f), FontStyles.Bold, false, CloseJournal);
+                    ProceduralUIFactory.SetAnchoredRect(closeButton.GetComponent<RectTransform>(),
+                        WoodenBoardStyle.CloseButtonAnchor, WoodenBoardStyle.CloseButtonAnchor, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f));
 
                     journalRoot.SetActive(false);
                 }
@@ -590,59 +380,32 @@ namespace FeaturesStoryline.UI
             if (journalRoot != null)
             {
                 Transform pagePane = journalRoot.transform.Find("PageViewPane") ?? journalRoot.transform;
-                if (pageTitleText == null) pageTitleText = (pagePane.Find("PageTitle") ?? journalRoot.transform.Find("PageTitle"))?.GetComponent<TextMeshProUGUI>();
-                if (pageAuthorText == null) pageAuthorText = (pagePane.Find("PageAuthor") ?? journalRoot.transform.Find("PageAuthor"))?.GetComponent<TextMeshProUGUI>();
-                if (pageBodyText == null) pageBodyText = (pagePane.Find("PageBody") ?? journalRoot.transform.Find("PageBody"))?.GetComponent<TextMeshProUGUI>();
-                if (pageNumberText == null) pageNumberText = (pagePane.Find("PageNumber") ?? journalRoot.transform.Find("PageNumber"))?.GetComponent<TextMeshProUGUI>();
+                if (pageTitleText == null) pageTitleText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(pagePane, "PageTitle") ?? ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(journalRoot.transform, "PageTitle");
+                if (pageAuthorText == null) pageAuthorText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(pagePane, "PageAuthor") ?? ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(journalRoot.transform, "PageAuthor");
+                if (pageBodyText == null) pageBodyText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(pagePane, "PageBody") ?? ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(journalRoot.transform, "PageBody");
+                if (pageNumberText == null) pageNumberText = ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(pagePane, "PageNumber") ?? ProceduralUIFactory.FindChildComponent<TextMeshProUGUI>(journalRoot.transform, "PageNumber");
                 if (entryListContainer == null) entryListContainer = journalRoot.transform.Find("EntryListPane/EntryScrollView/Viewport/EntryListContent");
-                if (prevPageButton == null)
-                {
-                    prevPageButton = (pagePane.Find("PrevButton") ?? journalRoot.transform.Find("PrevButton"))?.GetComponent<Button>();
-                    if (prevPageButton != null)
-                    {
-                        prevPageButton.onClick.RemoveListener(PrevPage);
-                        prevPageButton.onClick.AddListener(PrevPage);
-                    }
-                }
-                if (nextPageButton == null)
-                {
-                    nextPageButton = (pagePane.Find("NextButton") ?? journalRoot.transform.Find("NextButton"))?.GetComponent<Button>();
-                    if (nextPageButton != null)
-                    {
-                        nextPageButton.onClick.RemoveListener(NextPage);
-                        nextPageButton.onClick.AddListener(NextPage);
-                    }
-                }
-                if (closeButton == null)
-                {
-                    closeButton = journalRoot.transform.Find("CloseButton")?.GetComponent<Button>();
-                    if (closeButton != null)
-                    {
-                        closeButton.onClick.RemoveListener(CloseJournal);
-                        closeButton.onClick.AddListener(CloseJournal);
-                    }
-                }
+                BindNavButton(ref prevPageButton, pagePane, journalRoot.transform, "PrevButton", PrevPage);
+                BindNavButton(ref nextPageButton, pagePane, journalRoot.transform, "NextButton", NextPage);
+                BindNavButton(ref closeButton, journalRoot.transform, journalRoot.transform, "CloseButton", CloseJournal);
 
-                var rootCanvas = journalRoot.GetComponent<Canvas>();
-                if (rootCanvas == null) rootCanvas = journalRoot.AddComponent<Canvas>();
-                rootCanvas.overrideSorting = true;
-                rootCanvas.sortingOrder = 700;
-                if (!journalRoot.TryGetComponent<GraphicRaycaster>(out _))
-                {
-                    journalRoot.AddComponent<GraphicRaycaster>();
-                }
+                ProceduralUIFactory.EnsureCanvasOverlay(journalRoot, 700);
             }
 
-            // Clean up any stray HUD_DocsButton if present
             if (targetCanvas != null)
             {
                 var existingBtn = targetCanvas.transform.Find("HUD_DocsButton");
-                if (existingBtn != null)
-                {
-                    if (Application.isPlaying) Destroy(existingBtn.gameObject);
-                    else DestroyImmediate(existingBtn.gameObject);
-                }
+                if (existingBtn != null) RuntimeUnityHelpers.SafeDestroy(existingBtn.gameObject);
             }
+        }
+
+        private static void BindNavButton(ref Button btn, Transform primary, Transform fallback, string name, UnityEngine.Events.UnityAction handler)
+        {
+            if (btn != null) return;
+            btn = ProceduralUIFactory.FindChildComponent<Button>(primary, name) ?? ProceduralUIFactory.FindChildComponent<Button>(fallback, name);
+            if (btn == null) return;
+            btn.onClick.RemoveListener(handler);
+            btn.onClick.AddListener(handler);
         }
     }
 }

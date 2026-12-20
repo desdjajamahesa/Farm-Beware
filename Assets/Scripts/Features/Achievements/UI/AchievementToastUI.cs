@@ -151,8 +151,7 @@ namespace FeaturesAchievements.UI
 
             if (_ownsProceduralRoot && toastRoot != null)
             {
-                if (Application.isPlaying) Destroy(toastRoot);
-                else DestroyImmediate(toastRoot);
+                RuntimeUnityHelpers.SafeDestroy(toastRoot);
                 toastRoot = null;
                 _ownsProceduralRoot = false;
             }

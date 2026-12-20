@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesStoryline.Cutscenes;
 
 namespace FeaturesStoryline.UI
@@ -72,8 +73,7 @@ namespace FeaturesStoryline.UI
         {
             if (_instance != null && _instance != this)
             {
-                if (Application.isPlaying) Destroy(gameObject);
-                else DestroyImmediate(gameObject);
+                RuntimeUnityHelpers.SafeDestroy(gameObject);
                 return;
             }
             _instance = this;
@@ -319,12 +319,7 @@ namespace FeaturesStoryline.UI
             if (targetCanvas == null)
             {
                 targetCanvas = GetComponentInParent<Canvas>();
-                if (targetCanvas == null)
-                {
-                    var canvasObj = GameObject.Find("UI_Canvas");
-                    if (canvasObj != null) targetCanvas = canvasObj.GetComponent<Canvas>();
-                    if (targetCanvas == null) targetCanvas = FindFirstObjectByType<Canvas>();
-                }
+                if (targetCanvas == null) targetCanvas = CanvasHelper.ResolveMainUICanvas();
             }
 
             if (bossCardPanel == null && targetCanvas != null)
@@ -337,61 +332,21 @@ namespace FeaturesStoryline.UI
                 }
                 else
                 {
-                    bossCardPanel = new GameObject("BossIntroPanel", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
-                    bossCardPanel.transform.SetParent(targetCanvas.transform, false);
-
-                    var rt = bossCardPanel.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0.5f, 0.7f);
-                    rt.anchorMax = new Vector2(0.5f, 0.7f);
-                    rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.sizeDelta = new Vector2(800f, 150f);
-
-                    var img = bossCardPanel.GetComponent<Image>();
-                    img.color = new Color(0.12f, 0.02f, 0.02f, 0.90f);
-
-                    bossCardCanvasGroup = bossCardPanel.GetComponent<CanvasGroup>();
+                    Vector2 anchor = new Vector2(0.5f, 0.7f);
+                    bossCardPanel = ProceduralUIFactory.CreatePanel("BossIntroPanel", targetCanvas.transform, anchor, anchor, new Color(0.12f, 0.02f, 0.02f, 0.90f), raycastTarget: false);
+                    ProceduralUIFactory.SetAnchoredRect(bossCardPanel.GetComponent<RectTransform>(), anchor, anchor, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800f, 150f));
+                    bossCardCanvasGroup = ProceduralUIFactory.EnsureCanvasGroup(bossCardPanel);
                     bossCardCanvasGroup.blocksRaycasts = false;
 
-                    // Title
-                    var titleGO = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    titleGO.transform.SetParent(bossCardPanel.transform, false);
-                    var tRT = titleGO.GetComponent<RectTransform>();
-                    tRT.anchorMin = new Vector2(0f, 0.6f);
-                    tRT.anchorMax = new Vector2(1f, 1f);
-                    tRT.offsetMin = new Vector2(20f, 0f);
-                    tRT.offsetMax = new Vector2(-20f, -8f);
-                    bossTitleText = titleGO.GetComponent<TextMeshProUGUI>();
-                    bossTitleText.fontSize = 28;
-                    bossTitleText.fontStyle = FontStyles.Bold;
-                    bossTitleText.color = new Color(1f, 0.25f, 0.25f);
-                    bossTitleText.alignment = TextAlignmentOptions.Center;
-
-                    // Subtitle
-                    var subGO = new GameObject("Subtitle", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    subGO.transform.SetParent(bossCardPanel.transform, false);
-                    var sRT = subGO.GetComponent<RectTransform>();
-                    sRT.anchorMin = new Vector2(0f, 0.35f);
-                    sRT.anchorMax = new Vector2(1f, 0.65f);
-                    sRT.offsetMin = new Vector2(20f, 0f);
-                    sRT.offsetMax = new Vector2(-20f, 0f);
-                    bossSubtitleText = subGO.GetComponent<TextMeshProUGUI>();
-                    bossSubtitleText.fontSize = 17;
-                    bossSubtitleText.fontStyle = FontStyles.Italic;
-                    bossSubtitleText.color = new Color(1f, 0.85f, 0.4f);
-                    bossSubtitleText.alignment = TextAlignmentOptions.Center;
-
-                    // Lore
-                    var loreGO = new GameObject("Lore", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    loreGO.transform.SetParent(bossCardPanel.transform, false);
-                    var lRT = loreGO.GetComponent<RectTransform>();
-                    lRT.anchorMin = new Vector2(0f, 0f);
-                    lRT.anchorMax = new Vector2(1f, 0.35f);
-                    lRT.offsetMin = new Vector2(20f, 6f);
-                    lRT.offsetMax = new Vector2(-20f, 0f);
-                    bossLoreText = loreGO.GetComponent<TextMeshProUGUI>();
-                    bossLoreText.fontSize = 14;
-                    bossLoreText.color = new Color(0.85f, 0.85f, 0.85f);
-                    bossLoreText.alignment = TextAlignmentOptions.Center;
+                    bossTitleText = ProceduralUIFactory.CreateLabelOffset("Title", bossCardPanel.transform,
+                        new Vector2(0f, 0.6f), new Vector2(1f, 1f), 20f, 0f, 20f, 8f,
+                        string.Empty, 28f, new Color(1f, 0.25f, 0.25f), TextAlignmentOptions.Center, FontStyles.Bold);
+                    bossSubtitleText = ProceduralUIFactory.CreateLabelOffset("Subtitle", bossCardPanel.transform,
+                        new Vector2(0f, 0.35f), new Vector2(1f, 0.65f), 20f, 0f, 20f, 0f,
+                        string.Empty, 17f, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.Center, FontStyles.Italic);
+                    bossLoreText = ProceduralUIFactory.CreateLabelOffset("Lore", bossCardPanel.transform,
+                        new Vector2(0f, 0f), new Vector2(1f, 0.35f), 20f, 6f, 20f, 0f,
+                        string.Empty, 14f, new Color(0.85f, 0.85f, 0.85f), TextAlignmentOptions.Center);
 
                     bossCardPanel.SetActive(false);
                 }

@@ -11,7 +11,7 @@ namespace FeaturesTime.Atmosphere
     /// Kelvin color temperature calibration, emissive material synchronization, and smooth day/night transitions.
     /// </summary>
     [DisallowMultipleComponent]
-    public class HouseSafeZoneLighting : MonoBehaviour
+    public class HouseSafeZoneLighting : PhaseLightingControllerBase
     {
         [System.Serializable]
         public class RoomLightingGroup
@@ -79,12 +79,10 @@ namespace FeaturesTime.Atmosphere
         [Header("Legacy Managed Lights (Optional / Backward Compatible)")]
         [SerializeField] private List<LightEntry> lights = new List<LightEntry>();
 
-        [Header("Transition Settings")]
-        [SerializeField] private float transitionDuration = 2.0f;
-
-        private Coroutine transitionCoroutine;
-        private Coroutine flickerCoroutine;
         private MaterialPropertyBlock propBlock;
+        private float[] _startDownlights;
+        private float[] _startFills;
+        private float[] _legacyStarts;
         private static readonly int EmissionColorID = Shader.PropertyToID("_EmissionColor");
 
         public List<RoomLightingGroup> Rooms => rooms;
@@ -94,257 +92,108 @@ namespace FeaturesTime.Atmosphere
             propBlock = new MaterialPropertyBlock();
         }
 
-        private void Start()
+        protected override void OnTransitionPrepare(bool isNight)
         {
-            EnsureSubscriptions();
-
-            bool isNight = false;
-            if (DayNightTimeManager.Instance != null)
+            if (_startDownlights == null || _startDownlights.Length != rooms.Count)
             {
-                isNight = DayNightTimeManager.Instance.CurrentPhase == EnvironmentPhase.Night;
+                _startDownlights = new float[rooms.Count];
+                _startFills = new float[rooms.Count];
             }
-            else if (TimeManager.Instance != null)
-            {
-                isNight = TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night;
-            }
-
-            ApplyInstant(isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
-        }
-
-        private void OnEnable()
-        {
-            EnsureSubscriptions();
-        }
-
-        private void EnsureSubscriptions()
-        {
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-                TimeManager.Instance.OnPhaseChanged += HandlePhaseChanged;
-            }
-            if (DayNightTimeManager.Instance != null)
-            {
-                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleEnvironmentPhaseChanged;
-                DayNightTimeManager.Instance.OnTimePhaseChanged += HandleEnvironmentPhaseChanged;
-            }
-        }
-
-        private void OnDisable()
-        {
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-            }
-            if (DayNightTimeManager.Instance != null)
-            {
-                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleEnvironmentPhaseChanged;
-            }
-
-            if (transitionCoroutine != null) StopCoroutine(transitionCoroutine);
-            if (flickerCoroutine != null) StopCoroutine(flickerCoroutine);
-        }
-
-        private void HandleEnvironmentPhaseChanged(EnvironmentPhase envPhase)
-        {
-            bool isNight = (envPhase == EnvironmentPhase.Night);
-            TimeManager.DayPhase phase = isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
-            HandlePhaseChanged(phase);
-        }
-
-        private void HandlePhaseChanged(TimeManager.DayPhase newPhase)
-        {
-            if (transitionCoroutine != null)
-                StopCoroutine(transitionCoroutine);
-
-            transitionCoroutine = StartCoroutine(TransitionRoutine(newPhase));
-        }
-
-        private IEnumerator TransitionRoutine(TimeManager.DayPhase targetPhase)
-        {
-            bool isNight = (targetPhase == TimeManager.DayPhase.Night);
-
-            if (flickerCoroutine != null)
-            {
-                StopCoroutine(flickerCoroutine);
-                flickerCoroutine = null;
-            }
-
-            // Save start intensities for rooms
-            float[] startDownlights = new float[rooms.Count];
-            float[] startFills = new float[rooms.Count];
+            if (_legacyStarts == null || _legacyStarts.Length != lights.Count)
+                _legacyStarts = new float[lights.Count];
 
             for (int i = 0; i < rooms.Count; i++)
             {
                 var r = rooms[i];
                 Color col = r.GetEvaluatedColor();
-
                 if (r.downlight != null)
                 {
-                    startDownlights[i] = r.downlight.intensity;
+                    _startDownlights[i] = r.downlight.intensity;
                     r.downlight.color = col;
                     if (!r.downlight.gameObject.activeSelf) r.downlight.gameObject.SetActive(true);
                 }
-
                 if (r.fillLight != null)
                 {
-                    startFills[i] = r.fillLight.intensity;
+                    _startFills[i] = r.fillLight.intensity;
                     r.fillLight.color = col;
                     if (!r.fillLight.gameObject.activeSelf) r.fillLight.gameObject.SetActive(true);
                 }
-
-                UpdateFixtureEmission(r, isNight ? 1.0f : 0.0f);
-            }
-
-            // Save start intensities for legacy lights
-            float[] legacyStarts = new float[lights.Count];
-            for (int i = 0; i < lights.Count; i++)
-            {
-                if (lights[i].targetLight != null)
-                {
-                    legacyStarts[i] = lights[i].targetLight.intensity;
-                    lights[i].targetLight.color = lights[i].lightColor;
-                    if (!lights[i].targetLight.gameObject.activeSelf) lights[i].targetLight.gameObject.SetActive(true);
-                }
-            }
-
-            float elapsed = 0f;
-            while (elapsed < transitionDuration)
-            {
-                elapsed += Time.deltaTime;
-                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / transitionDuration));
-
-                for (int i = 0; i < rooms.Count; i++)
-                {
-                    var r = rooms[i];
-                    float targetDown = isNight ? r.nightDownlightIntensity : r.dayDownlightIntensity;
-                    float targetFill = isNight ? r.nightFillIntensity : r.dayFillIntensity;
-
-                    if (r.downlight != null)
-                    {
-                        r.downlight.intensity = Mathf.Lerp(startDownlights[i], targetDown, t);
-                        r.currentDownlightBaseIntensity = r.downlight.intensity;
-                    }
-                    if (r.fillLight != null)
-                    {
-                        r.fillLight.intensity = Mathf.Lerp(startFills[i], targetFill, t);
-                        r.currentFillBaseIntensity = r.fillLight.intensity;
-                    }
-
-                    UpdateFixtureEmission(r, Mathf.Lerp(isNight ? 0f : 1f, isNight ? 1f : 0f, t));
-                }
-
-                for (int i = 0; i < lights.Count; i++)
-                {
-                    if (lights[i].targetLight != null)
-                    {
-                        float targetVal = isNight ? lights[i].nightIntensity : lights[i].dayIntensity;
-                        lights[i].targetLight.intensity = Mathf.Lerp(legacyStarts[i], targetVal, t);
-                    }
-                }
-
-                yield return null;
-            }
-
-            // Final state assignment
-            for (int i = 0; i < rooms.Count; i++)
-            {
-                var r = rooms[i];
-                float targetDown = isNight ? r.nightDownlightIntensity : r.dayDownlightIntensity;
-                float targetFill = isNight ? r.nightFillIntensity : r.dayFillIntensity;
-
-                if (r.downlight != null)
-                {
-                    r.downlight.intensity = targetDown;
-                    r.downlight.enabled = (targetDown > 0.001f);
-                    r.currentDownlightBaseIntensity = targetDown;
-                }
-                if (r.fillLight != null)
-                {
-                    r.fillLight.intensity = targetFill;
-                    r.fillLight.enabled = (targetFill > 0.001f);
-                    r.currentFillBaseIntensity = targetFill;
-                }
-
                 UpdateFixtureEmission(r, isNight ? 1.0f : 0.0f);
             }
 
             for (int i = 0; i < lights.Count; i++)
             {
-                if (lights[i].targetLight != null)
-                {
-                    float targetVal = isNight ? lights[i].nightIntensity : lights[i].dayIntensity;
-                    lights[i].targetLight.intensity = targetVal;
-                    lights[i].targetLight.enabled = (targetVal > 0.001f);
-                }
-            }
-
-            transitionCoroutine = null;
-
-            if (isNight && HasAnyFlickerRooms())
-            {
-                flickerCoroutine = StartCoroutine(FlickerRoutine());
+                Light l = lights[i].targetLight;
+                if (l == null) continue;
+                _legacyStarts[i] = l.intensity;
+                l.color = lights[i].lightColor;
+                if (!l.gameObject.activeSelf) l.gameObject.SetActive(true);
             }
         }
 
-        public void ApplyInstant(TimeManager.DayPhase phase)
+        protected override void OnTransitionStep(bool isNight, float t)
         {
-            bool isNight = (phase == TimeManager.DayPhase.Night);
-
-            if (transitionCoroutine != null)
+            float emission = Mathf.Lerp(isNight ? 0f : 1f, isNight ? 1f : 0f, t);
+            for (int i = 0; i < rooms.Count; i++)
             {
-                StopCoroutine(transitionCoroutine);
-                transitionCoroutine = null;
+                var r = rooms[i];
+                if (r.downlight != null)
+                {
+                    r.downlight.intensity = Mathf.Lerp(_startDownlights[i], isNight ? r.nightDownlightIntensity : r.dayDownlightIntensity, t);
+                    r.currentDownlightBaseIntensity = r.downlight.intensity;
+                }
+                if (r.fillLight != null)
+                {
+                    r.fillLight.intensity = Mathf.Lerp(_startFills[i], isNight ? r.nightFillIntensity : r.dayFillIntensity, t);
+                    r.currentFillBaseIntensity = r.fillLight.intensity;
+                }
+                UpdateFixtureEmission(r, emission);
             }
 
-            if (flickerCoroutine != null)
+            for (int i = 0; i < lights.Count; i++)
             {
-                StopCoroutine(flickerCoroutine);
-                flickerCoroutine = null;
+                if (lights[i].targetLight != null)
+                    lights[i].targetLight.intensity = Mathf.Lerp(_legacyStarts[i], isNight ? lights[i].nightIntensity : lights[i].dayIntensity, t);
             }
+        }
 
+        protected override void OnTransitionFinalize(bool isNight)
+        {
             for (int i = 0; i < rooms.Count; i++)
             {
                 var r = rooms[i];
                 Color col = r.GetEvaluatedColor();
                 float targetDown = isNight ? r.nightDownlightIntensity : r.dayDownlightIntensity;
                 float targetFill = isNight ? r.nightFillIntensity : r.dayFillIntensity;
-
                 if (r.downlight != null)
                 {
                     r.downlight.color = col;
                     r.downlight.intensity = targetDown;
-                    r.downlight.enabled = (targetDown > 0.001f);
+                    r.downlight.enabled = targetDown > 0.001f;
                     r.currentDownlightBaseIntensity = targetDown;
                 }
-
                 if (r.fillLight != null)
                 {
                     r.fillLight.color = col;
                     r.fillLight.intensity = targetFill;
-                    r.fillLight.enabled = (targetFill > 0.001f);
+                    r.fillLight.enabled = targetFill > 0.001f;
                     r.currentFillBaseIntensity = targetFill;
                 }
-
                 UpdateFixtureEmission(r, isNight ? 1.0f : 0.0f);
             }
 
             for (int i = 0; i < lights.Count; i++)
             {
-                if (lights[i].targetLight != null)
-                {
-                    float targetVal = isNight ? lights[i].nightIntensity : lights[i].dayIntensity;
-                    lights[i].targetLight.color = lights[i].lightColor;
-                    lights[i].targetLight.intensity = targetVal;
-                    lights[i].targetLight.enabled = (targetVal > 0.001f);
-                }
-            }
-
-            if (isNight && HasAnyFlickerRooms())
-            {
-                flickerCoroutine = StartCoroutine(FlickerRoutine());
+                Light l = lights[i].targetLight;
+                if (l == null) continue;
+                float targetVal = isNight ? lights[i].nightIntensity : lights[i].dayIntensity;
+                l.color = lights[i].lightColor;
+                l.intensity = targetVal;
+                l.enabled = targetVal > 0.001f;
             }
         }
+
+        protected override bool ShouldRunFlicker(bool isNight) => isNight && HasAnyFlickerRooms();
 
         private void UpdateFixtureEmission(RoomLightingGroup r, float normalizedIntensity)
         {
@@ -369,7 +218,7 @@ namespace FeaturesTime.Atmosphere
             return false;
         }
 
-        private IEnumerator FlickerRoutine()
+        protected override IEnumerator FlickerRoutine()
         {
             while (true)
             {

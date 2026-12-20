@@ -63,9 +63,7 @@ namespace FeaturesEconomy
 
         public virtual void Interact(GameObject interactor)
         {
-            var timeService = FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.ITimeService>();
-            int currentDay = timeService != null ? timeService.CurrentDay : 1;
-            if (currentDay == 0)
+            if (FarmBeware.Core.Runtime.RuntimeUnityHelpers.ResolveCurrentDay() < 1)
             {
                 FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IFloatingTextService>()?.SpawnText(
                     transform.position + Vector3.up * 1.5f,
@@ -74,51 +72,26 @@ namespace FeaturesEconomy
                 return;
             }
 
-            if (MerchantShopUI.Instance == null)
-            {
-                // Search for existing panel in scene first
-                var existing = FindFirstObjectByType<MerchantShopUI>(FindObjectsInactive.Include);
-                if (existing != null)
-                {
-                    existing.gameObject.SetActive(true);
-                }
-                else
-                {
-                    // Ensure UI manager exists on UI_Canvas
-                    var uiCanvasGO = GameObject.Find("UI_Canvas");
-                    Canvas screenCanvas = null;
-                    if (uiCanvasGO != null && uiCanvasGO.TryGetComponent<Canvas>(out var c) && c.renderMode == RenderMode.ScreenSpaceOverlay)
-                    {
-                        screenCanvas = c;
-                    }
-                    else
-                    {
-                        var allCanvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                        foreach (var cv in allCanvases)
-                        {
-                            if (cv != null && cv.renderMode == RenderMode.ScreenSpaceOverlay)
-                            {
-                                screenCanvas = cv;
-                                break;
-                            }
-                        }
-                    }
+            EnsureMerchantShopUI();
+            if (MerchantShopUI.Instance != null) MerchantShopUI.Instance.OpenShop(stockItems);
+            else Debug.LogWarning($"[{GetType().Name}] MerchantShopUI could not be found or initialized!");
+        }
 
-                    if (screenCanvas != null)
-                    {
-                        var shopManagerGO = new GameObject("MerchantShopUI_Panel", typeof(MerchantShopUI));
-                        shopManagerGO.transform.SetParent(screenCanvas.transform, false);
-                    }
-                }
+        protected static void EnsureMerchantShopUI()
+        {
+            if (MerchantShopUI.Instance != null) return;
+            var existing = FindFirstObjectByType<MerchantShopUI>(FindObjectsInactive.Include);
+            if (existing != null)
+            {
+                existing.gameObject.SetActive(true);
+                return;
             }
 
-            if (MerchantShopUI.Instance != null)
+            Canvas screenCanvas = FarmBeware.Core.Runtime.CanvasHelper.ResolveMainUICanvas();
+            if (screenCanvas != null)
             {
-                MerchantShopUI.Instance.OpenShop(stockItems);
-            }
-            else
-            {
-                Debug.LogWarning("[MerchantTableInteractable] MerchantShopUI could not be found or initialized!");
+                var shopManagerGO = new GameObject("MerchantShopUI_Panel", typeof(MerchantShopUI));
+                shopManagerGO.transform.SetParent(screenCanvas.transform, false);
             }
         }
 
@@ -156,7 +129,7 @@ namespace FeaturesEconomy
 
             if (woodMat == null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                var shader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveLitShader();
                 woodMat = new Material(shader)
                 {
                     name = "MerchantTable_WoodMat",
@@ -179,7 +152,7 @@ namespace FeaturesEconomy
             cloth.transform.SetParent(tableGO.transform, false);
             cloth.transform.localPosition = new Vector3(0f, 0.84f, 0f);
             cloth.transform.localScale = new Vector3(0.9f, 0.16f, 1.22f);
-            var clothShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var clothShader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveLitShader();
             var clothMat = new Material(clothShader)
             {
                 name = "MerchantClothMat",

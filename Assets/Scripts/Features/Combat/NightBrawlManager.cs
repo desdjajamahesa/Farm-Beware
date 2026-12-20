@@ -942,12 +942,7 @@ namespace FeaturesCombat
             Debug.Log("[NightBrawlManager] All night brawl waves cleared! Next day transition ready.");
         }
 
-        private static void SafeDestroyObject(GameObject go)
-        {
-            if (go == null) return;
-            if (Application.isPlaying) Destroy(go);
-            else DestroyImmediate(go);
-        }
+        private static void SafeDestroyObject(GameObject go) => RuntimeUnityHelpers.SafeDestroy(go);
 
         private void RefreshAllBedLabels()
         {

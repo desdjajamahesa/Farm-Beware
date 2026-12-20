@@ -384,8 +384,7 @@ namespace FeaturesStoryline.Cutscenes
                 AudioClip clip = _ownedClips[i];
                 if (clip != null)
                 {
-                    if (Application.isPlaying) Destroy(clip);
-                    else DestroyImmediate(clip);
+                    RuntimeUnityHelpers.SafeDestroy(clip);
                     _ownedClips[i] = null;
                 }
             }

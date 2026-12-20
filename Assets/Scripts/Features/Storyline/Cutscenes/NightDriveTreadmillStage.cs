@@ -665,8 +665,7 @@ namespace FeaturesStoryline.Cutscenes
 
             if (go.TryGetComponent<Collider>(out var col) && col != null)
             {
-                if (Application.isPlaying) Destroy(col);
-                else DestroyImmediate(col);
+                RuntimeUnityHelpers.SafeDestroy(col);
             }
 
             if (go.TryGetComponent<MeshRenderer>(out var mr) && mr != null)

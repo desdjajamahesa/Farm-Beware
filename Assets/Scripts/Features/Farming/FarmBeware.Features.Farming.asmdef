@@ -3,6 +3,7 @@
     "rootNamespace": "FeaturesFarming",
     "references": [
         "FarmBeware.Core.Runtime",
+        "FarmBeware.Features.Common",
         "FarmBeware.Data.Runtime",
         "FarmBeware.Features.Inventory",
         "FarmBeware.Features.Time",

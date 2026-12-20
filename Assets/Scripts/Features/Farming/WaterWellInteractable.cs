@@ -564,8 +564,7 @@ namespace FeaturesFarming
             var c = go.GetComponent<Collider>();
             if (c != null)
             {
-                if (Application.isPlaying) Destroy(c);
-                else DestroyImmediate(c);
+                RuntimeUnityHelpers.SafeDestroy(c);
             }
         }
 

@@ -583,8 +583,7 @@ public partial class PlayerEquipment
         if (obj == null) return;
         var hitbox = obj.GetComponentInChildren<FeaturesCombat.WeaponHitbox>();
         if (hitbox != null) hitbox.Deactivate();
-        if (Application.isPlaying) Destroy(obj);
-        else DestroyImmediate(obj);
+        FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(obj);
     }
 
     public void DestroyCurrentWeapon()

@@ -166,8 +166,7 @@ namespace FarmBeware.Features.Quest.UI
 
             if (_ownsProceduralRoot && questLogRoot != null)
             {
-                if (Application.isPlaying) Destroy(questLogRoot);
-                else DestroyImmediate(questLogRoot);
+                RuntimeUnityHelpers.SafeDestroy(questLogRoot);
                 questLogRoot = null;
                 _ownsProceduralRoot = false;
             }

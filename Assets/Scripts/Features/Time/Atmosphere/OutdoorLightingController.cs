@@ -7,187 +7,40 @@ namespace FeaturesTime.Atmosphere
 {
     /// <summary>
     /// Manages all outdoor garden lamps across the yard and garden areas.
-    /// Handles smooth intensity and emissive glow transitions during Day/Night shifts,
-    /// and runs an organic micro-flicker coroutine.
     /// </summary>
     [DisallowMultipleComponent]
-    public class OutdoorLightingController : MonoBehaviour
+    public class OutdoorLightingController : PhaseLightingControllerBase
     {
         [Header("Managed Lamps")]
         [SerializeField] private List<OutdoorGardenLamp> outdoorLamps = new List<OutdoorGardenLamp>();
 
-        [Header("Transition Settings")]
-        [Tooltip("Durasi transisi perubahan cahaya dari siang ke malam (detik).")]
-        [SerializeField] private float transitionDuration = 2.0f;
-
-        private Coroutine transitionCoroutine;
-        private Coroutine flickerCoroutine;
-        private float currentNormalizedNight = 0f;
-        private bool isSubscribed = false;
+        private float currentNormalizedNight;
+        private float startNormalizedNight;
 
         public List<OutdoorGardenLamp> OutdoorLamps => outdoorLamps;
 
-        private void Start()
+        protected override void Start()
         {
             if (outdoorLamps == null || outdoorLamps.Count == 0 || outdoorLamps.Contains(null))
-            {
                 FindAllLampsInScene();
-            }
-
-            EnsureSubscriptions();
-
-            bool isNight = false;
-            if (DayNightTimeManager.Instance != null)
-            {
-                isNight = DayNightTimeManager.Instance.CurrentPhase == EnvironmentPhase.Night;
-            }
-            else if (TimeManager.Instance != null)
-            {
-                isNight = TimeManager.Instance.currentPhase == TimeManager.DayPhase.Night;
-            }
-
-            ApplyInstant(isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
+            base.Start();
         }
 
-        private void OnEnable()
+        private void ApplyNormalizedNight(float value)
         {
-            EnsureSubscriptions();
-        }
-
-        private void EnsureSubscriptions()
-        {
-            if (isSubscribed) return;
-
-            bool subscribedAny = false;
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-                TimeManager.Instance.OnPhaseChanged += HandlePhaseChanged;
-                subscribedAny = true;
-            }
-            if (DayNightTimeManager.Instance != null)
-            {
-                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleEnvironmentPhaseChanged;
-                DayNightTimeManager.Instance.OnTimePhaseChanged += HandleEnvironmentPhaseChanged;
-                subscribedAny = true;
-            }
-
-            if (subscribedAny)
-            {
-                isSubscribed = true;
-            }
-        }
-
-        private void OnDisable()
-        {
-            if (TimeManager.Instance != null)
-            {
-                TimeManager.Instance.OnPhaseChanged -= HandlePhaseChanged;
-            }
-            if (DayNightTimeManager.Instance != null)
-            {
-                DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleEnvironmentPhaseChanged;
-            }
-            isSubscribed = false;
-
-            if (transitionCoroutine != null) StopCoroutine(transitionCoroutine);
-            if (flickerCoroutine != null) StopCoroutine(flickerCoroutine);
-        }
-
-        private void HandleEnvironmentPhaseChanged(EnvironmentPhase envPhase)
-        {
-            bool isNight = (envPhase == EnvironmentPhase.Night);
-            TimeManager.DayPhase phase = isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
-            HandlePhaseChanged(phase);
-        }
-
-        private void HandlePhaseChanged(TimeManager.DayPhase newPhase)
-        {
-            if (transitionCoroutine != null)
-                StopCoroutine(transitionCoroutine);
-
-            transitionCoroutine = StartCoroutine(TransitionRoutine(newPhase));
-        }
-
-        private IEnumerator TransitionRoutine(TimeManager.DayPhase targetPhase)
-        {
-            bool isNight = (targetPhase == TimeManager.DayPhase.Night);
-            float targetVal = isNight ? 1.0f : 0.0f;
-            float startVal = currentNormalizedNight;
-
-            if (flickerCoroutine != null)
-            {
-                StopCoroutine(flickerCoroutine);
-                flickerCoroutine = null;
-            }
-
-            float elapsed = 0f;
-            while (elapsed < transitionDuration)
-            {
-                elapsed += Time.deltaTime;
-                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / transitionDuration));
-                currentNormalizedNight = Mathf.Lerp(startVal, targetVal, t);
-
-                for (int i = 0; i < outdoorLamps.Count; i++)
-                {
-                    if (outdoorLamps[i] != null)
-                    {
-                        outdoorLamps[i].SetNormalizedNight(currentNormalizedNight);
-                    }
-                }
-
-                yield return null;
-            }
-
-            currentNormalizedNight = targetVal;
+            currentNormalizedNight = value;
             for (int i = 0; i < outdoorLamps.Count; i++)
             {
-                if (outdoorLamps[i] != null)
-                {
-                    outdoorLamps[i].SetNormalizedNight(currentNormalizedNight);
-                }
-            }
-
-            transitionCoroutine = null;
-
-            if (isNight && Application.isPlaying)
-            {
-                flickerCoroutine = StartCoroutine(FlickerRoutine());
+                if (outdoorLamps[i] != null) outdoorLamps[i].SetNormalizedNight(value);
             }
         }
 
-        public void ApplyInstant(TimeManager.DayPhase phase)
-        {
-            bool isNight = (phase == TimeManager.DayPhase.Night);
-            currentNormalizedNight = isNight ? 1.0f : 0.0f;
+        protected override void OnTransitionPrepare(bool isNight) => startNormalizedNight = currentNormalizedNight;
+        protected override void OnTransitionStep(bool isNight, float t) => ApplyNormalizedNight(Mathf.Lerp(startNormalizedNight, isNight ? 1f : 0f, t));
+        protected override void OnTransitionFinalize(bool isNight) => ApplyNormalizedNight(isNight ? 1f : 0f);
+        protected override bool ShouldRunFlicker(bool isNight) => isNight && Application.isPlaying;
 
-            if (transitionCoroutine != null)
-            {
-                StopCoroutine(transitionCoroutine);
-                transitionCoroutine = null;
-            }
-
-            if (flickerCoroutine != null)
-            {
-                StopCoroutine(flickerCoroutine);
-                flickerCoroutine = null;
-            }
-
-            for (int i = 0; i < outdoorLamps.Count; i++)
-            {
-                if (outdoorLamps[i] != null)
-                {
-                    outdoorLamps[i].SetNormalizedNight(currentNormalizedNight);
-                }
-            }
-
-            if (isNight && Application.isPlaying)
-            {
-                flickerCoroutine = StartCoroutine(FlickerRoutine());
-            }
-        }
-
-        private IEnumerator FlickerRoutine()
+        protected override IEnumerator FlickerRoutine()
         {
             while (true)
             {
@@ -196,10 +49,7 @@ namespace FeaturesTime.Atmosphere
                 {
                     var lamp = outdoorLamps[i];
                     if (lamp != null && lamp.EnableFlicker)
-                    {
-                        float flicker = lamp.EvaluateFlicker(time);
-                        lamp.SetNormalizedNight(currentNormalizedNight, flicker);
-                    }
+                        lamp.SetNormalizedNight(currentNormalizedNight, lamp.EvaluateFlicker(time));
                 }
                 yield return null;
             }
@@ -209,9 +59,8 @@ namespace FeaturesTime.Atmosphere
         public void FindAllLampsInScene()
         {
             outdoorLamps.Clear();
-            var found = FindObjectsByType<OutdoorGardenLamp>(FindObjectsSortMode.None);
-            outdoorLamps.AddRange(found);
-            Debug.Log($"[OutdoorLightingController] Ditemukan {outdoorLamps.Count} lampu taman outdoor di scene.");
+            outdoorLamps.AddRange(FindObjectsByType<OutdoorGardenLamp>(FindObjectsSortMode.None));
+            Debug.Log($"[OutdoorLightingController] Found {outdoorLamps.Count} outdoor garden lamps in scene.");
         }
     }
 }

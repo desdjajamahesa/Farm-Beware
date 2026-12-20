@@ -253,10 +253,7 @@ namespace FeaturesWardrobe
                 if (child != null)
                 {
                     child.gameObject.SetActive(false);
-                    if (Application.isPlaying)
-                        Destroy(child.gameObject);
-                    else
-                        DestroyImmediate(child.gameObject);
+                    FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(child.gameObject);
                 }
             }
             itemSlots.Clear();

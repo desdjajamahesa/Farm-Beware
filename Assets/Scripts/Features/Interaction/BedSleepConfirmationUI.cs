@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 
 namespace FeaturesInteraction
 {
@@ -173,10 +174,7 @@ namespace FeaturesInteraction
             ReleaseModalStateOnTeardown();
             if (modalRoot != null)
             {
-                if (Application.isPlaying)
-                    Destroy(modalRoot);
-                else
-                    DestroyImmediate(modalRoot);
+                RuntimeUnityHelpers.SafeDestroy(modalRoot);
                 modalRoot = null;
             }
             if (_instance == this)
@@ -240,185 +238,43 @@ namespace FeaturesInteraction
         {
             if (modalRoot != null) return;
 
-            Canvas targetCanvas = GameObject.Find("UI_Canvas")?.GetComponent<Canvas>();
-            if (targetCanvas == null)
-            {
-                var canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-                foreach (var c in canvases)
-                {
-                    if (c.gameObject.name == "VehicleDrivingCanvas" || c.gameObject.name == "CropCountdownContainer") continue;
-                    if (c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
-                    {
-                        targetCanvas = c;
-                        break;
-                    }
-                }
-            }
+            Canvas targetCanvas = CanvasHelper.ResolveMainUICanvas();
+            if (targetCanvas == null) return;
 
-            if (targetCanvas == null)
-            {
-                var canvasObj = new GameObject("BedSleepCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-                targetCanvas = canvasObj.GetComponent<Canvas>();
-                targetCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                targetCanvas.sortingOrder = 950;
-                var scaler = canvasObj.GetComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920, 1080);
-            }
-
-            // Clean up any existing or duplicate SleepConfirmModalRoot objects
             for (int i = targetCanvas.transform.childCount - 1; i >= 0; i--)
             {
                 var child = targetCanvas.transform.GetChild(i);
-                if (child.name == "SleepConfirmModalRoot")
-                {
-                    DestroyImmediate(child.gameObject);
-                }
+                if (child.name == "SleepConfirmModalRoot") RuntimeUnityHelpers.SafeDestroy(child.gameObject);
             }
 
-            // Modal Root Container
-            modalRoot = new GameObject("SleepConfirmModalRoot", typeof(RectTransform));
-            modalRoot.transform.SetParent(targetCanvas.transform, false);
-            var rootRt = modalRoot.GetComponent<RectTransform>();
-            rootRt.anchorMin = Vector2.zero;
-            rootRt.anchorMax = Vector2.one;
-            rootRt.offsetMin = Vector2.zero;
-            rootRt.offsetMax = Vector2.zero;
+            modalRoot = ProceduralUIFactory.CreateContainer("SleepConfirmModalRoot", targetCanvas.transform, Vector2.zero, Vector2.one);
 
-            // Semi-transparent Backdrop
-            var backdropObj = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
-            backdropObj.transform.SetParent(modalRoot.transform, false);
-            var backdropRt = backdropObj.GetComponent<RectTransform>();
-            backdropRt.anchorMin = Vector2.zero;
-            backdropRt.anchorMax = Vector2.one;
-            backdropRt.offsetMin = Vector2.zero;
-            backdropRt.offsetMax = Vector2.zero;
-            var backdropImg = backdropObj.GetComponent<Image>();
-            backdropImg.color = new Color(0f, 0f, 0f, 0.65f);
-            backdropImg.raycastTarget = true;
-            backdropButton = backdropObj.GetComponent<Button>();
+            var backdropObj = ProceduralUIFactory.CreatePanel("Backdrop", modalRoot.transform, Vector2.zero, Vector2.one, new Color(0f, 0f, 0f, 0.65f), raycastTarget: true);
+            backdropButton = backdropObj.AddComponent<Button>();
             backdropButton.onClick.RemoveListener(HandleCancel);
             backdropButton.onClick.AddListener(HandleCancel);
 
-            // Dialog Panel Card
-            var cardObj = new GameObject("DialogCard", typeof(RectTransform), typeof(Image));
-            cardObj.transform.SetParent(modalRoot.transform, false);
-            var cardRt = cardObj.GetComponent<RectTransform>();
-            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
-            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRt.pivot = new Vector2(0.5f, 0.5f);
-            cardRt.sizeDelta = new Vector2(680f, 380f);
-            var cardImg = cardObj.GetComponent<Image>();
-            cardImg.color = new Color(0.12f, 0.14f, 0.18f, 0.96f);
-            cardImg.raycastTarget = true;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            var cardObj = ProceduralUIFactory.CreatePanel("DialogCard", modalRoot.transform, center, center, new Color(0.12f, 0.14f, 0.18f, 0.96f), raycastTarget: true);
+            ProceduralUIFactory.SetAnchoredRect(cardObj.GetComponent<RectTransform>(), center, center, center, Vector2.zero, new Vector2(680f, 380f));
 
-            // Title Text
-            var titleObj = new GameObject("TitleText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            titleObj.transform.SetParent(cardObj.transform, false);
-            var titleRt = titleObj.GetComponent<RectTransform>();
-            titleRt.anchorMin = new Vector2(0.06f, 0.78f);
-            titleRt.anchorMax = new Vector2(0.94f, 0.94f);
-            titleRt.offsetMin = Vector2.zero;
-            titleRt.offsetMax = Vector2.zero;
-            titleTextTmp = titleObj.GetComponent<TextMeshProUGUI>();
-            var defaultFont = GetFontAsset();
-            if (defaultFont != null) titleTextTmp.font = defaultFont;
-            titleTextTmp.fontSize = 24f;
-            titleTextTmp.fontStyle = FontStyles.Bold;
-            titleTextTmp.color = new Color(1f, 0.78f, 0.25f);
-            titleTextTmp.alignment = TextAlignmentOptions.Center;
-            titleTextTmp.raycastTarget = false;
-            titleTextTmp.text = "EARLY SLEEP WARNING";
+            titleTextTmp = ProceduralUIFactory.CreateLabel("TitleText", cardObj.transform,
+                new Vector2(0.06f, 0.78f), new Vector2(0.94f, 0.94f), "EARLY SLEEP WARNING",
+                24f, new Color(1f, 0.78f, 0.25f), TextAlignmentOptions.Center, FontStyles.Bold);
+            warningDetailsText = ProceduralUIFactory.CreateLabel("MessageText", cardObj.transform,
+                new Vector2(0.08f, 0.28f), new Vector2(0.92f, 0.76f), string.Empty,
+                18f, new Color(0.92f, 0.94f, 0.96f), TextAlignmentOptions.Center);
 
-            // Body Message
-            var msgObj = new GameObject("MessageText", typeof(RectTransform), typeof(TextMeshProUGUI));
-            msgObj.transform.SetParent(cardObj.transform, false);
-            var msgRt = msgObj.GetComponent<RectTransform>();
-            msgRt.anchorMin = new Vector2(0.08f, 0.28f);
-            msgRt.anchorMax = new Vector2(0.92f, 0.76f);
-            msgRt.offsetMin = Vector2.zero;
-            msgRt.offsetMax = Vector2.zero;
-            warningDetailsText = msgObj.GetComponent<TextMeshProUGUI>();
-            if (defaultFont != null) warningDetailsText.font = defaultFont;
-            warningDetailsText.fontSize = 18f;
-            warningDetailsText.color = new Color(0.92f, 0.94f, 0.96f);
-            warningDetailsText.alignment = TextAlignmentOptions.Center;
-            warningDetailsText.textWrappingMode = TextWrappingModes.Normal;
-            warningDetailsText.raycastTarget = false;
+            var buttonsObj = ProceduralUIFactory.CreateContainer("ButtonRow", cardObj.transform, new Vector2(0.08f, 0.06f), new Vector2(0.92f, 0.24f));
+            cancelButton = ProceduralUIFactory.CreateButton("CancelBtn", buttonsObj.transform,
+                new Vector2(0f, 0f), new Vector2(0.48f, 1f), "<b>CANCEL (STAY)</b>",
+                new Color(0.28f, 0.33f, 0.40f, 1f), 17f, Vector2.zero, Vector2.zero, out _, out _).GetComponent<Button>();
+            cancelButton.onClick.AddListener(HandleCancel);
 
-            // Buttons Container
-            var buttonsObj = new GameObject("ButtonRow", typeof(RectTransform));
-            buttonsObj.transform.SetParent(cardObj.transform, false);
-            var btnsRt = buttonsObj.GetComponent<RectTransform>();
-            btnsRt.anchorMin = new Vector2(0.08f, 0.06f);
-            btnsRt.anchorMax = new Vector2(0.92f, 0.24f);
-            btnsRt.offsetMin = Vector2.zero;
-            btnsRt.offsetMax = Vector2.zero;
-
-            // Cancel Button (Left)
-            cancelButton = CreateButton(buttonsObj.transform, "CancelBtn", "CANCEL (STAY)",
-                new Vector2(0f, 0f), new Vector2(0.48f, 1f),
-                new Color(0.28f, 0.33f, 0.40f, 1f), HandleCancel);
-
-            // Confirm Button (Right)
-            confirmButton = CreateButton(buttonsObj.transform, "ConfirmBtn", "SLEEP ANYWAY",
-                new Vector2(0.52f, 0f), new Vector2(1f, 1f),
-                new Color(0.85f, 0.22f, 0.22f, 1f), HandleConfirm);
-        }
-
-        private static TMP_FontAsset GetFontAsset()
-        {
-            if (TMP_Settings.defaultFontAsset != null)
-                return TMP_Settings.defaultFontAsset;
-
-            var existing = FindFirstObjectByType<TextMeshProUGUI>();
-            return existing != null ? existing.font : null;
-        }
-
-        private static Button CreateButton(Transform parent, string name, string label, Vector2 anchorMin, Vector2 anchorMax, Color bgColor, UnityEngine.Events.UnityAction onClick)
-        {
-            var btnObj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-            btnObj.transform.SetParent(parent, false);
-            var btnRt = btnObj.GetComponent<RectTransform>();
-            btnRt.anchorMin = anchorMin;
-            btnRt.anchorMax = anchorMax;
-            btnRt.offsetMin = Vector2.zero;
-            btnRt.offsetMax = Vector2.zero;
-
-            var img = btnObj.GetComponent<Image>();
-            img.color = bgColor;
-            img.raycastTarget = true;
-
-            var btn = btnObj.GetComponent<Button>();
-            var colors = btn.colors;
-            colors.normalColor = bgColor;
-            colors.highlightedColor = bgColor * 1.25f;
-            colors.pressedColor = bgColor * 0.8f;
-            btn.colors = colors;
-            btn.targetGraphic = img;
-            if (onClick != null)
-            {
-                btn.onClick.RemoveListener(onClick);
-                btn.onClick.AddListener(onClick);
-            }
-
-            var lblObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            lblObj.transform.SetParent(btnObj.transform, false);
-            var lblRt = lblObj.GetComponent<RectTransform>();
-            lblRt.anchorMin = Vector2.zero;
-            lblRt.anchorMax = Vector2.one;
-            lblRt.offsetMin = Vector2.zero;
-            lblRt.offsetMax = Vector2.zero;
-
-            var tmp = lblObj.GetComponent<TextMeshProUGUI>();
-            var font = GetFontAsset();
-            if (font != null) tmp.font = font;
-            tmp.text = $"<b>{label}</b>";
-            tmp.fontSize = 17f;
-            tmp.color = Color.white;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.raycastTarget = false; // CRITICAL: Must be false so button image receives pointer clicks!
-            return btn;
+            confirmButton = ProceduralUIFactory.CreateButton("ConfirmBtn", buttonsObj.transform,
+                new Vector2(0.52f, 0f), new Vector2(1f, 1f), "<b>SLEEP ANYWAY</b>",
+                new Color(0.85f, 0.22f, 0.22f, 1f), 17f, Vector2.zero, Vector2.zero, out _, out _).GetComponent<Button>();
+            confirmButton.onClick.AddListener(HandleConfirm);
         }
     }
 }

@@ -1,27 +1,20 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using FarmBeware.Core.Runtime;
 
 /// <summary>
-/// SettingsButtonAnimator provides juicy tactile micro-animations for settings buttons:
-/// - Snappy spring punch bounce on click
-/// - Smooth hover scale and glow highlight
-/// - Procedural audio click / chime feedback
-/// - Active vs Muted state tinting
+/// Tactile micro-animations and procedural sound feedback for settings buttons.
 /// </summary>
-public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IPointerClickHandler
+public class SettingsButtonAnimator : UIInteractiveButtonAnimator, IPointerClickHandler
 {
     public enum AudioFeedbackType { None, MusicChime, SoundTone, SFXPop, ButtonClick }
 
     [Header("Audio Feedback")]
     [SerializeField] private AudioFeedbackType soundType = AudioFeedbackType.ButtonClick;
 
-    [Header("Hover & Press Dynamics")]
-    [SerializeField] private float hoverScale = 1.10f;
-    [SerializeField] private float pressScale = 0.88f;
+    [Header("Punch Dynamics")]
     [SerializeField] private float punchScale = 1.20f;
-    [SerializeField] private float animSpeed = 14f;
 
     [Header("Active / Muted State")]
     [SerializeField] private Image targetImage;
@@ -29,35 +22,36 @@ public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoin
     [SerializeField] private Color mutedColor = new Color(0.6f, 0.6f, 0.6f, 0.85f);
 
     [Header("Hover Highlight Option")]
-    [SerializeField] private bool fadeOnHover = false;
+    [SerializeField] private bool fadeOnHover;
     [SerializeField] private Color idleColor = new Color(1f, 1f, 1f, 0f);
     [SerializeField] private Color hoverColor = new Color(1f, 0.95f, 0.7f, 0.85f);
 
-    private Vector3 originalScale = Vector3.one;
-    private Vector3 targetScale = Vector3.one;
     private Color targetColor = Color.white;
-    private bool isHovered = false;
-    private bool isPressed = false;
-    private bool isMuted = false;
-    private Coroutine punchCoroutine;
+    private bool isMuted;
+    private static AudioClip musicClip;
+    private static AudioClip soundClip;
+    private static AudioClip sfxClip;
+    private static AudioClip clickClip;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticClips() { musicClip = null; soundClip = null; sfxClip = null; clickClip = null; }
+
+    protected override Transform ScaledTarget => transform;
 
     private void Awake()
     {
-        originalScale = transform.localScale != Vector3.zero ? transform.localScale : Vector3.one;
-        targetScale = originalScale;
-
+        CacheBaseScale();
         if (targetImage == null) targetImage = GetComponent<Image>();
         if (targetImage != null && !fadeOnHover && activeColor == Color.white)
             activeColor = targetImage.color;
-
         targetColor = fadeOnHover ? idleColor : (isMuted ? mutedColor : activeColor);
         if (fadeOnHover && targetImage != null) targetImage.color = idleColor;
     }
 
     private void OnEnable()
     {
-        transform.localScale = originalScale;
-        targetScale = originalScale;
+        transform.localScale = baseScale;
+        targetScale = baseScale;
         if (fadeOnHover && targetImage != null)
         {
             targetColor = idleColor;
@@ -68,15 +62,9 @@ public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoin
     private void Update()
     {
         float dt = Time.unscaledDeltaTime;
-        if (punchCoroutine == null)
-        {
-            transform.localScale = Vector3.Lerp(transform.localScale, targetScale, dt * animSpeed);
-        }
-
+        TickScaleLerp(dt);
         if (fadeOnHover && targetImage != null)
-        {
             targetImage.color = Color.Lerp(targetImage.color, targetColor, dt * animSpeed);
-        }
     }
 
     public void SetFadeOnHover(bool enable, Color idle, Color hover)
@@ -88,122 +76,48 @@ public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoin
         if (targetImage != null) targetImage.color = targetColor;
     }
 
-    public void OnPointerEnter(PointerEventData eventData)
+    protected override void OnHoverVisualChanged(bool hovered)
     {
-        isHovered = true;
-        if (!isPressed && punchCoroutine == null)
-        {
-            targetScale = originalScale * hoverScale;
-        }
-        if (fadeOnHover) targetColor = hoverColor;
-    }
-
-    public void OnPointerExit(PointerEventData eventData)
-    {
-        isHovered = false;
-        if (!isPressed && punchCoroutine == null)
-        {
-            targetScale = originalScale;
-        }
-        if (fadeOnHover) targetColor = idleColor;
-    }
-
-    public void OnPointerDown(PointerEventData eventData)
-    {
-        if (eventData.button != PointerEventData.InputButton.Left) return;
-        isPressed = true;
-        targetScale = originalScale * pressScale;
-    }
-
-    public void OnPointerUp(PointerEventData eventData)
-    {
-        if (eventData.button != PointerEventData.InputButton.Left) return;
-        isPressed = false;
-        targetScale = isHovered ? originalScale * hoverScale : originalScale;
+        if (fadeOnHover) targetColor = hovered ? hoverColor : idleColor;
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
         if (eventData.button != PointerEventData.InputButton.Left) return;
-
         PlayAudioFeedback();
         TriggerPunchBounce();
     }
 
-    public void TriggerPunchBounce()
-    {
-        if (punchCoroutine != null) StopCoroutine(punchCoroutine);
-        punchCoroutine = StartCoroutine(PunchBounceRoutine());
-    }
+    public void TriggerPunchBounce() => StartScalePunch(0.22f, punchScale, useDecay: true);
 
     public void SetMutedState(bool muted)
     {
         isMuted = muted;
-        if (targetImage != null)
-        {
-            targetImage.color = muted ? mutedColor : activeColor;
-        }
+        if (targetImage != null) targetImage.color = muted ? mutedColor : activeColor;
     }
 
-    public void SetAudioFeedbackType(AudioFeedbackType type)
-    {
-        soundType = type;
-    }
-
-    private IEnumerator PunchBounceRoutine()
-    {
-        float elapsed = 0f;
-        float duration = 0.22f;
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.unscaledDeltaTime;
-            float t = elapsed / duration;
-
-            // Elastic overshoot bounce
-            float scaleMult = 1f + Mathf.Sin(t * Mathf.PI) * (punchScale - 1f) * Mathf.Exp(-t * 2.5f);
-            transform.localScale = originalScale * scaleMult;
-            yield return null;
-        }
-
-        transform.localScale = targetScale;
-        punchCoroutine = null;
-    }
+    public void SetAudioFeedbackType(AudioFeedbackType type) => soundType = type;
 
     private void PlayAudioFeedback()
     {
         if (soundType == AudioFeedbackType.None) return;
-
-        AudioSource source = GetComponent<AudioSource>();
-        if (source == null) source = gameObject.AddComponent<AudioSource>();
-        source.playOnAwake = false;
-        source.spatialBlend = 0f;
-
+        AudioSource source = RuntimeUnityHelpers.EnsureAudioSource(gameObject);
         AudioClip clip = GetAudioClip(soundType);
-        if (clip != null)
-        {
-            source.PlayOneShot(clip, 0.65f);
-        }
+        if (clip != null) source.PlayOneShot(clip, 0.65f);
     }
-
-    private static AudioClip musicClip;
-    private static AudioClip soundClip;
-    private static AudioClip sfxClip;
-    private static AudioClip clickClip;
 
     private static AudioClip GetAudioClip(AudioFeedbackType type)
     {
         switch (type)
         {
             case AudioFeedbackType.MusicChime:
-                return musicClip ?? (musicClip = CreateProceduralTone(587.33f, 880f, 0.25f));
+                return musicClip != null ? musicClip : (musicClip = CreateProceduralTone(587.33f, 880f, 0.25f));
             case AudioFeedbackType.SoundTone:
-                return soundClip ?? (soundClip = CreateProceduralTone(523.25f, 659.25f, 0.22f));
+                return soundClip != null ? soundClip : (soundClip = CreateProceduralTone(523.25f, 659.25f, 0.22f));
             case AudioFeedbackType.SFXPop:
-                return sfxClip ?? (sfxClip = CreateProceduralPop());
-            case AudioFeedbackType.ButtonClick:
+                return sfxClip != null ? sfxClip : (sfxClip = CreateProceduralPop());
             default:
-                return clickClip ?? (clickClip = CreateProceduralPop(800f, 0.08f));
+                return clickClip != null ? clickClip : (clickClip = CreateProceduralPop(800f, 0.08f));
         }
     }
 
@@ -215,8 +129,7 @@ public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoin
         for (int i = 0; i < count; i++)
         {
             float t = (float)i / sampleRate;
-            float env = Mathf.Exp(-t * 8f);
-            samples[i] = (Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.6f + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.4f) * env * 0.4f;
+            samples[i] = (Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.6f + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.4f) * Mathf.Exp(-t * 8f) * 0.4f;
         }
         var clip = AudioClip.Create("BtnTone_" + f1, count, 1, sampleRate, false);
         clip.SetData(samples, 0);
@@ -232,8 +145,7 @@ public class SettingsButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoin
         {
             float t = (float)i / sampleRate;
             float pitch = freq * (1f - t / dur * 0.6f);
-            float env = Mathf.Exp(-t * 18f);
-            samples[i] = Mathf.Sin(2f * Mathf.PI * pitch * t) * env * 0.5f;
+            samples[i] = Mathf.Sin(2f * Mathf.PI * pitch * t) * Mathf.Exp(-t * 18f) * 0.5f;
         }
         var clip = AudioClip.Create("BtnPop_" + freq, count, 1, sampleRate, false);
         clip.SetData(samples, 0);

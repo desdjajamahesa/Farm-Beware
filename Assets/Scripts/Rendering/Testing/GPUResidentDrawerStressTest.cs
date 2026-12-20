@@ -143,10 +143,7 @@ namespace FeaturesRendering.Testing
         {
             if (cubeRoot != null)
             {
-                if (Application.isPlaying)
-                    Destroy(cubeRoot);
-                else
-                    DestroyImmediate(cubeRoot);
+                FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(cubeRoot);
                 cubeRoot = null;
             }
 
@@ -160,10 +157,7 @@ namespace FeaturesRendering.Testing
 
             foreach (var t in children)
             {
-                if (Application.isPlaying)
-                    Destroy(t.gameObject);
-                else
-                    DestroyImmediate(t.gameObject);
+                FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(t.gameObject);
             }
 
             spawnedCubes.Clear();
@@ -191,7 +185,7 @@ namespace FeaturesRendering.Testing
         {
             GameObject temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
             Mesh mesh = temp.GetComponent<MeshFilter>().sharedMesh;
-            DestroyImmediate(temp);
+            FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(temp);
             return mesh;
         }
 

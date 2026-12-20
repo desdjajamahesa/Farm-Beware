@@ -548,9 +548,6 @@ public class KitchenStationProgressOverlay : MonoBehaviour
     private static void SafeDestroy(UnityEngine.Object obj)
     {
         if (obj == null) return;
-        if (Application.isPlaying)
-            Destroy(obj);
-        else
-            DestroyImmediate(obj);
+        RuntimeUnityHelpers.SafeDestroy(obj);
     }
 }

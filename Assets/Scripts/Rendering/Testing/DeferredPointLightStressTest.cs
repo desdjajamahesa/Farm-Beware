@@ -135,8 +135,7 @@ namespace FeaturesRendering.Testing
         {
             if (lightRoot != null)
             {
-                if (Application.isPlaying) Destroy(lightRoot);
-                else DestroyImmediate(lightRoot);
+                FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(lightRoot);
                 lightRoot = null;
             }
 

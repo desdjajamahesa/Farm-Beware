@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UI;
 using FarmBeware.Core.Runtime;
+using FeaturesCommon.UI;
 using FeaturesWorkbench;
 using FeaturesWorkbench.Core;
 
@@ -142,11 +143,7 @@ namespace PlayerUI
                 return;
             }
 
-            if (existingContainer != null)
-            {
-                if (Application.isPlaying) Destroy(existingContainer.gameObject);
-                else DestroyImmediate(existingContainer.gameObject);
-            }
+            if (existingContainer != null) RuntimeUnityHelpers.SafeDestroy(existingContainer.gameObject);
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -217,91 +214,45 @@ namespace PlayerUI
 
         private static GameObject CreatePanel(RectTransform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos, Vector2 sizeDelta, Color bgColor)
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = anchorMin;
-            rt.anchorMax = anchorMax;
-            rt.pivot = pivot;
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = sizeDelta;
-
-            var img = go.AddComponent<Image>();
-            img.color = bgColor;
-            img.raycastTarget = false;
+            var go = ProceduralUIFactory.CreatePanel(name, parent, anchorMin, anchorMax, bgColor, raycastTarget: false);
+            ProceduralUIFactory.SetAnchoredRect(go.GetComponent<RectTransform>(), anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
             return go;
         }
 
         private static Image CreateBlock(RectTransform parent, string name, Vector2 anchoredPos, Vector2 size, Color color)
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = size;
-
-            var img = go.AddComponent<Image>();
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            var img = ProceduralUIFactory.CreateImage(name, parent, center, center, raycastTarget: false);
+            ProceduralUIFactory.SetAnchoredRect(img.rectTransform, center, center, center, anchoredPos, size);
             img.color = color;
-            img.raycastTarget = false;
             return img;
         }
 
         private static Text CreateSlotCallout(Transform parent, string name, Vector2 centerPos, string initialText, Font font)
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = centerPos;
-            rt.sizeDelta = new Vector2(88f, 26f);
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            var go = ProceduralUIFactory.CreatePanel(name, parent, center, center, new Color(0.14f, 0.16f, 0.22f, 0.90f), raycastTarget: false);
+            ProceduralUIFactory.SetAnchoredRect(go.GetComponent<RectTransform>(), center, center, center, centerPos, new Vector2(88f, 26f));
 
-            var bg = go.AddComponent<Image>();
-            bg.color = new Color(0.14f, 0.16f, 0.22f, 0.90f);
-            bg.raycastTarget = false;
-
-            var txtGo = new GameObject("Label", typeof(RectTransform));
+            var txtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             txtGo.transform.SetParent(go.transform, false);
-            var txtRt = txtGo.GetComponent<RectTransform>();
-            txtRt.anchorMin = Vector2.zero;
-            txtRt.anchorMax = Vector2.one;
-            txtRt.offsetMin = new Vector2(3f, 1f);
-            txtRt.offsetMax = new Vector2(-3f, -1f);
-
-            var txt = txtGo.AddComponent<Text>();
-            txt.font = font;
-            txt.fontSize = 8;
-            txt.fontStyle = FontStyle.Bold;
+            ProceduralUIFactory.StretchFull(txtGo.GetComponent<RectTransform>(), new Vector2(3f, 1f), new Vector2(-3f, -1f));
+            var txt = txtGo.GetComponent<Text>();
+            txt.font = font; txt.fontSize = 8; txt.fontStyle = FontStyle.Bold;
             txt.alignment = TextAnchor.MiddleCenter;
             txt.color = new Color(0.70f, 0.74f, 0.84f, 0.92f);
-            txt.text = initialText;
-            txt.raycastTarget = false;
+            txt.text = initialText; txt.raycastTarget = false;
             return txt;
         }
 
         private static Text CreateText(Transform parent, string name, string content, Font font, int fontSize, FontStyle style, TextAnchor align, Color color, Vector2 anchoredPos, Vector2 sizeDelta)
         {
-            var go = new GameObject(name, typeof(RectTransform));
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = sizeDelta;
-
-            var txt = go.AddComponent<Text>();
-            txt.font = font;
-            txt.fontSize = fontSize;
-            txt.fontStyle = style;
-            txt.alignment = align;
-            txt.color = color;
-            txt.text = content;
-            txt.raycastTarget = false;
+            ProceduralUIFactory.SetAnchoredRect(go.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), anchoredPos, sizeDelta);
+            var txt = go.GetComponent<Text>();
+            txt.font = font; txt.fontSize = fontSize; txt.fontStyle = style; txt.alignment = align;
+            txt.color = color; txt.text = content; txt.raycastTarget = false;
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             return txt;

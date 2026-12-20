@@ -100,8 +100,7 @@ namespace FarmBeware.Features.Quest
         {
             if (_instance != null && _instance != this)
             {
-                if (Application.isPlaying) Destroy(gameObject);
-                else DestroyImmediate(gameObject);
+                RuntimeUnityHelpers.SafeDestroy(gameObject);
                 return;
             }
 

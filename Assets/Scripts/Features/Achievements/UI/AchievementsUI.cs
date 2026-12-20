@@ -249,8 +249,7 @@ namespace FeaturesAchievements.UI
 
             if (_ownsProceduralRoot && panelRoot != null)
             {
-                if (Application.isPlaying) Destroy(panelRoot);
-                else DestroyImmediate(panelRoot);
+                RuntimeUnityHelpers.SafeDestroy(panelRoot);
                 panelRoot = null;
                 _ownsProceduralRoot = false;
             }

@@ -440,10 +440,7 @@ namespace FeaturesEconomy
             var col = go.GetComponent<Collider>();
             if (col != null)
             {
-                if (Application.isPlaying)
-                    Destroy(col);
-                else
-                    DestroyImmediate(col);
+                RuntimeUnityHelpers.SafeDestroy(col);
             }
         }
 
