@@ -10,5 +10,5 @@ Reproductibility Steps:   1. Enter game
   5. observe the buff
 Reproductibilty Rate / 10: 10
 Severity: High
-Status: Open
+Status: Verified
 Tag: Buff, Gameplay, Save/Load

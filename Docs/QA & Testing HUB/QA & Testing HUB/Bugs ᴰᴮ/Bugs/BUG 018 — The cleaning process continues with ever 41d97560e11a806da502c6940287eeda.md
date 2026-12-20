@@ -14,5 +14,5 @@ Reproductibility Steps:   1. Go to Kitchen
   9. vegetables still cleaning and your dirty vegetables still in inventory
 Reproductibilty Rate / 10: 10
 Severity: Critical
-Status: Open
+Status: Verified
 Tag: Cooking, Gameplay, Inventory, Save/Load

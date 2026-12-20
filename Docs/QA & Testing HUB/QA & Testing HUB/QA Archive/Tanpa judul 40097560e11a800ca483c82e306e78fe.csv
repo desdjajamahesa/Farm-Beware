@@ -1,4 +1,7 @@
 ﻿Test Run,Build,Environment,Run Type,Start Date,End Date,Status
 TR-1,MV 0.1.0 (Build%20DB/MV%200%201%200%203dd97560e11a80e384e0ce895129f817.md),Development,Smoke,3 Oktober 2026,5 Oktober 2026,Completed
 TR-2 - Bug Fix Verification,MV 0.2.1 (Build%20DB/MV%200%202%201%203ee97560e11a80eda7ededf51f3e9cec.md),Development,Retest,22 Oktober 2026,23 Oktober 2026,Completed
-TR-3 - Functional Test,MV 0.2.1 (Build%20DB/MV%200%202%201%203ee97560e11a80eda7ededf51f3e9cec.md),Development,Functional,23 Oktober 2026,,In Progress
+TR-3 - Functional Test,MV 0.2.1 (Build%20DB/MV%200%202%201%203ee97560e11a80eda7ededf51f3e9cec.md),Development,Functional,23 Oktober 2026,20 November 2026,Completed
+TR 4- Bug Fix Verif,MV 0.2.2 (Build%20DB/MV%200%202%202%2042b97560e11a8088a32cc24e8bdd3b23.md),Development,Retest,6 Desember 2026,7 Desember 2026,Completed
+TR 5 - Regre Verif,MV 0.2.2 (Build%20DB/MV%200%202%202%2042b97560e11a8088a32cc24e8bdd3b23.md),Development,Regression,7 Desember 2026,11 Desember 2026,In Progress
+TR 6 - Functional Test,MV 0.2.2 (Build%20DB/MV%200%202%202%2042b97560e11a8088a32cc24e8bdd3b23.md),Development,Functional,12 Desember 2026,,In Progress

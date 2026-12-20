@@ -9,5 +9,5 @@ Reproductibility Steps:   1. Enter Night Phase
   3. attack the monster from the bedroom, attack the monster from the bedroom
 Reproductibilty Rate / 10: 10
 Severity: High
-Status: Open
+Status: Verified
 Tag: Collision, Combat, Gameplay, Input/Control

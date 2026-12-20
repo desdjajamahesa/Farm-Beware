@@ -8,5 +8,5 @@ Reproductibility Steps:   1. Sleep for night phase
   3. observe break time between wave
 Reproductibilty Rate / 10: 10
 Severity: Critical
-Status: Open
+Status: Verified
 Tag: Gameplay, Time

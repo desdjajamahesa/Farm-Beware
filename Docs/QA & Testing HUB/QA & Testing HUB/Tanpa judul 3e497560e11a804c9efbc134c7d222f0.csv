@@ -1,3 +1,5 @@
 ﻿Build,Release Date,Status,Type,Version,ID
 MV 0.1.0,16 September 2026,Archived,QA Build,0.1.0,BUILD-1
-MV 0.2.1,,Testing,QA Build,0.2.1,BUILD-2
+MV 0.2.1,,Archived,QA Build,0.2.1,BUILD-2
+MV 0.2.2,2 Desember 2026,Testing,QA Build,0.2.2,BUILD-6
+MV 0.2.3,,In Development,QA Build,0.2.3,BUILD-7

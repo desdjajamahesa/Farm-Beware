@@ -9,5 +9,5 @@ Reproductibility Steps:   1. Enter the merchant
   4. and go farming
 Reproductibilty Rate / 10: 10
 Severity: Critical
-Status: Open
+Status: Verified
 Tag: Economy/Merchant, Gameplay

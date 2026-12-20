@@ -11,5 +11,5 @@ Reproductibility Steps:   1.  Enter Night
   5. and look out, to fight 1 enemy
 Reproductibilty Rate / 10: 10
 Severity: Critical
-Status: Open
+Status: Verified
 Tag: Gameplay, Save/Load

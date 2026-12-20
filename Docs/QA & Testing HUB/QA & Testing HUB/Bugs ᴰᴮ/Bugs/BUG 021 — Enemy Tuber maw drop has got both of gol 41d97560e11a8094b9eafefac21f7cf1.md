@@ -8,5 +8,5 @@ Reproductibility Steps:   1. Sleep for night phase
   3.  obeserve the drop of enemy
 Reproductibilty Rate / 10: 10
 Severity: High
-Status: Open
+Status: Verified
 Tag: Combat, Drop Item, Economy/Merchant

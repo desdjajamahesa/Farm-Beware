@@ -15,5 +15,5 @@ Reproductibility Steps:   1. use a bottle to drink from
   10. and see what happens
 Reproductibilty Rate / 10: 10
 Severity: High
-Status: Open
+Status: Verified
 Tag: Cooking, Gameplay, Inventory, Save/Load

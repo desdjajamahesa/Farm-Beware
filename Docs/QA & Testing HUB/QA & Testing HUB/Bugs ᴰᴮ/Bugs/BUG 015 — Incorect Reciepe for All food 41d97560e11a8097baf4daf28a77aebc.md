@@ -8,5 +8,5 @@ Reproductibility Steps:   1. Enter Kitchen
   3. See All Recipe
 Reproductibilty Rate / 10: 10
 Severity: Medium
-Status: Open
+Status: Blocked
 Tag: Cooking, Gameplay, Interaction

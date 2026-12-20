@@ -42,28 +42,28 @@ Critical,"BUG-009 — Save at night, and loading sets the number of enemies to 1
   2. Save game
   3. Load previous save
   4. Set the enemy indicator to 1
-  5. and look out, to fight 1 enemy",10,Open,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
+  5. and look out, to fight 1 enemy",10,Verified,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
 Medium,BUG 010 — The price of seeds for sale at retailers is very high,"Economy/Merchant, Gameplay",,"Rafi Saputra, bhaskoro prayoga","  1. Go to Merchant
   2. Buy seed potato for 500 Gold / seed
-  3. Sell seed Potato for 1000 Gold / seed",10,Open,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
+  3. Sell seed Potato for 1000 Gold / seed",10,Verified,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
 Low,BUG 011 — Initial display showing the day as day 1,UI,,"Rafi Saputra, bhaskoro prayoga","  1. In Day n
   2. After completing the wave, go sleep
-  3. When you wake up in the morning, check which day is shown",,Open,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
+  3. When you wake up in the morning, check which day is shown",,Verified,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
 High,BUG 012 — You can still attack monsters whilst inside the room,"Collision, Combat, Gameplay, Input/Control",,"bhaskoro prayoga, Rafi Saputra","  1. Enter Night Phase
   2. Wait until the monster gets close to the wall of the room
-  3. attack the monster from the bedroom, attack the monster from the bedroom",10,Open,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
+  3. attack the monster from the bedroom, attack the monster from the bedroom",10,Verified,,30 Oktober 2026,Fakhri Fawwaz Aydin,,,
 Critical,BUG 013 — Can sell key items such as hoes and watering cans,"Economy/Merchant, Gameplay",,"bhaskoro prayoga, Rafi Saputra","  1. Enter the merchant
   2. find hoe or watering cans
   3. sell both of them or one of them
-  4. and go farming",10,Open,,,Fakhri Fawwaz Aydin,,,
+  4. and go farming",10,Verified,,,Fakhri Fawwaz Aydin,,,
 High,BUG 014 — Buff always on in every slot save game,"Buff, Gameplay, Save/Load",,"bhaskoro prayoga, Rafi Saputra","  1. Enter game
   2. Eat anything food
   3. Go to save table
   4. try whatever save slot
-  5. observe the buff",10,Open,,,Fakhri Fawwaz Aydin,,,
+  5. observe the buff",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Medium,BUG 015 — Incorect Reciepe for All food,"Cooking, Gameplay, Interaction",,"bhaskoro prayoga, Rafi Saputra","  1. Enter Kitchen
   2. Open Kitchen Stove
-  3. See All Recipe",10,Open,,,Fakhri Fawwaz Aydin,,,
+  3. See All Recipe",10,Blocked,,,Fakhri Fawwaz Aydin,,,
 High,BUG 016 — Duplicating water bottles,"Cooking, Gameplay, Inventory, Save/Load",,"bhaskoro prayoga, Rafi Saputra","  1. use a bottle to drink from
   2. go to kitchen
   3. open kitchen sink
@@ -73,7 +73,7 @@ High,BUG 016 — Duplicating water bottles,"Cooking, Gameplay, Inventory, Save/L
   7. open save table
   8. load another slot save
   9. back to kitchen sink
-  10. and see what happens",10,Open,,,Fakhri Fawwaz Aydin,,,
+  10. and see what happens",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 017 — Duplicating Vegetabe;s,"Cooking, Gameplay, Inventory, Save/Load",,"bhaskoro prayoga, Rafi Saputra","  1. Go to Kitchen
   2. Open kitchen sink
   3. Wash the vegetables you have
@@ -82,7 +82,7 @@ Critical,BUG 017 — Duplicating Vegetabe;s,"Cooking, Gameplay, Inventory, Save/
   6. open save table
   7. load the same of save data
   8. go to kitchen
-  9. vegetables still cleaning and your dirty vegetables still in inventory",10,Open,,,Fakhri Fawwaz Aydin,,,
+  9. vegetables still cleaning and your dirty vegetables still in inventory",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 018 — The cleaning process continues with every save game load,"Cooking, Gameplay, Inventory, Save/Load",,"Rafi Saputra, bhaskoro prayoga","  1. Go to Kitchen
   2. Open kitchen sink
   3. Wash the vegetables you have
@@ -91,7 +91,7 @@ Critical,BUG 018 — The cleaning process continues with every save game load,"C
   6. open save table
   7. load the same of save data
   8. go to kitchen
-  9. vegetables still cleaning and your dirty vegetables still in inventory",10,Open,,,Fakhri Fawwaz Aydin,,,
+  9. vegetables still cleaning and your dirty vegetables still in inventory",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 021 — Cooking process continues with every save game load,"Cooking, Gameplay, Inventory, Save/Load",,"bhaskoro prayoga, Rafi Saputra","  1. Go to Kitchen
   2. Open kitchen stove
   3. Cook
@@ -100,7 +100,7 @@ Critical,BUG 021 — Cooking process continues with every save game load,"Cookin
   6. open save table
   7. load the same of save data
   8. go to kitchen
-  9. food still cook and your ingridient still in inventory",10,Open,,,Fakhri Fawwaz Aydin,,,
+  9. food still cook and your ingridient still in inventory",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 020 — Duplicating Food,"Cooking, Gameplay, Inventory, Save/Load",,"Rafi Saputra, bhaskoro prayoga","  1. Go to Kitchen
   2. Open kitchen stove
   3. Cook
@@ -110,27 +110,72 @@ Critical,BUG 020 — Duplicating Food,"Cooking, Gameplay, Inventory, Save/Load",
   7. load the same of save data
   8. go to kitchen
   9. food still cook and your ingridient still in inventory
-  10. ",10,Open,,,Fakhri Fawwaz Aydin,,,
+  10. ",10,Verified,,,Fakhri Fawwaz Aydin,,,
 High,"BUG 021 — Enemy Tuber maw drop has got both of gold and mutated root ","Combat, Drop Item, Economy/Merchant",,"bhaskoro prayoga, Rafi Saputra","  1. Sleep for night phase
   2. brawl with tuber maw
-  3.  obeserve the drop of enemy",10,Open,,,Fakhri Fawwaz Aydin,,,
+  3.  obeserve the drop of enemy",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,"BUG 022 — Enemy Tuber maw didn’t drop anything, mutated or gold, except for the seeds","Drop Item, Economy/Merchant, Gameplay",,"bhaskoro prayoga, Rafi Saputra","  1. Sleep for night phase
   2. brawl with tuber maw
-  3.  obeserve the drop of enemy",10,Open,,,Fakhri Fawwaz Aydin,,,
+  3.  obeserve the drop of enemy",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 023 — Break The interval between waves is only 5 seconds,"Gameplay, Time",,"bhaskoro prayoga, Rafi Saputra","  1. Sleep for night phase
   2. in wave 1, brawl with enemy until they’ve all been killed
-  3. observe break time between wave",10,Open,,,Fakhri Fawwaz Aydin,,,
+  3. observe break time between wave",10,Verified,,,Fakhri Fawwaz Aydin,,,
 Critical,BUG 024 - Corn cannot be washed in the sink,"Gameplay, Input/Control, Interaction",,"Rafi Saputra, bhaskoro prayoga","  1. You must have a dirty corn
   2. go to kitchen
   3. open kitchen sink
   4. drag and drop the drity corn
-  5. obesrve the sink",10,Open,,,Fakhri Fawwaz Aydin,,,
-,BUG 025 -,,,,"- 1st step : 
+  5. obesrve the sink",10,Verified,,,Fakhri Fawwaz Aydin,,,
+High,BUG 025 - The ‘enemy distance’ bug has reappeared.,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",8,Open,,,Fakhri Fawwaz Aydin,,,
+Critical,"BUG 026 - There’s one enemy left, but it’s gone",,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",8,Open,,,Fakhri Fawwaz Aydin,,,
+Medium,BUG 027 - The hoe can still be used at night for fight,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Medium,BUG 028 - Vegetables can skip time by going to bed at night.,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Medium,BUG 029 - when the plan didn’t freeze at night,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Low,BUG 030 - The animation or UI loading screen at night shows it as daytime.,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Low,BUG 031 -  The dodge animation is not perfect when there is an obstacle in front of the character,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Medium,BUG 032 - The hoe can only be used in certain growing media slots,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+Critical,BUG 033 - There’s an enemy who suddenly runs away,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",7,Open,,,Fakhri Fawwaz Aydin,,,
+High,BUG 034 - Taro Brute has a blink or dodge ability,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",8,Open,,,Fakhri Fawwaz Aydin,,,
+High,BUG 035 - The watering container can be used at night for fight,,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+High,"BUG 036 - Buff data is not saved, so when you save and load, the buffs are lost",,,"bhaskoro prayoga, Rafi Saputra","- 1st step : 
+- 2nd step :
+- … ",10,Open,,,Fakhri Fawwaz Aydin,,,
+,BUG 037 -,,,,"- 1st step : 
 - 2nd step :
 - … ",,Not started,,,Fakhri Fawwaz Aydin,,,
-,BUG 026 -,,,,"- 1st step : 
+,BUG 038 -,,,,"- 1st step : 
 - 2nd step :
 - … ",,Not started,,,Fakhri Fawwaz Aydin,,,
-,"BUG 027 - ",,,,"- 1st step : 
+,BUG 039 -,,,,"- 1st step : 
+- 2nd step :
+- … ",,Not started,,,Fakhri Fawwaz Aydin,,,
+,BUG 040 -,,,,"- 1st step : 
+- 2nd step :
+- … ",,Not started,,,Fakhri Fawwaz Aydin,,,
+,BUG 041,,,,"- 1st step : 
+- 2nd step :
+- … ",,Not started,,,Fakhri Fawwaz Aydin,,,
+,BUG 042 -,,,,"- 1st step : 
 - 2nd step :
 - … ",,Not started,,,Fakhri Fawwaz Aydin,,,

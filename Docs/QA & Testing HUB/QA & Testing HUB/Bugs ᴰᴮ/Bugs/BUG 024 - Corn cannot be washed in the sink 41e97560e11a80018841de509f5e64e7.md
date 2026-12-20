@@ -10,5 +10,5 @@ Reproductibility Steps:   1. You must have a dirty corn
   5. obesrve the sink
 Reproductibilty Rate / 10: 10
 Severity: Critical
-Status: Open
+Status: Verified
 Tag: Gameplay, Input/Control, Interaction

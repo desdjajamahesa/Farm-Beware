@@ -9,5 +9,5 @@ Reproductibility Steps:   1. Go to Merchant
   3. Sell seed Potato for 1000 Gold / seed
 Reproductibilty Rate / 10: 10
 Severity: Medium
-Status: Open
+Status: Verified
 Tag: Economy/Merchant, Gameplay

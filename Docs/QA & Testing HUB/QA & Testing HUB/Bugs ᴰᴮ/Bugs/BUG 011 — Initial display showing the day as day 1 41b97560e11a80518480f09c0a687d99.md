@@ -8,5 +8,5 @@ Reproductibility Steps:   1. In Day n
   2. After completing the wave, go sleep
   3. When you wake up in the morning, check which day is shown
 Severity: Low
-Status: Open
+Status: Verified
 Tag: UI
