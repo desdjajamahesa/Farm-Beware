@@ -388,8 +388,7 @@ namespace FeaturesCombat
                 {
                     InventorySlot slot = playerInv.slots[i];
                     if (slot != null && !slot.IsEmpty && slot.item != null &&
-                        (slot.item.category == ItemCategory.Material ||
-                         (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", StringComparison.OrdinalIgnoreCase))))
+                        string.Equals(slot.item.itemId, NightOverdriveEvaluator.DefaultCatalystMaterialId, StringComparison.OrdinalIgnoreCase))
                     {
                         availableCatalysts += slot.quantity;
                     }
@@ -408,8 +407,7 @@ namespace FeaturesCombat
                 {
                     InventorySlot slot = playerInv.slots[i];
                     if (slot != null && !slot.IsEmpty && slot.item != null &&
-                        (slot.item.category == ItemCategory.Material ||
-                         (slot.item.itemId != null && slot.item.itemId.StartsWith("mat_", StringComparison.OrdinalIgnoreCase))))
+                        string.Equals(slot.item.itemId, NightOverdriveEvaluator.DefaultCatalystMaterialId, StringComparison.OrdinalIgnoreCase))
                     {
                         int take = Mathf.Min(slot.quantity, remainingToConsume);
                         slot.quantity -= take;
@@ -421,7 +419,7 @@ namespace FeaturesCombat
             }
 
             _orchestrator.IsOverdriveNightActive = true;
-            SpawnFloatingNotice(Vector3.up * 2f, "BIO-CATALYST OVERDRIVE ARMED! (+50% Night Growth & Clean Harvest)", new Color(1f, 0.45f, 0.15f));
+            SpawnFloatingNotice(Vector3.up * 2f, "BIO-CATALYST OVERDRIVE ARMED! (+15% Enemy Speed, +30% Loot, +25% Gold)", new Color(1f, 0.45f, 0.15f));
             return true;
         }
 
@@ -580,11 +578,26 @@ namespace FeaturesCombat
             intermissionCoroutine = StartCoroutine(RoutineInitialSuspenseDelay());
         }
 
+        private bool HasExitedNightPhase()
+        {
+            if (_timeServiceRef.TryResolve(out ITimeService timeService) && timeService != null)
+            {
+                return !timeService.IsNight;
+            }
+            TimeManager tm = ResolveTimeManager();
+            return tm != null && tm.currentPhase != TimeManager.DayPhase.Night;
+        }
+
         private IEnumerator RoutineInitialSuspenseDelay()
         {
             yield return new WaitForSeconds(2.5f);
-            SpawnNextWave();
             intermissionCoroutine = null;
+            if (!_orchestrator.IsWaveInProgress || HasExitedNightPhase())
+            {
+                EndNightBrawl(cleanupRemaining: true);
+                yield break;
+            }
+            SpawnNextWave();
         }
 
         private void SpawnNextWave()
@@ -612,10 +625,11 @@ namespace FeaturesCombat
 
             while (_orchestrator.PendingSpawnCount > 0)
             {
-                if (!_orchestrator.IsWaveInProgress)
+                if (!_orchestrator.IsWaveInProgress || HasExitedNightPhase())
                 {
                     _orchestrator.ClearPendingSpawns();
                     spawnCoroutine = null;
+                    if (HasExitedNightPhase()) EndNightBrawl(cleanupRemaining: true);
                     yield break;
                 }
 

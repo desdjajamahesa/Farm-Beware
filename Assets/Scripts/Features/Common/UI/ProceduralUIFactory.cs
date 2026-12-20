@@ -324,7 +324,11 @@ namespace FeaturesCommon.UI
         {
             if (parent == null) return null;
             Transform existing = parent.Find(name);
-            GameObject go = existing != null ? existing.gameObject : new GameObject(name, typeof(RectTransform), typeof(T));
+            GameObject go = existing != null
+                ? existing.gameObject
+                : (typeof(T) == typeof(RectTransform)
+                    ? new GameObject(name, typeof(RectTransform))
+                    : new GameObject(name, typeof(RectTransform), typeof(T)));
             if (existing == null) go.transform.SetParent(parent, false);
             return EnsureComponent<T>(go);
         }

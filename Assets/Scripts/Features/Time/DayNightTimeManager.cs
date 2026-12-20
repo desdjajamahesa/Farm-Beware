@@ -754,7 +754,7 @@ namespace FeaturesTime
                     {
                         TimeManager.Instance.StartNightPhase();
                     }
-                    else if ((currentPhase == EnvironmentPhase.Day || currentPhase == EnvironmentPhase.Dawn) && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
+                    else if (currentPhase != EnvironmentPhase.Night && TimeManager.Instance.currentPhase != TimeManager.DayPhase.Day)
                     {
                         TimeManager.Instance.SetTimeState(TimeManager.Instance.currentDay, TimeManager.DayPhase.Day, false, notifyPhaseChanged: true);
                     }
@@ -783,17 +783,28 @@ namespace FeaturesTime
 
         public void SetDayAndTime(int day, float targetHour, bool notifyEvents)
         {
+            int previousDay = currentDay;
             currentDay = Mathf.Max(0, day);
+            bool dayChanged = currentDay != previousDay;
+
             if (TimeManager.Instance != null)
             {
-                TimeManager.Instance.SetTimeState(currentDay, targetHour >= nightStartHour ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day, false, notifyPhaseChanged: false, notifyDayChanged: false);
+                // Preserve previous phase when notifyEvents is true so SetTime() emits phase transitions cleanly (e.g. Night -> Day aborts NightBrawl).
+                TimeManager.DayPhase phaseToWrite = notifyEvents
+                    ? TimeManager.Instance.currentPhase
+                    : (targetHour >= nightStartHour ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
+                TimeManager.Instance.SetTimeState(currentDay, phaseToWrite, false, notifyPhaseChanged: false, notifyDayChanged: false);
             }
+
             SetTime(targetHour, notifyEvents);
-            if (notifyEvents)
+
+            if (dayChanged && notifyEvents)
             {
                 OnDayChanged?.Invoke(currentDay);
                 OnAnyDayTransitioned?.Invoke(currentDay);
             }
+
+            SetGameplayHUDState(currentDay >= 1);
         }
 
         public void SetPaused(bool paused)

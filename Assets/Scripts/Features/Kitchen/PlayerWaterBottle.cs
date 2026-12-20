@@ -64,19 +64,27 @@ namespace FeaturesKitchen
             RaiseWaterChanged();
         }
 
+        private const float HydrationPerLiter = 2f;
+
         public bool DrinkSip(float amount = 25f)
         {
             if (currentWater < 1f) return false;
+
+            IPlayerContext player = ServiceLocator.Resolve<IPlayerContext>();
+            InventoryComponent inventory = player != null && player.Transform != null
+                ? player.Transform.GetComponent<InventoryComponent>()
+                : GetComponent<InventoryComponent>();
+            if (inventory != null && !KitchenStove.HasWaterBottleInInventory(inventory))
+                return false;
 
             float volumeToConsume = Mathf.Min(amount, currentWater);
             currentWater = Mathf.Max(0f, currentWater - volumeToConsume);
             RaiseWaterChanged();
 
-            IPlayerContext player = ServiceLocator.Resolve<IPlayerContext>();
             IPlayerVitalsAction vitals = player != null && player.Transform != null
                 ? player.Transform.GetComponent<IPlayerVitalsAction>()
                 : GetComponent<IPlayerVitalsAction>();
-            vitals?.Drink(volumeToConsume);
+            vitals?.Drink(volumeToConsume * HydrationPerLiter);
             return true;
         }
 
