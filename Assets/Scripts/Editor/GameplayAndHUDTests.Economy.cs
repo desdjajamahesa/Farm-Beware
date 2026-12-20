@@ -192,7 +192,7 @@ namespace FarmBeware.EditorTests
         internal static bool Test_DailyEconomyManager_DailyPriceRolling_DirtyDiscount_And_DayTransitionSnapshot()
         {
             var cleanupList = new List<Object>();
-            var mgrField = typeof(DailyEconomyManager).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var mgrField = FindStaticField(typeof(DailyEconomyManager), "_instance");
             var prevMgr = mgrField?.GetValue(null);
 
             try
@@ -345,7 +345,7 @@ namespace FarmBeware.EditorTests
         internal static bool Test_BoardOrders_GDDDirtyCleanPricing_Multiplier12x_Delivery_And_ScenePlacement_Audit()
         {
             var cleanupList = new List<Object>();
-            var econField = typeof(DailyEconomyManager).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var econField = FindStaticField(typeof(DailyEconomyManager), "_instance");
             var prevEcon = econField?.GetValue(null);
             var walletField = typeof(PlayerWallet).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             var prevWallet = walletField?.GetValue(null);

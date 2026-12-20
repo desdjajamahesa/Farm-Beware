@@ -509,26 +509,8 @@ public class KitchenStationProgressOverlay : MonoBehaviour
             audioSource.PlayOneShot(generatedPop, soundVolume);
     }
 
-    private static AudioClip CreatePopClip()
-    {
-        const int sampleRate = 44100;
-        const float duration = 0.14f;
-        int samples = (int)(sampleRate * duration);
-        float[] data = new float[samples];
-
-        for (int i = 0; i < samples; i++)
-        {
-            float t = (float)i / sampleRate;
-            float freq = Mathf.Lerp(1400f, 400f, t / duration);
-            float envelope = Mathf.Exp(-t * 28f);
-            data[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * envelope * 0.5f;
-        }
-
-        AudioClip clip = AudioClip.Create("ProgressPop", samples, 1, sampleRate, false);
-        if (clip != null)
-            clip.SetData(data, 0);
-        return clip;
-    }
+    private static AudioClip CreatePopClip() =>
+        ProceduralAudioSynth.CreatePitchSweepTone("ProgressPop", 1400f, 400f, 0.14f, 28f, 0.5f);
 
     private Camera FindActiveCamera()
     {

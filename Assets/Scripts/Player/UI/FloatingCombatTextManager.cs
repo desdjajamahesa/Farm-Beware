@@ -12,22 +12,12 @@ namespace PlayerUI
     /// 2. Incoming Damage (monster hitting player): Deep blood red with a minus sign and HP label (-X HP).
     /// Uses dynamic camera tracking, high-contrast outlines, and zero-GC object pooling.
     /// </summary>
-    public class FloatingCombatTextManager : MonoBehaviour, IFloatingTextService
+    public class FloatingCombatTextManager : SingletonBehaviour<FloatingCombatTextManager>, IFloatingTextService
     {
-        private static FloatingCombatTextManager _instance;
         public static FloatingCombatTextManager Instance
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    FloatingCombatTextManager[] found = FindObjectsByType<FloatingCombatTextManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    if (found != null && found.Length > 0)
-                        _instance = found[0];
-                }
-                return _instance;
-            }
-            private set { _instance = value; }
+            get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);
+            private set => RawInstance = value;
         }
 
         [Header("Target References")]
@@ -306,13 +296,11 @@ namespace PlayerUI
             SpawnEnemyDamage(position, Mathf.RoundToInt(damage), isCrit, isSkill);
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             if (Instance == this)
-            {
                 ServiceLocator.Unregister<IFloatingTextService>();
-                Instance = null;
-            }
+            base.OnDestroy();
         }
     }
 }

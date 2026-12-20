@@ -116,7 +116,7 @@ namespace FarmBeware.EditorTests
 
             foreach (var t in singletonTypes)
             {
-                var qf = t.GetField("_isQuitting", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                var qf = FindStaticField(t, "_isQuitting");
                 qf?.SetValue(null, false);
             }
 
@@ -124,6 +124,17 @@ namespace FarmBeware.EditorTests
             dayChangedField?.SetValue(null, null);
             var phaseChangedField = typeof(TimeManager).GetField("OnAnyPhaseChanged", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
             phaseChangedField?.SetValue(null, null);
+        }
+
+        internal static System.Reflection.FieldInfo FindStaticField(Type type, string fieldName)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
+            for (Type cur = type; cur != null; cur = cur.BaseType)
+            {
+                var f = cur.GetField(fieldName, flags);
+                if (f != null) return f;
+            }
+            return null;
         }
 
         private static readonly (string Name, Func<bool> Run)[] TestRegistry =
@@ -376,7 +387,7 @@ namespace FarmBeware.EditorTests
             GameObject uiCanvasGO = null;
             bool hadCanvas = false;
             bool canvasWasActive = true;
-            var prevJournalInst = typeof(JournalUI).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null);
+            var prevJournalInst = FindStaticField(typeof(JournalUI), "_instance")?.GetValue(null);
             var prevSaveInst = typeof(FeaturesSaveSystem.SaveSystemUI).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null);
 
             try
@@ -460,7 +471,7 @@ namespace FarmBeware.EditorTests
                 }
 
                 // C. JournalUI
-                typeof(JournalUI).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, null);
+                FindStaticField(typeof(JournalUI), "_instance")?.SetValue(null, null);
                 var journalHost = new GameObject("Test_Journal_116");
                 cleanup.Add(journalHost);
                 var journalUI = journalHost.AddComponent<JournalUI>();
@@ -564,7 +575,7 @@ namespace FarmBeware.EditorTests
                     if (renamedOriginals[i].tr != null) renamedOriginals[i].tr.name = renamedOriginals[i].origName;
                 }
                 if (hadCanvas && uiCanvasGO != null && !canvasWasActive) uiCanvasGO.SetActive(false);
-                typeof(JournalUI).GetField("_instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, prevJournalInst);
+                FindStaticField(typeof(JournalUI), "_instance")?.SetValue(null, prevJournalInst);
                 typeof(FeaturesSaveSystem.SaveSystemUI).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, prevSaveInst);
             }
         }

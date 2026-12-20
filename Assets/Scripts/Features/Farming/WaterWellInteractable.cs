@@ -604,57 +604,19 @@ namespace FeaturesFarming
             }
         }
 
-        private static AudioClip CreateProceduralTrickleClip()
-        {
-            int sampleRate = 22050;
-            float duration = 1.2f;
-            int count = Mathf.FloorToInt(sampleRate * duration);
-            float[] samples = new float[count];
+        private static AudioClip CreateProceduralTrickleClip() =>
+            ProceduralAudioSynth.CreatePinkNoiseLoop(
+                "ProceduralWaterTrickle", 1.2f, ProceduralAudioSynth.CompactSampleRate,
+                0.99765f, 0.96300f, 0.57000f,
+                0.0990460f, 0.2965164f, 1.0526913f, 0.1848f,
+                0.11f, wobbleFreq: 4f, wobbleBase: 0.8f, wobbleDepth: 0.2f, deterministicSeed: 42);
 
-            // Pink-noise / bubbly filtered water stream synthesis
-            float b0 = 0f, b1 = 0f, b2 = 0f;
-            System.Random rand = new System.Random(42);
-
-            for (int i = 0; i < count; i++)
-            {
-                float white = (float)(rand.NextDouble() * 2.0 - 1.0);
-                b0 = 0.99765f * b0 + white * 0.0990460f;
-                b1 = 0.96300f * b1 + white * 0.2965164f;
-                b2 = 0.57000f * b2 + white * 1.0526913f;
-                float pink = b0 + b1 + b2 + white * 0.1848f;
-                pink *= 0.11f;
-
-                // Gentle low-frequency water wobble
-                float wobble = Mathf.Sin(2f * Mathf.PI * 4f * ((float)i / sampleRate));
-                samples[i] = pink * (0.8f + 0.2f * wobble);
-            }
-
-            var clip = AudioClip.Create("ProceduralWaterTrickle", count, 1, sampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        private static AudioClip CreateProceduralChimeClip()
-        {
-            int sampleRate = 22050;
-            float duration = 0.5f;
-            int count = Mathf.FloorToInt(sampleRate * duration);
-            float[] samples = new float[count];
-
-            // Harmonic chime (fundamental 784 Hz [G5] + 1174 Hz [D6])
-            for (int i = 0; i < count; i++)
-            {
-                float t = (float)i / sampleRate;
-                float env = Mathf.Exp(-7f * t); // Decaying bell envelope
-                float wave = Mathf.Sin(2f * Mathf.PI * 784f * t) * 0.6f +
-                             Mathf.Sin(2f * Mathf.PI * 1174.66f * t) * 0.35f +
-                             Mathf.Sin(2f * Mathf.PI * 1568f * t) * 0.15f;
-                samples[i] = wave * env * 0.4f;
-            }
-
-            var clip = AudioClip.Create("ProceduralWellChime", count, 1, sampleRate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
+        private static AudioClip CreateProceduralChimeClip() =>
+            ProceduralAudioSynth.CreateHarmonicTone(
+                "ProceduralWellChime",
+                new[] { 784f, 1174.66f, 1568f },
+                new[] { 0.6f, 0.35f, 0.15f },
+                0.5f, 7f, 0.4f,
+                sampleRate: ProceduralAudioSynth.CompactSampleRate);
     }
 }

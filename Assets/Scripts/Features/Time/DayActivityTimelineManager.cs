@@ -31,9 +31,16 @@ namespace FeaturesTime
     /// activity status on the HUD uninterrupted throughout the day phase.
     /// </summary>
     [DisallowMultipleComponent]
-    public class DayActivityTimelineManager : MonoBehaviour
+    public class DayActivityTimelineManager : SingletonBehaviour<DayActivityTimelineManager>
     {
-        public static DayActivityTimelineManager Instance { get; private set; }
+        public static DayActivityTimelineManager Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState() { ResetSingletonState(); cachedChimeClip = null; }
 
         public event Action<DayActivityEntry> OnActivityChanged;
 
@@ -61,15 +68,7 @@ namespace FeaturesTime
 
         private void Awake()
         {
-            if (Instance == null)
-            {
-                Instance = this;
-            }
-            else if (Instance != this)
-            {
-                Destroy(this);
-                return;
-            }
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: false)) return;
 
             audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
@@ -198,39 +197,16 @@ namespace FeaturesTime
         /// <summary>
         /// Generates a pleasant two-tone musical chime (G5 -> C6 ascending interval).
         /// </summary>
-        private static AudioClip CreateProceduralChimeClip()
-        {
-            int sampleRate = 44100;
-            float duration = 1.2f;
-            int length = Mathf.CeilToInt(sampleRate * duration);
-            float[] data = new float[length];
-
-            // 2 ascending tones: Tone 1 (G5: 783.99 Hz at 0.0s), Tone 2 (C6: 1046.50 Hz at 0.22s)
-            float[] toneStarts = { 0.0f, 0.22f };
-            float[] toneFreqs = { 783.99f, 1046.50f };
-
-            for (int t = 0; t < toneStarts.Length; t++)
-            {
-                int startSample = Mathf.FloorToInt(toneStarts[t] * sampleRate);
-                float f0 = toneFreqs[t];
-
-                for (int i = startSample; i < length; i++)
-                {
-                    float dt = (float)(i - startSample) / sampleRate;
-                    if (dt > 0.85f) break;
-
-                    float env = Mathf.Exp(-4.0f * dt);
-                    float harmonic1 = Mathf.Sin(2f * Mathf.PI * f0 * dt) * 0.50f;
-                    float harmonic2 = Mathf.Sin(2f * Mathf.PI * (f0 * 2f) * dt) * 0.18f;
-                    float harmonic3 = Mathf.Sin(2f * Mathf.PI * (f0 * 3f) * dt) * 0.08f;
-
-                    data[i] += (harmonic1 + harmonic2 + harmonic3) * env * 0.40f;
-                }
-            }
-
-            AudioClip clip = AudioClip.Create("ProceduralActivityChime", length, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
+        private static AudioClip CreateProceduralChimeClip() =>
+            ProceduralAudioSynth.CreateBellSequence(
+                "ProceduralActivityChime",
+                new[] { 0.0f, 0.22f },
+                new[] { 783.99f, 1046.50f },
+                new[] { 1f, 2f, 3f },
+                new[] { 0.50f, 0.18f, 0.08f },
+                maxNoteDuration: 0.85f,
+                expDecayRate: 4.0f,
+                strikeGain: 0.40f,
+                totalDuration: 1.2f);
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 
 namespace FeaturesTime.Atmosphere
@@ -268,103 +269,32 @@ namespace FeaturesTime.Atmosphere
         }
 
         // --- PROCEDURAL AUDIO FALLBACKS ---
-        private static AudioClip CreateProceduralDayClip()
-        {
-            int sampleRate = 44100;
-            int length = sampleRate * 3; // 3-second loop
-            float[] data = new float[length];
+        private static AudioClip CreateProceduralDayClip() =>
+            ProceduralAudioSynth.CreatePinkNoiseLoop(
+                "ProceduralDayAmbience", 3f, ProceduralAudioSynth.StandardSampleRate,
+                0.99886f, 0.99332f, 0.96900f,
+                0.0555179f, 0.0750759f, 0.1538520f, 0.5362f,
+                0.04f);
 
-            // Generate gentle wind breeze (pinkish noise)
-            float b0 = 0f, b1 = 0f, b2 = 0f;
-            for (int i = 0; i < length; i++)
+        private static AudioClip CreateProceduralNightClip() =>
+            ProceduralAudioSynth.Synthesize("ProceduralNightHorrorDrone", 4f, ProceduralAudioSynth.StandardSampleRate, (t, _) =>
             {
-                float white = (Random.value * 2f - 1f);
-                b0 = 0.99886f * b0 + white * 0.0555179f;
-                b1 = 0.99332f * b1 + white * 0.0750759f;
-                b2 = 0.96900f * b2 + white * 0.1538520f;
-                float pink = (b0 + b1 + b2 + white * 0.5362f) * 0.04f;
-                data[i] = pink;
-            }
+                float freq1 = 55f + Mathf.Sin(t * 1.5f) * 3f;
+                return Mathf.Sin(2f * Mathf.PI * freq1 * t) * 0.08f + Mathf.Sin(2f * Mathf.PI * 58.5f * t) * 0.05f;
+            });
 
-            AudioClip clip = AudioClip.Create("ProceduralDayAmbience", length, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        private static AudioClip CreateProceduralNightClip()
-        {
-            int sampleRate = 44100;
-            int length = sampleRate * 4; // 4-second loop
-            float[] data = new float[length];
-
-            // Generate low-frequency horror drone (55Hz sub + modulation)
-            for (int i = 0; i < length; i++)
-            {
-                float t = (float)i / sampleRate;
-                float freq1 = 55f + Mathf.Sin(t * 1.5f) * 3f; // 55Hz (A1 note)
-                float freq2 = 58.5f; // Dissonant minor second beat
-                float wave = Mathf.Sin(2f * Mathf.PI * freq1 * t) * 0.08f + Mathf.Sin(2f * Mathf.PI * freq2 * t) * 0.05f;
-                data[i] = wave;
-            }
-
-            AudioClip clip = AudioClip.Create("ProceduralNightHorrorDrone", length, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        private static AudioClip CreateProceduralDuskBellClip()
-        {
-            int sampleRate = 44100;
-            // 4 strikes spaced 0.75s apart: total length ~4.2 seconds
-            float duration = 4.2f;
-            int length = Mathf.CeilToInt(sampleRate * duration);
-            float[] data = new float[length];
-
-            // 4 bell strikes (Westminster quarters motif: E5, C5, D5, G4)
-            float[] strikeTimes = { 0.0f, 0.75f, 1.50f, 2.25f };
-            float[] baseFreqs = { 659.25f, 523.25f, 587.33f, 392.00f };
-
-            for (int s = 0; s < strikeTimes.Length; s++)
-            {
-                int startSample = Mathf.FloorToInt(strikeTimes[s] * sampleRate);
-                float f0 = baseFreqs[s];
-
-                for (int i = startSample; i < length; i++)
-                {
-                    float dt = (float)(i - startSample) / sampleRate;
-                    if (dt > 3.0f) break;
-
-                    // Exponential decay envelope
-                    float env = Mathf.Exp(-2.8f * dt);
-
-                    // Multi-harmonic bell synthesis (fundamental + minor 3rd + 5th + octave + overtone)
-                    float harmonic1 = Mathf.Sin(2f * Mathf.PI * f0 * dt) * 0.40f;
-                    float harmonic2 = Mathf.Sin(2f * Mathf.PI * (f0 * 1.2f) * dt) * 0.25f;
-                    float harmonic3 = Mathf.Sin(2f * Mathf.PI * (f0 * 1.5f) * dt) * 0.15f;
-                    float harmonic4 = Mathf.Sin(2f * Mathf.PI * (f0 * 2.0f) * dt) * 0.12f;
-                    float harmonic5 = Mathf.Sin(2f * Mathf.PI * (f0 * 2.75f) * dt) * 0.08f;
-
-                    float strike = (harmonic1 + harmonic2 + harmonic3 + harmonic4 + harmonic5) * env;
-                    data[i] += strike * 0.45f;
-                }
-            }
-
-            // Normalize peak amplitude
-            float maxAmp = 0f;
-            for (int i = 0; i < length; i++)
-            {
-                float absVal = Mathf.Abs(data[i]);
-                if (absVal > maxAmp) maxAmp = absVal;
-            }
-            if (maxAmp > 0.001f)
-            {
-                float norm = 0.85f / maxAmp;
-                for (int i = 0; i < length; i++) data[i] *= norm;
-            }
-
-            AudioClip bellClip = AudioClip.Create("ProceduralDuskBellChime", length, 1, sampleRate, false);
-            bellClip.SetData(data, 0);
-            return bellClip;
-        }
+        private static AudioClip CreateProceduralDuskBellClip() =>
+            ProceduralAudioSynth.CreateBellSequence(
+                "ProceduralDuskBellChime",
+                new[] { 0.0f, 0.75f, 1.50f, 2.25f },
+                new[] { 659.25f, 523.25f, 587.33f, 392.00f },
+                new[] { 1.0f, 1.2f, 1.5f, 2.0f, 2.75f },
+                new[] { 0.40f, 0.25f, 0.15f, 0.12f, 0.08f },
+                maxNoteDuration: 3.0f,
+                expDecayRate: 2.8f,
+                strikeGain: 0.45f,
+                totalDuration: 4.2f,
+                normalizePeak: true,
+                peakTarget: 0.85f);
     }
 }

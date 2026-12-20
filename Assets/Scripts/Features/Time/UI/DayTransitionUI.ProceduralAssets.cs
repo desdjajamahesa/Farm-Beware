@@ -93,15 +93,7 @@ public partial class DayTransitionUI
     private static AudioClip CreateChimeClip(ref AudioClip cache, string name, float duration, Func<float, float> sampleFn)
     {
         if (cache != null) return cache;
-        const int sampleRate = 44100;
-        int sampleCount = Mathf.RoundToInt(sampleRate * duration);
-        float[] samples = new float[sampleCount];
-        for (int i = 0; i < sampleCount; i++)
-        {
-            samples[i] = Mathf.Clamp(sampleFn((float)i / sampleRate), -1f, 1f);
-        }
-        cache = AudioClip.Create(name, sampleCount, 1, sampleRate, false);
-        cache.SetData(samples, 0);
+        cache = ProceduralAudioSynth.Synthesize(name, duration, ProceduralAudioSynth.StandardSampleRate, (t, _) => sampleFn(t), clamp: true, clampLimit: 1f);
         return cache;
     }
 

@@ -828,27 +828,12 @@ namespace FeaturesEconomy
             }
         }
 
-        private static AudioClip CreateProceduralCoinClip(float freq1, float freq2)
-        {
-            int sampleRate = 44100;
-            float duration = 0.28f;
-            int samples = Mathf.FloorToInt(sampleRate * duration);
-            float[] data = new float[samples];
-
-            for (int i = 0; i < samples; i++)
-            {
-                float t = (float)i / sampleRate;
-                float env = Mathf.Exp(-t * 14f);
-                float wave = Mathf.Sin(2f * Mathf.PI * freq1 * t) * 0.6f +
-                             Mathf.Sin(2f * Mathf.PI * freq2 * t) * 0.4f +
-                             Mathf.Sin(2f * Mathf.PI * freq2 * 2.2f * t) * 0.15f;
-                data[i] = wave * env * 0.8f;
-            }
-
-            AudioClip clip = AudioClip.Create("SFX_CoinPurchaseChime", samples, 1, sampleRate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
+        private static AudioClip CreateProceduralCoinClip(float freq1, float freq2) =>
+            ProceduralAudioSynth.CreateHarmonicTone(
+                "SFX_CoinPurchaseChime",
+                new[] { freq1, freq2, freq2 * 2.2f },
+                new[] { 0.6f, 0.4f, 0.15f },
+                0.28f, 14f, 0.8f);
 
         private IEnumerator RoutineFadeToast()
         {

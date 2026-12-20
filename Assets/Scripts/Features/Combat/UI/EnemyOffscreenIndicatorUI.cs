@@ -8,9 +8,13 @@ namespace FeaturesCombat.UI
     /// UI manager for displaying screen-edge arrow indicators (off-screen indicators)
     /// that guide the player's attention toward monster positions during Night Brawl.
     /// </summary>
-    public class EnemyOffscreenIndicatorUI : MonoBehaviour
+    public class EnemyOffscreenIndicatorUI : SingletonBehaviour<EnemyOffscreenIndicatorUI>
     {
-        public static EnemyOffscreenIndicatorUI Instance { get; private set; }
+        public static EnemyOffscreenIndicatorUI Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
 
         [Header("Settings")]
         [SerializeField] private float edgeMargin = 55f;
@@ -26,12 +30,7 @@ namespace FeaturesCombat.UI
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
             EnsurePlayerReference();
         }
 

@@ -94,6 +94,8 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
         UnsubscribeTimeEvents();
     }
 
+    private ITimeService _subscribedTimeService;
+
     private void SubscribeTimeEvents()
     {
         if (TimeManager.Instance != null)
@@ -106,12 +108,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
             DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
             DayNightTimeManager.Instance.OnDayChanged += HandleDayChanged;
         }
-        var timeService = ServiceLocator.Resolve<ITimeService>();
-        if (timeService != null)
-        {
-            timeService.OnDayChanged -= HandleDayChanged;
-            timeService.OnDayChanged += HandleDayChanged;
-        }
+        TimeEventSubscriptionHelper.BindDayChanged(ref _subscribedTimeService, HandleDayChanged);
     }
 
     private void UnsubscribeTimeEvents()
@@ -124,11 +121,7 @@ public class PlayerBuffManager : MonoBehaviour, IBuffStateService, IFoodBuffAppl
         {
             DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
         }
-        var timeService = ServiceLocator.Resolve<ITimeService>();
-        if (timeService != null)
-        {
-            timeService.OnDayChanged -= HandleDayChanged;
-        }
+        TimeEventSubscriptionHelper.UnbindDayChanged(ref _subscribedTimeService, HandleDayChanged);
     }
 
     private void HandleDayChanged(int newDay)

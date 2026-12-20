@@ -9,9 +9,13 @@ namespace PlayerUI
     /// Floating tooltip displaying active buff details when hovering over a buff slot.
     /// Procedurally constructed automatically if not present in the scene/canvas.
     /// </summary>
-    public class BuffTooltipUI : MonoBehaviour
+    public class BuffTooltipUI : SingletonBehaviour<BuffTooltipUI>
     {
-        public static BuffTooltipUI Instance { get; private set; }
+        public static BuffTooltipUI Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
 
         [Header("UI References")]
         [SerializeField] private RectTransform rootRect;
@@ -29,15 +33,7 @@ namespace PlayerUI
 
         private void Awake()
         {
-            if (Instance == null)
-            {
-                Instance = this;
-            }
-            else if (Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             if (rootRect == null) rootRect = GetComponent<RectTransform>();
             rootCanvas = GetComponentInParent<Canvas>();
@@ -47,14 +43,6 @@ namespace PlayerUI
         private void OnDisable()
         {
             ResetDurationCache();
-        }
-
-        private void OnDestroy()
-        {
-            if (Instance == this)
-            {
-                Instance = null;
-            }
         }
 
         private void ResetDurationCache()

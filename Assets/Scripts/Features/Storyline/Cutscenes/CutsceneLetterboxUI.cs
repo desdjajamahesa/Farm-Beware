@@ -14,42 +14,27 @@ namespace FeaturesStoryline.Cutscenes
     /// and a circular hold-to-skip visual progress gauge.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CutsceneLetterboxUI : MonoBehaviour
+    public class CutsceneLetterboxUI : SingletonBehaviour<CutsceneLetterboxUI>
     {
-        private static CutsceneLetterboxUI _instance;
-        public static bool HasInstance => _instance != null;
-        private static bool _isQuitting = false;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static CutsceneLetterboxUI Instance
         {
             get
             {
-                if (!Application.isPlaying) _isQuitting = false;
-                else if (_isQuitting) return null;
-                if (_instance == null)
+                var inst = FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: Application.isPlaying, includeInactive: true);
+                if (inst == null && Application.isPlaying && !IsQuitting)
                 {
-                    _instance = FindFirstObjectByType<CutsceneLetterboxUI>(FindObjectsInactive.Include);
-                    if (_instance == null && Application.isPlaying)
-                    {
-                        var canvasObj = GameObject.Find("UI_Canvas");
-                        var go = new GameObject("CutsceneLetterboxUI");
-                        if (canvasObj != null)
-                        {
-                            go.transform.SetParent(canvasObj.transform, false);
-                        }
-                        _instance = go.AddComponent<CutsceneLetterboxUI>();
-                    }
+                    var canvasObj = GameObject.Find("UI_Canvas");
+                    var go = new GameObject("CutsceneLetterboxUI");
+                    if (canvasObj != null) go.transform.SetParent(canvasObj.transform, false);
+                    RawInstance = go.AddComponent<CutsceneLetterboxUI>();
+                    return RawInstance;
                 }
-                return _instance;
+                return inst;
             }
-            private set => _instance = value;
+            private set => RawInstance = value;
         }
 
         [Header("UI Canvas & Root")]
@@ -92,12 +77,7 @@ namespace FeaturesStoryline.Cutscenes
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureUIHierarchy();
         }
@@ -105,19 +85,6 @@ namespace FeaturesStoryline.Cutscenes
         private void OnEnable()
         {
             EnsureUIHierarchy();
-        }
-
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                _instance = null;
-            }
         }
 
         /// <summary>

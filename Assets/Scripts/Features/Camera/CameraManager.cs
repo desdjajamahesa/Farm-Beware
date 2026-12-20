@@ -7,25 +7,13 @@ namespace FeaturesCamera
     /// Centralized camera management singleton. Single source of truth for all camera state.
     /// Manages state machine (Gameplay/Trophy/Wardrobe), positioning, and component lifecycle.
     /// </summary>
-    public class CameraManager : MonoBehaviour, ICameraService
+    public class CameraManager : SingletonBehaviour<CameraManager>, ICameraService
     {
-        #region Singleton
-        private static CameraManager _instance;
         public static CameraManager Instance
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    var found = FindObjectsByType<CameraManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    if (found != null && found.Length > 0)
-                        _instance = found[0];
-                }
-                return _instance;
-            }
-            private set { _instance = value; }
+            get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);
+            private set => RawInstance = value;
         }
-        #endregion
 
         public enum CameraMode
         {
@@ -117,13 +105,11 @@ namespace FeaturesCamera
                 player.RemoveInputLock("CameraModeLock");
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             if (Instance == this)
-            {
                 ServiceLocator.Unregister<ICameraService>();
-                Instance = null;
-            }
+            base.OnDestroy();
         }
 
         #region ICameraService Implementation

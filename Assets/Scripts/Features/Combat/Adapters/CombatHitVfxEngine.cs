@@ -1,3 +1,4 @@
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 using FeaturesCombat.Core.PureLogic;
 
@@ -12,43 +13,17 @@ namespace FeaturesCombat.Adapters
     /// 4. Dynamic trauma camera shake scaled by AttackImpactTier.
     /// 5. Hit flash coordination.
     /// </summary>
-    public class CombatHitVfxEngine : MonoBehaviour
+    public class CombatHitVfxEngine : SingletonBehaviour<CombatHitVfxEngine>
     {
-        private static CombatHitVfxEngine _instance;
-        private static bool _isQuitting = false;
-        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
-            _instance = null;
-            _isQuitting = false;
+            ResetSingletonState();
             _sharedSparkMaterial = null;
         }
 
-        public static CombatHitVfxEngine Instance
-        {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_isQuitting) return null;
-
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<CombatHitVfxEngine>();
-                    if (_instance == null && !_isQuitting)
-                    {
-                        var go = new GameObject("CombatHitVfxEngine");
-                        _instance = go.AddComponent<CombatHitVfxEngine>();
-                        if (Application.isPlaying)
-                        {
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-                }
-                return _instance;
-            }
-        }
+        public static CombatHitVfxEngine Instance =>
+            FindOrCreateSingleton(autoCreate: true, persistAcrossScenes: true, respectQuitGuard: true);
 
         [Header("Combat Hit Audio Assets (Optional Overrides)")]
         [SerializeField] private AudioClip sliceHitClip;
@@ -64,28 +39,10 @@ namespace FeaturesCombat.Adapters
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            _instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureAudioSource();
             EnsureParticleSystems();
-        }
-
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                _instance = null;
-            }
         }
 
         private void EnsureAudioSource()
@@ -342,77 +299,27 @@ namespace FeaturesCombat.Adapters
         /// Synthesizes a crisp blade slice + low frequency impact punch sound clip.
         /// Zero external audio files required.
         /// </summary>
-        private static AudioClip GenerateBladeHitClip()
-        {
-            const int sampleRate = 44100;
-            const float duration = 0.16f;
-            int samples = (int)(sampleRate * duration);
-            float[] data = new float[samples];
-
-            for (int i = 0; i < samples; i++)
+        private static AudioClip GenerateBladeHitClip() =>
+            ProceduralAudioSynth.Synthesize("ProceduralBladeHit", 0.16f, ProceduralAudioSynth.StandardSampleRate, (t, progress) =>
             {
-                float t = (float)i / sampleRate;
-                float progress = t / duration;
-
-                // 1. High frequency blade metallic slice (2200Hz down to 500Hz)
                 float sliceFreq = Mathf.Lerp(2200f, 500f, progress);
                 float sliceWave = Mathf.Sin(2f * Mathf.PI * sliceFreq * t);
                 float sliceEnv = Mathf.Exp(-progress * 22f);
-
-                // Noise component for razor edge friction
                 float noise = (Random.value * 2f - 1f) * Mathf.Exp(-progress * 35f) * 0.4f;
-
-                // 2. Low frequency body impact thud (150Hz decaying fast to 45Hz)
                 float thudFreq = Mathf.Lerp(150f, 45f, progress);
                 float thudWave = Mathf.Sin(2f * Mathf.PI * thudFreq * t);
                 float thudEnv = Mathf.Exp(-progress * 14f);
+                return (sliceWave * 0.45f + noise) * sliceEnv + (thudWave * 0.75f) * thudEnv;
+            }, clamp: true, clampLimit: 0.98f);
 
-                // Combined composite sample with soft saturation clipping
-                float combined = (sliceWave * 0.45f + noise) * sliceEnv + (thudWave * 0.75f) * thudEnv;
-                data[i] = Mathf.Clamp(combined, -0.98f, 0.98f);
-            }
-
-            AudioClip clip = AudioClip.Create("ProceduralBladeHit", samples, 1, sampleRate, false);
-            if (clip != null)
+        private static AudioClip GenerateMonsterDefeatClip() =>
+            ProceduralAudioSynth.Synthesize("ProceduralMonsterDefeat", 0.24f, ProceduralAudioSynth.StandardSampleRate, (t, progress) =>
             {
-                clip.SetData(data, 0);
-            }
-            return clip;
-        }
-
-        /// <summary>
-        /// Synthesizes a satisfying monster defeat crunch/burst audio clip.
-        /// </summary>
-        private static AudioClip GenerateMonsterDefeatClip()
-        {
-            const int sampleRate = 44100;
-            const float duration = 0.24f;
-            int samples = (int)(sampleRate * duration);
-            float[] data = new float[samples];
-
-            for (int i = 0; i < samples; i++)
-            {
-                float t = (float)i / sampleRate;
-                float progress = t / duration;
-
-                // Heavy sub-bass crunch (90Hz -> 30Hz)
                 float subFreq = Mathf.Lerp(110f, 32f, progress);
                 float subWave = Mathf.Sin(2f * Mathf.PI * subFreq * t);
                 float subEnv = Mathf.Exp(-progress * 9f);
-
-                // Crushing squelch texture
                 float noise = (Random.value * 2f - 1f) * Mathf.Exp(-progress * 16f) * 0.35f;
-
-                float sample = (subWave * 0.7f + noise) * subEnv;
-                data[i] = Mathf.Clamp(sample, -0.98f, 0.98f);
-            }
-
-            AudioClip clip = AudioClip.Create("ProceduralMonsterDefeat", samples, 1, sampleRate, false);
-            if (clip != null)
-            {
-                clip.SetData(data, 0);
-            }
-            return clip;
-        }
+                return (subWave * 0.7f + noise) * subEnv;
+            }, clamp: true, clampLimit: 0.98f);
     }
 }

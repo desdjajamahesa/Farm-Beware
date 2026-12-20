@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 
 namespace FeaturesCombat
@@ -8,9 +9,13 @@ namespace FeaturesCombat
     /// Eliminates lag spikes and runtime garbage collection (Zero-Allocation)
     /// by recycling defeated monster entities instead of repeated Destroy/Instantiate calls.
     /// </summary>
-    public class EnemyObjectPool : MonoBehaviour
+    public class EnemyObjectPool : SingletonBehaviour<EnemyObjectPool>
     {
-        public static EnemyObjectPool Instance { get; private set; }
+        public static EnemyObjectPool Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
 
         [Header("Pool Prewarm Configuration")]
         [Tooltip("Jumlah instansiasi awal untuk monster normal di setiap tipe.")]
@@ -28,12 +33,7 @@ namespace FeaturesCombat
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             poolRoot = new GameObject("PooledEnemies_Root").transform;
             poolRoot.SetParent(transform);

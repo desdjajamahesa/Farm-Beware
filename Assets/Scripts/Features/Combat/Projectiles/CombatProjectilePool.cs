@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 
 namespace FeaturesCombat.Projectiles
@@ -9,9 +10,13 @@ namespace FeaturesCombat.Projectiles
     /// GC spikes, and memory leaks during horde combat encounters.
     /// </summary>
     [DisallowMultipleComponent]
-    public class CombatProjectilePool : MonoBehaviour
+    public class CombatProjectilePool : SingletonBehaviour<CombatProjectilePool>
     {
-        public static CombatProjectilePool Instance { get; private set; }
+        public static CombatProjectilePool Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
 
         [Header("Pool Configuration")]
         [Tooltip("The projectile prefab template to instantiate. If null, automatically loaded from resources/assets.")]
@@ -30,24 +35,10 @@ namespace FeaturesCombat.Projectiles
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
             _poolRoot = transform;
 
             PrewarmPool();
-        }
-
-        private void OnDestroy()
-        {
-            if (Instance == this)
-            {
-                Instance = null;
-            }
         }
 
         /// <summary>

@@ -121,34 +121,9 @@ public class SettingsButtonAnimator : UIInteractiveButtonAnimator, IPointerClick
         }
     }
 
-    private static AudioClip CreateProceduralTone(float f1, float f2, float dur)
-    {
-        int sampleRate = 44100;
-        int count = (int)(sampleRate * dur);
-        float[] samples = new float[count];
-        for (int i = 0; i < count; i++)
-        {
-            float t = (float)i / sampleRate;
-            samples[i] = (Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.6f + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.4f) * Mathf.Exp(-t * 8f) * 0.4f;
-        }
-        var clip = AudioClip.Create("BtnTone_" + f1, count, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
-    }
+    private static AudioClip CreateProceduralTone(float f1, float f2, float dur) =>
+        ProceduralAudioSynth.CreateHarmonicTone("BtnTone_" + f1, new[] { f1, f2 }, new[] { 0.6f, 0.4f }, dur, 8f, 0.4f);
 
-    private static AudioClip CreateProceduralPop(float freq = 650f, float dur = 0.12f)
-    {
-        int sampleRate = 44100;
-        int count = (int)(sampleRate * dur);
-        float[] samples = new float[count];
-        for (int i = 0; i < count; i++)
-        {
-            float t = (float)i / sampleRate;
-            float pitch = freq * (1f - t / dur * 0.6f);
-            samples[i] = Mathf.Sin(2f * Mathf.PI * pitch * t) * Mathf.Exp(-t * 18f) * 0.5f;
-        }
-        var clip = AudioClip.Create("BtnPop_" + freq, count, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
-    }
+    private static AudioClip CreateProceduralPop(float freq = 650f, float dur = 0.12f) =>
+        ProceduralAudioSynth.CreatePitchSweepTone("BtnPop_" + freq, freq, freq * 0.4f, dur, 18f, 0.5f);
 }

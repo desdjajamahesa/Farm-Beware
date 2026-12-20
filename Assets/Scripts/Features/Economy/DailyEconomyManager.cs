@@ -12,42 +12,15 @@ namespace FeaturesEconomy
     /// Sweet Potato: 375-500G/unit (avg 750-1000G/plot), Taro & Corn: 700-900G/unit (avg 1400-1800G/plot),
     /// and logs operational metrics (monsters slain, crops harvested/sold, gold earned) for the Daily Morning Report.
     /// </summary>
-    public class DailyEconomyManager : MonoBehaviour, IDailyEconomyService
+    public class DailyEconomyManager : SingletonBehaviour<DailyEconomyManager>, IDailyEconomyService
     {
-        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
-        private static bool _isQuitting = false;
-        private static DailyEconomyManager _instance;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static DailyEconomyManager Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_isQuitting) return null;
-
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<DailyEconomyManager>(FindObjectsInactive.Include);
-                    if (_instance == null && !_isQuitting)
-                    {
-                        var go = new GameObject("DailyEconomyManager");
-                        _instance = go.AddComponent<DailyEconomyManager>();
-                        if (Application.isPlaying)
-                        {
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: true, persistAcrossScenes: true, respectQuitGuard: true, includeInactive: true);
+            private set => RawInstance = value;
         }
 
         [Header("Current Daily Market Prices (Gold per Clean Unit)")]
@@ -114,12 +87,7 @@ namespace FeaturesEconomy
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            _instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             ServiceLocator.Register<IDailyEconomyService>(this);
             RollDailyMarketPrices();
@@ -332,24 +300,14 @@ namespace FeaturesEconomy
             RecordCropHarvested(item as ItemData, count);
         }
 
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             SceneManager.sceneLoaded -= HandleSceneLoaded;
             UnsubscribeTimeService();
 
-            if (_instance == this)
-            {
-                if (ReferenceEquals(ServiceLocator.Resolve<IDailyEconomyService>(), this))
-                {
-                    ServiceLocator.Unregister<IDailyEconomyService>();
-                }
-                _instance = null;
-            }
+            if (Instance == this && ReferenceEquals(ServiceLocator.Resolve<IDailyEconomyService>(), this))
+                ServiceLocator.Unregister<IDailyEconomyService>();
+            base.OnDestroy();
         }
     }
 }

@@ -15,42 +15,30 @@ namespace FeaturesStoryline.UI
     /// and smoothly restores gameplay.
     /// </summary>
     [DisallowMultipleComponent]
-    public class BossIntroSequence : MonoBehaviour
+    public class BossIntroSequence : SingletonBehaviour<BossIntroSequence>
     {
-        private static BossIntroSequence _instance;
-        public static bool HasInstance => _instance != null;
-        private static bool _isQuitting = false;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static BossIntroSequence Instance
         {
             get
             {
-                if (!Application.isPlaying) _isQuitting = false;
-                else if (_isQuitting) return null;
-                if (_instance == null)
+                var inst = FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: Application.isPlaying, includeInactive: true);
+                if (inst == null && Application.isPlaying && !IsQuitting)
                 {
-                    _instance = FindFirstObjectByType<BossIntroSequence>(FindObjectsInactive.Include);
-                    if (_instance == null && Application.isPlaying)
+                    var canvas = GameObject.Find("UI_Canvas");
+                    if (canvas != null)
                     {
-                        var canvas = GameObject.Find("UI_Canvas");
-                        if (canvas != null)
-                        {
-                            var go = new GameObject("BossIntroSequence");
-                            go.transform.SetParent(canvas.transform, false);
-                            _instance = go.AddComponent<BossIntroSequence>();
-                        }
+                        var go = new GameObject("BossIntroSequence");
+                        go.transform.SetParent(canvas.transform, false);
+                        RawInstance = go.AddComponent<BossIntroSequence>();
+                        return RawInstance;
                     }
                 }
-                return _instance;
+                return inst;
             }
-            set => _instance = value;
+            set => RawInstance = value;
         }
 
         [Header("UI Canvas & Elements")]
@@ -71,12 +59,7 @@ namespace FeaturesStoryline.UI
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                RuntimeUnityHelpers.SafeDestroy(gameObject);
-                return;
-            }
-            _instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureUIHierarchy();
             EnsureFocusPivot();
@@ -103,18 +86,10 @@ namespace FeaturesStoryline.UI
             HideImmediate();
         }
 
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             RestoreCameraTarget();
-            if (_instance == this)
-            {
-                _instance = null;
-            }
+            base.OnDestroy();
         }
 
         private Transform EnsureFocusPivot()

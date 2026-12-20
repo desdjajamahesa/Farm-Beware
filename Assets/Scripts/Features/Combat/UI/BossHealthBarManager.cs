@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 
 namespace FeaturesCombat.UI
@@ -9,24 +10,12 @@ namespace FeaturesCombat.UI
     /// Supports both single Boss encounters (Days 2-4) and Multi-Boss encounters (Day 5 Dual Boss: Cyclops Tuber Maw + The Ranger).
     /// Automatically manages layout (Single vs Dual Stacked), spawn/defeat fade transitions, and Zero-GC runtime behavior.
     /// </summary>
-    public class BossHealthBarManager : MonoBehaviour
+    public class BossHealthBarManager : SingletonBehaviour<BossHealthBarManager>
     {
-        private static BossHealthBarManager _instance;
         public static BossHealthBarManager Instance
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    BossHealthBarManager[] found = FindObjectsByType<BossHealthBarManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    if (found != null && found.Length > 0)
-                    {
-                        _instance = found[0];
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);
+            private set => RawInstance = value;
         }
 
         [Header("Hierarchy & Containers")]
@@ -41,12 +30,7 @@ namespace FeaturesCombat.UI
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureContainer();
             PrewarmSlots(3); // Support up to 3 bosses simultaneously

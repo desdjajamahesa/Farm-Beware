@@ -1,4 +1,5 @@
 using System;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -9,42 +10,15 @@ namespace FeaturesCombat.Adapters
     /// Manages non-allocating hit freeze frames across player and monster entities
     /// using a fixed-size ring/slot registry and coordinating Animator speed with NavMeshAgent stops.
     /// </summary>
-    public class HitstopCoordinator : MonoBehaviour
+    public class HitstopCoordinator : SingletonBehaviour<HitstopCoordinator>
     {
-        private static HitstopCoordinator _instance;
-        private static bool _isQuitting = false;
-        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static HitstopCoordinator Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_isQuitting) return null;
-
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<HitstopCoordinator>();
-                    if (_instance == null && !_isQuitting)
-                    {
-                        var go = new GameObject("HitstopCoordinator");
-                        _instance = go.AddComponent<HitstopCoordinator>();
-                        if (Application.isPlaying)
-                        {
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: true, persistAcrossScenes: true, respectQuitGuard: true);
+            private set => RawInstance = value;
         }
 
         private struct HitstopEntry
@@ -81,25 +55,7 @@ namespace FeaturesCombat.Adapters
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            _instance = this;
-        }
-
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                _instance = null;
-            }
+            ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true);
         }
 
         /// <summary>

@@ -5,25 +5,13 @@ using UnityEngine.InputSystem;
 
 // First-Person Trophy Arrangement mode manager (singleton).
 // Delegates camera switching to CameraManager. ESC to exit mode.
-public class TrophySystemManager : MonoBehaviour, FarmBeware.Core.Runtime.ITrophyService
+public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, FarmBeware.Core.Runtime.ITrophyService
 {
-    private static TrophySystemManager _instance;
-
-    // Singleton + lazy resolver (same pattern as TimeManager) so Instance
-    // still resolves even if Awake has not been called yet (edit mode/dll).
+    // Singleton + lazy resolver so Instance resolves even before Awake (edit mode / tests).
     public static TrophySystemManager Instance
     {
-        get
-        {
-            if (_instance == null)
-            {
-                TrophySystemManager[] found = FindObjectsByType<TrophySystemManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                if (found != null && found.Length > 0)
-                    _instance = found[0];
-            }
-            return _instance;
-        }
-        private set { _instance = value; }
+        get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);
+        private set => RawInstance = value;
     }
 
     [Header("Trophy System")]
@@ -129,13 +117,11 @@ public class TrophySystemManager : MonoBehaviour, FarmBeware.Core.Runtime.ITroph
         return true;
     }
 
-    private void OnDestroy()
+    protected override void OnDestroy()
     {
         if (Instance == this)
-        {
             FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITrophyService>();
-            Instance = null;
-        }
+        base.OnDestroy();
     }
 
     private void Update()

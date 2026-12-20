@@ -144,19 +144,6 @@ public class FullscreenToggleAnimator : UIInteractiveButtonAnimator, IPointerCli
         }
     }
 
-    private static AudioClip CreateTone(float fStart, float fEnd, float dur)
-    {
-        int sampleRate = 44100;
-        int count = (int)(sampleRate * dur);
-        float[] samples = new float[count];
-        for (int i = 0; i < count; i++)
-        {
-            float t = (float)i / sampleRate;
-            float freq = Mathf.Lerp(fStart, fEnd, t / dur);
-            samples[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * Mathf.Exp(-t * 14f) * 0.45f;
-        }
-        var clip = AudioClip.Create("Toggle_" + fStart, count, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
-    }
+    private static AudioClip CreateTone(float fStart, float fEnd, float dur) =>
+        ProceduralAudioSynth.CreatePitchSweepTone("Toggle_" + fStart, fStart, fEnd, dur, 14f, 0.45f);
 }

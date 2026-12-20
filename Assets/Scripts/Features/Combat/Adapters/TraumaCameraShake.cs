@@ -1,3 +1,4 @@
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 using FeaturesCamera;
 
@@ -9,42 +10,15 @@ namespace FeaturesCombat.Adapters
     /// translation and rotation offsets to CameraManager.Instance without mutating camera transforms directly.
     /// Strictly clamps isometric roll on the Z-axis.
     /// </summary>
-    public class TraumaCameraShake : MonoBehaviour
+    public class TraumaCameraShake : SingletonBehaviour<TraumaCameraShake>
     {
-        private static TraumaCameraShake _instance;
-        private static bool _isQuitting = false;
-        public static bool HasInstance => _instance != null && (!_isQuitting || !Application.isPlaying);
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static TraumaCameraShake Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                if (_isQuitting) return null;
-
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<TraumaCameraShake>();
-                    if (_instance == null && !_isQuitting)
-                    {
-                        var go = new GameObject("TraumaCameraShake");
-                        _instance = go.AddComponent<TraumaCameraShake>();
-                        if (Application.isPlaying)
-                        {
-                            DontDestroyOnLoad(go);
-                        }
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: true, persistAcrossScenes: true, respectQuitGuard: true);
+            private set => RawInstance = value;
         }
 
         [Header("Trauma Decay Configuration")]
@@ -66,12 +40,7 @@ namespace FeaturesCombat.Adapters
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            _instance = this;
+            ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true);
         }
 
         /// <summary>
@@ -129,19 +98,6 @@ namespace FeaturesCombat.Adapters
             if (CameraManager.Instance != null)
             {
                 CameraManager.Instance.SetShakeOffset(Vector3.zero, Quaternion.identity);
-            }
-        }
-
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                _instance = null;
             }
         }
     }

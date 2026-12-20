@@ -395,7 +395,8 @@ namespace FarmBeware.PlayModeTests
             GameObject hitstopGO = Track(new GameObject("RC07_Hitstop"));
             HitstopCoordinator hitstop = hitstopGO.AddComponent<HitstopCoordinator>();
             UnityEngine.Object.DestroyImmediate(hitstopGO);
-            FieldInfo hsField = typeof(HitstopCoordinator).GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic);
+            FieldInfo hsField = typeof(HitstopCoordinator).GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic)
+                ?? typeof(HitstopCoordinator).BaseType?.GetField("_instance", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             hsField?.SetValue(null, hitstop);
 
             GameObject statsGO = Track(new GameObject("RC07_PlayerStats"));

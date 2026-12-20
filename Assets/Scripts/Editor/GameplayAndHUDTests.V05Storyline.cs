@@ -669,7 +669,7 @@ namespace FarmBeware.EditorTests
             var prevMerchantDlg = ServiceLocator.Resolve<IMerchantDialogueProvider>();
             var storyUiField = typeof(StorylineUI).GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
             var prevStoryUi = storyUiField?.GetValue(null);
-            var journalUiField = typeof(JournalUI).GetField("_instance", BindingFlags.NonPublic | BindingFlags.Static);
+            var journalUiField = FindStaticField(typeof(JournalUI), "_instance");
             var prevJournalUi = journalUiField?.GetValue(null);
 
             try

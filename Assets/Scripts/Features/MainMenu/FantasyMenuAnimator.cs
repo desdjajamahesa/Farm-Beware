@@ -1,4 +1,5 @@
 using System.Collections;
+using FarmBeware.Core.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
@@ -568,34 +569,13 @@ public class FantasyMenuAnimator : MonoBehaviour
     private static AudioClip CreateGameStartClip()
     {
         if (cachedStartClip != null) return cachedStartClip;
-
-        int sampleRate = 44100;
-        float duration = 0.55f;
-        int sampleCount = (int)(sampleRate * duration);
-        float[] samples = new float[sampleCount];
-
-        // Pleasant magical rising chord: C5 (523Hz) -> E5 (659Hz) -> G5 (784Hz) -> C6 (1046Hz)
-        float f1 = 523.25f;
-        float f2 = 659.25f;
-        float f3 = 783.99f;
-        float f4 = 1046.50f;
-
-        for (int i = 0; i < sampleCount; i++)
-        {
-            float t = (float)i / sampleRate;
-            float env = Mathf.Exp(-t * 6.5f);
-
-            float s1 = Mathf.Sin(2f * Mathf.PI * f1 * t);
-            float s2 = Mathf.Sin(2f * Mathf.PI * f2 * t + 0.1f);
-            float s3 = Mathf.Sin(2f * Mathf.PI * f3 * t + 0.2f);
-            float s4 = Mathf.Sin(2f * Mathf.PI * f4 * t + 0.3f);
-            float sparkle = Mathf.Sin(2f * Mathf.PI * f4 * 2f * t) * 0.12f;
-
-            samples[i] = (s1 * 0.35f + s2 * 0.30f + s3 * 0.25f + s4 * 0.20f + sparkle) * env * 0.45f;
-        }
-
-        cachedStartClip = AudioClip.Create("PlayGameStartChime", sampleCount, 1, sampleRate, false);
-        cachedStartClip.SetData(samples, 0);
+        // Magical rising chord: C5 (523Hz) -> E5 (659Hz) -> G5 (784Hz) -> C6 (1046Hz) + sparkle
+        cachedStartClip = ProceduralAudioSynth.CreateHarmonicTone(
+            "PlayGameStartChime",
+            new[] { 523.25f, 659.25f, 783.99f, 1046.50f, 2093.00f },
+            new[] { 0.35f, 0.30f, 0.25f, 0.20f, 0.12f },
+            0.55f, 6.5f, 0.45f,
+            new[] { 0f, 0.1f, 0.2f, 0.3f, 0f });
         return cachedStartClip;
     }
     #endregion

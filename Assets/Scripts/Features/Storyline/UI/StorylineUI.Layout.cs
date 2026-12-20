@@ -503,19 +503,7 @@ namespace FeaturesStoryline.UI
 
             if (typewriterAudioChit == null)
             {
-                int sampleRate = 44100;
-                int sampleCount = (int)(sampleRate * 0.015f);
-                float[] samples = new float[sampleCount];
-                float freq = 880f;
-                for (int i = 0; i < sampleCount; i++)
-                {
-                    float t = (float)i / sampleRate;
-                    float env = 1f - ((float)i / sampleCount);
-                    samples[i] = Mathf.Sin(2f * Mathf.PI * freq * t) * env * 0.25f;
-                }
-                var clip = AudioClip.Create("TypewriterProceduralChit", sampleCount, 1, sampleRate, false);
-                clip.SetData(samples, 0);
-                typewriterAudioChit = clip;
+                typewriterAudioChit = ProceduralAudioSynth.CreateTone("TypewriterProceduralChit", 880f, 0.015f, 0.25f);
             }
         }
     }

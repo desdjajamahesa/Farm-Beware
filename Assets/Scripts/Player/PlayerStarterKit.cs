@@ -66,13 +66,11 @@ namespace Player
             UnsubscribeTimeEvents();
         }
 
+        private ITimeService _subscribedTimeService;
+
         private void SubscribeTimeEvents()
         {
-            if (ServiceLocator.TryResolve<ITimeService>(out var timeService) && timeService != null)
-            {
-                timeService.OnDayChanged -= HandleDayChanged;
-                timeService.OnDayChanged += HandleDayChanged;
-            }
+            TimeEventSubscriptionHelper.BindDayChanged(ref _subscribedTimeService, HandleDayChanged);
             if (FeaturesTime.DayNightTimeManager.Instance != null)
             {
                 FeaturesTime.DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;
@@ -87,10 +85,7 @@ namespace Player
 
         private void UnsubscribeTimeEvents()
         {
-            if (ServiceLocator.TryResolve<ITimeService>(out var timeService) && timeService != null)
-            {
-                timeService.OnDayChanged -= HandleDayChanged;
-            }
+            TimeEventSubscriptionHelper.UnbindDayChanged(ref _subscribedTimeService, HandleDayChanged);
             if (FeaturesTime.DayNightTimeManager.Instance != null)
             {
                 FeaturesTime.DayNightTimeManager.Instance.OnDayChanged -= HandleDayChanged;

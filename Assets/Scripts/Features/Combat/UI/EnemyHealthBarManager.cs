@@ -9,24 +9,12 @@ namespace FeaturesCombat.UI
     /// for all active regular monsters during Night Brawl.
     /// Includes Zero-GC object pooling, Camera Frustum Culling, and Dynamic Height Offset.
     /// </summary>
-    public class EnemyHealthBarManager : MonoBehaviour
+    public class EnemyHealthBarManager : SingletonBehaviour<EnemyHealthBarManager>
     {
-        private static EnemyHealthBarManager _instance;
         public static EnemyHealthBarManager Instance
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    EnemyHealthBarManager[] found = FindObjectsByType<EnemyHealthBarManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                    if (found != null && found.Length > 0)
-                    {
-                        _instance = found[0];
-                    }
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);
+            private set => RawInstance = value;
         }
 
         [Header("Settings")]

@@ -248,11 +248,10 @@ namespace Features.Time.Atmosphere
 
             HeroNightHighlightReceiver.OnReceiverRegistered += HandleReceiverRegistered;
 
-            registeredTimeService = ServiceLocator.Resolve<ITimeService>();
-            if (registeredTimeService != null)
+            if (TimeEventSubscriptionHelper.BindPhaseChanged(ref registeredTimeService, HandlePhaseChanged) != null)
             {
+                registeredTimeService.OnMinuteChanged -= HandleMinuteChanged;
                 registeredTimeService.OnMinuteChanged += HandleMinuteChanged;
-                registeredTimeService.OnPhaseChanged += HandlePhaseChanged;
                 isSubscribed = true;
             }
         }
@@ -262,12 +261,9 @@ namespace Features.Time.Atmosphere
             HeroNightHighlightReceiver.OnReceiverRegistered -= HandleReceiverRegistered;
 
             if (registeredTimeService != null && isSubscribed)
-            {
                 registeredTimeService.OnMinuteChanged -= HandleMinuteChanged;
-                registeredTimeService.OnPhaseChanged -= HandlePhaseChanged;
-                isSubscribed = false;
-            }
-            registeredTimeService = null;
+            TimeEventSubscriptionHelper.UnbindPhaseChanged(ref registeredTimeService, HandlePhaseChanged);
+            isSubscribed = false;
         }
 
         #endregion

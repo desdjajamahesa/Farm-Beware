@@ -5,9 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace FeaturesCommon
 {
-    public class FadeManager : MonoBehaviour, FarmBeware.Core.Runtime.IFadeService
+    public class FadeManager : FarmBeware.Core.Runtime.SingletonBehaviour<FadeManager>, FarmBeware.Core.Runtime.IFadeService
     {
-        public static FadeManager Instance { get; private set; }
+        public static FadeManager Instance
+        {
+            get => RawInstance;
+            private set => RawInstance = value;
+        }
 
         [Header("Fade Settings")]
         [SerializeField] private Image fadeImage;
@@ -18,12 +22,7 @@ namespace FeaturesCommon
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
             FarmBeware.Core.Runtime.ServiceLocator.Register<FarmBeware.Core.Runtime.IFadeService>(this);
 
             if (fadeImage != null)
@@ -33,13 +32,11 @@ namespace FeaturesCommon
             }
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             if (Instance == this)
-            {
                 FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.IFadeService>();
-                Instance = null;
-            }
+            base.OnDestroy();
         }
 
         public Coroutine FadeIn(float duration = -1f, System.Action onComplete = null)

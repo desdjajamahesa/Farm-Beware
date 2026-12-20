@@ -12,16 +12,12 @@ namespace FarmBeware.Features.Vehicles.UI
     /// Dynamically binds or builds a sleek driving interface with zero external prefab dependencies.
     /// </summary>
     [DisallowMultipleComponent]
-    public class VehicleDrivingHUD : MonoBehaviour, ICutsceneSuppressibleHud
+    public class VehicleDrivingHUD : SingletonBehaviour<VehicleDrivingHUD>, ICutsceneSuppressibleHud
     {
-        private static VehicleDrivingHUD _instance;
-        public static VehicleDrivingHUD Instance => _instance;
+        public static VehicleDrivingHUD Instance => RawInstance;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         private Canvas _hudCanvas;
         private CanvasGroup _canvasGroup;
@@ -41,12 +37,7 @@ namespace FarmBeware.Features.Vehicles.UI
 
         private void Awake()
         {
-            if (_instance != null && _instance != this)
-            {
-                RuntimeUnityHelpers.SafeDestroy(gameObject);
-                return;
-            }
-            _instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureHUDHierarchy();
             SnapHidden();
@@ -67,13 +58,10 @@ namespace FarmBeware.Features.Vehicles.UI
             UnsubscribeCutsceneEvents();
         }
 
-        private void OnDestroy()
+        protected override void OnDestroy()
         {
             UnsubscribeCutsceneEvents();
-            if (_instance == this)
-            {
-                _instance = null;
-            }
+            base.OnDestroy();
         }
 
         private void SubscribeCutsceneEvents()

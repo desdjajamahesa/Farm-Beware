@@ -15,32 +15,15 @@ namespace FeaturesStoryline.UI
     /// Toggled via 'J' key or pause menu.
     /// </summary>
     [DisallowMultipleComponent]
-    public class JournalUI : MonoBehaviour, IModalWindow
+    public class JournalUI : SingletonBehaviour<JournalUI>, IModalWindow
     {
-        private static JournalUI _instance;
-        public static bool HasInstance => _instance != null;
-        private static bool _isQuitting = false;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStaticState()
-        {
-            _instance = null;
-            _isQuitting = false;
-        }
+        private static void ResetStaticState() => ResetSingletonState();
 
         public static JournalUI Instance
         {
-            get
-            {
-                if (!Application.isPlaying) _isQuitting = false;
-                else if (_isQuitting) return null;
-                if (_instance == null)
-                {
-                    _instance = FindFirstObjectByType<JournalUI>(FindObjectsInactive.Include);
-                }
-                return _instance;
-            }
-            private set => _instance = value;
+            get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: Application.isPlaying, includeInactive: true);
+            private set => RawInstance = value;
         }
 
         void IModalWindow.OpenModal() => OpenJournal();
@@ -75,27 +58,9 @@ namespace FeaturesStoryline.UI
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            Instance = this;
+            if (!ClaimSingleton(persistAcrossScenes: false, destroyGameObjectOnDuplicate: true)) return;
 
             EnsureUIHierarchy();
-        }
-
-        private void OnApplicationQuit()
-        {
-            _isQuitting = true;
-        }
-
-        private void OnDestroy()
-        {
-            if (_instance == this)
-            {
-                _instance = null;
-            }
         }
 
         private void Update()

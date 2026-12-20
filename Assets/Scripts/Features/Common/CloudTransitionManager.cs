@@ -605,27 +605,14 @@ namespace FeaturesCommon
         private static AudioClip GetOrCreateCoverClip()
         {
             if (cachedCoverClip != null) return cachedCoverClip;
-
-            int sampleRate = 44100;
-            float duration = 0.42f;
-            int count = (int)(sampleRate * duration);
-            float[] samples = new float[count];
-
             var rnd = new System.Random(42);
-            for (int i = 0; i < count; i++)
+            cachedCoverClip = ProceduralAudioSynth.Synthesize("CinematicCloudWhoosh", 0.42f, ProceduralAudioSynth.StandardSampleRate, (t, progress) =>
             {
-                float t = (float)i / sampleRate;
-                float progress = t / duration;
-
                 float env = Mathf.Sin(progress * Mathf.PI);
                 float noise = (float)(rnd.NextDouble() * 2.0 - 1.0);
                 float hum = Mathf.Sin(2f * Mathf.PI * 135f * t);
-
-                samples[i] = (noise * 0.25f + hum * 0.18f) * env * 0.35f;
-            }
-
-            cachedCoverClip = AudioClip.Create("CinematicCloudWhoosh", count, 1, sampleRate, false);
-            cachedCoverClip.SetData(samples, 0);
+                return (noise * 0.25f + hum * 0.18f) * env * 0.35f;
+            });
             return cachedCoverClip;
         }
 
@@ -633,33 +620,17 @@ namespace FeaturesCommon
         private static AudioClip GetOrCreateRevealClip()
         {
             if (cachedRevealClip != null) return cachedRevealClip;
-
-            int sampleRate = 44100;
-            float duration = 0.45f;
-            int count = (int)(sampleRate * duration);
-            float[] samples = new float[count];
-
-            float[] freqs = new float[] { 349.23f, 440.00f, 523.25f, 659.25f, 880.00f };
-
-            for (int i = 0; i < count; i++)
+            float[] freqs = { 349.23f, 440.00f, 523.25f, 659.25f, 880.00f };
+            cachedRevealClip = ProceduralAudioSynth.Synthesize("CinematicCloudChime", 0.45f, ProceduralAudioSynth.StandardSampleRate, (t, _) =>
             {
-                float t = (float)i / sampleRate;
-                float env = Mathf.Exp(-t * 5.0f);
-
                 float signal = 0f;
                 for (int f = 0; f < freqs.Length; f++)
                 {
                     float noteTime = Mathf.Max(0f, t - f * 0.04f);
-                    float noteEnv = Mathf.Exp(-noteTime * 6.0f);
-                    signal += Mathf.Sin(2f * Mathf.PI * freqs[f] * noteTime) * noteEnv * 0.18f;
+                    signal += Mathf.Sin(2f * Mathf.PI * freqs[f] * noteTime) * Mathf.Exp(-noteTime * 6.0f) * 0.18f;
                 }
-
-                float air = Mathf.Sin(2f * Mathf.PI * 880f * t) * env * 0.05f;
-                samples[i] = (signal + air) * 0.35f;
-            }
-
-            cachedRevealClip = AudioClip.Create("CinematicCloudChime", count, 1, sampleRate, false);
-            cachedRevealClip.SetData(samples, 0);
+                return (signal + Mathf.Sin(2f * Mathf.PI * 880f * t) * Mathf.Exp(-t * 5.0f) * 0.05f) * 0.35f;
+            });
             return cachedRevealClip;
         }
 

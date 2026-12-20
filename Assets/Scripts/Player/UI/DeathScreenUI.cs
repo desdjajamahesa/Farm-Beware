@@ -893,27 +893,12 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
         }
     }
 
-    private static AudioClip CreateProceduralGong()
-    {
-        int sampleRate = 44100;
-        float duration = 2.4f;
-        int count = (int)(sampleRate * duration);
-        float[] samples = new float[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            float t = (float)i / sampleRate;
-            float env = Mathf.Exp(-t * 1.8f);
-            float osc = (Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.45f)
-                      + (Mathf.Sin(2f * Mathf.PI * 220f * t) * 0.35f)
-                      + (Mathf.Sin(2f * Mathf.PI * 330f * t) * 0.20f);
-            samples[i] = osc * env * 0.55f;
-        }
-
-        var clip = AudioClip.Create("DeathGongProcedural", count, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
-    }
+    private static AudioClip CreateProceduralGong() =>
+        ProceduralAudioSynth.CreateHarmonicTone(
+            "DeathGongProcedural",
+            new[] { 110f, 220f, 330f },
+            new[] { 0.45f, 0.35f, 0.20f },
+            2.4f, 1.8f, 0.55f);
 
     #endregion
 
@@ -1017,6 +1002,9 @@ public class DeathMenuButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoi
 
     private static AudioClip popClip;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticClip() { popClip = null; }
+
     private void Awake()
     {
         baseScale = transform.localScale != Vector3.zero ? transform.localScale : Vector3.one;
@@ -1065,18 +1053,7 @@ public class DeathMenuButtonAnimator : MonoBehaviour, IPointerEnterHandler, IPoi
     {
         if (popClip == null)
         {
-            int sampleRate = 44100;
-            float dur = 0.08f;
-            int count = (int)(sampleRate * dur);
-            float[] samples = new float[count];
-            for (int i = 0; i < count; i++)
-            {
-                float t = (float)i / sampleRate;
-                float env = Mathf.Exp(-t * 22f);
-                samples[i] = Mathf.Sin(2f * Mathf.PI * 720f * t) * env * 0.25f;
-            }
-            popClip = AudioClip.Create("BtnPopSound", count, 1, sampleRate, false);
-            popClip.SetData(samples, 0);
+            popClip = ProceduralAudioSynth.CreateTone("BtnPopSound", 720f, 0.08f, 0.25f, expDecayRate: 22f);
         }
 
         if (DeathScreenUI.Instance != null)
