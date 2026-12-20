@@ -46,9 +46,26 @@ namespace FeaturesRendering.Lighting
         [Range(0.5f, 10.0f)]
         [SerializeField] private float customRimPower = 3.2f;
         [Range(0.0f, 5.0f)]
-        [SerializeField] private float customRimIntensity = 2.0f;
+        [SerializeField] private float customRimIntensity = 1.35f;
         [Range(0.0f, 0.5f)]
         [SerializeField] private float customAmbientFloor = 0.22f;
+
+        [Header("Blood Moon Silhouette & Follow Light (Shadowless)")]
+        [Tooltip("High-contrast hero rim color during Harvest Moon / Blood Moon night (warm gold separates hero from crimson fog and red-rimmed bosses).")]
+        [SerializeField] private Color bloodMoonRimColor = new Color(1.55f, 1.18f, 0.42f, 1.0f);
+        [Range(0.0f, 5.0f)]
+        [SerializeField] private float bloodMoonRimIntensity = 1.65f;
+        [Range(0.0f, 0.5f)]
+        [SerializeField] private float bloodMoonAmbientFloor = 0.28f;
+
+        [Tooltip("Optional shadowless PlayerLantern point light for Night / Blood Moon readability (auto-resolved on parent/children).")]
+        [SerializeField] private Light playerFollowLight;
+        [SerializeField] private Color normalNightFollowLightColor = new Color(1.0f, 0.80f, 0.48f, 1.0f);
+        [SerializeField] private float normalNightFollowLightIntensity = 0.55f;
+        [SerializeField] private float normalNightFollowLightRange = 5.5f;
+        [SerializeField] private Color bloodMoonFollowLightColor = new Color(1.0f, 0.65f, 0.34f, 1.0f);
+        [SerializeField] private float bloodMoonFollowLightIntensity = 1.85f;
+        [SerializeField] private float bloodMoonFollowLightRange = 8.5f;
 
         [Header("Optional Ground Aura Decal")]
         [Tooltip("Optional URP Decal Projector on ground below feet. Excluded from character mesh layer.")]
@@ -61,6 +78,11 @@ namespace FeaturesRendering.Lighting
         private Renderer[] cachedRenderers;
         private MaterialPropertyBlock propertyBlock;
         private float currentWeight = -1f;
+        private bool _isHarvestMoonTheme;
+
+        public bool IsHarvestMoonTheme => _isHarvestMoonTheme;
+        public Light PlayerFollowLight => playerFollowLight;
+        public Color ActiveRimColor => _isHarvestMoonTheme ? bloodMoonRimColor : customRimColor;
 
         #endregion
 
@@ -109,6 +131,21 @@ namespace FeaturesRendering.Lighting
             {
                 groundAuraDecal = GetComponentInChildren<UnityEngine.Rendering.Universal.DecalProjector>(true);
             }
+
+            if (playerFollowLight == null)
+            {
+                Transform searchRoot = transform.parent != null ? transform.parent : transform;
+                Transform lanternT = searchRoot.Find("PlayerLantern");
+                if (lanternT != null)
+                {
+                    playerFollowLight = lanternT.GetComponent<Light>();
+                }
+            }
+            if (playerFollowLight != null)
+            {
+                // Strictly shadowless so URP's 1024x1024 additional shadow atlas never overflows
+                playerFollowLight.shadows = LightShadows.None;
+            }
         }
 
         private void OnValidate()
@@ -126,6 +163,20 @@ namespace FeaturesRendering.Lighting
         #endregion
 
         #region Public API
+
+        /// <summary>
+        /// Switches silhouette rim tint and shadowless player follow light profile between Normal Night and Harvest Moon Blood Moon.
+        /// Zero GC allocations.
+        /// </summary>
+        public void SetThemeProfile(bool isHarvestMoon)
+        {
+            if (_isHarvestMoonTheme == isHarvestMoon && currentWeight >= 0f)
+                return;
+
+            _isHarvestMoonTheme = isHarvestMoon;
+            float w = currentWeight >= 0f ? currentWeight : 0f;
+            ApplyHighlightParameters(w, force: true);
+        }
 
         /// <summary>
         /// Injects night highlight weight and shading floor into character renderers with 0 Bytes GC.
@@ -156,11 +207,15 @@ namespace FeaturesRendering.Lighting
                 propertyBlock = new MaterialPropertyBlock();
             }
 
+            Color activeRim = _isHarvestMoonTheme ? bloodMoonRimColor : customRimColor;
+            float activeIntensity = _isHarvestMoonTheme ? bloodMoonRimIntensity : customRimIntensity;
+            float activeFloor = _isHarvestMoonTheme ? bloodMoonAmbientFloor : customAmbientFloor;
+
             propertyBlock.SetFloat(PropNightHighlightWeight, weight);
-            propertyBlock.SetColor(PropNightRimColor, customRimColor);
+            propertyBlock.SetColor(PropNightRimColor, activeRim);
             propertyBlock.SetFloat(PropNightRimPower, customRimPower);
-            propertyBlock.SetFloat(PropNightRimIntensity, customRimIntensity);
-            propertyBlock.SetFloat(PropNightAmbientFloor, customAmbientFloor);
+            propertyBlock.SetFloat(PropNightRimIntensity, activeIntensity);
+            propertyBlock.SetFloat(PropNightAmbientFloor, activeFloor);
 
             for (int i = 0; i < cachedRenderers.Length; i++)
             {
@@ -173,6 +228,18 @@ namespace FeaturesRendering.Lighting
             if (groundAuraDecal != null)
             {
                 groundAuraDecal.fadeFactor = weight;
+            }
+
+            if (playerFollowLight != null)
+            {
+                playerFollowLight.shadows = LightShadows.None;
+                Color targetCol = _isHarvestMoonTheme ? bloodMoonFollowLightColor : normalNightFollowLightColor;
+                float targetInt = (_isHarvestMoonTheme ? bloodMoonFollowLightIntensity : normalNightFollowLightIntensity) * Mathf.Clamp01(weight);
+                float targetRange = _isHarvestMoonTheme ? bloodMoonFollowLightRange : normalNightFollowLightRange;
+                playerFollowLight.color = targetCol;
+                playerFollowLight.range = targetRange;
+                playerFollowLight.intensity = targetInt;
+                playerFollowLight.enabled = targetInt > 0.01f;
             }
         }
 

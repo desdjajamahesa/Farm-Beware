@@ -31,6 +31,13 @@ namespace FeaturesCombat
         [Tooltip("Expanding inner charge fill color.")]
         [SerializeField] private Color fillColor = new Color(1.0f, 0.18f, 0.05f, 0.35f);
 
+        [Header("Blood Moon High-Contrast Override")]
+        [Tooltip("High-contrast solar amber-gold outer ring color used during Harvest Moon Blood Moon nights.")]
+        [SerializeField] private Color bloodMoonOuterRingColor = new Color(2.4f, 1.85f, 0.25f, 1.0f);
+
+        [Tooltip("High-contrast amber-orange inner charge fill color used during Harvest Moon Blood Moon nights.")]
+        [SerializeField] private Color bloodMoonFillColor = new Color(1.9f, 0.95f, 0.12f, 0.48f);
+
         [Tooltip("Ring border thickness relative to radius.")]
         [Range(0.02f, 0.2f)]
         [SerializeField] private float ringThickness = 0.06f;
@@ -43,10 +50,67 @@ namespace FeaturesCombat
         private MaterialPropertyBlock _propertyBlock;
         private Coroutine _chargeCoroutine;
         private float _currentRadius = 1.5f;
+        private Color _defaultOuterColor;
+        private Color _defaultFillColor;
+        private bool _defaultColorsCached;
+        private bool _hasCustomColors;
+        private bool _isBloodMoonContrastActive;
+
+        public Color ActiveOuterRingColor => outerRingColor;
+        public Color ActiveFillColor => fillColor;
+        public bool IsBloodMoonContrastActive => _isBloodMoonContrastActive;
 
         private void Awake()
         {
+            CacheDefaultColors();
             EnsureComponents();
+            SyncContrastModeFromDirector();
+        }
+
+        private void OnEnable()
+        {
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnHarvestMoonThemeChanged -= SetHarvestMoonContrastMode;
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnHarvestMoonThemeChanged += SetHarvestMoonContrastMode;
+            SyncContrastModeFromDirector();
+        }
+
+        private void CacheDefaultColors()
+        {
+            if (_defaultColorsCached) return;
+            _defaultOuterColor = outerRingColor;
+            _defaultFillColor = fillColor;
+            _defaultColorsCached = true;
+        }
+
+        private void SyncContrastModeFromDirector()
+        {
+            var dir = Features.Time.Atmosphere.LightingAndAtmosphereDirector.Instance;
+            if (dir != null)
+            {
+                SetHarvestMoonContrastMode(dir.IsHarvestMoonThemeActive);
+            }
+        }
+
+        /// <summary>
+        /// Switches default danger telegraph colors to high-contrast solar gold/amber during Harvest Moon Blood Moon nights.
+        /// Preserves explicit custom colors passed via SetColors().
+        /// </summary>
+        public void SetHarvestMoonContrastMode(bool active)
+        {
+            CacheDefaultColors();
+            _isBloodMoonContrastActive = active;
+            if (_hasCustomColors) return;
+
+            outerRingColor = active ? bloodMoonOuterRingColor : _defaultOuterColor;
+            fillColor = active ? bloodMoonFillColor : _defaultFillColor;
+
+            if (_propertyBlock != null && _meshRenderer != null)
+            {
+                _meshRenderer.GetPropertyBlock(_propertyBlock);
+                _propertyBlock.SetColor(OuterRingColorPropertyId, outerRingColor);
+                _propertyBlock.SetColor(FillColorPropertyId, fillColor);
+                _meshRenderer.SetPropertyBlock(_propertyBlock);
+            }
         }
 
         private static void EnsureStaticResources()
@@ -179,6 +243,8 @@ namespace FeaturesCombat
         /// </summary>
         public void SetColors(Color outerColor, Color innerFillColor)
         {
+            CacheDefaultColors();
+            _hasCustomColors = true;
             outerRingColor = outerColor;
             fillColor = innerFillColor;
 
@@ -266,6 +332,7 @@ namespace FeaturesCombat
 
         private void OnDisable()
         {
+            Features.Time.Atmosphere.LightingAndAtmosphereDirector.OnHarvestMoonThemeChanged -= SetHarvestMoonContrastMode;
             if (_chargeCoroutine != null)
             {
                 StopCoroutine(_chargeCoroutine);

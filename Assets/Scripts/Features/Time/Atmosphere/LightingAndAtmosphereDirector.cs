@@ -21,11 +21,15 @@ namespace Features.Time.Atmosphere
     public class LightingAndAtmosphereDirector : MonoBehaviour
     {
         public static LightingAndAtmosphereDirector Instance { get; private set; }
+        public static event Action<bool> OnHarvestMoonThemeChanged;
+        public static event Action<Color, float, bool> OnOutdoorPracticalThemeChanged;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
             Instance = null;
+            OnHarvestMoonThemeChanged = null;
+            OnOutdoorPracticalThemeChanged = null;
         }
 
         #region Serialized Fields
@@ -47,11 +51,29 @@ namespace Features.Time.Atmosphere
         [Tooltip("Theme configuration for Night (19:30 - 05:00).")]
         [SerializeField] private EnvironmentLightingTheme nightTheme;
 
+        [Header("Harvest Moon Themes (Gothic Grimdark / Blood Moon — Days 25, 50, 75, 100)")]
+        [SerializeField] private EnvironmentLightingTheme harvestMoonDawnTheme;
+        [SerializeField] private EnvironmentLightingTheme harvestMoonDayTheme;
+        [SerializeField] private EnvironmentLightingTheme harvestMoonDuskTheme;
+        [SerializeField] private EnvironmentLightingTheme harvestMoonNightTheme;
+
         [Header("Subordinate Controllers (Optional / Auto-Resolved)")]
         [SerializeField] private FeaturesTime.Atmosphere.DayNightVolumeController volumeController;
         [SerializeField] private FeaturesTime.Atmosphere.HouseSafeZoneLighting safeZoneLighting;
         [SerializeField] private FeaturesTime.Atmosphere.OutdoorLightingController outdoorLighting;
         [SerializeField] private FeaturesTime.Atmosphere.ShelterLanternController shelterLantern;
+        [SerializeField] private AmbientAtmosphereVfxController ambientVfxController;
+        [SerializeField] private FeaturesRendering.Vision.VisionSource visionSource;
+
+        [Header("Vision Mask Night Coordination")]
+        [SerializeField] private Color normalNightVisionTint = new Color(0.14f, 0.32f, 0.68f, 1.0f);
+        [Range(0f, 1f)] [SerializeField] private float normalNightVisionDarkness = 0.46f;
+        [Range(0f, 1f)] [SerializeField] private float normalNightVisionSaturation = 0.68f;
+        [Range(0f, 1f)] [SerializeField] private float normalNightVisionCenterBoost = 0.14f;
+        [SerializeField] private Color bloodMoonVisionTint = new Color(0.58f, 0.07f, 0.15f, 1.0f);
+        [Range(0f, 1f)] [SerializeField] private float bloodMoonVisionDarkness = 0.42f;
+        [Range(0f, 1f)] [SerializeField] private float bloodMoonVisionSaturation = 0.64f;
+        [Range(0f, 1f)] [SerializeField] private float bloodMoonVisionCenterBoost = 0.18f;
 
         [Header("Solar Trajectory Calibration")]
         [Range(4f, 8f)]
@@ -98,6 +120,9 @@ namespace Features.Time.Atmosphere
         [SerializeField] private Color nightMoonlightColor = new Color(0.502f, 0.749f, 1.0f);
         [SerializeField] private Vector3 nightEulerAngles = new Vector3(55f, 35f, 0f);
 
+        public float NightIntensity => nightIntensity;
+        public float MaxDayIntensity => maxDayIntensity;
+
         [Header("Character Night Highlight & Shading Floor")]
         [Tooltip("Hour when dusk highlight starts ramping up from 0 to 1.")]
         [Range(14f, 18f)]
@@ -128,8 +153,23 @@ namespace Features.Time.Atmosphere
         private Color cachedEquatorColor = Color.clear;
         private Color cachedGroundColor = Color.clear;
         private Color cachedFogColor = Color.clear;
+        private FogMode cachedFogMode = (FogMode)(-1);
+        private float cachedFogDensity = -1f;
         private float cachedFogStart = -1f;
         private float cachedFogEnd = -1f;
+
+        // Dual-Theme State Cache
+        private bool _isHarvestMoonThemeActive;
+        private bool _hasPracticalApplied;
+        private DayPhase _lastPracticalPhase = (DayPhase)(-1);
+        private bool _lastPracticalHarvestMoon;
+        private bool _lastHighlightHarvestMoon;
+
+        public bool IsHarvestMoonThemeActive => _isHarvestMoonThemeActive;
+        public AmbienceThemeKind ActiveThemeKind => _isHarvestMoonThemeActive
+            ? AmbienceThemeKind.GothicGrimdark
+            : AmbienceThemeKind.MediterraneanToon;
+        public AmbientAtmosphereVfxController AmbientVfxController => ambientVfxController;
 
         // Night Highlight Weight Cache
         private float currentNightHighlightWeight = -1f;
@@ -231,6 +271,8 @@ namespace Features.Time.Atmosphere
 
             if (volumeController == null)
                 volumeController = FindFirstObjectByType<FeaturesTime.Atmosphere.DayNightVolumeController>();
+            if (volumeController != null)
+                volumeController.SetDirectorControl(true);
 
             if (safeZoneLighting == null)
                 safeZoneLighting = FindFirstObjectByType<FeaturesTime.Atmosphere.HouseSafeZoneLighting>();
@@ -240,6 +282,12 @@ namespace Features.Time.Atmosphere
 
             if (shelterLantern == null)
                 shelterLantern = FindFirstObjectByType<FeaturesTime.Atmosphere.ShelterLanternController>();
+
+            if (ambientVfxController == null)
+                ambientVfxController = FindFirstObjectByType<AmbientAtmosphereVfxController>();
+
+            if (visionSource == null)
+                visionSource = FindFirstObjectByType<FeaturesRendering.Vision.VisionSource>();
         }
 
         private void SubscribeTimeEvents()
@@ -252,6 +300,8 @@ namespace Features.Time.Atmosphere
             {
                 registeredTimeService.OnMinuteChanged -= HandleMinuteChanged;
                 registeredTimeService.OnMinuteChanged += HandleMinuteChanged;
+                registeredTimeService.OnDayChanged -= HandleDayChanged;
+                registeredTimeService.OnDayChanged += HandleDayChanged;
                 isSubscribed = true;
             }
         }
@@ -261,9 +311,19 @@ namespace Features.Time.Atmosphere
             HeroNightHighlightReceiver.OnReceiverRegistered -= HandleReceiverRegistered;
 
             if (registeredTimeService != null && isSubscribed)
+            {
                 registeredTimeService.OnMinuteChanged -= HandleMinuteChanged;
+                registeredTimeService.OnDayChanged -= HandleDayChanged;
+            }
             TimeEventSubscriptionHelper.UnbindPhaseChanged(ref registeredTimeService, HandlePhaseChanged);
             isSubscribed = false;
+        }
+
+        private void HandleDayChanged(int day)
+        {
+            if (_isCutsceneAtmosphereOverridden) return;
+            _hasPracticalApplied = false;
+            ForceSyncCurrentAtmosphere();
         }
 
         #endregion
@@ -304,14 +364,83 @@ namespace Features.Time.Atmosphere
 
         #region Solar Trajectory & Ambient Sync
 
+        private int ResolveCurrentDay()
+        {
+            if (registeredTimeService != null) return registeredTimeService.CurrentDay;
+            if (TimeManager.Instance != null) return TimeManager.Instance.currentDay;
+            return 1;
+        }
+
+        private void ResolveThemeSet(bool isHarvestMoon, out EnvironmentLightingTheme dawn, out EnvironmentLightingTheme day, out EnvironmentLightingTheme dusk, out EnvironmentLightingTheme night)
+        {
+            if (isHarvestMoon)
+            {
+                dawn = harvestMoonDawnTheme;
+                day = harvestMoonDayTheme;
+                dusk = harvestMoonDuskTheme;
+                night = harvestMoonNightTheme;
+            }
+            else
+            {
+                dawn = dawnTheme;
+                day = dayTheme;
+                dusk = duskTheme;
+                night = nightTheme;
+            }
+        }
+
+        private void SetActiveHarvestMoonThemeFlag(bool isHarvestMoon)
+        {
+            bool changed = _isHarvestMoonThemeActive != isHarvestMoon || !_hasPracticalApplied;
+            _isHarvestMoonThemeActive = isHarvestMoon;
+            if (changed)
+            {
+                OnHarvestMoonThemeChanged?.Invoke(isHarvestMoon);
+            }
+        }
+
+        private void SyncVisionAndSubordinates(in EnvironmentLightingTheme.EvaluatedAtmosphereState state, DayPhase effectivePhase, bool isHarvestMoon, bool force)
+        {
+            bool isNight = effectivePhase == DayPhase.Night;
+            if (!force && _hasPracticalApplied && _lastPracticalHarvestMoon == isHarvestMoon && _lastPracticalPhase == effectivePhase)
+                return;
+
+            _hasPracticalApplied = true;
+            _lastPracticalHarvestMoon = isHarvestMoon;
+            _lastPracticalPhase = effectivePhase;
+
+            bool allowFlicker = isNight || (isHarvestMoon && state.PracticalMultiplier >= 0.30f);
+
+            if (outdoorLighting != null)
+                outdoorLighting.ApplyThemeState(state.PracticalTint, state.PracticalMultiplier, isNight && allowFlicker);
+            if (shelterLantern != null)
+                shelterLantern.ApplyThemeState(state.PracticalTint, state.PracticalMultiplier, isNight);
+            if (safeZoneLighting != null)
+                safeZoneLighting.ApplyThemeState(isHarvestMoon, isNight);
+
+            OnOutdoorPracticalThemeChanged?.Invoke(state.PracticalTint, state.PracticalMultiplier, allowFlicker);
+
+            if (ambientVfxController != null)
+                ambientVfxController.ApplyThemeState(isHarvestMoon, isNight);
+
+            if (visionSource != null)
+            {
+                if (isHarvestMoon)
+                    visionSource.SetNightAtmosphereTint(bloodMoonVisionTint, bloodMoonVisionDarkness, bloodMoonVisionSaturation, bloodMoonVisionCenterBoost);
+                else
+                    visionSource.SetNightAtmosphereTint(normalNightVisionTint, normalNightVisionDarkness, normalNightVisionSaturation, normalNightVisionCenterBoost);
+            }
+        }
+
         /// <summary>
-        /// Evaluates astronomical solar trajectory, kelvin spectrum, lux, and character night highlight on discrete minute ticks.
+        /// Evaluates perceptual 4-stop dual-theme atmosphere, directional lighting, fog, post-processing,
+        /// character night highlight, and subordinate practicals/VFX on discrete minute ticks (Zero-GC).
         /// </summary>
         public void EvaluateSunParameters(float hour)
         {
             if (_isCutsceneAtmosphereOverridden) return;
 
-            if (sunLight == null || outdoorLighting == null || shelterLantern == null)
+            if (sunLight == null || volumeController == null || ambientVfxController == null || visionSource == null)
             {
                 ResolveComponents();
             }
@@ -321,63 +450,44 @@ namespace Features.Time.Atmosphere
                 ? (registeredTimeService.IsNight || registeredTimeService.CurrentPhase == DayPhase.Night)
                 : (currentPhase == DayPhase.Night);
 
-            bool isDay = !isNightPhase && (hour >= sunriseHour && hour < sunsetHour);
+            int activeDay = ResolveCurrentDay();
+            bool isHarvestMoon = EnvironmentLightingTheme.IsHarvestMoonThemeActive(activeDay);
+            SetActiveHarvestMoonThemeFlag(isHarvestMoon);
 
-            // Always evaluate and dispatch character night highlight weight (Zero-GC)
-            float highlightWeight = isNightPhase ? 1.0f : EvaluateNightHighlightWeight(hour);
-            DispatchNightHighlightWeight(highlightWeight);
+            DayPhase effectivePhase = isNightPhase
+                ? DayPhase.Night
+                : ((hour < 5.0f || hour >= 18.0f) ? DayPhase.Night
+                : (hour < 7.5f ? DayPhase.Dawn
+                : (hour > 15.5f ? DayPhase.Dusk : DayPhase.Day)));
 
-            if (isDay)
+            ResolveThemeSet(isHarvestMoon, out var tDawn, out var tDay, out var tDusk, out var tNight);
+            var state = EnvironmentLightingTheme.EvaluatePerceptualCycle(
+                hour, isNightPhase, isHarvestMoon, tDawn, tDay, tDusk, tNight);
+
+            // Preserve subtle solar arc azimuth/elevation sweep during full daylight while keeping calibrated intensity & tint
+            float lightPitch = state.LightEulerAngles.x;
+            float lightYaw = state.LightEulerAngles.y;
+            if (!isNightPhase && hour >= sunriseHour && hour < sunsetHour)
             {
                 var solar = EnvironmentLightingTheme.EvaluateSolarTrajectory(
-                    hour,
-                    sunriseHour,
-                    sunsetHour,
-                    sunriseAzimuth,
-                    sunsetAzimuth,
-                    minElevation,
-                    maxElevation,
-                    afternoonStartHour,
-                    noonKelvin,
-                    duskKelvin,
-                    kelvinFalloffExponent,
-                    minDayIntensity,
-                    maxDayIntensity);
-
-                ApplyLightParameters(solar.Elevation, solar.Azimuth, solar.LightColor, solar.Intensity);
-
-                // Discrete ambient sync (06:00 to 17:00 is Day)
-                EnvironmentLightingTheme activeTheme = (hour < 6.0f) ? dawnTheme : ((hour > 17.0f) ? duskTheme : dayTheme);
-                if (activeTheme != null)
-                {
-                    SyncRenderSettingsDiscrete(activeTheme);
-                }
-                else
-                {
-                    ApplyDefaultDayAmbientAndFog();
-                }
-
-                // Subordinate controllers in Day
-                if (outdoorLighting != null) outdoorLighting.ApplyInstant(TimeManager.DayPhase.Day);
-                if (shelterLantern != null) shelterLantern.ApplyInstant(false);
+                    hour, sunriseHour, sunsetHour, sunriseAzimuth, sunsetAzimuth,
+                    minElevation, maxElevation, afternoonStartHour,
+                    noonKelvin, duskKelvin, kelvinFalloffExponent,
+                    minDayIntensity, maxDayIntensity);
+                lightPitch = solar.Elevation;
+                lightYaw = solar.Azimuth;
             }
-            else
-            {
-                // Night Phase
-                ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
-                if (nightTheme != null)
-                {
-                    SyncRenderSettingsDiscrete(nightTheme);
-                }
-                else
-                {
-                    ApplyDefaultNightAmbientAndFog();
-                }
 
-                // Subordinate controllers in Night
-                if (outdoorLighting != null) outdoorLighting.ApplyInstant(TimeManager.DayPhase.Night);
-                if (shelterLantern != null) shelterLantern.ApplyInstant(true);
-            }
+            ApplyLightParameters(lightPitch, lightYaw, state.LightColor, state.LightIntensity);
+            SyncRenderSettingsState(in state);
+
+            if (volumeController != null)
+                volumeController.ApplyEvaluatedState(in state, (EnvironmentPhase)effectivePhase, isHarvestMoon);
+
+            float highlightWeight = isNightPhase ? 1.0f : EvaluateNightHighlightWeight(hour);
+            DispatchNightHighlightWeight(highlightWeight, isHarvestMoon);
+
+            SyncVisionAndSubordinates(in state, effectivePhase, isHarvestMoon, force: false);
         }
 
         private void ApplyLightParameters(float pitch, float yaw, Color color, float intensity)
@@ -389,21 +499,24 @@ namespace Features.Time.Atmosphere
             sunLight.intensity = intensity;
         }
 
-        private void SyncRenderSettingsDiscrete(EnvironmentLightingTheme theme)
+        private void SyncRenderSettingsState(in EnvironmentLightingTheme.EvaluatedAtmosphereState state)
         {
-            if (theme == null) return;
-
             ApplyAmbientAndFogDiscrete(
-                theme.AmbientSkyColor,
-                theme.AmbientEquatorColor,
-                theme.AmbientGroundColor,
-                theme.FogColor,
-                theme.FogStartDistance,
-                theme.FogEndDistance
+                state.AmbientSky,
+                state.AmbientEquator,
+                state.AmbientGround,
+                state.FogEnabled,
+                state.FogMode,
+                state.FogColor,
+                state.FogDensity,
+                state.FogStart,
+                state.FogEnd
             );
         }
 
-        private void ApplyAmbientAndFogDiscrete(Color sky, Color equator, Color ground, Color fog, float fogStart, float fogEnd)
+        private void ApplyAmbientAndFogDiscrete(
+            Color sky, Color equator, Color ground,
+            bool fogEnabled, FogMode fogMode, Color fog, float fogDensity, float fogStart, float fogEnd)
         {
             if (RenderSettings.ambientMode != UnityEngine.Rendering.AmbientMode.Trilight)
             {
@@ -428,20 +541,27 @@ namespace Features.Time.Atmosphere
                 RenderSettings.ambientGroundColor = ground;
             }
 
-            if (!RenderSettings.fog)
+            if (RenderSettings.fog != fogEnabled)
             {
-                RenderSettings.fog = true;
+                RenderSettings.fog = fogEnabled;
             }
 
-            if (RenderSettings.fogMode != FogMode.Linear)
+            if (cachedFogMode != fogMode || RenderSettings.fogMode != fogMode)
             {
-                RenderSettings.fogMode = FogMode.Linear;
+                cachedFogMode = fogMode;
+                RenderSettings.fogMode = fogMode;
             }
 
             if (cachedFogColor != fog)
             {
                 cachedFogColor = fog;
                 RenderSettings.fogColor = fog;
+            }
+
+            if (Mathf.Abs(cachedFogDensity - fogDensity) > 0.0001f)
+            {
+                cachedFogDensity = fogDensity;
+                RenderSettings.fogDensity = fogDensity;
             }
 
             if (Mathf.Abs(cachedFogStart - fogStart) > 0.01f)
@@ -466,8 +586,11 @@ namespace Features.Time.Atmosphere
             cachedEquatorColor = Color.clear;
             cachedGroundColor = Color.clear;
             cachedFogColor = Color.clear;
+            cachedFogMode = (FogMode)(-1);
+            cachedFogDensity = -1f;
             cachedFogStart = -1f;
             cachedFogEnd = -1f;
+            _hasPracticalApplied = false;
         }
 
         /// <summary>
@@ -511,107 +634,44 @@ namespace Features.Time.Atmosphere
             }
         }
 
-        private void ApplyDefaultDayAmbientAndFog()
-        {
-            ApplyAmbientAndFogDiscrete(
-                new Color(0.70f, 0.74f, 0.80f),
-                new Color(0.55f, 0.52f, 0.48f),
-                new Color(0.35f, 0.32f, 0.28f),
-                new Color(0.65f, 0.72f, 0.80f),
-                35f,
-                120f
-            );
-        }
-
-        private void ApplyDefaultNightAmbientAndFog()
-        {
-            ApplyAmbientAndFogDiscrete(
-                new Color(0.36f, 0.40f, 0.55f),
-                new Color(0.26f, 0.30f, 0.42f),
-                new Color(0.22f, 0.24f, 0.28f),
-                new Color(0.18f, 0.24f, 0.34f),
-                52f,
-                115f
-            );
-        }
-
-        #endregion
-
-        #region Public API & Instant Preset Application
-
         /// <summary>
-        /// Instantly applies lighting preset for the given Core DayPhase.
-        /// Synchronizes sun, RenderSettings, volume, safe zone lights, and outdoor fixtures.
+        /// Instantly applies lighting preset for the given Core DayPhase using the active Option A theme.
+        /// Synchronizes sun, RenderSettings, volume, practical lights, vision mask, hero highlight, and ambient VFX.
         /// </summary>
         public void ApplyPresetInstant(DayPhase phase)
         {
             if (_isCutsceneAtmosphereOverridden) return;
 
-            if (sunLight == null || outdoorLighting == null || shelterLantern == null || volumeController == null || safeZoneLighting == null)
+            if (sunLight == null || outdoorLighting == null || shelterLantern == null || volumeController == null || safeZoneLighting == null || ambientVfxController == null || visionSource == null)
             {
                 ResolveComponents();
             }
 
             currentPhase = phase;
-            bool isNight = (phase == DayPhase.Night);
+            int activeDay = ResolveCurrentDay();
+            bool isHarvestMoon = EnvironmentLightingTheme.IsHarvestMoonThemeActive(activeDay);
+            SetActiveHarvestMoonThemeFlag(isHarvestMoon);
 
-            if (isNight)
-            {
-                ApplyLightParameters(nightEulerAngles.x, nightEulerAngles.y, nightMoonlightColor, nightIntensity);
-                if (nightTheme != null) SyncRenderSettingsDiscrete(nightTheme);
-                else ApplyDefaultNightAmbientAndFog();
-            }
-            else if (registeredTimeService != null && registeredTimeService.UseContinuousTime)
-            {
-                EvaluateSunParameters(registeredTimeService.CurrentHour);
-            }
-            else
-            {
-                EnvironmentLightingTheme activeTheme = dayTheme;
-                if (phase == DayPhase.Dawn && dawnTheme != null) activeTheme = dawnTheme;
-                if (phase == DayPhase.Dusk && duskTheme != null) activeTheme = duskTheme;
+            ResolveThemeSet(isHarvestMoon, out var tDawn, out var tDay, out var tDusk, out var tNight);
+            EnvironmentLightingTheme activeTheme = tDay;
+            if (phase == DayPhase.Dawn) activeTheme = tDawn;
+            else if (phase == DayPhase.Dusk) activeTheme = tDusk;
+            else if (phase == DayPhase.Night) activeTheme = tNight;
 
-                if (activeTheme != null)
-                {
-                    ApplyLightParameters(
-                        activeTheme.MainLightEulerAngles.x,
-                        activeTheme.MainLightEulerAngles.y,
-                        activeTheme.GetEvaluatedLightColor(),
-                        activeTheme.MainLightIntensity
-                    );
-                    SyncRenderSettingsDiscrete(activeTheme);
-                }
-                else
-                {
-                    ApplyLightParameters(50f, -30f, new Color(1.0f, 0.95f, 0.88f), 1.0f);
-                    ApplyDefaultDayAmbientAndFog();
-                }
-            }
+            var state = activeTheme != null
+                ? EnvironmentLightingTheme.EvaluatedAtmosphereState.FromTheme(activeTheme)
+                : EnvironmentLightingTheme.CreateFallbackState((EnvironmentPhase)phase, isHarvestMoon);
 
-            // Synchronize subordinate controllers safely
-            TimeManager.DayPhase tmPhase = isNight ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day;
-            if (safeZoneLighting != null) safeZoneLighting.ApplyInstant(tmPhase);
-            if (outdoorLighting != null) outdoorLighting.ApplyInstant(tmPhase);
-            if (volumeController != null) volumeController.ApplyInstant(tmPhase);
-            if (shelterLantern != null) shelterLantern.ApplyInstant(isNight);
+            ApplyLightParameters(state.LightEulerAngles.x, state.LightEulerAngles.y, state.LightColor, state.LightIntensity);
+            SyncRenderSettingsState(in state);
 
-            // Synchronize character night highlight weight instantly
-            float targetWeight = 0.0f;
-            switch (phase)
-            {
-                case DayPhase.Night:
-                    targetWeight = 1.0f;
-                    break;
-                case DayPhase.Dusk:
-                    targetWeight = 0.5f;
-                    break;
-                case DayPhase.Dawn:
-                case DayPhase.Day:
-                default:
-                    targetWeight = 0.0f;
-                    break;
-            }
-            DispatchNightHighlightWeight(targetWeight);
+            if (volumeController != null)
+                volumeController.ApplyPhaseSettingsInstant((EnvironmentPhase)phase, isHarvestMoon);
+
+            float targetWeight = phase == DayPhase.Night ? 1.0f : (phase == DayPhase.Dusk ? 0.5f : 0.0f);
+            DispatchNightHighlightWeight(targetWeight, isHarvestMoon);
+
+            SyncVisionAndSubordinates(in state, phase, isHarvestMoon, force: true);
         }
 
         /// <summary>
@@ -643,6 +703,7 @@ namespace Features.Time.Atmosphere
         {
             if (receiver != null && currentNightHighlightWeight >= 0f)
             {
+                receiver.SetThemeProfile(_isHarvestMoonThemeActive);
                 receiver.ApplyHighlightParameters(currentNightHighlightWeight);
             }
         }
@@ -654,6 +715,7 @@ namespace Features.Time.Atmosphere
         {
             if (receiver != null && currentNightHighlightWeight >= 0f)
             {
+                receiver.SetThemeProfile(_isHarvestMoonThemeActive);
                 receiver.ApplyHighlightParameters(currentNightHighlightWeight);
             }
         }
@@ -705,16 +767,17 @@ namespace Features.Time.Atmosphere
         }
 
         /// <summary>
-        /// Dispatches night highlight weight to all registered character receivers with 0 Bytes GC.
+        /// Dispatches night highlight weight and theme profile to all registered character receivers with 0 Bytes GC.
         /// </summary>
-        private void DispatchNightHighlightWeight(float weight)
+        private void DispatchNightHighlightWeight(float weight, bool isHarvestMoon)
         {
-            if (Mathf.Approximately(currentNightHighlightWeight, weight))
+            if (Mathf.Approximately(currentNightHighlightWeight, weight) && _lastHighlightHarvestMoon == isHarvestMoon)
             {
                 return;
             }
 
             currentNightHighlightWeight = weight;
+            _lastHighlightHarvestMoon = isHarvestMoon;
 
             var receivers = HeroNightHighlightReceiver.ActiveReceivers;
             if (receivers != null && receivers.Count > 0)
@@ -723,6 +786,7 @@ namespace Features.Time.Atmosphere
                 {
                     if (receivers[i] != null)
                     {
+                        receivers[i].SetThemeProfile(isHarvestMoon);
                         receivers[i].ApplyHighlightParameters(weight);
                     }
                 }
@@ -734,6 +798,7 @@ namespace Features.Time.Atmosphere
                 {
                     if (found[i] != null)
                     {
+                        found[i].SetThemeProfile(isHarvestMoon);
                         found[i].ApplyHighlightParameters(weight);
                     }
                 }
