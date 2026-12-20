@@ -1,6 +1,26 @@
-# Patch Notes (Alpha 0.3.0)
+# Patch Notes (`V0.4`)
 
 Welcome to the **Farm-Beware** patch notes! Here you'll find the latest updates, balance tweaks, visual enhancements, and bug fixes as we continue refining the farmstead and nighttime combat experience.
+
+---
+
+## 2026-12-20
+
+### Added
+* **Dual-Theme URP Deferred+ Ambience (`Mediterranean Toon` & `Gothic Grimdark / Blood Moon`)**: Added single-source-of-truth lighting orchestration (`LightingAndAtmosphereDirector`) with perceptual Dawn/Dusk stops, `FogExp2`, `FilmGrain` (Harvest Moon only), `SplitToning`, Zero-GC `AmbientAtmosphereVfxController` (`FX_Ambient_Fireflies` ↔ `FX_Ambient_Embers`), warm-gold hero rim + shadowless `PlayerLantern`, and solar amber-gold `CombatTelegraphDecal` contrast override during Harvest Moon Days `25, 50, 75, 100` (auto-reverting to `Mediterranean Toon` on Days `26, 51, 76, 101` while the `1.25×` growth buff runs).
+* **100-Day Balanced `V0.4` Progression & PlayMode Regression Coverage**: Full `V0.4` baseline synced across 13 cooking recipes (3 Instant Recovery + 4 Gastronomy Buffs), 3 full 5-piece Combat Armor Sets (`Sweet Potato`, `Taro`, `Corn`), 5-track Homestead Upgrades, and modernized NUnit test suites (**`183/183` EditMode + `81/81` PlayMode = `264/264` Passed**, `0` Missing Scripts, `64` Player DLLs).
+
+### Changed
+* **10-Iteration Live Play Mode Audit & Wave Fixes (`BUG-001`–`BUG-010`)**:
+  * Enforced strict `2× mat_mutated_root` catalyst whitelist for **Bio-Catalyst Night Overdrive** (`+15%` enemy speed, `+30%` loot, `+25%` gold, crops frozen at `0×`).
+  * Restricted `OldFarmPickup_Truck` entry during the Night Phase (`IsNightRestricted()`).
+  * Enforced physical `Bottle of Water` ownership check and `2.0×` hydration ratio (`+50` per `25L` sip); deduplicated same-day daily market price rolls; localized debug/UI logs to English; disabled soft shadows on `OutdoorGardenLamp` downlights (`GardenLamp_Prefab.prefab` synced) for `0` URP shadow-atlas warnings.
+  * Fixed `DayNightTimeManager.SetTime()` mirroring callback bounce (preventing `Night → Day` `SetDayAndTime(day, 12f)` from resetting back to `06:00`) and excluded `HouseSafeZoneLighting` / `ShelterLanternController` lights from `OutdoorLightingController` accent modulation.
+
+### Fixed
+* Eliminated `OldFarmPickup_Truck` wheel/rim Z-fighting, exposed buried lug nuts, assigned `Mat_Truck_Chrome` to all 4 `BrakeRotor` renderers, and resolved `Spare_Wheel` overlap in `MainScene.unity` (`8d4c41d`).
+* Fixed `ProceduralUIFactory.EnsureChild<RectTransform>` double-add error, immediate `ClearChildren` detach before deferred `Destroy`, and staggered night-wave spawn cleanup when exiting Night Phase.
+* Removed milky `LiftGammaGain` `lift.w` floor at night so Royal Blue and Blood Moon nights preserve crisp contrast (`0.00%` clipped whites on Normal Day, `4.69%` crushed blacks on Normal Night, `2.14%` on Blood Moon Night, `10.15:1` / `6.75:1` / `8.99:1` WCAG contrast).
 
 ---
 

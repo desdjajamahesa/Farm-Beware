@@ -12,7 +12,7 @@
 
 *An isometric 3D farming survival, culinary alchemy, and tactical night-brawl combat game built on Unity 6 URP.*
 
-[Key Features](#-key-features) • [Gameplay Loop](#-core-gameplay-loop) • [Timeline & Schedule](#-18-minute-daytime-timeline) • [Controls](#-controls--input) • [Game Stats](Docs/GAME_STATS_REFERENCE.md) • [MVP Sync Status](Docs/MVP_GUIDELINE_SYNC_STATUS.md) • [Architecture](#-system-architecture) • [Getting Started](#-quick-start)
+[Key Features](#-key-features) • [Gameplay Loop](#-core-gameplay-loop) • [Timeline & Schedule](#-18-minute-daytime-timeline) • [Controls](#-controls--input) • [Project Status](PROJECT.md) • [Glossary](GLOSSARY.md) • [Game Stats](Docs/GAME_STATS_REFERENCE.md) • [MVP Sync Status](Docs/MVP_GUIDELINE_SYNC_STATUS.md) • [Changelog](Docs/CHANGELOG.md) • [Architecture](#-system-architecture) • [Getting Started](#-quick-start)
 
 </div>
 
@@ -54,31 +54,37 @@ graph TD
   - **Sweet Potato** *(Fast: 6 min growth)* — **375 – 500G / unit** *(Clean; 50% dirty discount)*. Drops from *Tuber Maw*.
   - **Taro** *(Medium: 15 min growth)* — **700 – 900G / unit** *(Clean; 50% dirty discount)*. Drops from *Taro Brute*.
   - **Corn** *(Medium: 15 min growth)* — **700 – 900G / unit** *(Clean; 50% dirty discount)*. Drops from *Corn Musketeer*.
-- **Outdoor Order Board & Land Deeds**: Fulfill clean-only produce orders outdoors for a **1.2× payout bonus**, or buy Land Expansion Deeds (`2,500 G` per `+2` plots) at the Trading Post to expand from 6 up to **16 plots**.
-- **Realistic Farming Pipeline**: Till dirt with hoes $\rightarrow$ Plant seeds $\rightarrow$ Irrigate with watering cans $\rightarrow$ Harvest dirty crops $\rightarrow$ Wash at the kitchen sink before selling or cooking.
-- **Diurnal Crop Growth**: Crops only grow while the sun shines. When night falls, growth progress freezes and resumes at dawn.
+- **Outdoor Order Board & Land Deeds**: Fulfill clean-only produce orders outdoors for a **1.2× payout bonus**, or buy progressive Land Expansion Deeds (`8,000 G` → `20,000 G` → `45,000 G` → `85,000 G` → `140,000 G`, total `298,000 G`) at the Trading Post to expand from **6** up to **16 plots**.
+- **Realistic Farming Pipeline & Gear Bonuses**: Till dirt with hoes → Plant seeds → Irrigate with the `Plant Waterer` (`Lv 1–3`, `100L–350L`) → Harvest dirty crops → Wash at the kitchen sink (`Lv 1–4`, up to `8` items/`2.5s`) before selling or cooking. Starter & upgraded farm gear boosts growth speed (`Straw Hat +5%`, `Hoe +2%/+4%/+6%`, `Plant Waterer +4%/+8%/+10%`, max **`+21%`**) and harvest yield (`Farmer Suit +10%`, `Hoe +1%/+3%/+6%`, max **`+16%`**).
+- **Crop Freeze Invariant & Harvest Moon**: Watered crops grow exclusively during the **Day Phase** (`0×` growth during Night, Sleep, and Night Overdrive). Clearing a **Harvest Moon** night (`Days 25, 50, 75, 100`) grants a **`1.25×` daytime growth multiplier** on the following day (`Days 26, 51, 76, 101`).
 
-### 🍳 2. Kitchen Culinary Alchemy
-- **Transactional Escrow Cooking (3 Concurrent Burners)**: Craft meals in your indoor kitchen using produce and water. Aborting mid-cooking safely rolls back ingredients without loss.
-- **9 MVP-Calibrated Recipes Across 3 Tiers**:
-  - **Small Meals** *(1m 30s – 2m cook time, 0–15L water)*: Quick stamina, move speed, and HP regen rations (*Taro Chip*, *Roasted Sweet Potato Slice*, *Corn Porridge*, *Taro Dumpling*).
-  - **Medium Meals** *(3m cook time, 10–15L water)*: Sustained max HP & stamina buffers (*Purple Taro Cake*, *Sweet Potato Porridge Bowl*).
-  - **Large Battle Meals** *(5m – 7m cook time, 0–20L water)*: High-impact offense & mobility buffs up to `+12% ATK & +12% ATK SPD` (*Taro Coconut Stew*, *Taro Corn Stew*, *Whole Roasted Sweet Potato Feast*).
-- **Water Logistics**: Portable 100L water bottle (`50` Hydration per `25L` sip, live liter/sip HUD tooltip) for field hydration and water-based cooking, refillable at the Kitchen Sink (`30s`, max 2×/day, quick-refill via inventory click).
+### 🍳 2. Kitchen Culinary Alchemy & Homestead Upgrades
+- **Transactional Escrow Cooking (`KitchenStove`, Lv 1–3)**: Starts at **Lv 1** (**3 burners**, `1.00×` time), upgrades to `Lv 2` (`3` burners, `0.75×`), and `Lv 3` (**4 burners**, `0.55×`). Aborting mid-cooking safely rolls back ingredients and water without loss.
+- **13 V0.4 Recipes Across 4 Tiers (`Assets/Data/Recipes/Cooking/`)**:
+  - **Instant Recovery** *(3 recipes, exempt from buff overwrite)*: *Steamed Sweet Potato Cup* (`+10% HP`), *Hearty Taro Broth* (`+25% HP`), *Golden Elixir Soup* (`+50% HP` + stamina).
+  - **Small Meals** *(4 recipes, `60s–80s` base)*: *Taro Chip*, *Roasted Sweet Potato Slice*, *Corn Porridge*, *Taro Dumpling*.
+  - **Medium Meals** *(2 recipes, `120s` base)*: *Purple Taro Cake*, *Sweet Potato Porridge Bowl*.
+  - **Gastronomy Battle Meals** *(4 recipes, `200s–300s` base)*: *Taro Coconut Stew Bowl* (`Iron Root Stance`), *Taro Corn Stew Bowl* (`Reflective Shell`), *Whole Roasted Sweet Potato Feast* (`Agility Surge`), *Greenhollow Berserker Platter* (`Berserker Harvest`).
+- **5-Track Homestead Upgrades (Workbench)**: `Kitchen Sink` (`Lv 1–4`), `Kitchen Stove` (`Lv 1–3`), `Bottle of Water` (`Lv 1–4`, `100L → 300L`, `2–4` refills/day, **`+50` Hydration per `25L` sip**, `2.0×` ratio; physical ownership required), `Plant Waterer` (`Lv 1–3`, `100L → 350L`), and `Hoe` (`Lv 1–3`).
 - **Tactical Night Rationing**: Unlimited food carry slots into Night Brawl (`NightBrawlManager`) paired with a **`3.0s` food consumption cooldown** (`FoodConsumptionCooldown`, `Bottle of Water` exempt) and **non-stacking buff replacement** (`PlayerBuffManager`).
 
-### 🛡️ 3. Armor, Weapons, Achievements & Progression
-- **Sweet Potato 5-Piece Combat Set**: Equip *Burrow Hood*, *Swift Root Armor*, *Fang Grips*, *Underground Striders*, and *Sweet Potato Heart* (`+100 Max HP`, `+16 DEF`, `+17% Move Spd`, `+23% Atk Spd` w/ 2-pc bonus, `+12% Crit`) plus 4-piece dodge empowerment and 5-piece Shadow Dash cooldown reset.
-- **Workbench Upgrading & Mitigation**: Upgrade weapons (`Lv 1–10`, up to `+150%` base damage), specialize across **3 Seed Doctrines** (*Sweet Potato*, *Taro*, *Corn*), and reinforce armor plating (`Lv 1–10`, `0%–32%` DR combined multiplicatively with diminishing-returns Gear Defense `D/(D+40)`). Full numbers are cataloged in [GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md).
-- **74 Achievements & Cosmetics (`[K]`)**: Track 74 milestones across 8 categories with persistent save state, FIFO unlock toasts, Gold rewards (`+2,000 G`, `+10,000 G`, `+200,000 G`), and Master Farmer Vest cosmetic rewards.
+### 🛡️ 3. Armor Sets, Weapons, Achievements & Trophies
+- **3 Full 5-Piece Combat Armor Sets (15 `EquipmentItemData` + 5 Tools/Weapons = `20` Assets)**:
+  - **Sweet Potato Set** *(Early–Mid, `+100 HP`, `+16 DEF`, `+17% Move Spd`, `+23% Atk Spd` w/ 2-pc, `+12% Crit`)*
+  - **Taro Combat Set (Colossus)** *(Day 41+, `+160 HP`, `+32 DEF`, `+15% Poise DMG`, Super Armor heavy startup, Root Counter Shockwave)*
+  - **Corn Combat Set (Ranger)** *(Day 41+, `+110 HP`, `+22 DEF`, `+12% Move/Atk Spd`, `+20% Crit`, `+40% Crit DMG` w/ 4-pc, Golden Ricochet)*
+- **Workbench Upgrading & Mitigation**: Upgrade melee/ranged weapons (`Root Cleaver`, `Homestead Slingshot` / `Tool_CornRepeater`, `Lv 1–10`, up to `+150%` base damage), specialize across **3 Seed Doctrines** (*Sweet Potato*, *Taro*, *Corn*), and reinforce armor plating (`Lv 1–10`, `0%–32%` DR combined multiplicatively with diminishing-returns Gear Defense `D/(D+40)`, hard cap `75%`). Full numbers are cataloged in [GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md).
+- **74 Achievements (`[K]`) & 12 Trophies**: Track 74 milestones across 8 categories with persistent save state, FIFO unlock toasts, Gold rewards, and cosmetic unlocks, alongside 12 displayable Trophies.
 
-### ⚔️ 4. 100-Day Greenhollow & Heartroot Siege & Monster Evolutions
-- **100-Day Story & Wave Escalation (`WaveCampaignMode.HundredDayGreenhollow`, 500 Total Waves)** *(retains explicit `FiveDayMvp` preset; see [MVP Guideline Sync Status](Docs/MVP_GUIDELINE_SYNC_STATUS.md))*:
-  - **Days 1–10 (*The Return*)**: 1→5 waves ramping into Tuber Maws.
-  - **Days 11–40 (*Corrupted Soil → The First Guardian*)**: Taro Brutes (`Day 11+`), Corn Musketeers (`Day 21+`), culminating in **Day 40 Boss I: Cyclops Tuber Maw**.
-  - **Days 41–70 (*The Underground → The Colossus*)**: Uncover the subterranean **Heartroot** (`Day 50`) & broken **Heartroot Regulator** (`Day 60`), culminating in **Day 70 Boss II: Taro Colossus**.
-  - **Days 71–100 (*Deepening Corruption → The Last Harvest*)**: Escalating corruption to Arc 10 Crimson Horizon (`Days 91–100`, 6 waves/night), culminating in **Day 100 Final Boss: The Ranger** & stabilizing the **Heartroot Regulator**.
-- **30-Second Tactical Intermission**: Prep windows between waves to reposition, drink water, and consume food buffs.
+### ⚔️ 4. 100-Day Greenhollow & Heartroot Siege (Single Campaign)
+- **100-Day Story & Wave Escalation (`WaveProgressionEngine`, 500 Total Waves, 18 Boss Encounters)**:
+  - **Days 1–10 (*The Return*)**: `1→5` waves ramping into Tuber Maws.
+  - **Days 11–40 (*Corrupted Soil → The First Guardian*)**: Taro Brutes (`Day 11+`), Corn Musketeers (`Day 21+`), culminating in **Day 40 Boss I: Cyclops Tuber Maw** (`2× Cyclops Eye`).
+  - **Days 41–70 (*The Underground → The Colossus*)**: Recurring Cyclops fights, uncovering the **Heartroot** (`Day 50`) and broken **Heartroot Regulator** (`Day 60`), culminating in **Day 70 Boss II: Taro Colossus** (`2× Colossus Core`).
+  - **Days 71–100 (*Deepening Corruption → The Last Harvest*)**: Arc 10 Crimson Horizon (`Days 91–100`, `6` waves/night), recurring Colossus & Ranger Vanguard encounters, culminating in **Day 100 Final Boss: The Ranger** (`2× Cob Core`).
+- **Bio-Catalyst Night Overdrive**: Voluntary high-risk night modifier consuming strictly **`2× mat_mutated_root`** (`NightOverdriveEvaluator.DefaultCatalystMaterialId`) for **`+15%` enemy speed**, **`+30%` loot drop bonus**, and **`+25%` gold** while preserving the Crop Freeze Invariant (`0×` night growth).
+- **Night Vehicle Lock**: `OldFarmPickup_Truck` (`ArcadeVehicleController`) blocks interaction/entry during the Night Phase (`IsNightRestricted()`) except during scripted cutscenes.
+- **30-Second Tactical Intermission** (normal `15s`, boss `30s`, skippable with `[F]`/`[Enter]`/`[N]` for `+100 G`).
 - **Evolving Flora Species**:
   | Crop Archetype | Normal Form | Boss Evolution | Attribute Focus |
   | :--- | :--- | :--- | :--- |
@@ -86,16 +92,17 @@ graph TD
   | **Taro** | Taro Brute | Taro Colossus | Heavy Armor & Ground Slams |
   | **Corn** | Corn Musketeer | The Ranger | Long-Range Artillery |
 
-### ⏰ 5. Diurnal Time Engine & Smart Sleep
-- **18-Minute Daytime Pace**: 1 real minute = 40 in-game minutes.
-- **Persistent Activity HUD**: Dynamic banner guides you through 10 optimized farm activities without clutter.
-- **Dusk Bell Alert**: Resonates at **15:00 real time (16:00 in-game)**, warning that only 3 minutes remain before dark.
-- **Auto-Sleep**: Enforced bedtime at **18:00** transitions the world to night combat.
-- **Ripening Crop Warning Modal**: Attempting to sleep early triggers an intelligent confirmation dialog if crops are $\le$ 3 minutes away from harvest, preventing accidental crop neglect.
+### 🌅 5. Dual-Theme URP Deferred+ Ambience & Rendering
+- **Single-Source-of-Truth Lighting (`LightingAndAtmosphereDirector`)**: Drives `RenderSettings`, `sunLight`, `FogExp2`, `DayNightVolumeController` (`ACES` tonemapping), practical lights (`OutdoorGardenLamp` shadowless), `VisionSource` (`WorldSpaceVisionFeature`), `HeroNightHighlightReceiver`, `CombatTelegraphDecal`, and Zero-GC `AmbientAtmosphereVfxController` (`FX_Ambient_Fireflies` ↔ `FX_Ambient_Embers`).
+- **Option A Dual-Theme Switching (Zero Scene Reload)**:
+  - **Normal Days (`Mediterranean Toon`)**: High-key sunlit day (`#FFFBE6`, `1.60`, `EV +0.11`, `FogExp2 0.0040`, `fireflies`), perceptual golden Dawn/Dusk stops, and readable Royal Blue night (`#80BFFF`, `0.82`, `EV +0.08`, amber lamps `#FFB84D`).
+  - **Harvest Moon Days (`Days 25, 50, 75, 100` — `Gothic Grimdark / Blood Moon`)**: Desaturated overcast warning day (`FilmGrain 0.05`, `#FF6A2B` `0.35×` lamps, rising ash embers) → Blood Moon night (`#FF3D54`, `0.78`, `FilmGrain 0.06`, `1.35×` flickering lamps, rising orange embers, warm-gold hero rim + shadowless `PlayerLantern`, solar amber-gold `CombatTelegraphDecal`). Reverts cleanly to `Mediterranean Toon` on `Days 26, 51, 76, 101` while the `1.25×` Harvest Moon growth buff runs.
 
-### 🏡 6. Living Homestead Compound
-- **Modular Compound Architecture**: Perimeter fences, north main gate, stone walkways, and outdoor campfire zone.
-- **Interactive Stations**: Bed, Indoor Stove, Kitchen Sink, Water Well, Forge Workbench, Wardrobe Mirror, and Merchant Stall.
+### ⏰ 6. Diurnal Time Engine, Persistence & Living Homestead
+- **18-Minute Daytime Pace (`daytimeDurationRealSeconds = 1080f`)**: Verified in both `MainScene.unity` and `DayNightTimeManager.Awake()` (`1` real minute = `40` in-game minutes; Dusk Bell at `15:00` real / `16:00` in-game; Auto-Sleep at `18:00`).
+- **Persistent Activity HUD & Ripening Warning Modal**: Dynamic banner guides daily farm activities; sleeping early triggers a confirmation dialog if crops are `<= 3` minutes from harvest.
+- **Dynamic Multi-Slot JSON Save System (`SaveSystemManager` / `ScrollSlots`)**: Unlimited/dynamic JSON save slots scoped to `Application.persistentDataPath` with atomic backup recovery and **`6` `ISaveStateContributor`s** orchestrated by `SaveStateOrchestrator`.
+- **Living Homestead Compound**: Perimeter fences, north main gate, stone walkways, outdoor campfire zone, Bed, Stove, Sink, Water Well, Workbench, Wardrobe Mirror, and Merchant Stall.
 
 ---
 
@@ -157,12 +164,12 @@ The codebase separates **Pure C# Logic (Zero-GC)** from **Thin MonoBehaviour Ada
 ├── FarmBeware.Gameplay.Runtime      (PlayerControl, PlayerStats, WorldMapUI)
 ├── FarmBeware.Rendering.Runtime     (URP Deferred+ Lighting & Stress Validation)
 ├── FarmBeware.Editor.Tools          (Assets/Editor/ Idempotent Asset Migrators)
-├── FarmBeware.Editor.Tests          (GameplayAndHUDTests 67 + AuditRegression RC01..RC13 31 + M01..M53 77 = 175 EditMode)
-└── FarmBeware.PlayMode.Tests        (58 PlayMode Regression & Real-Scene Smoke Tests)
+├── FarmBeware.Editor.Tests          (183 NUnit EditMode Tests: ArchitectureGuardrail, CoreInfrastructure, EnemySpecSync, AuditRegression)
+└── FarmBeware.PlayMode.Tests        (81 NUnit PlayMode Tests: MainScene Smoke, RC03/RC14, WavesEG, PlayTestFixes, AmbienceUpgrade)
 ```
 
-- **Zero-GC & Contract Hardening**: 0 runtime `SendMessage` calls, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths.
-- **Automated Verification**: **67/67** `GameplayAndHUDTests.RunAllTests()`, **175/175** `FarmBeware.Editor.Tests` (`EditMode`), and **58/58** `FarmBeware.PlayMode.Tests` (`PlayMode`, including real-scene `MainScene.unity` smoke gate).
+- **Zero-GC & Contract Hardening**: 0 runtime `SendMessage`, 0 `System.Linq`, 0 `Camera.main`, 0 empty `catch {}` blocks, object-pooled enemy HUD/combat paths, and shadowless outdoor/player fill lights (`0` URP shadow-atlas warnings).
+- **Automated Verification (`c68bd6a`)**: **`183/183` EditMode (`FarmBeware.Editor.Tests`) + `81/81` PlayMode (`FarmBeware.PlayMode.Tests`) = `264/264` Passed** (`0` failures, `0` skipped, `0` Missing Scripts, `0` compiler warnings, `64` Player DLLs compiled cleanly under `!UNITY_EDITOR`).
 
 ---
 

@@ -1,6 +1,6 @@
 # Run.md
 
-Execution instructions, keybindings, and scene configuration for **Farm-Beware** (`V0.6` / `Alpha 0.3.0`).
+Execution instructions, keybindings, and scene configuration for **Farm-Beware** (`V0.4`).
 
 ---
 
@@ -10,8 +10,8 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **Render Pipeline**: Universal Render Pipeline (URP Deferred+)
 - **Input & Text**: New Input System (`1.19.0`), TextMeshPro (`TMPro`)
 - **Build Scenes**:
-  - [`Assets/Scenes/MainMenuScene.unity`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scenes/MainMenuScene.unity) (Entry menu scene)
-  - [`Assets/Scenes/MainScene.unity`](file:///c:/Users/HP/Rafi/MyProject/Farm-Beware/Assets/Scenes/MainScene.unity) (Primary gameplay scene: house interior, wardrobe, 16–32 farmland plots, western roadway, Trading Post, pickup truck, front gate spawners, player, UI)
+  - [`Assets/Scenes/MainMenuScene.unity`](../../Assets/Scenes/MainMenuScene.unity) (Entry menu scene)
+  - [`Assets/Scenes/MainScene.unity`](../../Assets/Scenes/MainScene.unity) (Primary gameplay scene: house interior, wardrobe, 6 starting → 16 expandable farmland plots, western roadway, Trading Post, pickup truck, front gate spawners, player, UI)
 
 ---
 
@@ -52,9 +52,8 @@ Execution instructions, keybindings, and scene configuration for **Farm-Beware**
 - **In-Memory Roslyn Execution**: Execute scripts via `execute_code`.
 - **Log Monitoring**: Inspect console via `read_console` (target: 0 errors, 0 warnings).
 - **Audit Suites**:
-  - `FarmBeware.EditorTests.GameplayAndHUDTests.RunAllTests()` (`67` consolidated tests)
-  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`175/175` passing)
-  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`58/58` passing; revert `ProjectSettings/EditorSettings.asset` afterward if mutated)
+  - `run_tests(mode: "EditMode", assembly_names: ["FarmBeware.Editor.Tests"])` (`183/183` passing)
+  - `run_tests(mode: "PlayMode", assembly_names: ["FarmBeware.PlayMode.Tests"])` (`81/81` passing; revert `ProjectSettings/EditorSettings.asset` afterward if mutated)
 
 ---
 

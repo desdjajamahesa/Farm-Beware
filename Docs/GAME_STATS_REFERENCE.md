@@ -1,6 +1,6 @@
 # Referensi Lengkap Statistik Game — Farm-Beware (`V0.4 — 100-Day Balanced`)
 
-Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **5 Desember 2026** (**59/59 Consolidated Audit Tests Passed**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
+Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **20 Desember 2026** (`Rafi-branch` @ `c68bd6a`, **`264/264` Automated Tests Passed — `183` EditMode + `81` PlayMode**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
 
 ---
 
@@ -29,8 +29,8 @@ Sumber: [`PlayerStats.cs`](../Assets/Scripts/Player/PlayerStats.cs), [`PlayerCon
 | **Stamina Regen Rate** | `20 / detik` | Aktif setelah delay berakhir (`+10%` di Wave 1 jika buff *Well-Rested* aktif) |
 | **Sprint Stamina Drain** | `20 / detik` | Berhenti sprint otomatis saat exhausted (`currentStamina <= 0.1`) |
 | **Stamina Regen Delay** | `1.2 s` | Jeda setelah pemakaian stamina terakhir |
-| **Max Hunger** | `100` | Drain `0.15 / detik` (~`11m 06s` penuh ke kosong; `108` total per siang `720s`); pause di Day 0 |
-| **Max Thirst** | `100` | Drain `0.18 / detik` (~`9m 15s` penuh ke kosong; `129.6` total per siang `720s`); pause di Day 0 |
+| **Max Hunger** | `100` | Drain `0.15 / detik` (~`11m 06s` penuh ke kosong; `162` total per siang runtime `1080s`); pause di Day 0 |
+| **Max Thirst** | `100` | Drain `0.18 / detik` (~`9m 15s` penuh ke kosong; `194.4` total per siang runtime `1080s`); pause di Day 0 |
 | **Starvation / Dehydration Penalty** | `5 DMG / 3.0 s` | Berlaku saat `Hunger <= 0.01` atau `Thirst <= 0.01` (kecuali Day 0 & God Mode) |
 | **Hurt Flash Duration** | `0.12 s` | Feedback visual merah saat terkena hit (`_HitFlashColor`) |
 
@@ -379,7 +379,9 @@ Batas token serentak default (`AttackTokenDispatcher.cs`): maks **`3` Melee** & 
 - **Kurva Kampanye Aktif (100-Day Only, Tepat 500 Waves)**: `1→4` wave (Day 1–4), `5` wave (Day 5–90), `6` wave (Day 91–100) = **`500` total wave** (`Days 1–10` Tuber Maw, `Days 11–20` +Taro Brute, `Days 21+` +Corn Musketeer). Penskalaan non-kompounding: **HP `1.00×→4.00×`**, **DMG `1.00×→2.15×`**, **Armor `1.00×→1.75×`**, **Gold `1.00×→2.00×`**.
 - **Night Events**:
   - **Elite Surge** (`EnemyDayScalingEvaluator.IsEliteSurgeDay`): Setiap kelipatan hari **`5` non-boss** (`D5, D15, D25, D35, D65`), `2` musuh muncul sebagai Elite (`1.8×` HP, tint magenta `MaterialPropertyBlock`, drop `2×` Gold & Material).
-  - **Harvest Moon** (`EnemyDayScalingEvaluator.IsHarvestMoonDay`): Setiap malam kelipatan **`25`** (`D25, D50, D75, D100`), menyetel `+25%` kecepatan pertumbuhan crop siang hari untuk hari berikutnya (`isHarvestMoonNextDay → isHarvestMoonActiveToday`).
+  - **Harvest Moon** (`EnemyDayScalingEvaluator.IsHarvestMoonDay`): Setiap malam kelipatan **`25`** (`D25, D50, D75, D100`), mengaktifkan tema visual **Gothic Grimdark / Blood Moon** sepanjang hari/malam tersebut lalu kembali ke **Mediterranean Toon** pada `D26, D51, D76, D101` saat buff pertumbuhan siang **`+25%`** (`1.25×`, `isHarvestMoonNextDay → isHarvestMoonActiveToday`) aktif.
+  - **Bio-Catalyst Night Overdrive** (`NightOverdriveEvaluator`): Whitelist konsumsi ketat **`2× mat_mutated_root`** (`DefaultCatalystMaterialId`). Efek: **`+15%` kecepatan musuh**, **`+30%` peluang drop loot**, **`+25%` gold**, sementara **Crop Freeze Invariant** tetap membekukan pertumbuhan tanaman malam (`0×`).
+  - **Vehicle Night Lock** (`ArcadeVehicleController.IsNightRestricted()`): `OldFarmPickup_Truck` tidak dapat diinteraksi/dimasuki selama Night Phase (kecuali saat cutscene aktif).
 - **Jadwal Boss (18 Encounters — Pre-Day 100: `17` Boss Kills, `7` Cyclops Eye, `8` Colossus Core, `6` Cob Core)**:
   - **Cyclops Tuber Maw**: Day `40` (`2×`), `45`, `50`, `55`, `60`, `85` → **`7× Cyclops Eye` pre-D100**.
   - **Taro Colossus**: Day `70` (`2×`), `75`, `80`, `85`, `90` (`2×`), `95` → **`8× Colossus Core` pre-D100**.
@@ -420,8 +422,8 @@ Sumber: [`Assets/Data/Items/`](../Assets/Data/Items/), [`DailyEconomyManager.cs`
 
 Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/), [`Assets/Data/Items/Food/*.asset`](../Assets/Data/Items/Food/), [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs), [`KitchenStove.cs`](../Assets/Scripts/Features/Kitchen/KitchenStove.cs), [`KitchenSinkInteractable.cs`](../Assets/Scripts/Features/Kitchen/KitchenSinkInteractable.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs), [`WaterWellInteractable.cs`](../Assets/Scripts/Features/Farming/WaterWellInteractable.cs)
 
-### 8.1 Tabel Master 13 Resep Memasak (`KitchenStove` — `3` Burner / `4` Burner di Lv 3)
-*(Seluruh resep memisahkan `WaterLitersRequired` dari array `ingredients[]`; `KitchenStove` memvalidasi kepemilikan & liter `PlayerWaterBottle` secara eksplisit. Durasi dasar dikalibrasi untuk siang `720s`; Stove Lv 2 `-25%`, Stove Lv 3 `-45%`.)*
+### 8.1 Tabel Master 13 Resep Memasak (`KitchenStove` — Mulai `Lv 1`: `3` Burner / `4` Burner di Lv 3)
+*(Seluruh resep memisahkan `WaterLitersRequired` dari array `ingredients[]`; `KitchenStove` memvalidasi kepemilikan fisik & liter `PlayerWaterBottle` secara eksplisit. Durasi siang runtime `1080s` (18 menit real); Stove Lv 2 `-25%`, Stove Lv 3 `-45%`.)*
 
 | Resep | Tier / Kategori | Durasi *(Base / Stove Lv 3)* | `WaterLitersRequired` | Bahan Padat (`ingredients[]`) | Output | Hunger / Hydration | Efek Food Buff / Heal & `GastronomyBuffType` |
 |---|---|---:|---:|---|---:|---|---|
@@ -440,7 +442,7 @@ Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/)
 | **Greenhollow Berserker Platter** | Gastronomy Master | `300 s` / `165 s` | `15 L` | `2× Corn`, `1× Taro`, `1× Coconut` | `1×` | `+40` / `+15` | `+15% ATK`, `+10% Crit` + `GastronomyBuffType.BerserkerHarvest` (`150s`) |
 
 ### 8.2 Stasiun Dapur, Homestead Logistics & Aturan Final Makanan Malam (`V0.4`)
-- **Bottle of Water** (`food_bottle_water`, [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs)): Kapasitas progresif **`100 L → 150 L → 225 L → 300 L`** (`Lv 1–4`, `2 / 3 / 3 / 4` refill/hari; upgrade `15k / 35k / 55k G` = **`105,000 G`**), memulihkan **`+50` Hydration** (`25 L` per teguk); beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
+- **Bottle of Water** (`food_bottle_water`, [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs)): Kapasitas progresif **`100 L → 150 L → 225 L → 300 L`** (`Lv 1–4`, `2 / 3 / 3 / 4` refill/hari; upgrade `15k / 35k / 55k G` = **`105,000 G`**), memulihkan **`+50` Hydration per `25 L` sip (`2.0×` ratio)**; wajib memiliki fisik `Food_BottleOfWater` di inventory; beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
 - **Kitchen Sink (`KitchenSinkInteractable`)**: Batch wash **`Lv 1–4`** (`1` item/`10s` → `3` item/`6s` → `5` item/`4s` → **`8` item/`2.5s`**; upgrade `12k / 35k / 75k G` = **`122,000 G`**); isi ulang botol **`30 s`**.
 - **Kitchen Stove (`KitchenStove`)**: **`Lv 1–3`** (`3` burner `1.00×` → `3` burner `0.75×` → **`4` burner `0.55×`**; upgrade `25k / 65k G` = **`90,000 G`**).
 - **Water Well & Plant Waterer (`PlantWaterer`)**: **`Lv 1–3`** (`100 L` `2×/hari` → `200 L` `3×/hari` → **`350 L` `4×/hari`**; upgrade `18k / 37k G` = **`55,000 G`**); isi ulang di sumur **`10 s`**.
@@ -458,8 +460,9 @@ Sumber: [`DayNightTimeManager.cs`](../Assets/Scripts/Features/Time/DayNightTimeM
 
 | Parameter | Nilai | Keterangan |
 |---|---:|---|
-| **Durasi Fase Siang** | `1080 s` (**18 menit real**) | `06:00 -> 18:00` in-game (`1.5 menit real = 60 menit in-game`) |
+| **Durasi Fase Siang** | `1080 s` (**18 menit real**) | Terverifikasi di `MainScene.unity` & `DayNightTimeManager.Awake()`; `06:00 -> 18:00` in-game (`1.5 menit real = 60 menit in-game`) |
 | **Dusk Bell** | Menit ke-`15:00` (`900 s`) | `16:00` in-game; peringatan 3 menit menuju malam |
 | **Auto-Sleep / Curfew** | Menit ke-`18:00` (`1080 s`) | `18:00` in-game; Early Sleep sebelum Dusk Bell memberi buff *Well-Rested* (`+10% Stamina Regen` di Wave 1) |
 | **Mode Jam HUD** (`T` / `9`) | `60s` / `30s` / `15s` | Mengubah langkah tampilan jam HUD tanpa mengubah laju hari |
 | **Fast-Forward Testing** (`0`) | `8×` speed multiplier | Mempercepat waktu siang, pertumbuhan tanaman, sink, dan kompor |
+| **Dual-Theme Ambience** | `Mediterranean Toon` / `Blood Moon` | `LightingAndAtmosphereDirector` (SSOT): Normal (`FogExp2 0.0040/0.0068`, `fireflies`) vs Harvest Moon Days 25/50/75/100 (`FogExp2 0.0098/0.0085`, `FilmGrain 0.05/0.06`, `embers`, `PlayerLantern` shadowless, `CombatTelegraphDecal` amber-gold) |

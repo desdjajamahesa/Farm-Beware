@@ -49,7 +49,8 @@ Core rules governing item containers, stacking constraints, and storage mechanic
 
 ---
 
-## 5. Night Rationing & Guideline Parity (`V0.3.0`)
+## 5. Night Rationing & Guideline Parity (`V0.4`)
 
-- **Unlimited Night Food Carry**: `NightBrawlManager` preserves all cooked dishes and food items carried into Night Brawl (no 3-slot dusk confiscation limit).
-- **3s Cooldown & Non-Stacking Replacement**: `InventoryComponent` enforces a `3.0s` food cooldown (`FoodConsumptionCooldown`; `Bottle of Water` hydration sips remain exempt), and `PlayerBuffManager` replaces any active buff cleanly rather than stacking multiple active dish buffs.
+- **Unlimited Night Food Carry**: `NightBrawlManager` preserves all cooked dishes and food items carried into Night Brawl (unlimited food carry slots).
+- **3s Cooldown & Non-Stacking Replacement**: `InventoryComponent` enforces a `3.0s` food cooldown (`FoodConsumptionCooldown`; `Bottle of Water` hydration sips remain exempt), and `PlayerBuffManager` replaces active battle/gastronomy buffs cleanly while Instant Recovery foods remain exempt.
+- **Physical Water Bottle Check**: Water-based cooking and drinking require physically carrying `Food_BottleOfWater` in inventory (`+50` Hydration per `25L` sip, `2.0×` ratio).

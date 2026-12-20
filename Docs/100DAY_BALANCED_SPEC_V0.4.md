@@ -1,7 +1,7 @@
 # Spesifikasi Rebalancing Kampanye 100 Hari — Farm-Beware (`V0.4`)
 
-> **Status Dokumen:** Spesifikasi Desain & Balancing Final (Target Implementasi `V0.4`)  
-> **Baseline Teknis:** [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (`Alpha 0.3.0`) & [`MVP Version Guideline V0.1`](MVP%20Version%20Guideline%20V0.1/MVP%20Version%20Guideline%20V0%201%203d697560e11a80f8b396d0dcc1cfbc28.md)  
+> **Status Dokumen:** **Implemented in `V0.4`** — lihat [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) untuk angka runtime terbaru (SSOT). *(Catatan: durasi siang runtime aktual di `MainScene.unity` & `DayNightTimeManager.Awake()` dipertahankan pada `1080s` / 18 menit real).*  
+> **Baseline Teknis:** [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (`V0.4`, `Rafi-branch` @ `c68bd6a`, **`264/264` Passed**) & [`MVP Version Guideline V0.1`](MVP%20Version%20Guideline%20V0%201/MVP%20Version%20Guideline%20V0%201%203d697560e11a80f8b396d0dcc1cfbc28.md)  
 > **Mandat Final:** **ONLY 100-DAY CAMPAIGN (Greenhollow & Heartroot, Day 1 – Day 100)**. Konsep dan preset `FiveDayMvp` dihapus total dari wave schedule, scaling musuh, ekonomi, dan dokumentasi referensi.
 
 ---
