@@ -18,82 +18,34 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC03_PlayMode
+    public class AuditRegressionTests_RC03_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             CanvasHelper.ClearCache();
             CleanupSceneArtifacts();
-            InvokeSubsystemResetIfPresent(typeof(DailyEconomyManager));
-            InvokeSubsystemResetIfPresent(typeof(DayTransitionUI));
-            InvokeSubsystemResetIfPresent(typeof(DayNightTimeManager));
-            InvokeSubsystemResetIfPresent(typeof(FarmingManager));
-            InvokeSubsystemResetIfPresent(typeof(SaveSystemManager));
-            InvokeSubsystemResetIfPresent(typeof(HitstopCoordinator));
-            InvokeSubsystemResetIfPresent(typeof(TraumaCameraShake));
-            InvokeSubsystemResetIfPresent(typeof(CombatHitVfxEngine));
-            InvokeSubsystemResetIfPresent(typeof(BedSleepConfirmationUI));
+            InvokeSubsystemResets(
+                typeof(DailyEconomyManager), typeof(DayTransitionUI), typeof(DayNightTimeManager),
+                typeof(FarmingManager), typeof(SaveSystemManager), typeof(HitstopCoordinator),
+                typeof(TraumaCameraShake), typeof(CombatHitVfxEngine), typeof(BedSleepConfirmationUI));
             ServiceLocator.Reset();
         }
 
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
+            EndLogCapture();
             UIModalHelper.ClearAllPauseLocks();
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
-            InvokeSubsystemResetIfPresent(typeof(DailyEconomyManager));
-            InvokeSubsystemResetIfPresent(typeof(DayTransitionUI));
-            InvokeSubsystemResetIfPresent(typeof(DayNightTimeManager));
-            InvokeSubsystemResetIfPresent(typeof(FarmingManager));
-            InvokeSubsystemResetIfPresent(typeof(SaveSystemManager));
-            InvokeSubsystemResetIfPresent(typeof(HitstopCoordinator));
-            InvokeSubsystemResetIfPresent(typeof(TraumaCameraShake));
-            InvokeSubsystemResetIfPresent(typeof(CombatHitVfxEngine));
-            InvokeSubsystemResetIfPresent(typeof(BedSleepConfirmationUI));
+            InvokeSubsystemResets(
+                typeof(DailyEconomyManager), typeof(DayTransitionUI), typeof(DayNightTimeManager),
+                typeof(FarmingManager), typeof(SaveSystemManager), typeof(HitstopCoordinator),
+                typeof(TraumaCameraShake), typeof(CombatHitVfxEngine), typeof(BedSleepConfirmationUI));
             ServiceLocator.Reset();
             CanvasHelper.ClearCache();
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null)
-            {
-                _trackedObjects.Add(go);
-            }
-            return go;
         }
 
         private static void CleanupSceneArtifacts()
@@ -128,41 +80,8 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
-        private static MethodInfo FindSubsystemResetMethod(Type type)
-        {
-            MethodInfo[] methods = type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            for (int i = 0; i < methods.Length; i++)
-            {
-                object[] attrs = methods[i].GetCustomAttributes(typeof(RuntimeInitializeOnLoadMethodAttribute), false);
-                for (int j = 0; j < attrs.Length; j++)
-                {
-                    var attr = (RuntimeInitializeOnLoadMethodAttribute)attrs[j];
-                    if (attr.loadType == RuntimeInitializeLoadType.SubsystemRegistration)
-                    {
-                        return methods[i];
-                    }
-                }
-            }
-            return null;
-        }
 
-        private static void InvokeSubsystemResetIfPresent(Type type)
-        {
-            MethodInfo mi = FindSubsystemResetMethod(type);
-            mi?.Invoke(null, null);
-        }
 
         private static void FireRealSceneLoaded(Scene scene, LoadSceneMode mode)
         {
@@ -247,7 +166,7 @@ namespace FarmBeware.PlayModeTests
                 dayTransition.CancelTransition();
             }
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -274,7 +193,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreSame(farmingPrimary, ServiceLocator.Resolve<IFarmingService>(), "Duplicate FarmingManager OnDestroy must not unregister primary IFarmingService.");
             Assert.AreSame(farmingPrimary, FarmingManager.Instance);
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -298,7 +217,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(servicesMap.Contains(typeof(IFarmingService)), "FarmingManager.OnDestroy must explicitly unregister IFarmingService from ServiceLocator.");
             Assert.IsNull(ServiceLocator.Resolve<IFarmingService>());
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -331,7 +250,7 @@ namespace FarmBeware.PlayModeTests
                     return UnityEngine.Object.FindFirstObjectByType<BedSleepConfirmationUI>(FindObjectsInactive.Include) != null;
                 });
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private IEnumerator VerifyQuittingAndResetFor<T>(Func<T> accessSingleton, Func<bool> canSpawnAfterReset) where T : Component
@@ -410,7 +329,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(0, UnityEngine.Object.FindObjectsByType<HitstopCoordinator>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length,
                 "Disabling/destroying EnemyBase must not spawn a ghost HitstopCoordinator.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private sealed class TestTimeServiceStub : ITimeService

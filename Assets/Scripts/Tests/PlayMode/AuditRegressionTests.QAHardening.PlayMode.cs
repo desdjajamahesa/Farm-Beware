@@ -18,24 +18,14 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_QAHardening_PlayMode
+    public class AuditRegressionTests_QAHardening_PlayMode : PlayModeTestBase
     {
-        private readonly List<Object> _createdObjects = new List<Object>();
-
-        private T Track<T>(T obj) where T : Object
-        {
-            if (obj != null) _createdObjects.Add(obj);
-            return obj;
-        }
-
         [SetUp]
         public void SetUp()
         {
             ServiceLocator.Reset();
             if (ModalStackManager.HasInstance)
-            {
                 ModalStackManager.Instance.Clear();
-            }
             UIModalHelper.ClearAllPauseLocks();
         }
 
@@ -43,18 +33,9 @@ namespace FarmBeware.PlayModeTests
         public void TearDown()
         {
             if (ModalStackManager.HasInstance)
-            {
                 ModalStackManager.Instance.Clear();
-            }
             UIModalHelper.ClearAllPauseLocks();
-            for (int i = _createdObjects.Count - 1; i >= 0; i--)
-            {
-                if (_createdObjects[i] != null)
-                {
-                    Object.DestroyImmediate(_createdObjects[i]);
-                }
-            }
-            _createdObjects.Clear();
+            DestroyTrackedObjects();
             ServiceLocator.Reset();
         }
 

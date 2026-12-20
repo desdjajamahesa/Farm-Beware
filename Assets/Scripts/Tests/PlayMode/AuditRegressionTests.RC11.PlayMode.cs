@@ -15,20 +15,13 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC11_PlayMode
+    public class AuditRegressionTests_RC11_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
-            ResetModalAndTimeState();
+            BeginLogCapture();
+            ResetModalStateDefaults();
             CanvasHelper.ClearCache();
             CleanupSceneArtifacts();
             ServiceLocator.Reset();
@@ -37,49 +30,12 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
-            ResetModalAndTimeState();
+            ResetModalStateDefaults();
             ServiceLocator.Reset();
             CanvasHelper.ClearCache();
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null) _trackedObjects.Add(go);
-            return go;
-        }
-
-        private static void ResetModalAndTimeState()
-        {
-            MethodInfo resetMi = typeof(UIModalHelper).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic);
-            resetMi?.Invoke(null, null);
-            UIModalHelper.ClearAllPauseLocks();
-            UIModalHelper.ClearAllPauseMenuBlocks();
-            UIModalHelper.IsSaveUIOpen = false;
-            Time.timeScale = 1f;
         }
 
         private static void CleanupSceneArtifacts()
@@ -110,17 +66,6 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
         private Canvas CreateTestUiCanvas()
         {
@@ -156,7 +101,7 @@ namespace FarmBeware.PlayModeTests
 
             // Clean up Sub-case A before testing Daytime Sleep + 18:00 Auto-Sleep collision
             DestroyAllOfType<BedInteractable>();
-            ResetModalAndTimeState();
+            ResetModalStateDefaults();
             ServiceLocator.Reset();
 
             // Sub-case B: Triggering 18:00 Auto-Sleep while RoutineDaytimeSleep fade is active must be blocked.
@@ -209,7 +154,7 @@ namespace FarmBeware.PlayModeTests
             yield return new WaitForSecondsRealtime(1.5f);
             Assert.IsFalse(playerCtxB.HasInputLock("BedSleep"));
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -240,7 +185,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(playerCtx.HasInputLock("BedSleep"), "Destroying BedInteractable mid-sleep must release 'BedSleep' input lock.");
             Assert.IsFalse(UIModalHelper.HasPauseMenuBlock("BedSleep"), "Destroying BedInteractable mid-sleep must release 'BedSleep' pause menu block.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -301,7 +246,7 @@ namespace FarmBeware.PlayModeTests
             UIModalHelper.RemovePauseLock("PauseMenu");
             Assert.AreEqual(1f, Time.timeScale, 0.0001f);
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -336,7 +281,7 @@ namespace FarmBeware.PlayModeTests
 
             Assert.IsFalse(playerCtx.HasInputLock("DailyReportUI"), "Destroying DailyReportModalUI while open must release 'DailyReportUI' input lock.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -371,7 +316,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(HitstopCoordinator.Instance.IsEntityInHitstop(targetGo),
                 "Hitstop countdown must resume and complete once unpaused.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private sealed class TestFadeServiceStub : IFadeService

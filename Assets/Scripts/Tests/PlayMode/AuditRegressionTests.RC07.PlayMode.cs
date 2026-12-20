@@ -24,12 +24,9 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC07_PlayMode
+    public class AuditRegressionTests_RC07_PlayMode : PlayModeTestBase
     {
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
-        private readonly List<string> _unexpectedLogs = new List<string>();
         private readonly List<string> _tmpMissingGlyphWarnings = new List<string>();
-        private bool _capturingLogs;
 
         private sealed class TmpRenderingFloatingTextProbe : IFloatingTextService
         {
@@ -59,11 +56,8 @@ namespace FarmBeware.PlayModeTests
         [SetUp]
         public void SetUp()
         {
-            _unexpectedLogs.Clear();
             _tmpMissingGlyphWarnings.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             ResetSingletons();
             ServiceLocator.Reset();
             UIModalHelper.IsSaveUIOpen = false;
@@ -72,31 +66,15 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             UIModalHelper.IsSaveUIOpen = false;
             ResetSingletons();
             ServiceLocator.Reset();
-
-            Assert.IsEmpty(
-                _unexpectedLogs,
-                $"Unexpected error/exception logs during RC-07 PlayMode test:\n{string.Join("\n", _unexpectedLogs)}");
+            AssertNoUnexpectedErrorLogs("RC-07 PlayMode test");
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
+        protected override void HandleLogMessage(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Warning &&
                 condition.IndexOf("was not found in the", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -104,17 +82,7 @@ namespace FarmBeware.PlayModeTests
                 _tmpMissingGlyphWarnings.Add(condition);
                 return;
             }
-
-            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
-            {
-                _unexpectedLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private T Track<T>(T obj) where T : UnityEngine.Object
-        {
-            if (obj != null) _trackedObjects.Add(obj);
-            return obj;
+            base.HandleLogMessage(condition, stackTrace, type);
         }
 
         private static void ResetSingletons()
@@ -161,18 +129,6 @@ namespace FarmBeware.PlayModeTests
             typeof(QuestLogUI).GetProperty("Instance", BindingFlags.Static | BindingFlags.Public)?.SetValue(null, null);
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            if (found == null) return;
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null && found[i].gameObject != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
         private static void InvokeResetStatic<T>()
         {
@@ -299,8 +255,8 @@ namespace FarmBeware.PlayModeTests
                 _tmpMissingGlyphWarnings,
                 $"TMP emitted missing Unicode glyph warnings during PlayMode UI render:\n{string.Join("\n", _tmpMissingGlyphWarnings)}");
             Assert.IsEmpty(
-                _unexpectedLogs,
-                $"Unexpected error/exception logs during TMP UI render:\n{string.Join("\n", _unexpectedLogs)}");
+                UnexpectedErrorLogs,
+                $"Unexpected error/exception logs during TMP UI render:\n{string.Join("\n", UnexpectedErrorLogs)}");
         }
 
         [UnityTest]

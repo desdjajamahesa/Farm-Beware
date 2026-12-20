@@ -17,10 +17,8 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_EnemyDisableNRE_PlayMode
+    public class AuditRegressionTests_EnemyDisableNRE_PlayMode : PlayModeTestBase
     {
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
-
         [SetUp]
         public void SetUp()
         {
@@ -38,27 +36,10 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
             ResetSingletons();
             ServiceLocator.Reset();
-        }
-
-        private T Track<T>(T obj) where T : UnityEngine.Object
-        {
-            if (obj != null)
-            {
-                _trackedObjects.Add(obj);
-            }
-            return obj;
         }
 
         private static void CleanupSceneArtifacts()
@@ -74,39 +55,10 @@ namespace FarmBeware.PlayModeTests
             DestroyAllOfType<NightBrawlManager>();
         }
 
-        private static void ResetSingletons()
-        {
-            InvokeSubsystemResetIfPresent(typeof(HitstopCoordinator));
-            InvokeSubsystemResetIfPresent(typeof(CombatHitVfxEngine));
-            InvokeSubsystemResetIfPresent(typeof(TraumaCameraShake));
-            InvokeSubsystemResetIfPresent(typeof(ModalStackManager));
-            InvokeSubsystemResetIfPresent(typeof(DailyEconomyManager));
-            InvokeSubsystemResetIfPresent(typeof(DailyReportModalUI));
-            InvokeSubsystemResetIfPresent(typeof(SaveSystemManager));
-            InvokeSubsystemResetIfPresent(typeof(SaveSystemUI));
-            InvokeSubsystemResetIfPresent(typeof(BedSleepConfirmationUI));
-        }
-
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
-
-        private static void InvokeSubsystemResetIfPresent(Type type)
-        {
-            MethodInfo method = type.GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-            if (method != null)
-            {
-                method.Invoke(null, null);
-            }
-        }
+        private static void ResetSingletons() => InvokeSubsystemResets(
+            typeof(HitstopCoordinator), typeof(CombatHitVfxEngine), typeof(TraumaCameraShake),
+            typeof(ModalStackManager), typeof(DailyEconomyManager), typeof(DailyReportModalUI),
+            typeof(SaveSystemManager), typeof(SaveSystemUI), typeof(BedSleepConfirmationUI));
 
         [UnityTest]
         public IEnumerator EnemyBase_OnDisable_DuringApplicationQuitWithActiveHitstopCoordinator_ThrowsNoNullReferenceException()

@@ -282,102 +282,7 @@ namespace FarmBeware.EditorTests
             CleanupTransientFloatingText();
         }
 
-        #region Shared Test Mocks
-        private class MockTimeService : ITimeService
-        {
-            public int CurrentDay { get; set; } = 1;
-            public float TimeOfDay { get; set; } = 16.0f;
-            public float CurrentHour { get; set; } = 16.0f;
-            public DayPhase CurrentPhase { get; set; } = DayPhase.Dusk;
-            public bool IsNight => CurrentPhase == DayPhase.Night;
-            public bool IsNightEncounterCleared { get; set; } = false;
-            public bool UseContinuousTime => true;
-#pragma warning disable CS0067
-            public event System.Action<int> OnMinuteChanged;
-            public event System.Action<int, DayPhase> OnPhaseChanged;
-            public event System.Action<int> OnDayChanged;
-#pragma warning restore CS0067
-            public void StartNightPhase() { CurrentPhase = DayPhase.Night; }
-            public void AdvanceToNextDay() { CurrentDay++; CurrentPhase = DayPhase.Day; }
-        }
-
-        private class MockKitchenStation : KitchenStation
-        {
-            protected override KitchenRecipe FindRecipeFor(ItemData item, int slotIndex) => null;
-        }
-
-        private class TestAuditModal : IModalWindow
-        {
-            public bool IsOpen { get; set; } = true;
-            public void OpenModal() { IsOpen = true; }
-            public void CloseModal() { IsOpen = false; }
-        }
-
-        private class MockCameraService : ICameraService
-        {
-            public CameraMode CurrentMode { get; private set; } = CameraMode.Gameplay;
-            public Camera MainCamera => null;
-            public Camera TrophyCamera => null;
-            public Camera WardrobeCamera => null;
-            public void SetMode(CameraMode mode, Transform contextRoot = null)
-            {
-                CurrentMode = mode;
-            }
-            public void PositionPlayerBehindTrophyCamera() { }
-        }
-
-        private class MockVehicleCutsceneService : ICutsceneService
-        {
-            private bool _isPlaying = false;
-            public bool IsCutscenePlaying => _isPlaying;
-            public bool IsBossFocusActive => false;
-            public event System.Action OnCutsceneStarted;
-            public event System.Action OnCutsceneEnded;
-
-            public void SetPlaying(bool playing)
-            {
-                _isPlaying = playing;
-                if (playing) OnCutsceneStarted?.Invoke();
-                else OnCutsceneEnded?.Invoke();
-            }
-
-            public void PlayCutscene(CutsceneId cutsceneId, System.Action onComplete = null)
-            {
-                switch (cutsceneId)
-                {
-                    case CutsceneId.Day0Opening:
-                        PlayOpeningCutscene(onComplete);
-                        break;
-                    case CutsceneId.Night1FirstRaid:
-                        PlayNight1Cutscene(onComplete);
-                        break;
-                    default:
-                        SetPlaying(true);
-                        onComplete?.Invoke();
-                        SetPlaying(false);
-                        break;
-                }
-            }
-
-            public void PlayOpeningCutscene(System.Action onComplete)
-            {
-                SetPlaying(true);
-                onComplete?.Invoke();
-                SetPlaying(false);
-            }
-
-            public void PlayNight1Cutscene(System.Action onComplete)
-            {
-                SetPlaying(true);
-                onComplete?.Invoke();
-                SetPlaying(false);
-            }
-
-            public void SkipCurrentCutscene()
-            {
-                SetPlaying(false);
-            }
-        }
+        // Shared test doubles live in Assets/Scripts/Editor/TestDoubles.cs
 
         // Test 116: WoodenBoard_TwoColumn sprite, normalized layout regions, and Tier 1 + Tier 2 panel theme contracts
         internal static bool Test_WoodenBoardPanels_TwoColumnThemeAndHierarchy_Audit()
@@ -579,7 +484,6 @@ namespace FarmBeware.EditorTests
                 typeof(FeaturesSaveSystem.SaveSystemUI).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, prevSaveInst);
             }
         }
-        #endregion
     }
 
     /// <summary>

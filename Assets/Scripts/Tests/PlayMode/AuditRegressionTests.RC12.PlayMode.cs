@@ -19,19 +19,12 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC12_PlayMode
+    public class AuditRegressionTests_RC12_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             ResetStaticState();
             CanvasHelper.ClearCache();
             CleanupSceneArtifacts();
@@ -41,39 +34,12 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
             ResetStaticState();
             ServiceLocator.Reset();
             CanvasHelper.ClearCache();
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null) _trackedObjects.Add(go);
-            return go;
         }
 
         private static void ResetStaticState()
@@ -127,17 +93,6 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
         private Canvas CreateTestUiCanvas()
         {
@@ -313,7 +268,7 @@ namespace FarmBeware.PlayModeTests
             Assert.Less(rb.linearVelocity.magnitude, 0.1f,
                 "Deferred hitstop knockback must not launch the player after respawn.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
+            Assert.IsEmpty(UnexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
         }
 
         [UnityTest]
@@ -373,7 +328,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsNull(stunCoroutineField.GetValue(playerControl),
                 "No post-death stunCoroutine should be running on PlayerControl after a lethal slam.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
+            Assert.IsEmpty(UnexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
         }
 
         [UnityTest]
@@ -436,7 +391,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(playerControl.HasInputLock("Stun"),
                 "'Stun' lock must not exist after mid-grapple death.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
+            Assert.IsEmpty(UnexpectedErrorLogs, "Unexpected error/assert/exception logs encountered during test.");
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)

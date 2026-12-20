@@ -12,20 +12,14 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC05_PlayMode
+    public class AuditRegressionTests_RC05_PlayMode : PlayModeTestBase
     {
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
-        private readonly List<string> _unexpectedLogs = new List<string>();
-        private bool _capturingLogs;
         private PlayerControl _lockedPlayerControl;
 
         [SetUp]
         public void SetUp()
         {
-            _unexpectedLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             ResetHitstopSingleton();
             UIModalHelper.RemovePauseLock("RC05_Pause");
             ServiceLocator.Reset();
@@ -34,11 +28,7 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
+            EndLogCapture();
 
             if (_lockedPlayerControl != null)
             {
@@ -47,44 +37,22 @@ namespace FarmBeware.PlayModeTests
             }
 
             UIModalHelper.RemovePauseLock("RC05_Pause");
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            DestroyTrackedObjects();
             ResetHitstopSingleton();
             ServiceLocator.Reset();
 
-            Assert.IsEmpty(
-                _unexpectedLogs,
-                $"Unexpected error/exception/kinematic logs during RC-05 PlayMode test:\n{string.Join("\n", _unexpectedLogs)}");
+            AssertNoUnexpectedErrorLogs("RC-05 PlayMode test");
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
+        protected override void HandleLogMessage(string condition, string stackTrace, LogType type)
         {
-            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
-            {
-                _unexpectedLogs.Add($"[{type}] {condition}");
-                return;
-            }
-
+            base.HandleLogMessage(condition, stackTrace, type);
             if (type == LogType.Warning &&
                 (condition.Contains("kinematic body", StringComparison.OrdinalIgnoreCase) ||
                  condition.Contains("Setting linear velocity", StringComparison.OrdinalIgnoreCase)))
             {
-                _unexpectedLogs.Add($"[PhysicsWarning] {condition}");
+                UnexpectedErrorLogs.Add($"[PhysicsWarning] {condition}");
             }
-        }
-
-        private T Track<T>(T obj) where T : UnityEngine.Object
-        {
-            if (obj != null) _trackedObjects.Add(obj);
-            return obj;
         }
 
         private static void ResetHitstopSingleton()

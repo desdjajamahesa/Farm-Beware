@@ -321,18 +321,6 @@ namespace FarmBeware.EditorTests
             }
         }
 
-        private class MockFreezeCutsceneService : ICutsceneService
-        {
-            public bool IsCutscenePlaying { get; set; }
-            public bool IsBossFocusActive { get; set; }
-            public event Action OnCutsceneStarted { add { } remove { } }
-            public event Action OnCutsceneEnded { add { } remove { } }
-            public void PlayCutscene(CutsceneId cutsceneId, Action onComplete = null) => onComplete?.Invoke();
-            public void PlayOpeningCutscene(Action onComplete = null) => onComplete?.Invoke();
-            public void PlayNight1Cutscene(Action onComplete = null) => onComplete?.Invoke();
-            public void SkipCurrentCutscene() { IsCutscenePlaying = false; IsBossFocusActive = false; }
-        }
-
         // Test 133: Unified CutsceneDirectorBase (0.75s Skip Normalization, Runtime Pause/Freeze, OnDisable Teardown) & 100% Canonical Lore Scan
         internal static bool Test_V05_CutsceneDirector_PauseFreeze_SkipTeardown_And_CanonicalLore_Audit()
         {
@@ -417,7 +405,7 @@ namespace FarmBeware.EditorTests
                 }
 
                 // 3. Verify PlayerStats Hunger/Thirst freeze and EnemyBase Update freeze when IsCutscenePlaying == true
-                var mockCutscene = new MockFreezeCutsceneService { IsCutscenePlaying = true };
+                var mockCutscene = new MockCutsceneService { IsCutscenePlaying = true };
                 ServiceLocator.Register<ICutsceneService>(mockCutscene);
                 timeMgr.SetDayAndTime(2, 12f, notifyEvents: false);
 

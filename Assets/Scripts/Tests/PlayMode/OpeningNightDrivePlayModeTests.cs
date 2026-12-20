@@ -21,13 +21,9 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class OpeningNightDrivePlayModeTests
+    public class OpeningNightDrivePlayModeTests : PlayModeTestBase
     {
         private static int _teardownSceneCounter;
-
-        private readonly HashSet<GameObject> _preExistingDdolRoots = new HashSet<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
 
         private struct EnvironmentSnapshot
         {
@@ -62,14 +58,18 @@ namespace FarmBeware.PlayModeTests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            _preExistingDdolRoots.Clear();
-            CaptureDdolRoots(_preExistingDdolRoots);
-            EnsureAfterSceneLoadServicesReady();
+            PreExistingDdolRoots.Clear();
+            CaptureDdolRoots(PreExistingDdolRoots);
+            EnsureAfterSceneLoadService<INarrativeObjectiveService, QuestManager>();
+            EnsureAfterSceneLoadService<IAchievementService, AchievementManager>();
+            if (ServiceLocator.Resolve<INarrativeFactBoard>() == null || ServiceLocator.Resolve<IStorylineService>() == null)
+            {
+                DestroyAllOfType<StorylineManager>();
+                InvokeSubsystemResetIfPresent(typeof(StorylineManager), "ResetStaticState");
+                InvokeSubsystemResetIfPresent(typeof(StorylineManager), "AutoBootstrap");
+            }
 
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             Time.timeScale = 1f;
             yield return null;
         }
@@ -77,11 +77,7 @@ namespace FarmBeware.PlayModeTests
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
+            EndLogCapture();
 
             Time.timeScale = 1f;
 
@@ -130,8 +126,8 @@ namespace FarmBeware.PlayModeTests
                 }
             }
 
-            DestroyNewDdolRoots(_preExistingDdolRoots);
-            _preExistingDdolRoots.Clear();
+            DestroyNewDdolRoots(PreExistingDdolRoots);
+            PreExistingDdolRoots.Clear();
 
             yield return null;
 
@@ -625,7 +621,7 @@ namespace FarmBeware.PlayModeTests
             // All Night-Drive AudioSources stopped cleanly
             Assert.IsTrue(audioCtrl == null || audioCtrl.AreAllSourcesStopped, "All NightDriveAudioController sources must stop cleanly on completion.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, "Unexpected errors during NightDrive PlayMode test:\n" + string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, "Unexpected errors during NightDrive PlayMode test:\n" + string.Join("\n", UnexpectedErrorLogs));
         }
 
         private static void AssertNoStrayActiveGraphicsAtBeat1(OpeningVignetteOverlayUI overlay)
@@ -692,129 +688,6 @@ namespace FarmBeware.PlayModeTests
                 yield return null;
             }
             Assert.IsTrue(predicate(), $"Timed out after {timeoutSeconds}s waiting for condition.");
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private static void EnsureAfterSceneLoadServicesReady()
-        {
-            const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-
-            if (ServiceLocator.Resolve<INarrativeObjectiveService>() == null)
-            {
-                QuestManager[] existingQuests = UnityEngine.Object.FindObjectsByType<QuestManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                for (int i = 0; i < existingQuests.Length; i++)
-                {
-                    if (existingQuests[i] != null) UnityEngine.Object.DestroyImmediate(existingQuests[i].gameObject);
-                }
-                typeof(QuestManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
-                typeof(QuestManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
-            }
-
-            if (ServiceLocator.Resolve<IAchievementService>() == null)
-            {
-                AchievementManager[] existingAch = UnityEngine.Object.FindObjectsByType<AchievementManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                for (int i = 0; i < existingAch.Length; i++)
-                {
-                    if (existingAch[i] != null) UnityEngine.Object.DestroyImmediate(existingAch[i].gameObject);
-                }
-                typeof(AchievementManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
-                typeof(AchievementManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
-            }
-
-            if (ServiceLocator.Resolve<INarrativeFactBoard>() == null || ServiceLocator.Resolve<IStorylineService>() == null)
-            {
-                StorylineManager[] existingStory = UnityEngine.Object.FindObjectsByType<StorylineManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                for (int i = 0; i < existingStory.Length; i++)
-                {
-                    if (existingStory[i] != null) UnityEngine.Object.DestroyImmediate(existingStory[i].gameObject);
-                }
-                typeof(StorylineManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
-                typeof(StorylineManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
-            }
-        }
-
-        private static void CaptureDdolRoots(HashSet<GameObject> target)
-        {
-            var probe = new GameObject("NightDriveTest_DdolProbe");
-            UnityEngine.Object.DontDestroyOnLoad(probe);
-            Scene ddolScene = probe.scene;
-            UnityEngine.Object.DestroyImmediate(probe);
-
-            if (!ddolScene.IsValid() || !ddolScene.isLoaded) return;
-
-            GameObject[] roots = ddolScene.GetRootGameObjects();
-            for (int i = 0; i < roots.Length; i++)
-            {
-                if (roots[i] != null) target.Add(roots[i]);
-            }
-        }
-
-        private static void DestroyNewDdolRoots(HashSet<GameObject> preExisting)
-        {
-            var probe = new GameObject("NightDriveTest_DdolProbe");
-            UnityEngine.Object.DontDestroyOnLoad(probe);
-            Scene ddolScene = probe.scene;
-            UnityEngine.Object.DestroyImmediate(probe);
-
-            if (!ddolScene.IsValid() || !ddolScene.isLoaded) return;
-
-            GameObject[] roots = ddolScene.GetRootGameObjects();
-            for (int i = 0; i < roots.Length; i++)
-            {
-                GameObject root = roots[i];
-                if (root == null || preExisting.Contains(root) || IsTestRunnerObject(root)) continue;
-                UnityEngine.Object.Destroy(root);
-            }
-        }
-
-        private static bool IsTestRunnerObject(GameObject root)
-        {
-            if (root.name.IndexOf("tests runner", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-
-            MonoBehaviour[] components = root.GetComponentsInChildren<MonoBehaviour>(true);
-            for (int i = 0; i < components.Length; i++)
-            {
-                if (components[i] == null) continue;
-                string typeName = components[i].GetType().Name;
-                if (typeName.IndexOf("PlaymodeTestsController", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("TestRunner", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static void InvokeRuntimeStaticResets()
-        {
-            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (int a = 0; a < assemblies.Length; a++)
-            {
-                string asmName = assemblies[a].GetName().Name;
-                if (!asmName.StartsWith("FarmBeware.", StringComparison.Ordinal) ||
-                    asmName.Contains("Tests") ||
-                    asmName.Contains("Editor"))
-                {
-                    continue;
-                }
-
-                Type[] types = assemblies[a].GetTypes();
-                for (int t = 0; t < types.Length; t++)
-                {
-                    const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-                    MethodInfo resetA = types[t].GetMethod("ResetStaticState", flags, null, Type.EmptyTypes, null);
-                    if (resetA != null) resetA.Invoke(null, null);
-                    MethodInfo resetB = types[t].GetMethod("ResetStatics", flags, null, Type.EmptyTypes, null);
-                    if (resetB != null) resetB.Invoke(null, null);
-                }
-            }
         }
     }
 }

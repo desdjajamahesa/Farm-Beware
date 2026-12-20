@@ -10,7 +10,7 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC04_PlayMode
+    public class AuditRegressionTests_RC04_PlayMode : PlayModeTestBase
     {
         private sealed class TestEnemyDamageable : MonoBehaviour, IDamageable
         {
@@ -25,47 +25,15 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
-        public void SetUp()
-        {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-        }
+        public void SetUp() => BeginLogCapture();
 
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
-            Assert.IsEmpty(
-                _unexpectedErrorLogs,
-                $"Unexpected error/exception logs during PlayMode test:\n{string.Join("\n", _unexpectedErrorLogs)}");
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
+            EndLogCapture();
+            DestroyTrackedObjects();
+            AssertNoUnexpectedErrorLogs("PlayMode test");
         }
 
         [UnityTest]
@@ -84,7 +52,7 @@ namespace FarmBeware.PlayModeTests
                 SphereCollider col = clutter.AddComponent<SphereCollider>();
                 col.isTrigger = true;
                 col.radius = 0.05f;
-                _trackedObjects.Add(clutter);
+                TrackedObjects.Add(clutter);
             }
 
             // Spawn the target Enemy AFTER clutter colliders so an unfiltered ~0 query drops it past index 15.
@@ -95,7 +63,7 @@ namespace FarmBeware.PlayModeTests
             enemyCol.isTrigger = true;
             enemyCol.radius = 0.25f;
             TestEnemyDamageable damageable = targetEnemy.AddComponent<TestEnemyDamageable>();
-            _trackedObjects.Add(targetEnemy);
+            TrackedObjects.Add(targetEnemy);
 
             // Spawn AirborneHazardEntity with Rigidbody launching upward along Y so clutter does not block path.
             GameObject hazardObj = new GameObject("RC04_AirborneHazard");
@@ -104,7 +72,7 @@ namespace FarmBeware.PlayModeTests
             Rigidbody rb = hazardObj.AddComponent<Rigidbody>();
             rb.useGravity = false;
             AirborneHazardEntity hazard = hazardObj.AddComponent<AirborneHazardEntity>();
-            _trackedObjects.Add(hazardObj);
+            TrackedObjects.Add(hazardObj);
 
             yield return null;
 
@@ -139,7 +107,7 @@ namespace FarmBeware.PlayModeTests
             BoxCollider previewCol = previewBlocker.AddComponent<BoxCollider>();
             previewCol.isTrigger = false;
             previewCol.size = new Vector3(4f, 4f, 0.5f);
-            _trackedObjects.Add(previewBlocker);
+            TrackedObjects.Add(previewBlocker);
 
             // SnapPoint collider placed in front of moving sphere and aligned for explicit raycast.
             GameObject snapTarget = new GameObject("RC04_SnapTarget");
@@ -148,7 +116,7 @@ namespace FarmBeware.PlayModeTests
             BoxCollider snapCol = snapTarget.AddComponent<BoxCollider>();
             snapCol.isTrigger = false;
             snapCol.size = new Vector3(2f, 2f, 0.25f);
-            _trackedObjects.Add(snapTarget);
+            TrackedObjects.Add(snapTarget);
 
             // Moving dynamic sphere on Default layer (0) propelled along +Z.
             GameObject mover = new GameObject("RC04_DynamicMover");
@@ -160,7 +128,7 @@ namespace FarmBeware.PlayModeTests
             Rigidbody rb = mover.AddComponent<Rigidbody>();
             rb.useGravity = false;
             rb.linearVelocity = Vector3.forward * 8f;
-            _trackedObjects.Add(mover);
+            TrackedObjects.Add(mover);
 
             for (int step = 0; step < 25; step++)
             {

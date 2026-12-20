@@ -16,19 +16,12 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_DailyReport_PlayMode
+    public class AuditRegressionTests_DailyReport_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             ResetStaticStates();
             CanvasHelper.ClearCache();
             CleanupSceneArtifacts();
@@ -38,52 +31,22 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
             ResetStaticStates();
             ServiceLocator.Reset();
             CanvasHelper.ClearCache();
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null) _trackedObjects.Add(go);
-            return go;
-        }
-
         private static void ResetStaticStates()
         {
-            typeof(UIModalHelper).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(DailyEconomyManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(DailyReportModalUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            UIModalHelper.ClearAllPauseLocks();
-            UIModalHelper.ClearAllPauseMenuBlocks();
-            UIModalHelper.IsSaveUIOpen = false;
-            Time.timeScale = 1f;
+            ResetModalStateDefaults();
+            InvokeSubsystemResets(
+                typeof(DailyEconomyManager),
+                typeof(DailyReportModalUI),
+                typeof(StorylineManager),
+                typeof(StorylineUI));
         }
 
         private static void CleanupSceneArtifacts()
@@ -106,17 +69,6 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
         private static GameObject CreateTestUiCanvas()
         {
@@ -140,7 +92,7 @@ namespace FarmBeware.PlayModeTests
             DailyReportModalUI modal = (DailyReportModalUI)resolved;
             Assert.AreSame(uiCanvas.transform, modal.transform.parent,
                 "Bootstrapped DailyReportModalUI must be parented under UI_Canvas.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -202,7 +154,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(playerCtx.HasInputLock("BedSleep"),
                 "'BedSleep' input lock must be released after sleep transition completes.");
             Assert.AreEqual(2, timeStub.CurrentDay, "Night sleep must advance day to Day 2.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private sealed class NightTimeServiceStub : ITimeService

@@ -17,22 +17,16 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC10_PlayMode
+    public class AuditRegressionTests_RC10_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
         private readonly List<ScriptableObject> _trackedAssets = new List<ScriptableObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
         private readonly List<string> _capturedInfoLogs = new List<string>();
-        private bool _capturingLogs;
 
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
             _capturedInfoLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             CanvasHelper.ClearCache();
             CleanupSceneArtifacts();
             ServiceLocator.Reset();
@@ -41,29 +35,14 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
+            EndLogCapture();
             UIModalHelper.ClearAllPauseLocks();
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
+            DestroyTrackedObjects();
 
             for (int i = _trackedAssets.Count - 1; i >= 0; i--)
             {
                 if (_trackedAssets[i] != null)
-                {
                     UnityEngine.Object.DestroyImmediate(_trackedAssets[i]);
-                }
             }
             _trackedAssets.Clear();
 
@@ -72,22 +51,11 @@ namespace FarmBeware.PlayModeTests
             CanvasHelper.ClearCache();
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
+        protected override void HandleLogMessage(string condition, string stackTrace, LogType type)
         {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-            else if (type == LogType.Log)
-            {
+            base.HandleLogMessage(condition, stackTrace, type);
+            if (type == LogType.Log)
                 _capturedInfoLogs.Add(condition);
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null) _trackedObjects.Add(go);
-            return go;
         }
 
         private T TrackAsset<T>(T asset) where T : ScriptableObject
@@ -132,17 +100,6 @@ namespace FarmBeware.PlayModeTests
             }
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
-        }
 
         [UnityTest]
         public IEnumerator RC10_InventoryComponent_ExposesExplicitCapacityAndRemainderContract()
@@ -186,7 +143,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(3, remainderWhenFull, "AddItemReturningRemainder(3) when full must return remainder 3.");
             Assert.AreEqual(5, inv.CountItem(crop));
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -278,7 +235,7 @@ namespace FarmBeware.PlayModeTests
             Assert.Greater(loggedSeedBonus, 0, "Expected seed bonus count log from FarmlandTile harvest.");
             Assert.AreEqual(loggedSeedBonus, seedInBagAdded + seedWorldDropped, "Total harvested seeds (bag + world) must equal exact seedBonusCount.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -338,7 +295,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(1, inv.CountItem(coconut), "All 1x Coconut must be returned intact without quantity inflation.");
             Assert.IsFalse(stove.HasPendingOutput, "All pending overflow entries should be drained once reclaimed.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -383,7 +340,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(2, leftoverInStation, "Station must retain only the remainder (2), not full batch (3).");
             Assert.AreEqual(3, addedToTarget + leftoverInStation, "Total processed output across target and station must equal input count (3).");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -450,7 +407,7 @@ namespace FarmBeware.PlayModeTests
 
             Assert.AreEqual(1, inBag + onGround, "Homestead Slingshot must not be lost when backpack is completely full at Corn Node 1 unlock.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -529,7 +486,7 @@ namespace FarmBeware.PlayModeTests
                 AchievementTelemetryHooks.OnGoldEarned -= onGoldEarned;
             }
 
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private sealed class TestKitchenStation : KitchenStation

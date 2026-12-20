@@ -19,65 +19,28 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC09_PlayMode
+    public class AuditRegressionTests_RC09_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _spawned = new List<GameObject>();
-
         [SetUp]
-        public void SetUp()
-        {
-            CanvasHelper.ClearCache();
-        }
+        public void SetUp() => CanvasHelper.ClearCache();
 
         [TearDown]
         public void TearDown()
         {
-            for (int i = _spawned.Count - 1; i >= 0; i--)
-            {
-                if (_spawned[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_spawned[i]);
-                }
-            }
-            _spawned.Clear();
+            DestroyTrackedObjects();
 
-            DestroyIfPresent<SaveSystemManager>();
-            DestroyIfPresent<QuestManager>();
-            DestroyIfPresent<DayNightTimeManager>();
-            DestroyIfPresent<TimeManager>();
-            DestroyIfPresent<DayActivityTimelineManager>();
-            DestroyIfPresent<DailyEconomyManager>();
-            DestroyIfPresent<DayTransitionUI>();
-            DestroyIfPresent<ModalStackManager>();
-            DestroyIfPresent<FarmlandExpansionManager>();
+            DestroyAllOfType<SaveSystemManager>();
+            DestroyAllOfType<QuestManager>();
+            DestroyAllOfType<DayNightTimeManager>();
+            DestroyAllOfType<TimeManager>();
+            DestroyAllOfType<DayActivityTimelineManager>();
+            DestroyAllOfType<DailyEconomyManager>();
+            DestroyAllOfType<DayTransitionUI>();
+            DestroyAllOfType<ModalStackManager>();
+            DestroyAllOfType<FarmlandExpansionManager>();
 
-            Canvas[] canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < canvases.Length; i++)
-            {
-                if (canvases[i] != null && canvases[i].gameObject.name == "UI_Canvas")
-                {
-                    UnityEngine.Object.DestroyImmediate(canvases[i].gameObject);
-                }
-            }
+            DestroyCanvasesNamed("UI_Canvas");
             CanvasHelper.ClearCache();
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            _spawned.Add(go);
-            return go;
-        }
-
-        private static void DestroyIfPresent<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
         }
 
         private static SaveSystemManager CreateSaveManager()

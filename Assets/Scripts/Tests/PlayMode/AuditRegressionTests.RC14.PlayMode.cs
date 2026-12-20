@@ -17,12 +17,9 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC14_PlayMode
+    public class AuditRegressionTests_RC14_PlayMode : PlayModeTestBase
     {
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
         private readonly List<string> _capturedLogs = new List<string>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
 
         private AmbientMode _savedAmbientMode;
         private Color _savedAmbientLight;
@@ -40,12 +37,8 @@ namespace FarmBeware.PlayModeTests
         public void SetUp()
         {
             SaveRenderSettings();
-
             _capturedLogs.Clear();
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             CleanupSceneArtifacts();
             ResetSingletons();
             ServiceLocator.Reset();
@@ -60,47 +53,18 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
             ResetSingletons();
             ServiceLocator.Reset();
             RestoreRenderSettings();
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
+        protected override void HandleLogMessage(string condition, string stackTrace, LogType type)
         {
-            if (condition != null)
-            {
-                _capturedLogs.Add(condition);
-            }
-
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private T Track<T>(T obj) where T : UnityEngine.Object
-        {
-            if (obj != null)
-            {
-                _trackedObjects.Add(obj);
-            }
-            return obj;
+            if (condition != null) _capturedLogs.Add(condition);
+            base.HandleLogMessage(condition, stackTrace, type);
         }
 
         private int CountBaselineCacheLogs()
@@ -188,26 +152,7 @@ namespace FarmBeware.PlayModeTests
             FarmlandExpansionManager.Instance = null;
         }
 
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] objects = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < objects.Length; i++)
-            {
-                if (objects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(objects[i].gameObject);
-                }
-            }
-        }
 
-        private static void InvokeSubsystemResetIfPresent(Type type)
-        {
-            MethodInfo method = type.GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
-            if (method != null)
-            {
-                method.Invoke(null, null);
-            }
-        }
 
         [UnityTest]
         public IEnumerator RC14_PlayMode_StorylineAtmosphere_DirectBootWithDirector_NeverCachesBlueOrDuplicatesAndRestoresNightPhase()
@@ -271,7 +216,7 @@ namespace FarmBeware.PlayModeTests
                 1,
                 CountBaselineCacheLogs(),
                 "Applying/restoring atmosphere must not duplicate baseline cache logs.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -324,7 +269,7 @@ namespace FarmBeware.PlayModeTests
                 0.02f,
                 $"RestoreAtmosphere must restore Night phase ambient {expectedNightAmbient}, got {RenderSettings.ambientLight}.");
             Assert.AreEqual(1, CountBaselineCacheLogs());
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -351,7 +296,7 @@ namespace FarmBeware.PlayModeTests
                 Vector4.Distance(RenderSettings.ambientLight, customBaseline),
                 0.02f,
                 $"Without an active lighting director/controller, RestoreAtmosphere must fall back to cached baseline {customBaseline}.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -385,7 +330,7 @@ namespace FarmBeware.PlayModeTests
                 "Explicit RefreshFarmTiles() call must re-scan and update registered farmland plots.");
             Assert.AreEqual(4, fm.FarmTiles.Count);
             CollectionAssert.Contains(fm.FarmTiles, tile4);
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -406,7 +351,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(2, fm.FarmTiles.Count);
             CollectionAssert.Contains(fm.FarmTiles, tile1);
             CollectionAssert.Contains(fm.FarmTiles, tile2);
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
     }
 }

@@ -18,64 +18,27 @@ using UnityEngine.TestTools;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_MainSceneSmoke_PlayMode
+    public class AuditRegressionTests_MainSceneSmoke_PlayMode : PlayModeTestBase
     {
         private static int _teardownSceneCounter;
-
-        private readonly HashSet<GameObject> _preExistingDdolRoots = new HashSet<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            _preExistingDdolRoots.Clear();
-            CaptureDdolRoots(_preExistingDdolRoots);
-            EnsureAfterSceneLoadServicesReady();
+            PreExistingDdolRoots.Clear();
+            CaptureDdolRoots(PreExistingDdolRoots);
+            EnsureAfterSceneLoadService<INarrativeObjectiveService, QuestManager>();
+            EnsureAfterSceneLoadService<IAchievementService, AchievementManager>();
 
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             Time.timeScale = 1f;
             yield return null;
-        }
-
-        private static void EnsureAfterSceneLoadServicesReady()
-        {
-            const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-
-            if (ServiceLocator.Resolve<INarrativeObjectiveService>() == null)
-            {
-                QuestManager[] existingQuests = UnityEngine.Object.FindObjectsByType<QuestManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                for (int i = 0; i < existingQuests.Length; i++)
-                {
-                    if (existingQuests[i] != null) UnityEngine.Object.DestroyImmediate(existingQuests[i].gameObject);
-                }
-                typeof(QuestManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
-                typeof(QuestManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
-            }
-
-            if (ServiceLocator.Resolve<IAchievementService>() == null)
-            {
-                AchievementManager[] existingAch = UnityEngine.Object.FindObjectsByType<AchievementManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                for (int i = 0; i < existingAch.Length; i++)
-                {
-                    if (existingAch[i] != null) UnityEngine.Object.DestroyImmediate(existingAch[i].gameObject);
-                }
-                typeof(AchievementManager).GetMethod("ResetStaticState", staticFlags)?.Invoke(null, null);
-                typeof(AchievementManager).GetMethod("AutoBootstrap", staticFlags)?.Invoke(null, null);
-            }
         }
 
         [UnityTearDown]
         public IEnumerator TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
+            EndLogCapture();
 
             Time.timeScale = 1f;
 
@@ -119,8 +82,8 @@ namespace FarmBeware.PlayModeTests
                 }
             }
 
-            DestroyNewDdolRoots(_preExistingDdolRoots);
-            _preExistingDdolRoots.Clear();
+            DestroyNewDdolRoots(PreExistingDdolRoots);
+            PreExistingDdolRoots.Clear();
 
             yield return null;
 
@@ -129,115 +92,6 @@ namespace FarmBeware.PlayModeTests
             CameraCacheUtility.Invalidate();
             InvokeRuntimeStaticResets();
             Time.timeScale = 1f;
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private static void CaptureDdolRoots(HashSet<GameObject> target)
-        {
-            var probe = new GameObject("M53_DdolProbe_Temp");
-            UnityEngine.Object.DontDestroyOnLoad(probe);
-            Scene ddolScene = probe.scene;
-            UnityEngine.Object.DestroyImmediate(probe);
-
-            if (!ddolScene.IsValid() || !ddolScene.isLoaded)
-            {
-                return;
-            }
-
-            GameObject[] roots = ddolScene.GetRootGameObjects();
-            for (int i = 0; i < roots.Length; i++)
-            {
-                if (roots[i] != null)
-                {
-                    target.Add(roots[i]);
-                }
-            }
-        }
-
-        private static void DestroyNewDdolRoots(HashSet<GameObject> preExisting)
-        {
-            var probe = new GameObject("M53_DdolProbe_Temp");
-            UnityEngine.Object.DontDestroyOnLoad(probe);
-            Scene ddolScene = probe.scene;
-            UnityEngine.Object.DestroyImmediate(probe);
-
-            if (!ddolScene.IsValid() || !ddolScene.isLoaded)
-            {
-                return;
-            }
-
-            GameObject[] roots = ddolScene.GetRootGameObjects();
-            for (int i = 0; i < roots.Length; i++)
-            {
-                GameObject root = roots[i];
-                if (root == null || preExisting.Contains(root) || IsTestRunnerObject(root))
-                {
-                    continue;
-                }
-
-                UnityEngine.Object.Destroy(root);
-            }
-        }
-
-        private static bool IsTestRunnerObject(GameObject root)
-        {
-            if (root.name.IndexOf("tests runner", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return true;
-            }
-
-            MonoBehaviour[] components = root.GetComponentsInChildren<MonoBehaviour>(true);
-            for (int i = 0; i < components.Length; i++)
-            {
-                if (components[i] == null) continue;
-                string typeName = components[i].GetType().Name;
-                if (typeName.IndexOf("PlaymodeTestsController", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    typeName.IndexOf("TestRunner", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static void InvokeRuntimeStaticResets()
-        {
-            Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            for (int a = 0; a < assemblies.Length; a++)
-            {
-                string asmName = assemblies[a].GetName().Name;
-                if (!asmName.StartsWith("FarmBeware.", StringComparison.Ordinal) ||
-                    asmName.Contains("Tests") ||
-                    asmName.Contains("Editor"))
-                {
-                    continue;
-                }
-
-                Type[] types = assemblies[a].GetTypes();
-                for (int t = 0; t < types.Length; t++)
-                {
-                    const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-                    MethodInfo resetA = types[t].GetMethod("ResetStaticState", flags, null, Type.EmptyTypes, null);
-                    if (resetA != null)
-                    {
-                        resetA.Invoke(null, null);
-                    }
-
-                    MethodInfo resetB = types[t].GetMethod("ResetStatics", flags, null, Type.EmptyTypes, null);
-                    if (resetB != null)
-                    {
-                        resetB.Invoke(null, null);
-                    }
-                }
-            }
         }
 
         [UnityTest]
@@ -306,7 +160,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsNotNull(VisionManager.Instance.PrimarySource, "VisionManager.PrimarySource (Player VisionSource) must be active.");
             Assert.IsTrue(VisionManager.Instance.PrimarySource.isActiveAndEnabled, "Primary VisionSource must stay enabled.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs, "MainScene boot logged unexpected errors:\n" + string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, "MainScene boot logged unexpected errors:\n" + string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -335,7 +189,7 @@ namespace FarmBeware.PlayModeTests
 
             Assert.IsFalse(UIModalHelper.IsSleepTransitionInProgress,
                 "UIModalHelper.IsSleepTransitionInProgress must be false after initial MainScene load.");
-            Assert.IsEmpty(_unexpectedErrorLogs, "MainScene boot logged unexpected errors:\n" + string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, "MainScene boot logged unexpected errors:\n" + string.Join("\n", UnexpectedErrorLogs));
         }
     }
 }

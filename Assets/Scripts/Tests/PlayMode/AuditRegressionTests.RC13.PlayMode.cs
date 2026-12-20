@@ -17,19 +17,12 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_RC13_PlayMode
+    public class AuditRegressionTests_RC13_PlayMode : PlayModeTestBase
     {
-        private readonly List<UnityEngine.Object> _trackedObjects = new List<UnityEngine.Object>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             ResetStaticStates();
             CleanupArtifacts();
             ServiceLocator.Reset();
@@ -39,89 +32,38 @@ namespace FarmBeware.PlayModeTests
         [TearDown]
         public void TearDown()
         {
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupArtifacts();
             ResetStaticStates();
             ServiceLocator.Reset();
             CanvasHelper.ClearCache();
         }
 
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private T Track<T>(T obj) where T : UnityEngine.Object
-        {
-            if (obj != null) _trackedObjects.Add(obj);
-            return obj;
-        }
-
         private static void ResetStaticStates()
         {
-            MethodInfo resetModalMi = typeof(UIModalHelper).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic);
-            resetModalMi?.Invoke(null, null);
-            UIModalHelper.ClearAllPauseLocks();
-            UIModalHelper.ClearAllPauseMenuBlocks();
-            UIModalHelper.IsSaveUIOpen = false;
-
-            typeof(QuestManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(StorylineUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(JournalUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(DayTransitionUI).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            typeof(ModalStackManager).GetMethod("ResetStaticState", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
-            Time.timeScale = 1f;
+            ResetModalStateDefaults();
+            InvokeSubsystemResets(
+                typeof(QuestManager),
+                typeof(StorylineManager),
+                typeof(StorylineUI),
+                typeof(JournalUI),
+                typeof(DayTransitionUI),
+                typeof(ModalStackManager));
         }
 
         private static void CleanupArtifacts()
         {
-            DestroyAll<StorylineManager>();
-            DestroyAll<StorylineUI>();
-            DestroyAll<JournalUI>();
-            DestroyAll<QuestManager>();
-            DestroyAll<FarmlandTile>();
-            DestroyAll<InventoryComponent>();
-            DestroyAll<DayTransitionUI>();
-            DestroyAll<ModalStackManager>();
+            DestroyAllOfType<StorylineManager>();
+            DestroyAllOfType<StorylineUI>();
+            DestroyAllOfType<JournalUI>();
+            DestroyAllOfType<QuestManager>();
+            DestroyAllOfType<FarmlandTile>();
+            DestroyAllOfType<InventoryComponent>();
+            DestroyAllOfType<DayTransitionUI>();
+            DestroyAllOfType<ModalStackManager>();
 
-            Canvas[] canvases = UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < canvases.Length; i++)
-            {
-                if (canvases[i] != null && canvases[i].gameObject.name == "UI_Canvas")
-                {
-                    UnityEngine.Object.DestroyImmediate(canvases[i].gameObject);
-                }
-            }
-        }
-
-        private static void DestroyAll<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
+            DestroyCanvasesNamed("UI_Canvas");
         }
 
         private static void SetPrivateField(object target, string fieldName, object value)
@@ -201,7 +143,7 @@ namespace FarmBeware.PlayModeTests
             Assert.AreEqual(QuestStage.WateringCrop, questMgr.Model.CurrentStage,
                 "Quest must advance smoothly to WateringCrop without softlocking at GatheringSupplies.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs);
+            Assert.IsEmpty(UnexpectedErrorLogs);
         }
 
         [UnityTest]
@@ -262,7 +204,7 @@ namespace FarmBeware.PlayModeTests
             Assert.IsFalse(storyMgr.IsBlockingDialogueActive,
                 "Flushed beat must not dispatch a second time on subsequent SyncAfterSaveLoad.");
 
-            Assert.IsEmpty(_unexpectedErrorLogs);
+            Assert.IsEmpty(UnexpectedErrorLogs);
         }
     }
 }

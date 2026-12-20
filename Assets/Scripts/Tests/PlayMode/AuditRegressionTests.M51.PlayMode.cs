@@ -12,19 +12,12 @@ using UnityEngine.UI;
 namespace FarmBeware.PlayModeTests
 {
     [TestFixture]
-    public class AuditRegressionTests_M51_PlayMode
+    public class AuditRegressionTests_M51_PlayMode : PlayModeTestBase
     {
-        private readonly List<GameObject> _trackedObjects = new List<GameObject>();
-        private readonly List<string> _unexpectedErrorLogs = new List<string>();
-        private bool _capturingLogs;
-
         [SetUp]
         public void SetUp()
         {
-            _unexpectedErrorLogs.Clear();
-            _capturingLogs = true;
-            Application.logMessageReceived += HandleLogMessage;
-
+            BeginLogCapture();
             Time.timeScale = 1f;
             CleanupSceneArtifacts();
             ServiceLocator.Reset();
@@ -34,56 +27,16 @@ namespace FarmBeware.PlayModeTests
         public void TearDown()
         {
             Time.timeScale = 1f;
-
-            if (_capturingLogs)
-            {
-                Application.logMessageReceived -= HandleLogMessage;
-                _capturingLogs = false;
-            }
-
-            for (int i = _trackedObjects.Count - 1; i >= 0; i--)
-            {
-                if (_trackedObjects[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(_trackedObjects[i]);
-                }
-            }
-            _trackedObjects.Clear();
-
+            EndLogCapture();
+            DestroyTrackedObjects();
             CleanupSceneArtifacts();
             ServiceLocator.Reset();
-        }
-
-        private void HandleLogMessage(string condition, string stackTrace, LogType type)
-        {
-            if (type == LogType.Error || type == LogType.Assert || type == LogType.Exception)
-            {
-                _unexpectedErrorLogs.Add($"[{type}] {condition}");
-            }
-        }
-
-        private GameObject Track(GameObject go)
-        {
-            if (go != null) _trackedObjects.Add(go);
-            return go;
         }
 
         private static void CleanupSceneArtifacts()
         {
             DestroyAllOfType<DoorInteractable>();
             DestroyAllOfType<FadeManager>();
-        }
-
-        private static void DestroyAllOfType<T>() where T : Component
-        {
-            T[] found = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            for (int i = 0; i < found.Length; i++)
-            {
-                if (found[i] != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(found[i].gameObject);
-                }
-            }
         }
 
         private FadeManager CreateFadeService()
@@ -158,7 +111,7 @@ namespace FarmBeware.PlayModeTests
                 "TeleportWithFade must complete and release 'DoorTeleport' even while Time.timeScale == 0.");
             Assert.Less(Vector3.Distance(player.transform.position, outsidePos), 0.1f,
                 "Player must be teleported to outside spawn while paused.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -182,7 +135,7 @@ namespace FarmBeware.PlayModeTests
 
             Assert.IsFalse(player.HasInputLock("DoorTeleport"),
                 "Disabling DoorInteractable mid-fade must release 'DoorTeleport' lock in OnDisable.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         [UnityTest]
@@ -206,7 +159,7 @@ namespace FarmBeware.PlayModeTests
 
             Assert.IsFalse(player.HasInputLock("DoorTeleport"),
                 "Destroying DoorInteractable mid-fade must release 'DoorTeleport' lock in OnDestroy.");
-            Assert.IsEmpty(_unexpectedErrorLogs, string.Join("\n", _unexpectedErrorLogs));
+            Assert.IsEmpty(UnexpectedErrorLogs, string.Join("\n", UnexpectedErrorLogs));
         }
 
         private sealed class PlayerContextStub : MonoBehaviour, IPlayerContext
