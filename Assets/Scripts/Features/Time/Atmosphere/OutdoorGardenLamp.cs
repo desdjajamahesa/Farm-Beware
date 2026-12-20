@@ -67,6 +67,9 @@ namespace FeaturesTime.Atmosphere
         [Tooltip("Kecepatan kedip Perlin noise.")]
         [SerializeField] [Range(0.5f, 10f)] private float flickerSpeed = 3.5f;
 
+        [Tooltip("Enable soft shadow casting on the spot downlight (disabled by default to fit URP's 1024x1024 additional shadow atlas).")]
+        [SerializeField] private bool castShadows = false;
+
         private MaterialPropertyBlock propBlock;
         private static readonly int BaseColorID = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorID = Shader.PropertyToID("_EmissionColor");
@@ -113,7 +116,7 @@ namespace FeaturesTime.Atmosphere
                 downLight.spotAngle = 135f;
                 downLight.innerSpotAngle = 80f;
                 downLight.color = lightColor;
-                downLight.shadows = LightShadows.Soft;
+                downLight.shadows = castShadows ? LightShadows.Soft : LightShadows.None;
                 downLight.shadowStrength = 0.6f;
                 downLight.shadowBias = 0.05f;
                 downLight.shadowNormalBias = 0.35f;

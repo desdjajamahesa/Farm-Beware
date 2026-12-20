@@ -79,8 +79,8 @@ namespace FarmBeware.Features.Environment
             if (col != null && !col.isTrigger)
             {
                 Debug.LogWarning(
-                    $"[HouseInteriorTrigger] BoxCollider pada '{gameObject.name}' " +
-                    "TIDAK diatur sebagai Trigger. Mengaktifkan isTrigger secara otomatis.",
+                    $"[HouseInteriorTrigger] BoxCollider on '{gameObject.name}' " +
+                    "was NOT set as a Trigger. Enabling isTrigger automatically.",
                     this);
                 col.isTrigger = true;
             }
@@ -108,7 +108,7 @@ namespace FarmBeware.Features.Environment
             OnAnyInteriorStateChanged?.Invoke(true);
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportSafeZoneChanged(true);
 
-            Debug.Log($"[HouseInteriorTrigger] Pemain masuk interior '{gameObject.name}'. " +
+            Debug.Log($"[HouseInteriorTrigger] Player entered interior '{gameObject.name}'. " +
                       $"Dither fade -> {targetDitherFade:F2}");
         }
 
@@ -123,7 +123,7 @@ namespace FarmBeware.Features.Environment
             OnAnyInteriorStateChanged?.Invoke(false);
             FarmBeware.Core.Runtime.NarrativeTelemetry.ReportSafeZoneChanged(false);
 
-            Debug.Log($"[HouseInteriorTrigger] Pemain keluar interior '{gameObject.name}'. " +
+            Debug.Log($"[HouseInteriorTrigger] Player exited interior '{gameObject.name}'. " +
                       "Dither fade -> 0.00");
         }
 

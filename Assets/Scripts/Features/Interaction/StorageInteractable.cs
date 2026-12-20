@@ -54,7 +54,7 @@ namespace FeaturesInteraction
 
 public void Interact(GameObject interactor)
     {
-        Debug.Log("Storage dibuka oleh " + interactor.name);
+        Debug.Log("[StorageInteractable] Storage opened by " + interactor.name);
 
         // Open dual-panel UI (player + storage) without auto-transferring items.
         if (InventoryManagerUI.Instance != null)

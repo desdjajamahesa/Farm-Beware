@@ -78,7 +78,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         {
             if (!warnedMissing)
             {
-                Debug.LogWarning("[KitchenStationProgressOverlay] station tidak ditemukan di '" + gameObject.name + "'. Overlay dinonaktifkan.", this);
+                Debug.LogWarning("[KitchenStationProgressOverlay] Station component not found on '" + gameObject.name + "'. Overlay disabled.", this);
                 warnedMissing = true;
             }
             return;
@@ -87,7 +87,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         BuildOverlays();
         HideAll();
 
-        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": " + overlays.Count + " overlay dibuat. " + BuildOverlayPositionReport(), this);
+        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": " + overlays.Count + " overlay(s) created. " + BuildOverlayPositionReport(), this);
 
         station.OnProcessStarted += OnProcessStarted;
         station.OnProcessProgress += OnProcessProgress;
@@ -339,7 +339,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         o.root.gameObject.SetActive(true);
         SetVeilHeight(o, 0f);
 
-        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": proses MULAI slot " + slotIndex + " (durasi " + duration + "s)", this);
+        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": process STARTED slot " + slotIndex + " (duration " + duration + "s)", this);
     }
 
     private void OnProcessProgress(int slotIndex, float progress01)
@@ -373,7 +373,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
             StopCoroutine(o.hideRoutine);
         o.hideRoutine = StartCoroutine(FlashThenHideRoutine(o));
 
-        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": proses SELESAI slot " + slotIndex, this);
+        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": process COMPLETED slot " + slotIndex, this);
     }
 
     private void OnProcessCancelled(int slotIndex)
@@ -391,7 +391,7 @@ public class KitchenStationProgressOverlay : MonoBehaviour
         SetVeilHeight(o, 0f);
         o.root.gameObject.SetActive(false);
 
-        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": proses DIBATALKAN slot " + slotIndex, this);
+        Debug.Log("[KitchenStationProgressOverlay] " + gameObject.name + ": process CANCELLED slot " + slotIndex, this);
     }
 
     private IEnumerator FlashThenHideRoutine(SlotOverlay o)
