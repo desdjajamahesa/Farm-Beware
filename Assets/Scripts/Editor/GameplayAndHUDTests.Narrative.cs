@@ -44,29 +44,17 @@ namespace FarmBeware.EditorTests
             {
                 // 1. Verify StoryDatabase completeness (25 beats, 8 journal entries)
                 var defaultJournals = StoryDatabase.CreateDefaultJournalEntries();
-                if (defaultJournals == null || defaultJournals.Count < 8)
-                {
-                    Debug.LogError($"[Test 28] StoryDatabase default journals incomplete! Expected >= 8, got {defaultJournals?.Count ?? 0}");
-                    return false;
-                }
+                if (defaultJournals == null || defaultJournals.Count < 8) return Fail($"[Test 28] StoryDatabase default journals incomplete! Expected >= 8, got {defaultJournals?.Count ?? 0}");
 
                 var defaultBeats = StoryDatabase.CreateDefaultStoryBeats(defaultJournals);
-                if (defaultBeats == null || defaultBeats.Count < 24)
-                {
-                    Debug.LogError($"[Test 28] StoryDatabase default beats incomplete! Expected >= 24, got {defaultBeats?.Count ?? 0}");
-                    return false;
-                }
+                if (defaultBeats == null || defaultBeats.Count < 24) return Fail($"[Test 28] StoryDatabase default beats incomplete! Expected >= 24, got {defaultBeats?.Count ?? 0}");
 
                 // Verify every journal has valid content and ID
                 for (int i = 0; i < defaultJournals.Count; i++)
                 {
                     var j = defaultJournals[i];
                     cleanupList.Add(j);
-                    if (string.IsNullOrEmpty(j.entryId) || string.IsNullOrEmpty(j.title) || string.IsNullOrEmpty(j.content))
-                    {
-                        Debug.LogError($"[Test 28] Journal entry at index {i} has missing ID, title, or content!");
-                        return false;
-                    }
+                    if (string.IsNullOrEmpty(j.entryId) || string.IsNullOrEmpty(j.title) || string.IsNullOrEmpty(j.content)) return Fail($"[Test 28] Journal entry at index {i} has missing ID, title, or content!");
                 }
 
                 // Verify every beat has valid ID, title, narrative text, and valid journal reference if unlocksJournalEntry is true
@@ -74,26 +62,14 @@ namespace FarmBeware.EditorTests
                 {
                     var b = defaultBeats[i];
                     cleanupList.Add(b);
-                    if (string.IsNullOrEmpty(b.beatId) || string.IsNullOrEmpty(b.title) || string.IsNullOrEmpty(b.narrativeText))
-                    {
-                        Debug.LogError($"[Test 28] Story beat at index {i} has missing ID, title, or text!");
-                        return false;
-                    }
+                    if (string.IsNullOrEmpty(b.beatId) || string.IsNullOrEmpty(b.title) || string.IsNullOrEmpty(b.narrativeText)) return Fail($"[Test 28] Story beat at index {i} has missing ID, title, or text!");
 
-                    if (b.unlocksJournalEntry && b.journalEntry == null)
-                    {
-                        Debug.LogError($"[Test 28] Story beat '{b.beatId}' specifies unlocksJournalEntry but has null journalEntry!");
-                        return false;
-                    }
+                    if (b.unlocksJournalEntry && b.journalEntry == null) return Fail($"[Test 28] Story beat '{b.beatId}' specifies unlocksJournalEntry but has null journalEntry!");
                 }
 
                 // 2. Pure Logic Engine State Machine Tests
                 var engine = new StorylineEngine();
-                if (engine.CurrentChapter != 1 || engine.IsStoryComplete || engine.UnlockedJournalCount != 0 || engine.TriggeredBeatCount != 0)
-                {
-                    Debug.LogError("[Test 28] StorylineEngine initial state invalid!");
-                    return false;
-                }
+                if (engine.CurrentChapter != 1 || engine.IsStoryComplete || engine.UnlockedJournalCount != 0 || engine.TriggeredBeatCount != 0) return Fail("[Test 28] StorylineEngine initial state invalid!");
 
                 // Beat prerequisites and trigger evaluation
                 var testJournal = JournalEntryData.CreateRuntimeInstance("TEST_J1", 1, "Test Journal", "Author", "Lore");
@@ -107,94 +83,46 @@ namespace FarmBeware.EditorTests
                 cleanupList.Add(beat2);
 
                 // BEAT_2 should not trigger before BEAT_1
-                if (engine.CanTrigger(beat2, StoryTriggerType.WaveCleared, 1))
-                {
-                    Debug.LogError("[Test 28] BEAT_2 satisfied CanTrigger before prerequisite BEAT_1 was met!");
-                    return false;
-                }
+                if (engine.CanTrigger(beat2, StoryTriggerType.WaveCleared, 1)) return Fail("[Test 28] BEAT_2 satisfied CanTrigger before prerequisite BEAT_1 was met!");
 
                 // BEAT_1 wrong trigger type should fail
-                if (engine.CanTrigger(beat1, StoryTriggerType.Dusk, 1))
-                {
-                    Debug.LogError("[Test 28] BEAT_1 satisfied CanTrigger with mismatched trigger type Dusk!");
-                    return false;
-                }
+                if (engine.CanTrigger(beat1, StoryTriggerType.Dusk, 1)) return Fail("[Test 28] BEAT_1 satisfied CanTrigger with mismatched trigger type Dusk!");
 
                 // BEAT_1 correct trigger type and day satisfies
-                if (!engine.CanTrigger(beat1, StoryTriggerType.Dawn, 1))
-                {
-                    Debug.LogError("[Test 28] BEAT_1 failed CanTrigger with matching Dawn and Day 1!");
-                    return false;
-                }
+                if (!engine.CanTrigger(beat1, StoryTriggerType.Dawn, 1)) return Fail("[Test 28] BEAT_1 failed CanTrigger with matching Dawn and Day 1!");
 
                 // Record BEAT_1: must trigger beat and unlock associated journal
                 bool recorded = engine.RecordBeatTriggered(beat1);
-                if (!recorded || !engine.HasTriggered("BEAT_1") || !engine.HasJournalEntry("TEST_J1") || engine.UnlockedJournalCount != 1)
-                {
-                    Debug.LogError("[Test 28] Failed to record BEAT_1 or unlock TEST_J1 in engine!");
-                    return false;
-                }
+                if (!recorded || !engine.HasTriggered("BEAT_1") || !engine.HasJournalEntry("TEST_J1") || engine.UnlockedJournalCount != 1) return Fail("[Test 28] Failed to record BEAT_1 or unlock TEST_J1 in engine!");
 
                 // BEAT_1 cannot trigger twice
-                if (engine.CanTrigger(beat1, StoryTriggerType.Dawn, 1))
-                {
-                    Debug.LogError("[Test 28] BEAT_1 allowed duplicate triggering!");
-                    return false;
-                }
+                if (engine.CanTrigger(beat1, StoryTriggerType.Dawn, 1)) return Fail("[Test 28] BEAT_1 allowed duplicate triggering!");
 
                 // Now BEAT_2 prerequisite is met
-                if (!engine.CanTrigger(beat2, StoryTriggerType.WaveCleared, 1))
-                {
-                    Debug.LogError("[Test 28] BEAT_2 prerequisite failed to satisfy after BEAT_1 recorded!");
-                    return false;
-                }
+                if (!engine.CanTrigger(beat2, StoryTriggerType.WaveCleared, 1)) return Fail("[Test 28] BEAT_2 prerequisite failed to satisfy after BEAT_1 recorded!");
 
                 engine.RecordBeatTriggered(beat2);
-                if (!engine.HasTriggered("BEAT_2"))
-                {
-                    Debug.LogError("[Test 28] BEAT_2 failed to record!");
-                    return false;
-                }
+                if (!engine.HasTriggered("BEAT_2")) return Fail("[Test 28] BEAT_2 failed to record!");
 
                 // Boss archetype filtering test
                 var bossBeat = StoryBeatData.CreateRuntimeInstance("BOSS_BEAT", 3, StoryTriggerType.BossSpawn, StoryDeliveryType.BossIntro, "Boss Intro", "Desc", day: 3, wave: 3, bossType: EnemyType.CyclopsTuberMaw);
                 cleanupList.Add(bossBeat);
 
                 engine.SetChapter(3);
-                if (engine.CanTrigger(bossBeat, StoryTriggerType.BossSpawn, 3, 3, EnemyType.TuberMaw))
-                {
-                    Debug.LogError("[Test 28] Boss beat allowed trigger for wrong EnemyType TuberMaw!");
-                    return false;
-                }
-                if (!engine.CanTrigger(bossBeat, StoryTriggerType.BossSpawn, 3, 3, EnemyType.CyclopsTuberMaw))
-                {
-                    Debug.LogError("[Test 28] Boss beat failed to satisfy CanTrigger with matching CyclopsTuberMaw!");
-                    return false;
-                }
+                if (engine.CanTrigger(bossBeat, StoryTriggerType.BossSpawn, 3, 3, EnemyType.TuberMaw)) return Fail("[Test 28] Boss beat allowed trigger for wrong EnemyType TuberMaw!");
+                if (!engine.CanTrigger(bossBeat, StoryTriggerType.BossSpawn, 3, 3, EnemyType.CyclopsTuberMaw)) return Fail("[Test 28] Boss beat failed to satisfy CanTrigger with matching CyclopsTuberMaw!");
 
                 // 3. Save / Load State Payload Round-Trip Test
                 var exportedPayload = engine.ExportState();
-                if (exportedPayload.chapter != 3 || exportedPayload.triggeredBeats.Count != 2 || exportedPayload.unlockedJournals.Count != 1)
-                {
-                    Debug.LogError("[Test 28] Exported payload state corrupted!");
-                    return false;
-                }
+                if (exportedPayload.chapter != 3 || exportedPayload.triggeredBeats.Count != 2 || exportedPayload.unlockedJournals.Count != 1) return Fail("[Test 28] Exported payload state corrupted!");
 
                 var freshEngine = new StorylineEngine();
                 freshEngine.ImportState(exportedPayload);
-                if (freshEngine.CurrentChapter != 3 || !freshEngine.HasTriggered("BEAT_1") || !freshEngine.HasTriggered("BEAT_2") || !freshEngine.HasJournalEntry("TEST_J1"))
-                {
-                    Debug.LogError("[Test 28] Restored engine state mismatch after payload import!");
-                    return false;
-                }
+                if (freshEngine.CurrentChapter != 3 || !freshEngine.HasTriggered("BEAT_1") || !freshEngine.HasTriggered("BEAT_2") || !freshEngine.HasJournalEntry("TEST_J1")) return Fail("[Test 28] Restored engine state mismatch after payload import!");
 
                 // Epilogue completion
                 freshEngine.CompleteStory();
-                if (!freshEngine.IsStoryComplete)
-                {
-                    Debug.LogError("[Test 28] CompleteStory failed to set IsStoryComplete!");
-                    return false;
-                }
+                if (!freshEngine.IsStoryComplete) return Fail("[Test 28] CompleteStory failed to set IsStoryComplete!");
 
                 // 4. StorylineManager MonoBehaviour Adapter & Service Registration
                 var managerGO = new GameObject("Test_StorylineManager", typeof(StorylineManager));
@@ -203,19 +131,11 @@ namespace FarmBeware.EditorTests
                 manager.Initialize();
 
                 var resolvedService = ServiceLocator.Resolve<IStorylineService>();
-                if (resolvedService == null || !ReferenceEquals(resolvedService, manager))
-                {
-                    Debug.LogError("[Test 28] StorylineManager failed to register as IStorylineService in ServiceLocator!");
-                    return false;
-                }
+                if (resolvedService == null || !ReferenceEquals(resolvedService, manager)) return Fail("[Test 28] StorylineManager failed to register as IStorylineService in ServiceLocator!");
 
                 // Verify triggering beat through service
                 bool triggerResult = resolvedService.TriggerBeat("PROLOGUE");
-                if (!triggerResult || !resolvedService.HasTriggered("PROLOGUE"))
-                {
-                    Debug.LogError("[Test 28] IStorylineService.TriggerBeat('PROLOGUE') failed!");
-                    return false;
-                }
+                if (!triggerResult || !resolvedService.HasTriggered("PROLOGUE")) return Fail("[Test 28] IStorylineService.TriggerBeat('PROLOGUE') failed!");
 
                 // Verify Save System serialization round-trip with GameSaveData
                 var saveData = new FeaturesSaveSystem.GameSaveData();
@@ -224,11 +144,7 @@ namespace FarmBeware.EditorTests
                 saveData.unlockedJournalEntries = new List<string>(resolvedService.UnlockedJournalIds);
                 saveData.isStoryComplete = resolvedService.IsStoryComplete;
 
-                if (!saveData.triggeredStoryBeats.Contains("PROLOGUE"))
-                {
-                    Debug.LogError("[Test 28] GameSaveData did not serialize triggered beat 'PROLOGUE'!");
-                    return false;
-                }
+                if (!saveData.triggeredStoryBeats.Contains("PROLOGUE")) return Fail("[Test 28] GameSaveData did not serialize triggered beat 'PROLOGUE'!");
 
                 // 5. Dynamic Extensibility Check: runtime beat registration and chapter expansion
                 var dynamicBeat = StoryBeatData.CreateRuntimeInstance("DYNAMIC_EXT_BEAT", 6, StoryTriggerType.Custom, StoryDeliveryType.HudBanner, "Ext Title", "Ext Desc", day: 6);
@@ -243,22 +159,13 @@ namespace FarmBeware.EditorTests
                         break;
                     }
                 }
-                if (!containsDynamic)
-                {
-                    Debug.LogError("[Test 28] StorylineManager failed to dynamically register story beat at runtime!");
-                    return false;
-                }
+                if (!containsDynamic) return Fail("[Test 28] StorylineManager failed to dynamically register story beat at runtime!");
 
                 // Verify engine dynamic MaxChapter expansion
                 engine.MaxChapter = 14;
                 engine.SetChapter(7);
-                if (engine.CurrentChapter != 7)
-                {
-                    Debug.LogError($"[Test 28] Failed to dynamically set chapter 7 with MaxChapter 14! Got {engine.CurrentChapter}");
-                    return false;
-                }
+                if (engine.CurrentChapter != 7) return Fail($"[Test 28] Failed to dynamically set chapter 7 with MaxChapter 14! Got {engine.CurrentChapter}");
 
-                Debug.Log("✅ Test 28: Storyline subsystem pure logic state machine, beat conditions, journal catalog, and save/load persistence verified.");
                 return true;
             }
             finally
@@ -317,13 +224,8 @@ namespace FarmBeware.EditorTests
                 var candidates = new List<StoryBeatData> { genericBeat, specificBeat };
 
                 var winner = engine.EvaluateTrigger(StoryTriggerType.CropWashedInSink, board, candidates, currentDay: 2);
-                if (winner == null || winner.beatId != "SPECIFIC_TARO_WASH")
-                {
-                    Debug.LogError($"[Test 31] Specificity rule failed: Winner was {winner?.beatId ?? "null"}, expected SPECIFIC_TARO_WASH!");
-                    return false;
-                }
+                if (winner == null || winner.beatId != "SPECIFIC_TARO_WASH") return Fail($"[Test 31] Specificity rule failed: Winner was {winner?.beatId ?? "null"}, expected SPECIFIC_TARO_WASH!");
 
-                Debug.Log("✅ Test 31: Storyline Rule Specificity Determinism verified (4-criterion specific rule won).");
                 return true;
             }
             catch (System.Exception ex)
@@ -364,14 +266,9 @@ namespace FarmBeware.EditorTests
                 for (int i = 0; i < 1000; i++)
                 {
                     var res = engine.EvaluateTrigger(StoryTriggerType.WellWaterRefilled, board, candidates, 1);
-                    if (res == null)
-                    {
-                        Debug.LogError($"[Test 32] Evaluation returned null on iteration {i}!");
-                        return false;
-                    }
+                    if (res == null) return Fail($"[Test 32] Evaluation returned null on iteration {i}!");
                 }
 
-                Debug.Log("✅ Test 32: Storyline Zero-GC Allocation Invariant verified (1,000 continuous evaluations passed cleanly).");
                 return true;
             }
             catch (System.Exception ex)
@@ -403,38 +300,21 @@ namespace FarmBeware.EditorTests
                 // Simulate Manager delivery logic:
                 int threats = board.GetFact(NarrativeFactKey.ActiveCombatThreatCount);
                 bool isBlockedByCombat = threats > 0;
-                if (!isBlockedByCombat)
-                {
-                    Debug.LogError("[Test 33] Modal beat was not recognized as blocked during Night Brawl!");
-                    return false;
-                }
+                if (!isBlockedByCombat) return Fail("[Test 33] Modal beat was not recognized as blocked during Night Brawl!");
 
                 engine.EnqueuePendingModalBeat(modalBeat);
-                if (engine.PendingModalCount != 1 || !engine.HasPendingModalBeats)
-                {
-                    Debug.LogError("[Test 33] PendingModalBeats queue failed to retain the deferred beat!");
-                    return false;
-                }
+                if (engine.PendingModalCount != 1 || !engine.HasPendingModalBeats) return Fail("[Test 33] PendingModalBeats queue failed to retain the deferred beat!");
 
                 // Verify Outdoor Modal Delivery Rule: When threats == 0 (e.g. after WaveCleared outside in farmland),
                 // modal beats are NOT blocked and flush immediately without requiring PlayerInHouseSafeZone == 1.
                 board.SetFact(NarrativeFactKey.ActiveCombatThreatCount, 0);
                 board.SetFact(NarrativeFactKey.PlayerInHouseSafeZone, 0); // Still outdoors
                 bool isBlockedAfterWaveClearOutdoors = board.GetFact(NarrativeFactKey.ActiveCombatThreatCount) > 0;
-                if (isBlockedAfterWaveClearOutdoors)
-                {
-                    Debug.LogError("[Test 33] Modal beat must NOT be blocked when threats == 0 outdoors!");
-                    return false;
-                }
+                if (isBlockedAfterWaveClearOutdoors) return Fail("[Test 33] Modal beat must NOT be blocked when threats == 0 outdoors!");
 
                 var releasedBeat = engine.DequeuePendingModalBeat();
-                if (releasedBeat == null || releasedBeat.beatId != "MODAL_DANGER_BEAT")
-                {
-                    Debug.LogError("[Test 33] Failed to safely flush the pending modal beat after threats reached zero!");
-                    return false;
-                }
+                if (releasedBeat == null || releasedBeat.beatId != "MODAL_DANGER_BEAT") return Fail("[Test 33] Failed to safely flush the pending modal beat after threats reached zero!");
 
-                Debug.Log("✅ Test 33: Modal Safety Gate during Night Brawl verified (modal beat deferred during combat, immediate outdoors when threats == 0).");
                 return true;
             }
             catch (System.Exception ex)
@@ -450,57 +330,29 @@ namespace FarmBeware.EditorTests
             // 1. Pure POCO logic validation
             var model = new QuestProgressModel();
 
-            if (model.CurrentStage != QuestStage.GatheringSupplies)
-            {
-                Debug.LogError($"[Test 62] Expected initial stage to be GatheringSupplies, got {model.CurrentStage}!");
-                return false;
-            }
+            if (model.CurrentStage != QuestStage.GatheringSupplies) return Fail($"[Test 62] Expected initial stage to be GatheringSupplies, got {model.CurrentStage}!");
 
             // Incomplete inventory
             model.EvaluateInventory(new[] { "tool_hoe", "food_bottle_water" });
-            if (!model.HasHoe || !model.HasWaterBottle || model.HasPlantWaterer || model.HasSweetPotatoSeed || model.IsAllSuppliesGathered)
-            {
-                Debug.LogError("[Test 62] Model failed partial inventory evaluation!");
-                return false;
-            }
+            if (!model.HasHoe || !model.HasWaterBottle || model.HasPlantWaterer || model.HasSweetPotatoSeed || model.IsAllSuppliesGathered) return Fail("[Test 62] Model failed partial inventory evaluation!");
 
-            if (model.CurrentStage != QuestStage.GatheringSupplies)
-            {
-                Debug.LogError("[Test 62] Model prematurely advanced stage with incomplete items!");
-                return false;
-            }
+            if (model.CurrentStage != QuestStage.GatheringSupplies) return Fail("[Test 62] Model prematurely advanced stage with incomplete items!");
 
             // Complete inventory with all 4 items
             model.EvaluateInventory(new[] { "tool_hoe", "tool_plant_waterer", "food_bottle_water", "seed_sweet_potato" });
-            if (!model.IsAllSuppliesGathered || model.CurrentStage != QuestStage.PlantingCrop)
-            {
-                Debug.LogError($"[Test 62] Expected stage PlantingCrop after gathering all 4 supplies, got {model.CurrentStage}!");
-                return false;
-            }
+            if (!model.IsAllSuppliesGathered || model.CurrentStage != QuestStage.PlantingCrop) return Fail($"[Test 62] Expected stage PlantingCrop after gathering all 4 supplies, got {model.CurrentStage}!");
 
             // Incorrect crop planted
             bool wrongPlanted = model.OnCropPlanted("seed_corn");
-            if (wrongPlanted || model.IsCompleted || model.CurrentStage != QuestStage.PlantingCrop)
-            {
-                Debug.LogError("[Test 62] Model completed on non-sweet-potato seed!");
-                return false;
-            }
+            if (wrongPlanted || model.IsCompleted || model.CurrentStage != QuestStage.PlantingCrop) return Fail("[Test 62] Model completed on non-sweet-potato seed!");
 
             // Correct crop planted -> transitions to WateringCrop
             bool correctPlanted = model.OnCropPlanted("seed_sweet_potato");
-            if (!correctPlanted || model.CurrentStage != QuestStage.WateringCrop || !model.HasPlantedCrop || model.PlantedCount != 1)
-            {
-                Debug.LogError($"[Test 62] Expected stage WateringCrop after planting sweet potato seed, got {model.CurrentStage}!");
-                return false;
-            }
+            if (!correctPlanted || model.CurrentStage != QuestStage.WateringCrop || !model.HasPlantedCrop || model.PlantedCount != 1) return Fail($"[Test 62] Expected stage WateringCrop after planting sweet potato seed, got {model.CurrentStage}!");
 
             // Water crop -> transitions to Completed
             bool correctWatered = model.OnCropWatered("seed_sweet_potato");
-            if (!correctWatered || !model.IsCompleted || model.CurrentStage != QuestStage.Completed || !model.HasWateredCrop || model.WateredCount != 1)
-            {
-                Debug.LogError($"[Test 62] Expected stage Completed after watering crop, got {model.CurrentStage}!");
-                return false;
-            }
+            if (!correctWatered || !model.IsCompleted || model.CurrentStage != QuestStage.Completed || !model.HasWateredCrop || model.WateredCount != 1) return Fail($"[Test 62] Expected stage Completed after watering crop, got {model.CurrentStage}!");
 
             // Multi-crop progression validation: Ensure quest does not complete until ALL planted crops are watered
             var multiModel = new QuestProgressModel();
@@ -509,52 +361,28 @@ namespace FarmBeware.EditorTests
             multiModel.OnCropPlanted("seed_sweet_potato");
             multiModel.OnCropPlanted("seed_sweet_potato");
 
-            if (multiModel.PlantedCount != 3 || multiModel.CurrentStage != QuestStage.WateringCrop || multiModel.IsCompleted)
-            {
-                Debug.LogError($"[Test 62] Multi-crop test failed: Expected 3 planted crops and incomplete quest, got {multiModel.PlantedCount}!");
-                return false;
-            }
+            if (multiModel.PlantedCount != 3 || multiModel.CurrentStage != QuestStage.WateringCrop || multiModel.IsCompleted) return Fail($"[Test 62] Multi-crop test failed: Expected 3 planted crops and incomplete quest, got {multiModel.PlantedCount}!");
 
             // Water only 1 of 3: must remain incomplete
             multiModel.OnCropWatered("seed_sweet_potato");
-            if (multiModel.WateredCount != 1 || multiModel.IsCompleted || multiModel.CurrentStage != QuestStage.WateringCrop)
-            {
-                Debug.LogError("[Test 62] Multi-crop test failed: Quest prematurely completed with unwatered crops remaining!");
-                return false;
-            }
+            if (multiModel.WateredCount != 1 || multiModel.IsCompleted || multiModel.CurrentStage != QuestStage.WateringCrop) return Fail("[Test 62] Multi-crop test failed: Quest prematurely completed with unwatered crops remaining!");
 
             // Water 2nd of 3: still incomplete
             multiModel.OnCropWatered("seed_sweet_potato");
-            if (multiModel.WateredCount != 2 || multiModel.IsCompleted)
-            {
-                Debug.LogError("[Test 62] Multi-crop test failed: Quest completed before last crop was watered!");
-                return false;
-            }
+            if (multiModel.WateredCount != 2 || multiModel.IsCompleted) return Fail("[Test 62] Multi-crop test failed: Quest completed before last crop was watered!");
 
             // Water 3rd of 3: now all crops are watered -> Completed
             multiModel.OnCropWatered("seed_sweet_potato");
-            if (multiModel.WateredCount != 3 || !multiModel.IsCompleted || multiModel.CurrentStage != QuestStage.Completed)
-            {
-                Debug.LogError("[Test 62] Multi-crop test failed: Quest failed to complete when all 3 crops were watered!");
-                return false;
-            }
+            if (multiModel.WateredCount != 3 || !multiModel.IsCompleted || multiModel.CurrentStage != QuestStage.Completed) return Fail("[Test 62] Multi-crop test failed: Quest failed to complete when all 3 crops were watered!");
 
             // SyncCropCounts validation
             var syncModel = new QuestProgressModel();
             syncModel.EvaluateInventory(new[] { "tool_hoe", "tool_plant_waterer", "food_bottle_water", "seed_sweet_potato" });
             syncModel.SyncCropCounts(2, 1);
-            if (syncModel.PlantedCount != 2 || syncModel.WateredCount != 1 || syncModel.IsCompleted)
-            {
-                Debug.LogError("[Test 62] SyncCropCounts failed partial watering test!");
-                return false;
-            }
+            if (syncModel.PlantedCount != 2 || syncModel.WateredCount != 1 || syncModel.IsCompleted) return Fail("[Test 62] SyncCropCounts failed partial watering test!");
 
             syncModel.SyncCropCounts(2, 2);
-            if (syncModel.WateredCount != 2 || !syncModel.IsCompleted)
-            {
-                Debug.LogError("[Test 62] SyncCropCounts failed all-watered completion test!");
-                return false;
-            }
+            if (syncModel.WateredCount != 2 || !syncModel.IsCompleted) return Fail("[Test 62] SyncCropCounts failed all-watered completion test!");
 
             // 2. Procedural HUD UI validation
             var hudGo = new GameObject("Test_HUD_Root", typeof(RectTransform));
@@ -571,40 +399,19 @@ namespace FarmBeware.EditorTests
                 var questHeader = hudGo.transform.Find("QuestCard/QuestHeader")?.GetComponent<TMPro.TextMeshProUGUI>();
                 var questDetail = hudGo.transform.Find("QuestCard/QuestDetail")?.GetComponent<TMPro.TextMeshProUGUI>();
 
-                if (questCard == null)
-                {
-                    Debug.LogError("[Test 62] QuestCard RectTransform was not created!");
-                    return false;
-                }
+                if (questCard == null) return Fail("[Test 62] QuestCard RectTransform was not created!");
 
                 // Horizontal-first layout: ActivityCard sits left of Day/Clock; QuestCard sits 10px directly below Day/Clock
-                if (Mathf.Abs(questCard.anchoredPosition.y - (-10f)) > 0.1f)
-                {
-                    Debug.LogError($"[Test 62] QuestCard anchoredPosition.y is {questCard.anchoredPosition.y}, expected -10f!");
-                    return false;
-                }
+                if (Mathf.Abs(questCard.anchoredPosition.y - (-10f)) > 0.1f) return Fail($"[Test 62] QuestCard anchoredPosition.y is {questCard.anchoredPosition.y}, expected -10f!");
 
-                if (questHeader == null || !questHeader.text.Contains("SIDE QUEST"))
-                {
-                    Debug.LogError("[Test 62] QuestHeader text missing or uninitialized!");
-                    return false;
-                }
+                if (questHeader == null || !questHeader.text.Contains("SIDE QUEST")) return Fail("[Test 62] QuestHeader text missing or uninitialized!");
 
-                if (questDetail == null || !questDetail.richText)
-                {
-                    Debug.LogError("[Test 62] QuestDetail missing or richText disabled!");
-                    return false;
-                }
+                if (questDetail == null || !questDetail.richText) return Fail("[Test 62] QuestDetail missing or richText disabled!");
 
                 // Verify model text update
                 questHud.UpdateDisplayFromModel(model);
-                if (!questDetail.text.Contains("completed"))
-                {
-                    Debug.LogError("[Test 62] QuestDetail did not reflect completed model state!");
-                    return false;
-                }
+                if (!questDetail.text.Contains("completed")) return Fail("[Test 62] QuestDetail did not reflect completed model state!");
 
-                Debug.Log("✅ Test 62: Side Quest 'First Steps' progression (Gather 4 Tools -> Plant Sweet Potato -> Complete) and HUD attachment verified.");
                 return true;
             }
             finally
@@ -642,11 +449,7 @@ namespace FarmBeware.EditorTests
 
                 // Day 0: No side quests accepted yet
                 QuestLogAggregator.BuildEntries(model, storyObjectives, currentDay: 0, entries);
-                if (entries.Count != 0)
-                {
-                    Debug.LogError($"[Test 113] Expected 0 accepted quests on Day 0, got {entries.Count}!");
-                    return false;
-                }
+                if (entries.Count != 0) return Fail($"[Test 113] Expected 0 accepted quests on Day 0, got {entries.Count}!");
 
                 // Day 1 starts: First Steps is received (Unfinished, 0/6) + story objective added
                 storyObjectives.Add(new NarrativeObjective(
@@ -659,21 +462,13 @@ namespace FarmBeware.EditorTests
 
                 QuestLogAggregator.BuildEntries(model, storyObjectives, currentDay: 1, entries);
                 QuestLogSummary summaryDay1 = QuestLogAggregator.ComputeSummary(entries);
-                if (summaryDay1.TotalCount != 2 || summaryDay1.UnfinishedCount != 2 || summaryDay1.FinishedCount != 0)
-                {
-                    Debug.LogError($"[Test 113] Day 1 summary mismatch! Total={summaryDay1.TotalCount}, Unfinished={summaryDay1.UnfinishedCount}, Finished={summaryDay1.FinishedCount}");
-                    return false;
-                }
+                if (summaryDay1.TotalCount != 2 || summaryDay1.UnfinishedCount != 2 || summaryDay1.FinishedCount != 0) return Fail($"[Test 113] Day 1 summary mismatch! Total={summaryDay1.TotalCount}, Unfinished={summaryDay1.UnfinishedCount}, Finished={summaryDay1.FinishedCount}");
 
                 // Partial progress: 2 supplies gathered -> First Steps progress = 2/6 Unfinished
                 model.EvaluateInventory(new[] { QuestProgressModel.ItemIdHoe, QuestProgressModel.ItemIdPlantWaterer });
                 QuestLogAggregator.BuildEntries(model, storyObjectives, currentDay: 1, entries);
                 var firstStepsPartial = entries.Find(e => e.QuestId == QuestProgressModel.QuestIdFirstSteps);
-                if (firstStepsPartial == null || firstStepsPartial.IsFinished || firstStepsPartial.CurrentProgress != 2 || firstStepsPartial.TargetProgress != 6)
-                {
-                    Debug.LogError($"[Test 113] Expected First Steps 2/6 Unfinished, got {firstStepsPartial?.CurrentProgress}/{firstStepsPartial?.TargetProgress} ({firstStepsPartial?.State})!");
-                    return false;
-                }
+                if (firstStepsPartial == null || firstStepsPartial.IsFinished || firstStepsPartial.CurrentProgress != 2 || firstStepsPartial.TargetProgress != 6) return Fail($"[Test 113] Expected First Steps 2/6 Unfinished, got {firstStepsPartial?.CurrentProgress}/{firstStepsPartial?.TargetProgress} ({firstStepsPartial?.State})!");
 
                 // Complete First Steps & Story objective, then advance to Home Cooking
                 model.EvaluateInventory(new[]
@@ -691,40 +486,20 @@ namespace FarmBeware.EditorTests
 
                 QuestLogAggregator.BuildEntries(model, storyObjectives, currentDay: 1, entries);
                 QuestLogSummary summaryMid = QuestLogAggregator.ComputeSummary(entries);
-                if (summaryMid.TotalCount != 3 || summaryMid.UnfinishedCount != 1 || summaryMid.FinishedCount != 2)
-                {
-                    Debug.LogError($"[Test 113] Mid-progression summary mismatch! Expected 3 total (1 unfinished, 2 finished), got Total={summaryMid.TotalCount}, Unfinished={summaryMid.UnfinishedCount}, Finished={summaryMid.FinishedCount}");
-                    return false;
-                }
+                if (summaryMid.TotalCount != 3 || summaryMid.UnfinishedCount != 1 || summaryMid.FinishedCount != 2) return Fail($"[Test 113] Mid-progression summary mismatch! Expected 3 total (1 unfinished, 2 finished), got Total={summaryMid.TotalCount}, Unfinished={summaryMid.UnfinishedCount}, Finished={summaryMid.FinishedCount}");
 
                 // Unfinished quest must be partitioned first (Home Cooking)
-                if (entries[0].QuestId != QuestProgressModel.QuestIdHomeCooking || entries[0].IsFinished)
-                {
-                    Debug.LogError($"[Test 113] Expected Unfinished quest Home Cooking sorted first, got {entries[0].QuestId} ({entries[0].State})!");
-                    return false;
-                }
+                if (entries[0].QuestId != QuestProgressModel.QuestIdHomeCooking || entries[0].IsFinished) return Fail($"[Test 113] Expected Unfinished quest Home Cooking sorted first, got {entries[0].QuestId} ({entries[0].State})!");
 
                 var firstStepsDone = entries.Find(e => e.QuestId == QuestProgressModel.QuestIdFirstSteps);
-                if (firstStepsDone == null || !firstStepsDone.IsFinished || firstStepsDone.CurrentProgress != 6)
-                {
-                    Debug.LogError($"[Test 113] Expected First Steps to remain visible as Finished (6/6) after advancing to Home Cooking!");
-                    return false;
-                }
+                if (firstStepsDone == null || !firstStepsDone.IsFinished || firstStepsDone.CurrentProgress != 6) return Fail($"[Test 113] Expected First Steps to remain visible as Finished (6/6) after advancing to Home Cooking!");
 
                 // Filter validation (Unfinished vs Finished vs All)
                 QuestLogAggregator.FilterEntries(entries, QuestStateFilter.Unfinished, filtered);
-                if (filtered.Count != 1 || filtered[0].QuestId != QuestProgressModel.QuestIdHomeCooking)
-                {
-                    Debug.LogError($"[Test 113] Unfinished filter returned wrong entries (count={filtered.Count})!");
-                    return false;
-                }
+                if (filtered.Count != 1 || filtered[0].QuestId != QuestProgressModel.QuestIdHomeCooking) return Fail($"[Test 113] Unfinished filter returned wrong entries (count={filtered.Count})!");
 
                 QuestLogAggregator.FilterEntries(entries, QuestStateFilter.Finished, filtered);
-                if (filtered.Count != 2 || !filtered.TrueForAll(e => e.IsFinished))
-                {
-                    Debug.LogError($"[Test 113] Finished filter returned wrong entries (count={filtered.Count})!");
-                    return false;
-                }
+                if (filtered.Count != 2 || !filtered.TrueForAll(e => e.IsFinished)) return Fail($"[Test 113] Finished filter returned wrong entries (count={filtered.Count})!");
 
                 // Complete Home Cooking too -> 3 Finished, 0 Unfinished
                 model.OnEnteredKitchen();
@@ -734,11 +509,7 @@ namespace FarmBeware.EditorTests
 
                 QuestLogAggregator.BuildEntries(model, storyObjectives, currentDay: 1, entries);
                 QuestLogSummary summaryComplete = QuestLogAggregator.ComputeSummary(entries);
-                if (summaryComplete.TotalCount != 3 || summaryComplete.UnfinishedCount != 0 || summaryComplete.FinishedCount != 3)
-                {
-                    Debug.LogError($"[Test 113] Final completion summary mismatch! Expected 3/3 Finished, got Unfinished={summaryComplete.UnfinishedCount}, Finished={summaryComplete.FinishedCount}");
-                    return false;
-                }
+                if (summaryComplete.TotalCount != 3 || summaryComplete.UnfinishedCount != 0 || summaryComplete.FinishedCount != 3) return Fail($"[Test 113] Final completion summary mismatch! Expected 3/3 Finished, got Unfinished={summaryComplete.UnfinishedCount}, Finished={summaryComplete.FinishedCount}");
 
                 // 2. QuestManager Reset & Runtime QuestLogUI + Modal + Filter + Zero-GC Audit
                 var mockTime = new MockTimeService { CurrentDay = 2, CurrentPhase = DayPhase.Day };
@@ -781,70 +552,34 @@ namespace FarmBeware.EditorTests
                 if (!hadQuestLog && ui != null) cleanup.Add(ui.gameObject);
 
                 ui.OpenQuestLog();
-                if (!ui.IsOpen)
-                {
-                    Debug.LogError("[Test 113] QuestLogUI failed to open!");
-                    return false;
-                }
+                if (!ui.IsOpen) return Fail("[Test 113] QuestLogUI failed to open!");
 
                 // Verify All (3 entries: Home Cooking Unfinished, OBJ_D2_TEST Unfinished 2/3, First Steps Finished)
-                if (ui.Summary.TotalCount != 3 || ui.Summary.UnfinishedCount != 2 || ui.Summary.FinishedCount != 1)
-                {
-                    Debug.LogError($"[Test 113] QuestLogUI summary mismatch! Total={ui.Summary.TotalCount}, Unfinished={ui.Summary.UnfinishedCount}, Finished={ui.Summary.FinishedCount}");
-                    return false;
-                }
+                if (ui.Summary.TotalCount != 3 || ui.Summary.UnfinishedCount != 2 || ui.Summary.FinishedCount != 1) return Fail($"[Test 113] QuestLogUI summary mismatch! Total={ui.Summary.TotalCount}, Unfinished={ui.Summary.UnfinishedCount}, Finished={ui.Summary.FinishedCount}");
 
                 var rootPanel = targetCanvas != null ? targetCanvas.transform.Find("Panel_QuestLog") : GameObject.Find("Panel_QuestLog")?.transform;
-                if (rootPanel == null)
-                {
-                    Debug.LogError("[Test 113] Panel_QuestLog hierarchy missing!");
-                    return false;
-                }
+                if (rootPanel == null) return Fail("[Test 113] Panel_QuestLog hierarchy missing!");
                 if (!hadPanel) cleanup.Add(rootPanel.gameObject);
 
                 var questsContent = rootPanel.Find("QuestLogModalCard/QuestScrollView/Viewport/QuestsContent");
-                if (questsContent == null || questsContent.childCount != 3)
-                {
-                    Debug.LogError($"[Test 113] Expected 3 rendered quest cards under QuestsContent, found {questsContent?.childCount ?? 0}!");
-                    return false;
-                }
+                if (questsContent == null || questsContent.childCount != 3) return Fail($"[Test 113] Expected 3 rendered quest cards under QuestsContent, found {questsContent?.childCount ?? 0}!");
 
                 // Verify State badge texts and progress ratio bar on cards
                 var finishedCardBadge = questsContent.Find($"QuestRow_{QuestProgressModel.QuestIdFirstSteps}/Content/TopRow/StateBadge/StateText")?.GetComponent<TextMeshProUGUI>();
                 var unfinishedObjCount = questsContent.Find("QuestRow_OBJ_D2_TEST/Content/ProgressRow/ProgressCount")?.GetComponent<TextMeshProUGUI>();
-                if (finishedCardBadge == null || finishedCardBadge.text != "FINISHED")
-                {
-                    Debug.LogError($"[Test 113] First Steps card StateText mismatch! Expected FINISHED, got '{finishedCardBadge?.text}'");
-                    return false;
-                }
-                if (unfinishedObjCount == null || !unfinishedObjCount.text.Contains("2/3"))
-                {
-                    Debug.LogError($"[Test 113] OBJ_D2_TEST progress count mismatch! Expected '2/3', got '{unfinishedObjCount?.text}'");
-                    return false;
-                }
+                if (finishedCardBadge == null || finishedCardBadge.text != "FINISHED") return Fail($"[Test 113] First Steps card StateText mismatch! Expected FINISHED, got '{finishedCardBadge?.text}'");
+                if (unfinishedObjCount == null || !unfinishedObjCount.text.Contains("2/3")) return Fail($"[Test 113] OBJ_D2_TEST progress count mismatch! Expected '2/3', got '{unfinishedObjCount?.text}'");
 
                 // Switch UI filter tabs -> Finished only (1 card)
                 ui.SetFilter(QuestStateFilter.Finished);
-                if (ui.DisplayedEntries.Count != 1 || questsContent.childCount != 1)
-                {
-                    Debug.LogError($"[Test 113] Finished tab mismatch! Displayed={ui.DisplayedEntries.Count}, Children={questsContent.childCount}");
-                    return false;
-                }
+                if (ui.DisplayedEntries.Count != 1 || questsContent.childCount != 1) return Fail($"[Test 113] Finished tab mismatch! Displayed={ui.DisplayedEntries.Count}, Children={questsContent.childCount}");
 
                 // Switch UI filter tabs -> Unfinished only (2 cards)
                 ui.SetFilter(QuestStateFilter.Unfinished);
-                if (ui.DisplayedEntries.Count != 2 || questsContent.childCount != 2)
-                {
-                    Debug.LogError($"[Test 113] Unfinished tab mismatch! Displayed={ui.DisplayedEntries.Count}, Children={questsContent.childCount}");
-                    return false;
-                }
+                if (ui.DisplayedEntries.Count != 2 || questsContent.childCount != 2) return Fail($"[Test 113] Unfinished tab mismatch! Displayed={ui.DisplayedEntries.Count}, Children={questsContent.childCount}");
 
                 ui.CloseQuestLog();
-                if (ui.IsOpen)
-                {
-                    Debug.LogError("[Test 113] QuestLogUI failed to close!");
-                    return false;
-                }
+                if (ui.IsOpen) return Fail("[Test 113] QuestLogUI failed to close!");
 
                 // 3. QuestHUDUI clickable QuestCard + [Q] hint + incremental update regression check
                 var hudHost = new GameObject("Test_QuestHUD_113", typeof(RectTransform));
@@ -854,21 +589,13 @@ namespace FarmBeware.EditorTests
                 var cardBtn = hudHost.transform.Find("QuestCard")?.GetComponent<Button>();
                 var hudHeader = hudHost.transform.Find("QuestCard/QuestHeader")?.GetComponent<TextMeshProUGUI>();
                 var hudDetail = hudHost.transform.Find("QuestCard/QuestDetail")?.GetComponent<TextMeshProUGUI>();
-                if (cardBtn == null || hudHeader == null || hudDetail == null || !hudHeader.text.Contains("SIDE QUEST") || !hudHeader.text.Contains("[Q]"))
-                {
-                    Debug.LogError($"[Test 113] QuestHUDUI clickable card or [Q] hint missing! Header='{hudHeader?.text}'");
-                    return false;
-                }
+                if (cardBtn == null || hudHeader == null || hudDetail == null || !hudHeader.text.Contains("SIDE QUEST") || !hudHeader.text.Contains("[Q]")) return Fail($"[Test 113] QuestHUDUI clickable card or [Q] hint missing! Header='{hudHeader?.text}'");
 
                 var bindingFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 var trySubscribeMethod = typeof(QuestHUDUI).GetMethod("TrySubscribe", bindingFlags);
                 var unsubscribeMethod = typeof(QuestHUDUI).GetMethod("Unsubscribe", bindingFlags);
                 var handleUpdatedMethod = typeof(QuestHUDUI).GetMethod("HandleQuestUpdated", bindingFlags);
-                if (trySubscribeMethod == null || unsubscribeMethod == null || handleUpdatedMethod == null)
-                {
-                    Debug.LogError("[Test 113] Required QuestHUDUI internal subscription/handler methods missing!");
-                    return false;
-                }
+                if (trySubscribeMethod == null || unsubscribeMethod == null || handleUpdatedMethod == null) return Fail("[Test 113] Required QuestHUDUI internal subscription/handler methods missing!");
 
                 trySubscribeMethod.Invoke(hudUi, null);
                 try
@@ -876,19 +603,11 @@ namespace FarmBeware.EditorTests
                     qm.ResetQuests();
                     qm.Model.EvaluateInventory(new[] { QuestProgressModel.ItemIdHoe });
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (!hudDetail.text.Contains("[OK]</color> Hoe") || hudDetail.text.Contains("[OK]</color> Waterer"))
-                    {
-                        Debug.LogError($"[Test 113] Incremental Hoe pickup failed to render accurately! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (!hudDetail.text.Contains("[OK]</color> Hoe") || hudDetail.text.Contains("[OK]</color> Waterer")) return Fail($"[Test 113] Incremental Hoe pickup failed to render accurately! Detail='{hudDetail.text}'");
 
                     qm.Model.EvaluateInventory(new[] { QuestProgressModel.ItemIdHoe, QuestProgressModel.ItemIdPlantWaterer });
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (!hudDetail.text.Contains("[OK]</color> Waterer"))
-                    {
-                        Debug.LogError($"[Test 113] Intermediate PlantWaterer pickup was dropped by HandleQuestUpdated! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (!hudDetail.text.Contains("[OK]</color> Waterer")) return Fail($"[Test 113] Intermediate PlantWaterer pickup was dropped by HandleQuestUpdated! Detail='{hudDetail.text}'");
 
                     qm.Model.EvaluateInventory(new[]
                     {
@@ -899,35 +618,19 @@ namespace FarmBeware.EditorTests
                     });
                     qm.Model.OnCropPlanted(QuestProgressModel.ItemIdSweetPotatoSeed);
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (!hudDetail.text.Contains("<color=#80FF80>[OK]</color> Planted:"))
-                    {
-                        Debug.LogError($"[Test 113] WateringCrop stage must render green [OK] for Planted line! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (!hudDetail.text.Contains("<color=#80FF80>[OK]</color> Planted:")) return Fail($"[Test 113] WateringCrop stage must render green [OK] for Planted line! Detail='{hudDetail.text}'");
 
                     qm.AssignStoryObjective("OBJ_D1_FIRST_STEPS", NarrativeObjectiveCategory.MainStory, "First Steps: Till & Plant", "Plant 2 Sweet Potatoes", 2, NarrativeFactKey.PlantedCount_SweetPotato);
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (!hudDetail.text.Contains("STORY:") || !hudDetail.text.Contains("(0/2)"))
-                    {
-                        Debug.LogError($"[Test 113] Story objective line missing or initial count wrong in QuestHUDUI! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (!hudDetail.text.Contains("STORY:") || !hudDetail.text.Contains("(0/2)")) return Fail($"[Test 113] Story objective line missing or initial count wrong in QuestHUDUI! Detail='{hudDetail.text}'");
 
                     qm.UpdateObjectiveProgress("OBJ_D1_FIRST_STEPS", 1);
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (!hudDetail.text.Contains("STORY:") || !hudDetail.text.Contains("(1/2)"))
-                    {
-                        Debug.LogError($"[Test 113] Partial story objective progress update was dropped by QuestHUDUI! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (!hudDetail.text.Contains("STORY:") || !hudDetail.text.Contains("(1/2)")) return Fail($"[Test 113] Partial story objective progress update was dropped by QuestHUDUI! Detail='{hudDetail.text}'");
 
                     qm.UpdateObjectiveProgress("OBJ_D1_FIRST_STEPS", 2);
                     handleUpdatedMethod.Invoke(hudUi, new object[] { qm.Model });
-                    if (hudDetail.text.Contains("STORY:"))
-                    {
-                        Debug.LogError($"[Test 113] Completed story objective should be cleared from active HUD tracker! Detail='{hudDetail.text}'");
-                        return false;
-                    }
+                    if (hudDetail.text.Contains("STORY:")) return Fail($"[Test 113] Completed story objective should be cleared from active HUD tracker! Detail='{hudDetail.text}'");
 
                     // 4. Zero-GC SimulateFrame check (QuestLogUI + QuestHUDUI after subscribing)
                     ui.SimulateFrame(0.016f); // Warmup
@@ -939,18 +642,13 @@ namespace FarmBeware.EditorTests
                         hudUi.SimulateFrame(0.016f);
                     }
                     long allocDelta = GC.GetAllocatedBytesForCurrentThread() - allocStart;
-                    if (allocDelta > 0)
-                    {
-                        Debug.LogError($"[Test 113] QuestLogUI/QuestHUDUI SimulateFrame breached Zero-GC invariant ({allocDelta} bytes allocated)!");
-                        return false;
-                    }
+                    if (allocDelta > 0) return Fail($"[Test 113] QuestLogUI/QuestHUDUI SimulateFrame breached Zero-GC invariant ({allocDelta} bytes allocated)!");
                 }
                 finally
                 {
                     unsubscribeMethod.Invoke(hudUi, null);
                 }
 
-                Debug.Log("✅ Test 113: Quest Log UI aggregation, Finish/Unfinish state & filters, step progress bars, HUD integration, and Zero-GC tick verified.");
                 return true;
             }
             catch (Exception ex)
@@ -1032,21 +730,13 @@ namespace FarmBeware.EditorTests
                     int day = expectedArcs[i, 0];
                     int expectedChap = expectedArcs[i, 1];
                     int actualChap = StorylineEngine.GetArcChapterForDay(day);
-                    if (actualChap != expectedChap)
-                    {
-                        Debug.LogError($"[Test 131] GetArcChapterForDay({day}) expected {expectedChap}, got {actualChap}!");
-                        return false;
-                    }
+                    if (actualChap != expectedChap) return Fail($"[Test 131] GetArcChapterForDay({day}) expected {expectedChap}, got {actualChap}!");
                 }
 
                 // 2. Verify all 10 Greenhollow & Heartroot Journals exist and exclude legacy NexaPhyto terms
                 var journals = StoryDatabase.CreateDefaultJournalEntries();
                 for (int i = 0; i < journals.Count; i++) cleanup.Add(journals[i]);
-                if (journals.Count != 10)
-                {
-                    Debug.LogError($"[Test 131] Expected 10 Greenhollow journal entries, got {journals.Count}!");
-                    return false;
-                }
+                if (journals.Count != 10) return Fail($"[Test 131] Expected 10 Greenhollow journal entries, got {journals.Count}!");
 
                 string[] expectedJournalIds =
                 {
@@ -1058,16 +748,8 @@ namespace FarmBeware.EditorTests
                 for (int i = 0; i < expectedJournalIds.Length; i++)
                 {
                     var found = journals.Find(j => j.entryId == expectedJournalIds[i]);
-                    if (found == null)
-                    {
-                        Debug.LogError($"[Test 131] Missing Greenhollow journal '{expectedJournalIds[i]}'!");
-                        return false;
-                    }
-                    if (found.content.Contains("NexaPhyto") || found.content.Contains("Reagent 7") || found.content.Contains("Valve #09"))
-                    {
-                        Debug.LogError($"[Test 131] Journal '{found.entryId}' still contains legacy NexaPhyto terminology!");
-                        return false;
-                    }
+                    if (found == null) return Fail($"[Test 131] Missing Greenhollow journal '{expectedJournalIds[i]}'!");
+                    if (found.content.Contains("NexaPhyto") || found.content.Contains("Reagent 7") || found.content.Contains("Valve #09")) return Fail($"[Test 131] Journal '{found.entryId}' still contains legacy NexaPhyto terminology!");
                 }
 
                 // 3. Setup StorylineManager + QuestManager + MockTimeService for 11-milestone simulation
@@ -1095,11 +777,7 @@ namespace FarmBeware.EditorTests
                 var applyAtmosMethod = typeof(StorylineManager).GetMethod("ApplyAtmosphericEffects", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 applyAtmosMethod?.Invoke(storyMgr, new object[] { 5 });
                 var isOverriddenField = typeof(StorylineManager).GetField("_isAtmosphereOverridden", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                if ((bool)isOverriddenField.GetValue(storyMgr))
-                {
-                    Debug.LogError("[Test 131] Atmospheric crimson sky falsely activated on Day 5 instead of Arc 10 (Days 91-100)!");
-                    return false;
-                }
+                if ((bool)isOverriddenField.GetValue(storyMgr)) return Fail("[Test 131] Atmospheric crimson sky falsely activated on Day 5 instead of Arc 10 (Days 91-100)!");
 
                 // Trigger milestone beats across Days 1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 91, 100
                 int[] dawnMilestoneDays = { 1, 10, 20, 30, 50, 60, 80, 90, 91, 100 };
@@ -1115,11 +793,7 @@ namespace FarmBeware.EditorTests
 
                 // Verify Arc 10 Crimson Sky triggered by Day 91+
                 applyAtmosMethod?.Invoke(storyMgr, new object[] { 91 });
-                if (!(bool)isOverriddenField.GetValue(storyMgr))
-                {
-                    Debug.LogError("[Test 131] Atmospheric crimson sky failed to activate on Day 91 (Arc 10)!");
-                    return false;
-                }
+                if (!(bool)isOverriddenField.GetValue(storyMgr)) return Fail("[Test 131] Atmospheric crimson sky failed to activate on Day 91 (Arc 10)!");
 
                 // Verify Day 40, 70, 100 Boss beats & Boss objectives
                 mockTime.CurrentDay = 40;
@@ -1152,31 +826,18 @@ namespace FarmBeware.EditorTests
                 };
                 for (int i = 0; i < requiredMilestones.Length; i++)
                 {
-                    if (!storyMgr.HasTriggered(requiredMilestones[i]))
-                    {
-                        Debug.LogError($"[Test 131] Milestone beat '{requiredMilestones[i]}' failed to trigger!");
-                        return false;
-                    }
+                    if (!storyMgr.HasTriggered(requiredMilestones[i])) return Fail($"[Test 131] Milestone beat '{requiredMilestones[i]}' failed to trigger!");
                 }
 
                 if (!storyMgr.HasJournalEntry("JOURNAL_01_HOMESTEAD_DEED") ||
                     !storyMgr.HasJournalEntry("JOURNAL_05_HEARTROOT_ENTRY") ||
                     !storyMgr.HasJournalEntry("JOURNAL_06_REGULATOR_SCHEMATIC") ||
-                    !storyMgr.HasJournalEntry("JOURNAL_10_HEARTROOT_DAWN"))
-                {
-                    Debug.LogError("[Test 131] Core milestone journals failed to unlock during progression!");
-                    return false;
-                }
+                    !storyMgr.HasJournalEntry("JOURNAL_10_HEARTROOT_DAWN")) return Fail("[Test 131] Core milestone journals failed to unlock during progression!");
 
                 if (questMgr.GetObjective("OBJ_D100_HEARTROOT_REGULATOR") == null ||
                     questMgr.GetObjective("OBJ_D40_FIRST_GUARDIAN") == null ||
-                    questMgr.GetObjective("OBJ_D70_TARO_COLOSSUS") == null)
-                {
-                    Debug.LogError("[Test 131] Greenhollow milestone boss objectives missing from QuestManager!");
-                    return false;
-                }
+                    questMgr.GetObjective("OBJ_D70_TARO_COLOSSUS") == null) return Fail("[Test 131] Greenhollow milestone boss objectives missing from QuestManager!");
 
-                Debug.Log("✅ Test 131: 100-Day Greenhollow & Heartroot Storyline (10 Arcs, 11 Milestones, Journals, Bosses & Objectives) verified.");
                 return true;
             }
             catch (Exception ex)

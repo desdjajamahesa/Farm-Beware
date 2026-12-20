@@ -46,11 +46,7 @@ namespace FarmBeware.EditorTests
             try
             {
                 var pickup = WorldItemPickup.Spawn(Vector3.zero, item, 2, Vector3.up);
-                if (pickup == null)
-                {
-                    Debug.LogError("WorldItemPickup.Spawn returned null!");
-                    return false;
-                }
+                if (pickup == null) return Fail("WorldItemPickup.Spawn returned null!");
 
                 if (pickup.item != item || pickup.quantity != 2)
                 {
@@ -60,7 +56,6 @@ namespace FarmBeware.EditorTests
                 }
 
                 Object.DestroyImmediate(pickup.gameObject);
-                Debug.Log("✅ Test 8: WorldItemPickup.Spawn fallback for full inventory harvest verified.");
                 return true;
             }
             finally
@@ -95,18 +90,10 @@ namespace FarmBeware.EditorTests
                     inv.slots[i].quantity = 1;
                 }
 
-                if (inv.HasSpaceFor(item, 1))
-                {
-                    Debug.LogError("Inventory should be completely full!");
-                    return false;
-                }
+                if (inv.HasSpaceFor(item, 1)) return Fail("Inventory should be completely full!");
 
                 var pickup = WorldItemPickup.Spawn(Vector3.zero, item, 1, Vector3.up);
-                if (pickup == null)
-                {
-                    Debug.LogError("Failed to spawn pickup!");
-                    return false;
-                }
+                if (pickup == null) return Fail("Failed to spawn pickup!");
 
                 pickup.TargetInventory = inv;
 
@@ -122,14 +109,9 @@ namespace FarmBeware.EditorTests
                 if (collectMethod != null) collectMethod.Invoke(pickup, null);
 
                 // Verify pickup was NOT destroyed
-                if (pickup == null || pickup.gameObject == null)
-                {
-                    Debug.LogError("Pickup was destroyed even though inventory was full! Item would be lost!");
-                    return false;
-                }
+                if (pickup == null || pickup.gameObject == null) return Fail("Pickup was destroyed even though inventory was full! Item would be lost!");
 
                 Object.DestroyImmediate(pickup.gameObject);
-                Debug.Log("✅ Test 13: WorldItemPickup drop protection on full inventory verified (item preserved on ground).");
                 return true;
             }
             finally
@@ -172,90 +154,33 @@ namespace FarmBeware.EditorTests
 
                 // Test Part 1: RemoveItem without explicit preferred index automatically resolves active hotbar slot
                 bool removed1 = inv.RemoveItem(seedItem, 1);
-                if (!removed1)
-                {
-                    Debug.LogError("[Test 25] RemoveItem failed to remove 1 seed!");
-                    return false;
-                }
-                if (inv.slots[0].quantity != 4)
-                {
-                    Debug.LogError($"[Test 25] Expected Hotbar Slot 0 to have 4 seeds, got {inv.slots[0].quantity}!");
-                    return false;
-                }
-                if (inv.slots[4].quantity != 10)
-                {
-                    Debug.LogError($"[Test 25] Main Inventory Slot 4 was erroneously decremented to {inv.slots[4].quantity}, expected 10!");
-                    return false;
-                }
+                if (!removed1) return Fail("[Test 25] RemoveItem failed to remove 1 seed!");
+                if (inv.slots[0].quantity != 4) return Fail($"[Test 25] Expected Hotbar Slot 0 to have 4 seeds, got {inv.slots[0].quantity}!");
+                if (inv.slots[4].quantity != 10) return Fail($"[Test 25] Main Inventory Slot 4 was erroneously decremented to {inv.slots[4].quantity}, expected 10!");
 
                 // Test Part 2: Explicit preferredSlotIndex: 0
                 bool removed2 = inv.RemoveItem(seedItem, 1, preferredSlotIndex: 0);
-                if (!removed2)
-                {
-                    Debug.LogError("[Test 25] RemoveItem with preferredSlotIndex failed!");
-                    return false;
-                }
-                if (inv.slots[0].quantity != 3)
-                {
-                    Debug.LogError($"[Test 25] Expected Hotbar Slot 0 to have 3 seeds, got {inv.slots[0].quantity}!");
-                    return false;
-                }
-                if (inv.slots[4].quantity != 10)
-                {
-                    Debug.LogError($"[Test 25] Main Inventory Slot 4 was erroneously decremented to {inv.slots[4].quantity}, expected 10!");
-                    return false;
-                }
+                if (!removed2) return Fail("[Test 25] RemoveItem with preferredSlotIndex failed!");
+                if (inv.slots[0].quantity != 3) return Fail($"[Test 25] Expected Hotbar Slot 0 to have 3 seeds, got {inv.slots[0].quantity}!");
+                if (inv.slots[4].quantity != 10) return Fail($"[Test 25] Main Inventory Slot 4 was erroneously decremented to {inv.slots[4].quantity}, expected 10!");
 
                 // Test Part 3: Exhaust remaining 3 seeds in Hotbar Slot 0
                 bool removed3 = inv.RemoveItem(seedItem, 3, preferredSlotIndex: 0);
-                if (!removed3)
-                {
-                    Debug.LogError("[Test 25] Failed to exhaust Hotbar Slot 0!");
-                    return false;
-                }
-                if (!inv.slots[0].IsEmpty)
-                {
-                    Debug.LogError("[Test 25] Hotbar Slot 0 should be empty after exhausting quantity!");
-                    return false;
-                }
-                if (inv.slots[4].quantity != 10)
-                {
-                    Debug.LogError($"[Test 25] Main Inventory Slot 4 quantity was altered, expected 10, got {inv.slots[4].quantity}!");
-                    return false;
-                }
+                if (!removed3) return Fail("[Test 25] Failed to exhaust Hotbar Slot 0!");
+                if (!inv.slots[0].IsEmpty) return Fail("[Test 25] Hotbar Slot 0 should be empty after exhausting quantity!");
+                if (inv.slots[4].quantity != 10) return Fail($"[Test 25] Main Inventory Slot 4 quantity was altered, expected 10, got {inv.slots[4].quantity}!");
 
                 // Test Part 4: Next planting action falls back to Main Inventory Slot 4
                 bool removed4 = inv.RemoveItem(seedItem, 2);
-                if (!removed4)
-                {
-                    Debug.LogError("[Test 25] Failed to fall back to Main Inventory Slot 4!");
-                    return false;
-                }
-                if (!inv.slots[0].IsEmpty)
-                {
-                    Debug.LogError("[Test 25] Hotbar Slot 0 should still be empty!");
-                    return false;
-                }
-                if (inv.slots[4].quantity != 8)
-                {
-                    Debug.LogError($"[Test 25] Expected Main Inventory Slot 4 to have 8 seeds, got {inv.slots[4].quantity}!");
-                    return false;
-                }
+                if (!removed4) return Fail("[Test 25] Failed to fall back to Main Inventory Slot 4!");
+                if (!inv.slots[0].IsEmpty) return Fail("[Test 25] Hotbar Slot 0 should still be empty!");
+                if (inv.slots[4].quantity != 8) return Fail($"[Test 25] Expected Main Inventory Slot 4 to have 8 seeds, got {inv.slots[4].quantity}!");
 
                 // Test Part 5: RemoveItemFromSlot direct deduction
                 bool removed5 = inv.RemoveItemFromSlot(4, 3);
-                if (!removed5)
-                {
-                    Debug.LogError("[Test 25] RemoveItemFromSlot failed!");
-                    return false;
-                }
-                if (inv.slots[4].quantity != 5)
-                {
-                    Debug.LogError($"[Test 25] Expected Main Inventory Slot 4 to have 5 seeds after RemoveItemFromSlot, got {inv.slots[4].quantity}!");
-                    return false;
-                }
+                if (!removed5) return Fail("[Test 25] RemoveItemFromSlot failed!");
+                if (inv.slots[4].quantity != 5) return Fail($"[Test 25] Expected Main Inventory Slot 4 to have 5 seeds after RemoveItemFromSlot, got {inv.slots[4].quantity}!");
 
-                Debug.Log("✅ Test 25: Multi-stack seed consumption priority (Hotbar active slot priority before backpack) verified.");
                 return true;
             }
             finally
@@ -299,11 +224,7 @@ namespace FarmBeware.EditorTests
                 // Case A: PlantedWatered (growing) -> CanInteract must be FALSE
                 typeof(FarmlandTile).GetField("currentState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                     ?.SetValue(tile, TileState.PlantedWatered);
-                if (interactable.CanInteract(playerGo))
-                {
-                    Debug.LogError("[Test 52] FarmlandTile.CanInteract returned true while growing (PlantedWatered)! Expected false.");
-                    return false;
-                }
+                if (interactable.CanInteract(playerGo)) return Fail("[Test 52] FarmlandTile.CanInteract returned true while growing (PlantedWatered)! Expected false.");
 
                 // Case B: At Night -> CanInteract must be FALSE
                 typeof(FeaturesTime.DayNightTimeManager)
@@ -311,13 +232,8 @@ namespace FarmBeware.EditorTests
                     ?.SetValue(timeMgr, 20f);
                 typeof(FarmlandTile).GetField("currentState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                     ?.SetValue(tile, TileState.Untilled);
-                if (interactable.CanInteract(playerGo))
-                {
-                    Debug.LogError("[Test 52] FarmlandTile.CanInteract returned true at Night! Expected false.");
-                    return false;
-                }
+                if (interactable.CanInteract(playerGo)) return Fail("[Test 52] FarmlandTile.CanInteract returned true at Night! Expected false.");
 
-                Debug.Log("✅ Test 52: FarmlandTile IInteractable.CanInteract Night & Growing State Gating verified.");
                 return true;
             }
             catch (System.Exception ex)
@@ -343,29 +259,17 @@ namespace FarmBeware.EditorTests
         {
             // 1. Default night must have 0 crop growth per MVP Guideline
             float normalNightDelta = NightOverdriveEvaluator.EvaluateCropNightGrowthDelta(10f, 1f, isOverdriveActive: false);
-            if (normalNightDelta != 0f)
-            {
-                Debug.LogError($"[Test 90] Default night crop growth must be 0 per GDD, got {normalNightDelta}!");
-                return false;
-            }
+            if (normalNightDelta != 0f) return Fail($"[Test 90] Default night crop growth must be 0 per GDD, got {normalNightDelta}!");
 
             // 2. Per MVP Version Guideline V0.1 (BUG 029), crops stay strictly frozen at night even during Overdrive
             float overdriveNightDelta = NightOverdriveEvaluator.EvaluateCropNightGrowthDelta(10f, 1f, isOverdriveActive: true);
-            if (overdriveNightDelta != 0f)
-            {
-                Debug.LogError($"[Test 90] Overdrive night crop growth must be 0 per GDD (BUG 029), got {overdriveNightDelta}!");
-                return false;
-            }
+            if (overdriveNightDelta != 0f) return Fail($"[Test 90] Overdrive night crop growth must be 0 per GDD (BUG 029), got {overdriveNightDelta}!");
 
             // 3. Gold (+25%) and Material drop chance (+30% flat bonus) escalation
             int baseGold = 100;
             int odGold = NightOverdriveEvaluator.CalculateOverdriveGold(baseGold, isOverdriveActive: true);
             float odDrop = NightOverdriveEvaluator.CalculateOverdriveDropChance(0.50f, isOverdriveActive: true);
-            if (odGold != 125 || Mathf.Abs(odDrop - 0.80f) > 0.01f)
-            {
-                Debug.LogError($"[Test 90] Overdrive loot scaling mismatch: gold={odGold} (expected 125), drop={odDrop} (expected 0.80)");
-                return false;
-            }
+            if (odGold != 125 || Mathf.Abs(odDrop - 0.80f) > 0.01f) return Fail($"[Test 90] Overdrive loot scaling mismatch: gold={odGold} (expected 125), drop={odDrop} (expected 0.80)");
 
             // 4. NightBrawlManager activation consumes 2 monster materials
             var go = new GameObject("Test_Overdrive_Player");
@@ -416,7 +320,6 @@ namespace FarmBeware.EditorTests
                 }
 
                 ScriptableObject.DestroyImmediate(matItem);
-                Debug.Log("✅ Test 90: Bio-Catalyst Night Overdrive crop growth, Clean Harvest purification, loot escalation, and Tactical Forge WorkbenchUI verified.");
                 return true;
             }
             finally
@@ -445,11 +348,7 @@ namespace FarmBeware.EditorTests
                 wallet.SetGold(10000);
                 ServiceLocator.Register<IWalletService>(wallet);
 
-                if (mgr.UnlockedPlotCount != 6)
-                {
-                    Debug.LogError("[Test 100] InitialPlotCount must be 6!");
-                    return false;
-                }
+                if (mgr.UnlockedPlotCount != 6) return Fail("[Test 100] InitialPlotCount must be 6!");
 
                 // Create simulated plots 1 to 16
                 for (int i = 1; i <= 16; i++)
@@ -461,50 +360,26 @@ namespace FarmBeware.EditorTests
 
                     if (i <= 6)
                     {
-                        if (t.IsLocked)
-                        {
-                            Debug.LogError($"[Test 100] FarmlandPlot_{i} is locked on Day 1 (should be unlocked)!");
-                            return false;
-                        }
+                        if (t.IsLocked) return Fail($"[Test 100] FarmlandPlot_{i} is locked on Day 1 (should be unlocked)!");
                     }
                     else
                     {
-                        if (!t.IsLocked)
-                        {
-                            Debug.LogError($"[Test 100] FarmlandPlot_{i} is unlocked on Day 1 (must be locked)!");
-                            return false;
-                        }
-                        if (t.CanInteract(playerObj))
-                        {
-                            Debug.LogError($"[Test 100] CanInteract returned true on locked FarmlandPlot_{i}!");
-                            return false;
-                        }
+                        if (!t.IsLocked) return Fail($"[Test 100] FarmlandPlot_{i} is unlocked on Day 1 (must be locked)!");
+                        if (t.CanInteract(playerObj)) return Fail($"[Test 100] CanInteract returned true on locked FarmlandPlot_{i}!");
                     }
                 }
 
                 // Expand Farmland: +2 plots for 8,000 G (V0.4 progressive deed #1)
                 bool expanded = mgr.TryExpand(wallet);
-                if (!expanded || mgr.UnlockedPlotCount != 8 || wallet.CurrentGold != 2000)
-                {
-                    Debug.LogError($"[Test 100] TryExpand failed! expanded={expanded}, count={mgr.UnlockedPlotCount} (exp 8), gold={wallet.CurrentGold} (exp 2000)");
-                    return false;
-                }
+                if (!expanded || mgr.UnlockedPlotCount != 8 || wallet.CurrentGold != 2000) return Fail($"[Test 100] TryExpand failed! expanded={expanded}, count={mgr.UnlockedPlotCount} (exp 8), gold={wallet.CurrentGold} (exp 2000)");
 
                 // Plots 7 and 8 must now be unlocked!
                 var plot7 = tiles[6].GetComponent<FeaturesFarming.FarmlandTile>();
                 var plot8 = tiles[7].GetComponent<FeaturesFarming.FarmlandTile>();
                 var plot9 = tiles[8].GetComponent<FeaturesFarming.FarmlandTile>();
 
-                if (plot7.IsLocked || plot8.IsLocked)
-                {
-                    Debug.LogError("[Test 100] Plots 7 and 8 did not unlock after land deed expansion!");
-                    return false;
-                }
-                if (!plot9.IsLocked)
-                {
-                    Debug.LogError("[Test 100] Plot 9 unlocked prematurely!");
-                    return false;
-                }
+                if (plot7.IsLocked || plot8.IsLocked) return Fail("[Test 100] Plots 7 and 8 did not unlock after land deed expansion!");
+                if (!plot9.IsLocked) return Fail("[Test 100] Plot 9 unlocked prematurely!");
 
                 // Starter gear farming bonus math verification (Tier-1 Hoe +2%/+1%, Tier-1 Watering Can +4%, Straw Hat +5%, Tier-3 tools +6%/+10%, Farmer Suit +10% drops)
                 var gearBase = FeaturesFarming.Core.FarmingGearBonusEvaluator.Evaluate(false, false, 1, 1);
@@ -515,42 +390,22 @@ namespace FarmBeware.EditorTests
                     Mathf.Abs(gearT1.GrowthRateBonus - 0.11f) > 0.001f ||
                     Mathf.Abs(gearT1.CropDropBonus - 0.11f) > 0.001f ||
                     Mathf.Abs(gearT3.GrowthRateBonus - 0.21f) > 0.001f ||
-                    Mathf.Abs(gearT3.CropDropBonus - 0.16f) > 0.001f)
-                {
-                    Debug.LogError($"[Test 100] Starter gear farming bonus mismatch: Base=({gearBase.GrowthRateBonus},{gearBase.CropDropBonus}), T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
-                    return false;
-                }
+                    Mathf.Abs(gearT3.CropDropBonus - 0.16f) > 0.001f) return Fail($"[Test 100] Starter gear farming bonus mismatch: Base=({gearBase.GrowthRateBonus},{gearBase.CropDropBonus}), T1=({gearT1.GrowthRateBonus},{gearT1.CropDropBonus}), T3=({gearT3.GrowthRateBonus},{gearT3.CropDropBonus})");
                 float baseDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearBase.GrowthRateBonus);
                 float reducedDur = FeaturesFarming.Core.FarmingGearBonusEvaluator.CalculateEffectiveGrowthDuration(360f, gearT1.GrowthRateBonus);
-                if (Mathf.Abs(baseDur - (360f / 1.06f)) > 0.1f || reducedDur >= baseDur || Mathf.Abs(reducedDur - (360f / 1.11f)) > 0.1f)
-                {
-                    Debug.LogError($"[Test 100] Effective growth duration mismatch: base={baseDur}, T1={reducedDur}");
-                    return false;
-                }
+                if (Mathf.Abs(baseDur - (360f / 1.06f)) > 0.1f || reducedDur >= baseDur || Mathf.Abs(reducedDur - (360f / 1.11f)) > 0.1f) return Fail($"[Test 100] Effective growth duration mismatch: base={baseDur}, T1={reducedDur}");
 
                 // Hoe upgrade Lv.1 -> Lv.3 progression via HomesteadLogisticsEvaluator & FarmlandExpansionManager
-                if (mgr.HoeLevel != 1 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(1) != 10000 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(2) != 25000)
-                {
-                    Debug.LogError($"[Test 100] Hoe initial level or upgrade cost mismatch: lv={mgr.HoeLevel}");
-                    return false;
-                }
+                if (mgr.HoeLevel != 1 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(1) != 10000 || HomesteadLogisticsEvaluator.GetHoeUpgradeCost(2) != 25000) return Fail($"[Test 100] Hoe initial level or upgrade cost mismatch: lv={mgr.HoeLevel}");
                 wallet.AddGold(35000);
-                if (!mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 2 || !mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 3 || mgr.TryUpgradeHoe(wallet))
-                {
-                    Debug.LogError($"[Test 100] Hoe upgrade progression failed: lv={mgr.HoeLevel}");
-                    return false;
-                }
+                if (!mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 2 || !mgr.TryUpgradeHoe(wallet) || mgr.HoeLevel != 3 || mgr.TryUpgradeHoe(wallet)) return Fail($"[Test 100] Hoe upgrade progression failed: lv={mgr.HoeLevel}");
 
                 // 6-stage crop growth visual evaluator & CropVisualController Corn hide check
                 float[] sampleProgress = { 0.05f, 0.25f, 0.45f, 0.65f, 0.85f, 1.0f };
                 for (int s = 0; s < sampleProgress.Length; s++)
                 {
                     var stage = FeaturesFarming.Core.CropGrowthStageEvaluator.EvaluateStage(sampleProgress[s], s == 5);
-                    if ((int)stage != s)
-                    {
-                        Debug.LogError($"[Test 100] 6-stage evaluator mismatch at progress {sampleProgress[s]}: got {(int)stage}, expected {s}");
-                        return false;
-                    }
+                    if ((int)stage != s) return Fail($"[Test 100] 6-stage evaluator mismatch at progress {sampleProgress[s]}: got {(int)stage}, expected {s}");
                 }
                 var visualTile = tiles[0].GetComponent<FeaturesFarming.CropVisualController>()
                     ?? tiles[0].AddComponent<FeaturesFarming.CropVisualController>();
@@ -562,17 +417,9 @@ namespace FarmBeware.EditorTests
                 var growingGo = new GameObject("Growing_Mock");
                 visualTile.SetCropVisualObjects(sproutGo, growingGo, null, null, cornMatGo);
                 visualTile.UpdateVisuals(FeaturesFarming.TileState.ReadyToHarvest, cornSeed, 1f);
-                if (visualTile.CurrentVisualStage != 5 || !cornMatGo.activeSelf)
-                {
-                    Debug.LogError("[Test 100] CropVisualController failed to activate Mature Corn at stage 5!");
-                    return false;
-                }
+                if (visualTile.CurrentVisualStage != 5 || !cornMatGo.activeSelf) return Fail("[Test 100] CropVisualController failed to activate Mature Corn at stage 5!");
                 visualTile.UpdateVisuals(FeaturesFarming.TileState.Tilled, null, 0f);
-                if (cornMatGo.activeSelf || visualTile.CurrentVisualStage != -1)
-                {
-                    Debug.LogError("[Test 100] CropVisualController.HideAllCrops failed to deactivate Mature Corn!");
-                    return false;
-                }
+                if (cornMatGo.activeSelf || visualTile.CurrentVisualStage != -1) return Fail("[Test 100] CropVisualController.HideAllCrops failed to deactivate Mature Corn!");
                 Object.DestroyImmediate(cornMatGo);
                 Object.DestroyImmediate(sproutGo);
                 Object.DestroyImmediate(growingGo);
@@ -588,11 +435,7 @@ namespace FarmBeware.EditorTests
                     var armorState = suitTestGo.AddComponent<FeaturesWorkbench.PlayerArmorUpgradeState>();
                     if (outfit != null && FeaturesWardrobe.PlayerOutfit.Instance == outfit)
                     {
-                        if (!outfit.IsFarmerSuitEquipped)
-                        {
-                            Debug.LogError("[Test 100] Expected Farmer Suit bonus active when no Combat Chest Armor is equipped!");
-                            return false;
-                        }
+                        if (!outfit.IsFarmerSuitEquipped) return Fail("[Test 100] Expected Farmer Suit bonus active when no Combat Chest Armor is equipped!");
                         var chestItem = ScriptableObject.CreateInstance<EquipmentItemData>();
                         chestItem.itemId = "item_swift_root_armor";
                         chestItem.slotType = EquipmentSlotType.Chest;
@@ -622,7 +465,6 @@ namespace FarmBeware.EditorTests
                     else ServiceLocator.Unregister<IChestArmorStateProvider>();
                 }
 
-                Debug.Log("✅ Test 100: Farmland Day 1 6-plot gating, Land Expansion (+2 plots for 8,000 G), Hoe Lv.1-3, dynamic Farmer Suit, 6-stage crop visuals, and starter gear farming bonuses verified.");
                 return true;
             }
             catch (System.Exception ex)

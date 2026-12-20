@@ -67,11 +67,7 @@ namespace FarmBeware.EditorTests
                 storyUiField?.SetValue(null, null);
 
                 // 1. Validate BossNarrativeEvaluator 18-encounter coverage
-                if (BossNarrativeEvaluator.GetTotalCampaignBossEncounters() != 18)
-                {
-                    Debug.LogError($"[Test 132] Expected 18 campaign boss encounters, got {BossNarrativeEvaluator.GetTotalCampaignBossEncounters()}.");
-                    return false;
-                }
+                if (BossNarrativeEvaluator.GetTotalCampaignBossEncounters() != 18) return Fail($"[Test 132] Expected 18 campaign boss encounters, got {BossNarrativeEvaluator.GetTotalCampaignBossEncounters()}.");
 
                 (int day, EnemyType boss, BossNarrativeDeliveryKind expectedKind, string expectedSpawnId, bool expectedFinal)[] encounters =
                 {
@@ -104,41 +100,21 @@ namespace FarmBeware.EditorTests
                 {
                     var e = encounters[i];
                     var plan = BossNarrativeEvaluator.ResolveEncounter(e.day, e.boss);
-                    if (plan.DeliveryKind != e.expectedKind || plan.SpawnBeatId != e.expectedSpawnId || plan.IsFinalEndingEncounter != e.expectedFinal)
-                    {
-                        Debug.LogError($"[Test 132] Plan mismatch at Day {e.day} {e.boss}: got {plan.DeliveryKind}/{plan.SpawnBeatId}/final={plan.IsFinalEndingEncounter}");
-                        return false;
-                    }
+                    if (plan.DeliveryKind != e.expectedKind || plan.SpawnBeatId != e.expectedSpawnId || plan.IsFinalEndingEncounter != e.expectedFinal) return Fail($"[Test 132] Plan mismatch at Day {e.day} {e.boss}: got {plan.DeliveryKind}/{plan.SpawnBeatId}/final={plan.IsFinalEndingEncounter}");
                     var beat = defaultBeats.Find(b => string.Equals(b.beatId, e.expectedSpawnId, StringComparison.OrdinalIgnoreCase));
-                    if (beat == null)
-                    {
-                        Debug.LogError($"[Test 132] Missing StoryDatabase beat '{e.expectedSpawnId}' for Day {e.day} {e.boss}!");
-                        return false;
-                    }
+                    if (beat == null) return Fail($"[Test 132] Missing StoryDatabase beat '{e.expectedSpawnId}' for Day {e.day} {e.boss}!");
                     if (e.expectedKind == BossNarrativeDeliveryKind.ClimaxTitleCard)
                     {
-                        if (beat.deliveryType != StoryDeliveryType.BossIntro)
-                        {
-                            Debug.LogError($"[Test 132] Climax beat '{beat.beatId}' must use StoryDeliveryType.BossIntro.");
-                            return false;
-                        }
+                        if (beat.deliveryType != StoryDeliveryType.BossIntro) return Fail($"[Test 132] Climax beat '{beat.beatId}' must use StoryDeliveryType.BossIntro.");
                         climaxCount++;
                     }
                     else
                     {
-                        if (beat.deliveryType != StoryDeliveryType.CombatBark || !beat.IsNonBlockingDelivery)
-                        {
-                            Debug.LogError($"[Test 132] CombatBark beat '{beat.beatId}' must use non-blocking CombatBark delivery.");
-                            return false;
-                        }
+                        if (beat.deliveryType != StoryDeliveryType.CombatBark || !beat.IsNonBlockingDelivery) return Fail($"[Test 132] CombatBark beat '{beat.beatId}' must use non-blocking CombatBark delivery.");
                         barkCount++;
                     }
                 }
-                if (climaxCount != 3 || barkCount != 15)
-                {
-                    Debug.LogError($"[Test 132] Expected 3 Climax + 15 CombatBark encounters, got {climaxCount} + {barkCount}.");
-                    return false;
-                }
+                if (climaxCount != 3 || barkCount != 15) return Fail($"[Test 132] Expected 3 Climax + 15 CombatBark encounters, got {climaxCount} + {barkCount}.");
 
                 // 2. Setup live StorylineManager + QuestManager + MockTimeService to test threat gating bypass, focus position & Day 100 ending guard
                 var mockTime = new MockTimeService { CurrentDay = 40, CurrentPhase = DayPhase.Night };
@@ -166,11 +142,7 @@ namespace FarmBeware.EditorTests
 
                 // Regular modal beat MUST defer when ActiveCombatThreatCount == 5
                 storyMgr.TriggerBeat("D1_FIRST_TILL");
-                if (!storyMgr.Engine.HasPendingModalBeats)
-                {
-                    Debug.LogError("[Test 132] Standard DialogueBox beat was not deferred while ActiveCombatThreatCount == 5.");
-                    return false;
-                }
+                if (!storyMgr.Engine.HasPendingModalBeats) return Fail("[Test 132] Standard DialogueBox beat was not deferred while ActiveCombatThreatCount == 5.");
                 while (storyMgr.Engine.HasPendingModalBeats) storyMgr.Engine.DequeuePendingModalBeat();
 
                 // Boss spawn at Day 40 MUST NOT be blocked by ActiveCombatThreatCount == 5 and must capture enemy position
@@ -186,11 +158,7 @@ namespace FarmBeware.EditorTests
                 var handleAllClearedMethod = typeof(StorylineManager).GetMethod("HandleAllWavesCleared", BindingFlags.NonPublic | BindingFlags.Instance);
 
                 handleSpawnMethod.Invoke(storyMgr, new object[] { cyclops });
-                if (!storyMgr.HasTriggered("D40_CYCLOPS_SPAWN"))
-                {
-                    Debug.LogError("[Test 132] D40_CYCLOPS_SPAWN failed to trigger when ActiveCombatThreatCount > 0.");
-                    return false;
-                }
+                if (!storyMgr.HasTriggered("D40_CYCLOPS_SPAWN")) return Fail("[Test 132] D40_CYCLOPS_SPAWN failed to trigger when ActiveCombatThreatCount > 0.");
 
                 // Day 85 Dual Boss spawns (both CombatBark, neither deferred)
                 mockTime.CurrentDay = 85;
@@ -209,11 +177,7 @@ namespace FarmBeware.EditorTests
 
                 handleSpawnMethod.Invoke(storyMgr, new object[] { d85Cyclops });
                 handleSpawnMethod.Invoke(storyMgr, new object[] { d85Colossus });
-                if (!storyMgr.HasTriggered("D85_DUAL_GUARDIAN_BARK") || !storyMgr.HasTriggered("D85_DUAL_COLOSSUS_BARK"))
-                {
-                    Debug.LogError("[Test 132] Day 85 Dual Boss barks failed to trigger cleanly under combat threats.");
-                    return false;
-                }
+                if (!storyMgr.HasTriggered("D85_DUAL_GUARDIAN_BARK") || !storyMgr.HasTriggered("D85_DUAL_COLOSSUS_BARK")) return Fail("[Test 132] Day 85 Dual Boss barks failed to trigger cleanly under combat threats.");
 
                 // 3. Verify premature ending guard: TheRanger deaths at Day 78 & Day 96 are Vanguard retreats ONLY
                 var rangerGo = new GameObject("Test132_Ranger", typeof(Rigidbody), typeof(CapsuleCollider), typeof(EnemyBase));
@@ -233,18 +197,10 @@ namespace FarmBeware.EditorTests
                 if (facts.GetFact(NarrativeFactKey.TheRangerSlayed) != 0 ||
                     facts.GetFact(NarrativeFactKey.RangerVanguardKills) != 2 ||
                     storyMgr.HasCompletedDay100Ending ||
-                    storyMgr.IsStoryComplete)
-                {
-                    Debug.LogError($"[Test 132] Premature Day 78/96 Ranger ending leak! Slayed={facts.GetFact(NarrativeFactKey.TheRangerSlayed)}, Vanguard={facts.GetFact(NarrativeFactKey.RangerVanguardKills)}, Ending={storyMgr.HasCompletedDay100Ending}");
-                    return false;
-                }
+                    storyMgr.IsStoryComplete) return Fail($"[Test 132] Premature Day 78/96 Ranger ending leak! Slayed={facts.GetFact(NarrativeFactKey.TheRangerSlayed)}, Vanguard={facts.GetFact(NarrativeFactKey.RangerVanguardKills)}, Ending={storyMgr.HasCompletedDay100Ending}");
 
                 var d100Obj = questMgr.GetObjective("OBJ_D100_HEARTROOT_REGULATOR");
-                if (d100Obj != null && d100Obj.isCompleted)
-                {
-                    Debug.LogError("[Test 132] OBJ_D100_HEARTROOT_REGULATOR completed prematurely on pre-Day 100 Ranger kill!");
-                    return false;
-                }
+                if (d100Obj != null && d100Obj.isCompleted) return Fail("[Test 132] OBJ_D100_HEARTROOT_REGULATOR completed prematurely on pre-Day 100 Ranger kill!");
 
                 // 4. Day 100 TheRanger defeat unlocks ending, completes OBJ_D100, and HandleAllWavesCleared(100) triggers EPILOGUE_STATS
                 mockTime.CurrentDay = 100;
@@ -254,18 +210,10 @@ namespace FarmBeware.EditorTests
                 if (facts.GetFact(NarrativeFactKey.TheRangerSlayed) != 1 ||
                     !storyMgr.HasCompletedDay100Ending ||
                     !storyMgr.IsStoryComplete ||
-                    d100Obj == null || !d100Obj.isCompleted)
-                {
-                    Debug.LogError("[Test 132] Day 100 TheRanger defeat did not complete Day 100 ending state cleanly.");
-                    return false;
-                }
+                    d100Obj == null || !d100Obj.isCompleted) return Fail("[Test 132] Day 100 TheRanger defeat did not complete Day 100 ending state cleanly.");
 
                 handleAllClearedMethod.Invoke(storyMgr, new object[] { 100 });
-                if (!storyMgr.HasTriggered("EPILOGUE_STATS"))
-                {
-                    Debug.LogError("[Test 132] HandleAllWavesCleared(100) did not trigger EPILOGUE_STATS after Day 100 Ranger defeat.");
-                    return false;
-                }
+                if (!storyMgr.HasTriggered("EPILOGUE_STATS")) return Fail("[Test 132] HandleAllWavesCleared(100) did not trigger EPILOGUE_STATS after Day 100 Ranger defeat.");
 
                 // 5. Endless Day 101+ WaveProgression & EnemyDayScaling clamping safety
                 int w101 = WaveProgressionEngine.GetTotalWavesForDay(101);
@@ -280,13 +228,8 @@ namespace FarmBeware.EditorTests
                     scale101.HealthMultiplier < scale100.HealthMultiplier ||
                     scale150.HealthMultiplier > 5.501f ||
                     Mathf.Abs(scale300.HealthMultiplier - 5.50f) > 0.001f ||
-                    Mathf.Abs(scale300.ArmorMultiplier - 2.00f) > 0.001f)
-                {
-                    Debug.LogError("[Test 132] Day 101/150 Endless wave or scaling clamp validation failed!");
-                    return false;
-                }
+                    Mathf.Abs(scale300.ArmorMultiplier - 2.00f) > 0.001f) return Fail("[Test 132] Day 101/150 Endless wave or scaling clamp validation failed!");
 
-                Debug.Log("✅ Test 132: 18 Boss Encounters (3 Climax + 15 CombatBark), No Threat Gate, Day 100 Ending Guard & Endless Day 101+ verified.");
                 return true;
             }
             catch (Exception ex)
@@ -364,11 +307,7 @@ namespace FarmBeware.EditorTests
 
                 if (Mathf.Abs(openCtrl.SkipHoldThreshold - 0.75f) > 0.001f ||
                     Mathf.Abs(nightCtrl.SkipHoldThreshold - 0.75f) > 0.001f ||
-                    Mathf.Abs(mileCtrl.SkipHoldThreshold - 0.75f) > 0.001f)
-                {
-                    Debug.LogError($"[Test 133] skipHoldThreshold failed to normalize to 0.75f! Open={openCtrl.SkipHoldThreshold}, Night={nightCtrl.SkipHoldThreshold}, Mile={mileCtrl.SkipHoldThreshold}");
-                    return false;
-                }
+                    Mathf.Abs(mileCtrl.SkipHoldThreshold - 0.75f) > 0.001f) return Fail($"[Test 133] skipHoldThreshold failed to normalize to 0.75f! Open={openCtrl.SkipHoldThreshold}, Night={nightCtrl.SkipHoldThreshold}, Mile={mileCtrl.SkipHoldThreshold}");
 
                 // 2. Verify AcquireCutsceneRuntimeLocks & ReleaseCutsceneRuntimeLocks / OnDisable teardown (0 state leak)
                 var timeGo = new GameObject("Test133_TimeMgr", typeof(DayNightTimeManager));
@@ -383,22 +322,14 @@ namespace FarmBeware.EditorTests
                 acquireMethod.Invoke(mileCtrl, new object[] { "Test133Cutscene", null });
                 if (!UIModalHelper.HasPauseLock("Test133Cutscene") ||
                     !UIModalHelper.HasPauseMenuBlock("Test133Cutscene") ||
-                    !timeMgr.IsPaused)
-                {
-                    Debug.LogError("[Test 133] AcquireCutsceneRuntimeLocks failed to engage pause lock, menu block, or time pause!");
-                    return false;
-                }
+                    !timeMgr.IsPaused) return Fail("[Test 133] AcquireCutsceneRuntimeLocks failed to engage pause lock, menu block, or time pause!");
 
                 // Simulate mid-cutscene OnDisable via Skip / release
                 releaseMethod.Invoke(mileCtrl, new object[] { "Test133Cutscene", null });
                 mileGo.SetActive(false);
                 if (UIModalHelper.HasPauseLock("Test133Cutscene") ||
                     UIModalHelper.HasPauseMenuBlock("Test133Cutscene") ||
-                    timeMgr.IsPaused)
-                {
-                    Debug.LogError("[Test 133] State leak detected after ReleaseCutsceneRuntimeLocks / OnDisable!");
-                    return false;
-                }
+                    timeMgr.IsPaused) return Fail("[Test 133] State leak detected after ReleaseCutsceneRuntimeLocks / OnDisable!");
 
                 // 3. Verify PlayerStats Hunger/Thirst freeze and EnemyBase Update freeze when IsCutscenePlaying == true
                 var mockCutscene = new MockCutsceneService { IsCutscenePlaying = true };
@@ -415,11 +346,7 @@ namespace FarmBeware.EditorTests
 
                 var drainMethod = typeof(PlayerStats).GetMethod("DrainHungerAndThirst", BindingFlags.NonPublic | BindingFlags.Instance);
                 drainMethod.Invoke(pStats, new object[] { 15f });
-                if (Mathf.Abs(pStats.currentHunger - 80f) > 0.01f || Mathf.Abs(pStats.currentThirst - 75f) > 0.01f)
-                {
-                    Debug.LogError($"[Test 133] PlayerStats drained during active cutscene! Hunger={pStats.currentHunger}, Thirst={pStats.currentThirst}");
-                    return false;
-                }
+                if (Mathf.Abs(pStats.currentHunger - 80f) > 0.01f || Mathf.Abs(pStats.currentThirst - 75f) > 0.01f) return Fail($"[Test 133] PlayerStats drained during active cutscene! Hunger={pStats.currentHunger}, Thirst={pStats.currentThirst}");
 
                 var enemyGo = new GameObject("Test133_Enemy", typeof(Rigidbody), typeof(CapsuleCollider), typeof(EnemyBase));
                 cleanup.Add(enemyGo);
@@ -435,11 +362,7 @@ namespace FarmBeware.EditorTests
                 {
                     cleanup.Add(journals[i]);
                     if (ContainsForbiddenLegacyLore(journals[i].title, out string tTerm) ||
-                        ContainsForbiddenLegacyLore(journals[i].content, out tTerm))
-                    {
-                        Debug.LogError($"[Test 133] Journal '{journals[i].entryId}' contains forbidden legacy term '{tTerm}'!");
-                        return false;
-                    }
+                        ContainsForbiddenLegacyLore(journals[i].content, out tTerm)) return Fail($"[Test 133] Journal '{journals[i].entryId}' contains forbidden legacy term '{tTerm}'!");
                 }
 
                 var beats = StoryDatabase.CreateDefaultStoryBeats(journals);
@@ -448,20 +371,12 @@ namespace FarmBeware.EditorTests
                     cleanup.Add(beats[i]);
                     if (ContainsForbiddenLegacyLore(beats[i].title, out string bTerm) ||
                         ContainsForbiddenLegacyLore(beats[i].narrativeText, out bTerm) ||
-                        ContainsForbiddenLegacyLore(beats[i].hudBannerText, out bTerm))
-                    {
-                        Debug.LogError($"[Test 133] StoryBeat '{beats[i].beatId}' contains forbidden legacy term '{bTerm}'!");
-                        return false;
-                    }
+                        ContainsForbiddenLegacyLore(beats[i].hudBannerText, out bTerm)) return Fail($"[Test 133] StoryBeat '{beats[i].beatId}' contains forbidden legacy term '{bTerm}'!");
                     if (beats[i].dialogueLines != null)
                     {
                         for (int l = 0; l < beats[i].dialogueLines.Length; l++)
                         {
-                            if (ContainsForbiddenLegacyLore(beats[i].dialogueLines[l].text, out string lTerm))
-                            {
-                                Debug.LogError($"[Test 133] StoryBeat '{beats[i].beatId}' line {l} contains forbidden legacy term '{lTerm}'!");
-                                return false;
-                            }
+                            if (ContainsForbiddenLegacyLore(beats[i].dialogueLines[l].text, out string lTerm)) return Fail($"[Test 133] StoryBeat '{beats[i].beatId}' line {l} contains forbidden legacy term '{lTerm}'!");
                         }
                     }
                 }
@@ -470,14 +385,9 @@ namespace FarmBeware.EditorTests
                 {
                     int arc = day <= 0 ? 1 : StorylineEngine.GetArcChapterForDay(day);
                     string greeting = MerchantDialogueCatalog.ResolveGreeting(day, arc, isBossDay: day == 40 || day == 70 || day == 78 || day == 85 || day == 100, isPostEnding: day >= 101);
-                    if (ContainsForbiddenLegacyLore(greeting, out string mTerm))
-                    {
-                        Debug.LogError($"[Test 133] Merchant greeting day {day} contains forbidden term '{mTerm}'!");
-                        return false;
-                    }
+                    if (ContainsForbiddenLegacyLore(greeting, out string mTerm)) return Fail($"[Test 133] Merchant greeting day {day} contains forbidden term '{mTerm}'!");
                 }
 
-                Debug.Log("✅ Test 133: CutsceneDirector 0.75s normalization, pause/freeze/teardown & 100% canonical lore verified.");
                 return true;
             }
             catch (Exception ex)
@@ -527,11 +437,7 @@ namespace FarmBeware.EditorTests
                 int dayChangedFired = 0;
                 timeMgr.OnDayChanged += _ => dayChangedFired++;
                 timeMgr.SetDayAndTime(50, 6f, notifyEvents: false);
-                if (dayChangedFired != 0 || timeMgr.CurrentDay != 50)
-                {
-                    Debug.LogError($"[Test 134] SetDayAndTime(notifyEvents:false) leaked {dayChangedFired} events or bad day {timeMgr.CurrentDay}!");
-                    return false;
-                }
+                if (dayChangedFired != 0 || timeMgr.CurrentDay != 50) return Fail($"[Test 134] SetDayAndTime(notifyEvents:false) leaked {dayChangedFired} events or bad day {timeMgr.CurrentDay}!");
 
                 // 2. Verify StorylineEngine.NormalizeJournalId mapping
                 if (StorylineEngine.NormalizeJournalId("LOG_NEXAPHYTO_01") != "JOURNAL_01_HOMESTEAD_DEED" ||
@@ -540,11 +446,7 @@ namespace FarmBeware.EditorTests
                     StorylineEngine.NormalizeJournalId("LOG_NEXAPHYTO_03") != "JOURNAL_03_THREE_SEEDS" ||
                     StorylineEngine.NormalizeJournalId("LOG_NEXAPHYTO_04") != "JOURNAL_04_CYCLOPS_RECORD" ||
                     StorylineEngine.NormalizeJournalId("LOG_NEXAPHYTO_05") != "JOURNAL_05_HEARTROOT_ENTRY" ||
-                    StorylineEngine.NormalizeJournalId("JOURNAL_05_FAILSAFE") != "JOURNAL_05_HEARTROOT_ENTRY")
-                {
-                    Debug.LogError("[Test 134] Legacy journal ID normalization mapping failed!");
-                    return false;
-                }
+                    StorylineEngine.NormalizeJournalId("JOURNAL_05_FAILSAFE") != "JOURNAL_05_HEARTROOT_ENTRY") return Fail("[Test 134] Legacy journal ID normalization mapping failed!");
 
                 // 3. Setup StorylineManager with known baseline ambient light
                 Color baselineLight = new Color(0.50f, 0.50f, 0.50f);
@@ -573,11 +475,7 @@ namespace FarmBeware.EditorTests
                     !storyMgr.HasJournalEntry("JOURNAL_01_HOMESTEAD_DEED") ||
                     !storyMgr.HasJournalEntry("JOURNAL_05_HEARTROOT_ENTRY") ||
                     storyMgr.UnreadJournalCount != 2 ||
-                    Vector4.Distance(RenderSettings.ambientLight, baselineLight) < 0.05f)
-                {
-                    Debug.LogError($"[Test 134] Day 95 save sync failed! Threats={storyMgr.FactBoard.GetFact(NarrativeFactKey.ActiveCombatThreatCount)}, Unread={storyMgr.UnreadJournalCount}");
-                    return false;
-                }
+                    Vector4.Distance(RenderSettings.ambientLight, baselineLight) < 0.05f) return Fail($"[Test 134] Day 95 save sync failed! Threats={storyMgr.FactBoard.GetFact(NarrativeFactKey.ActiveCombatThreatCount)}, Unread={storyMgr.UnreadJournalCount}");
 
                 // Restore Day 101 post-ending state with readJournalIds round-trip -> Crimson Sky OFF (baseline restored)
                 storyMgr.RestoreState(
@@ -595,11 +493,7 @@ namespace FarmBeware.EditorTests
 
                 if (!storyMgr.HasCompletedDay100Ending ||
                     storyMgr.UnreadJournalCount != 1 ||
-                    Vector4.Distance(RenderSettings.ambientLight, baselineLight) > 0.02f)
-                {
-                    Debug.LogError($"[Test 134] Day 101 post-ending sync failed! Ending={storyMgr.HasCompletedDay100Ending}, Unread={storyMgr.UnreadJournalCount}, Ambient={RenderSettings.ambientLight}");
-                    return false;
-                }
+                    Vector4.Distance(RenderSettings.ambientLight, baselineLight) > 0.02f) return Fail($"[Test 134] Day 101 post-ending sync failed! Ending={storyMgr.HasCompletedDay100Ending}, Unread={storyMgr.UnreadJournalCount}, Ambient={RenderSettings.ambientLight}");
 
                 // 4. Verify GameSaveData serialization fields accept readJournalIds + hasCompletedDay100Ending + V0.4 null defaults
                 var saveData = new GameSaveData
@@ -609,13 +503,8 @@ namespace FarmBeware.EditorTests
                 };
                 string json = JsonUtility.ToJson(saveData);
                 var reloaded = JsonUtility.FromJson<GameSaveData>(json);
-                if (!reloaded.hasCompletedDay100Ending || reloaded.readJournalIds == null || reloaded.readJournalIds.Count != 1)
-                {
-                    Debug.LogError("[Test 134] GameSaveData V0.5 JSON round-trip failed!");
-                    return false;
-                }
+                if (!reloaded.hasCompletedDay100Ending || reloaded.readJournalIds == null || reloaded.readJournalIds.Count != 1) return Fail("[Test 134] GameSaveData V0.5 JSON round-trip failed!");
 
-                Debug.Log("✅ Test 134: Save hydration order, Crimson Sky Day 95 vs Day 101+, legacy journal migration & round-trip verified.");
                 return true;
             }
             catch (Exception ex)
@@ -679,11 +568,7 @@ namespace FarmBeware.EditorTests
                 // 1. Verify StoryDreamPanel sorting order (800) sits above FadePanel (0) & DayTransitionUI (750)
                 var dreamTr = canvasGo.transform.Find("StoryDreamPanel");
                 var dreamCanvas = dreamTr != null ? dreamTr.GetComponent<Canvas>() : null;
-                if (dreamCanvas == null || !dreamCanvas.overrideSorting || dreamCanvas.sortingOrder < 800)
-                {
-                    Debug.LogError($"[Test 135] StoryDreamPanel sortingOrder invalid! HasCanvas={dreamCanvas != null}, Override={dreamCanvas?.overrideSorting}, Order={dreamCanvas?.sortingOrder}");
-                    return false;
-                }
+                if (dreamCanvas == null || !dreamCanvas.overrideSorting || dreamCanvas.sortingOrder < 800) return Fail($"[Test 135] StoryDreamPanel sortingOrder invalid! HasCanvas={dreamCanvas != null}, Override={dreamCanvas?.overrideSorting}, Order={dreamCanvas?.sortingOrder}");
 
                 // 2. Multi-line dialogue stepping + Portrait null hiding + pausesGameplay lock + IsBlockingDialogueActive + LastFrameUIPanelClosed
                 var multiBeat = StoryBeatData.CreateRuntimeInstance(
@@ -702,52 +587,28 @@ namespace FarmBeware.EditorTests
 
                 var portraitContainerField = typeof(StorylineUI).GetField("dialoguePortraitContainer", BindingFlags.NonPublic | BindingFlags.Instance);
                 var portraitContainer = portraitContainerField?.GetValue(ui) as GameObject;
-                if (portraitContainer == null || portraitContainer.activeSelf)
-                {
-                    Debug.LogError("[Test 135] DialoguePortraitContainer should exist and be inactive when portrait is null!");
-                    return false;
-                }
+                if (portraitContainer == null || portraitContainer.activeSelf) return Fail("[Test 135] DialoguePortraitContainer should exist and be inactive when portrait is null!");
 
-                if (!storyMgr.IsBlockingDialogueActive || !UIModalHelper.HasPauseLock("StoryDialogue"))
-                {
-                    Debug.LogError($"[Test 135] Blocking dialogue / StoryDialogue pause lock not active! Blocking={storyMgr.IsBlockingDialogueActive}, Lock={UIModalHelper.HasPauseLock("StoryDialogue")}");
-                    return false;
-                }
+                if (!storyMgr.IsBlockingDialogueActive || !UIModalHelper.HasPauseLock("StoryDialogue")) return Fail($"[Test 135] Blocking dialogue / StoryDialogue pause lock not active! Blocking={storyMgr.IsBlockingDialogueActive}, Lock={UIModalHelper.HasPauseLock("StoryDialogue")}");
 
                 // Step past typewriter -> line 2 -> dismiss
                 ui.SimulateFrame(10f);
                 ui.HandleContinueClicked(); // advances to line 2
-                if (completed)
-                {
-                    Debug.LogError("[Test 135] Multi-line dialogue dismissed prematurely on line 1!");
-                    return false;
-                }
+                if (completed) return Fail("[Test 135] Multi-line dialogue dismissed prematurely on line 1!");
 
                 ui.SimulateFrame(10f);
                 ui.HandleContinueClicked(); // dismisses on final line
-                if (!completed || storyMgr.IsBlockingDialogueActive || UIModalHelper.HasPauseLock("StoryDialogue") || UIModalHelper.LastFrameUIPanelClosed != Time.frameCount)
-                {
-                    Debug.LogError("[Test 135] Multi-line dismissal failed to clear lock, blocking state, or LastFrameUIPanelClosed!");
-                    return false;
-                }
+                if (!completed || storyMgr.IsBlockingDialogueActive || UIModalHelper.HasPauseLock("StoryDialogue") || UIModalHelper.LastFrameUIPanelClosed != Time.frameCount) return Fail("[Test 135] Multi-line dismissal failed to clear lock, blocking state, or LastFrameUIPanelClosed!");
 
                 // Verify DismissOverlay also stamps LastFrameUIPanelClosed
                 ui.ShowOverlay("Epilogue", "Greenhollow restored.");
                 ui.DismissOverlay();
-                if (UIModalHelper.LastFrameUIPanelClosed != Time.frameCount)
-                {
-                    Debug.LogError("[Test 135] DismissOverlay did not stamp UIModalHelper.LastFrameUIPanelClosed!");
-                    return false;
-                }
+                if (UIModalHelper.LastFrameUIPanelClosed != Time.frameCount) return Fail("[Test 135] DismissOverlay did not stamp UIModalHelper.LastFrameUIPanelClosed!");
 
                 // 3. Journal Unread Badge / Read decrement & MainMenuController OnJournalClicked contract
                 storyMgr.Engine.UnlockJournal("JOURNAL_01_HOMESTEAD_DEED");
                 storyMgr.Engine.UnlockJournal("JOURNAL_02_SOIL_SAMPLES");
-                if (storyMgr.UnreadJournalCount != 2)
-                {
-                    Debug.LogError($"[Test 135] Expected UnreadJournalCount=2, got {storyMgr.UnreadJournalCount}.");
-                    return false;
-                }
+                if (storyMgr.UnreadJournalCount != 2) return Fail($"[Test 135] Expected UnreadJournalCount=2, got {storyMgr.UnreadJournalCount}.");
 
                 var jGo = new GameObject("Test135_JournalUI", typeof(JournalUI));
                 jGo.transform.SetParent(canvasGo.transform, false);
@@ -756,44 +617,23 @@ namespace FarmBeware.EditorTests
                 jUi.SetEntries(StoryDatabase.CreateDefaultJournalEntries(), storyMgr.UnlockedJournalIds);
                 jUi.OpenJournal();
 
-                if (storyMgr.UnreadJournalCount != 1)
-                {
-                    Debug.LogError($"[Test 135] Opening JournalUI on first entry should mark it read (Unread expected 1, got {storyMgr.UnreadJournalCount}).");
-                    return false;
-                }
+                if (storyMgr.UnreadJournalCount != 1) return Fail($"[Test 135] Opening JournalUI on first entry should mark it read (Unread expected 1, got {storyMgr.UnreadJournalCount}).");
                 jUi.NextPage();
-                if (storyMgr.UnreadJournalCount != 0)
-                {
-                    Debug.LogError($"[Test 135] Advancing JournalUI page should mark second entry read (Unread expected 0, got {storyMgr.UnreadJournalCount}).");
-                    return false;
-                }
+                if (storyMgr.UnreadJournalCount != 0) return Fail($"[Test 135] Advancing JournalUI page should mark second entry read (Unread expected 0, got {storyMgr.UnreadJournalCount}).");
                 jUi.CloseJournal();
 
-                if (typeof(MainMenuController).GetMethod("OnJournalClicked", BindingFlags.Public | BindingFlags.Instance) == null)
-                {
-                    Debug.LogError("[Test 135] MainMenuController.OnJournalClicked missing!");
-                    return false;
-                }
+                if (typeof(MainMenuController).GetMethod("OnJournalClicked", BindingFlags.Public | BindingFlags.Instance) == null) return Fail("[Test 135] MainMenuController.OnJournalClicked missing!");
 
                 // 4. IMerchantDialogueProvider contextual greetings across Arc 1, Arc 4 (D40), Arc 10 (D95) & Endless (D101+)
                 var merchantDlg = ServiceLocator.Resolve<IMerchantDialogueProvider>();
-                if (merchantDlg == null)
-                {
-                    Debug.LogError("[Test 135] IMerchantDialogueProvider not registered in ServiceLocator!");
-                    return false;
-                }
+                if (merchantDlg == null) return Fail("[Test 135] IMerchantDialogueProvider not registered in ServiceLocator!");
                 string g1 = merchantDlg.GetMerchantGreeting(1, 1, false, false);
                 string g40 = merchantDlg.GetMerchantGreeting(40, 4, true, false);
                 string g95 = merchantDlg.GetMerchantGreeting(95, 10, true, false);
                 string g101 = merchantDlg.GetMerchantGreeting(101, 10, false, true);
                 if (string.IsNullOrEmpty(g1) || string.IsNullOrEmpty(g40) || string.IsNullOrEmpty(g95) || string.IsNullOrEmpty(g101) ||
-                    g1 == g40 || g40 == g95 || g95 == g101)
-                {
-                    Debug.LogError("[Test 135] IMerchantDialogueProvider failed to return distinct arc/boss/endless greetings!");
-                    return false;
-                }
+                    g1 == g40 || g40 == g95 || g95 == g101) return Fail("[Test 135] IMerchantDialogueProvider failed to return distinct arc/boss/endless greetings!");
 
-                Debug.Log("✅ Test 135: Multi-line dialogue, portrait fallback, StoryDreamPanel sorting (800), Journal unread & Merchant arc dialogue verified.");
                 return true;
             }
             catch (Exception ex)
@@ -850,31 +690,19 @@ namespace FarmBeware.EditorTests
                 storyMgr.AssignDailyStoryObjectives(3);
                 if (questMgr.GetObjective("OBJ_D2_ARMORED_TARO") != null ||
                     questMgr.GetObjective("OBJ_D3_WORKBENCH") != null ||
-                    questMgr.GetObjective("OBJ_D4_BATTLE_PREP") != null)
-                {
-                    Debug.LogError("[Test 136] Legacy 5-day objective IDs still assigned on Days 2-3!");
-                    return false;
-                }
+                    questMgr.GetObjective("OBJ_D4_BATTLE_PREP") != null) return Fail("[Test 136] Legacy 5-day objective IDs still assigned on Days 2-3!");
 
                 storyMgr.AssignDailyStoryObjectives(4);
                 storyMgr.AssignDailyStoryObjectives(11);
                 storyMgr.AssignDailyStoryObjectives(35);
                 if (questMgr.GetObjective("OBJ_D4_WORKBENCH_UPGRADE") == null ||
                     questMgr.GetObjective("OBJ_D11_WASH_TARO") == null ||
-                    questMgr.GetObjective("OBJ_D35_SIEGE_COOKING") == null)
-                {
-                    Debug.LogError("[Test 136] 100-day objectives missing for D4-5 / D11-12 / D35-39!");
-                    return false;
-                }
+                    questMgr.GetObjective("OBJ_D35_SIEGE_COOKING") == null) return Fail("[Test 136] 100-day objectives missing for D4-5 / D11-12 / D35-39!");
 
                 // 2. Verify SetChapter(5) does not overwrite CurrentDay
                 storyMgr.SyncDayProgress(42);
                 storyMgr.SetChapter(5);
-                if (storyMgr.FactBoard.GetFact(NarrativeFactKey.CurrentDay) != 42)
-                {
-                    Debug.LogError($"[Test 136] SetChapter(5) overwrote CurrentDay! Expected 42, got {storyMgr.FactBoard.GetFact(NarrativeFactKey.CurrentDay)}");
-                    return false;
-                }
+                if (storyMgr.FactBoard.GetFact(NarrativeFactKey.CurrentDay) != 42) return Fail($"[Test 136] SetChapter(5) overwrote CurrentDay! Expected 42, got {storyMgr.FactBoard.GetFact(NarrativeFactKey.CurrentDay)}");
 
                 // 3. Verify cooldowns & Resources/Storyline asset parity against StoryDatabase
                 var dbJournals = StoryDatabase.CreateDefaultJournalEntries();
@@ -884,36 +712,20 @@ namespace FarmBeware.EditorTests
 
                 var merchantBeat = dbBeats.Find(b => b.beatId == "MERCHANT_WELCOME");
                 var trophyBeat = dbBeats.Find(b => b.beatId == "TROPHY_INSPECTED");
-                if (merchantBeat == null || merchantBeat.cooldownDays <= 0 || trophyBeat == null || trophyBeat.cooldownDays <= 0)
-                {
-                    Debug.LogError("[Test 136] MERCHANT_WELCOME or TROPHY_INSPECTED cooldownDays must be > 0!");
-                    return false;
-                }
+                if (merchantBeat == null || merchantBeat.cooldownDays <= 0 || trophyBeat == null || trophyBeat.cooldownDays <= 0) return Fail("[Test 136] MERCHANT_WELCOME or TROPHY_INSPECTED cooldownDays must be > 0!");
 
                 var resJournals = Resources.LoadAll<JournalEntryData>("Storyline/Journals");
-                if (resJournals == null || resJournals.Length != dbJournals.Count)
-                {
-                    Debug.LogError($"[Test 136] Resources/Storyline/Journals parity failed! Expected {dbJournals.Count}, found {resJournals?.Length ?? 0}.");
-                    return false;
-                }
+                if (resJournals == null || resJournals.Length != dbJournals.Count) return Fail($"[Test 136] Resources/Storyline/Journals parity failed! Expected {dbJournals.Count}, found {resJournals?.Length ?? 0}.");
 
                 var sortedResJournals = new List<JournalEntryData>(resJournals);
                 sortedResJournals.Sort((a, b) => a.sortOrder.CompareTo(b.sortOrder));
                 for (int i = 0; i < sortedResJournals.Count; i++)
                 {
-                    if (sortedResJournals[i].sortOrder != i + 1)
-                    {
-                        Debug.LogError($"[Test 136] Journal '{sortedResJournals[i].entryId}' sortOrder expected {i + 1}, got {sortedResJournals[i].sortOrder}.");
-                        return false;
-                    }
+                    if (sortedResJournals[i].sortOrder != i + 1) return Fail($"[Test 136] Journal '{sortedResJournals[i].entryId}' sortOrder expected {i + 1}, got {sortedResJournals[i].sortOrder}.");
                 }
 
                 var resBeats = Resources.LoadAll<StoryBeatData>("Storyline/Beats");
-                if (resBeats == null || resBeats.Length != dbBeats.Count)
-                {
-                    Debug.LogError($"[Test 136] Resources/Storyline/Beats parity failed! Expected {dbBeats.Count}, found {resBeats?.Length ?? 0}.");
-                    return false;
-                }
+                if (resBeats == null || resBeats.Length != dbBeats.Count) return Fail($"[Test 136] Resources/Storyline/Beats parity failed! Expected {dbBeats.Count}, found {resBeats?.Length ?? 0}.");
 
                 var resBeatMap = new Dictionary<string, StoryBeatData>(StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < resBeats.Length; i++)
@@ -927,11 +739,7 @@ namespace FarmBeware.EditorTests
                 for (int i = 0; i < dbBeats.Count; i++)
                 {
                     var expected = dbBeats[i];
-                    if (!resBeatMap.TryGetValue(expected.beatId, out var actual))
-                    {
-                        Debug.LogError($"[Test 136] Resources beat '{expected.beatId}' missing!");
-                        return false;
-                    }
+                    if (!resBeatMap.TryGetValue(expected.beatId, out var actual)) return Fail($"[Test 136] Resources beat '{expected.beatId}' missing!");
                     int expLines = expected.dialogueLines != null ? expected.dialogueLines.Length : 0;
                     int actLines = actual.dialogueLines != null ? actual.dialogueLines.Length : 0;
                     int expChoices = expected.choices != null ? expected.choices.Length : 0;
@@ -944,14 +752,9 @@ namespace FarmBeware.EditorTests
                         actual.cooldownDays != expected.cooldownDays ||
                         expLines != actLines ||
                         expChoices != actChoices ||
-                        expCrit != actCrit)
-                    {
-                        Debug.LogError($"[Test 136] Beat asset '{expected.beatId}' out of parity with StoryDatabase!");
-                        return false;
-                    }
+                        expCrit != actCrit) return Fail($"[Test 136] Beat asset '{expected.beatId}' out of parity with StoryDatabase!");
                 }
 
-                Debug.Log($"✅ Test 136: 100-Day Objectives, SetChapter safety, Cooldowns & Resources Parity ({resJournals.Length} Journals, {resBeats.Length} Beats) verified.");
                 return true;
             }
             catch (Exception ex)

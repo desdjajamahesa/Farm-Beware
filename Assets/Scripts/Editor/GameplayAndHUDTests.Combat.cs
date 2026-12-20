@@ -55,16 +55,8 @@ namespace FarmBeware.EditorTests
                 attackRange: 1.5f,
                 out MonsterTacticalState engageState);
 
-            if (engageState != MonsterTacticalState.EngageDirect)
-            {
-                Debug.LogError($"Expected EngageDirect when holding attack token, got {engageState}!");
-                return false;
-            }
-            if (Vector3.Dot(directDir, Vector3.forward) < 0.95f)
-            {
-                Debug.LogError($"Expected direct forward movement towards player, got {directDir}!");
-                return false;
-            }
+            if (engageState != MonsterTacticalState.EngageDirect) return Fail($"Expected EngageDirect when holding attack token, got {engageState}!");
+            if (Vector3.Dot(directDir, Vector3.forward) < 0.95f) return Fail($"Expected direct forward movement towards player, got {directDir}!");
 
             // 2. Melee WITHOUT attack token in combat ring -> must FlankOrbit tangentially
             Vector3 orbitDirEven = evaluator.EvaluateMovement(
@@ -75,17 +67,9 @@ namespace FarmBeware.EditorTests
                 attackRange: 1.5f,
                 out MonsterTacticalState orbitStateEven);
 
-            if (orbitStateEven != MonsterTacticalState.FlankOrbit)
-            {
-                Debug.LogError($"Expected FlankOrbit when in combat ring without token, got {orbitStateEven}!");
-                return false;
-            }
+            if (orbitStateEven != MonsterTacticalState.FlankOrbit) return Fail($"Expected FlankOrbit when in combat ring without token, got {orbitStateEven}!");
             // Tangent to south-to-north vector is along X axis
-            if (Mathf.Abs(orbitDirEven.x) < 0.5f)
-            {
-                Debug.LogError($"Expected strong lateral tangent in orbit vector, got {orbitDirEven}!");
-                return false;
-            }
+            if (Mathf.Abs(orbitDirEven.x) < 0.5f) return Fail($"Expected strong lateral tangent in orbit vector, got {orbitDirEven}!");
 
             // 3. Parity distribution: Odd entity ID must produce opposite lateral sign for encirclement
             Vector3 orbitDirOdd = evaluator.EvaluateMovement(
@@ -96,16 +80,8 @@ namespace FarmBeware.EditorTests
                 attackRange: 1.5f,
                 out MonsterTacticalState orbitStateOdd);
 
-            if (orbitStateOdd != MonsterTacticalState.FlankOrbit)
-            {
-                Debug.LogError($"Expected FlankOrbit for odd ID, got {orbitStateOdd}!");
-                return false;
-            }
-            if (Mathf.Sign(orbitDirEven.x) == Mathf.Sign(orbitDirOdd.x))
-            {
-                Debug.LogError($"Expected opposite orbit directions for even vs odd entity IDs, got even={orbitDirEven}, odd={orbitDirOdd}!");
-                return false;
-            }
+            if (orbitStateOdd != MonsterTacticalState.FlankOrbit) return Fail($"Expected FlankOrbit for odd ID, got {orbitStateOdd}!");
+            if (Mathf.Sign(orbitDirEven.x) == Mathf.Sign(orbitDirOdd.x)) return Fail($"Expected opposite orbit directions for even vs odd entity IDs, got even={orbitDirEven}, odd={orbitDirOdd}!");
 
             // 4. Ranged within kite distance threshold (< 4m) -> must TangentialKite away with evasive side-step
             Vector3 rangedPos = new Vector3(10f, 0f, 8f); // 2m from player
@@ -117,29 +93,16 @@ namespace FarmBeware.EditorTests
                 attackRange: 12f,
                 out MonsterTacticalState kiteState);
 
-            if (kiteState != MonsterTacticalState.TangentialKite)
-            {
-                Debug.LogError($"Expected TangentialKite when player is close to ranged enemy, got {kiteState}!");
-                return false;
-            }
+            if (kiteState != MonsterTacticalState.TangentialKite) return Fail($"Expected TangentialKite when player is close to ranged enemy, got {kiteState}!");
             // Must have negative Z component (fleeing south from player) and non-zero X component (lateral evasion)
-            if (kiteDir.z >= 0f || Mathf.Abs(kiteDir.x) < 0.2f)
-            {
-                Debug.LogError($"Expected evasive diagonal retreat, got {kiteDir}!");
-                return false;
-            }
+            if (kiteDir.z >= 0f || Mathf.Abs(kiteDir.x) < 0.2f) return Fail($"Expected evasive diagonal retreat, got {kiteDir}!");
 
             // 5. Ambient wander target calculation within radius
             Vector3 anchor = new Vector3(20f, 0f, 20f);
             Vector3 wanderTarget = MonsterTacticalEvaluator.CalculateAmbientWanderTarget(anchor, 3.5f, 45f, 0.8f);
             float wanderDist = Vector3.Distance(anchor, wanderTarget);
-            if (wanderDist > 3.51f || wanderDist < 0.5f)
-            {
-                Debug.LogError($"Expected wander target within 3.5m radius, got distance {wanderDist}!");
-                return false;
-            }
+            if (wanderDist > 3.51f || wanderDist < 0.5f) return Fail($"Expected wander target within 3.5m radius, got distance {wanderDist}!");
 
-            Debug.Log("✅ Test 16: Monster tactical evaluator encirclement ring, tangential kiting, and ambient wander verified.");
             return true;
         }
 
@@ -154,19 +117,11 @@ namespace FarmBeware.EditorTests
             bool acquired2 = dispatcher.TryAcquireToken(102, isRanged: false, time, 3.5f, AttackTokenPriority.Minion);
             bool acquired3 = dispatcher.TryAcquireToken(103, isRanged: false, time, 3.5f, AttackTokenPriority.Minion);
 
-            if (!acquired1 || !acquired2 || !acquired3)
-            {
-                Debug.LogError("Expected first 3 minion token acquisitions to succeed!");
-                return false;
-            }
+            if (!acquired1 || !acquired2 || !acquired3) return Fail("Expected first 3 minion token acquisitions to succeed!");
 
             // 2. Minion 104 requests token: capacity reached (3/3 melee tokens active), must be denied!
             bool acquired4 = dispatcher.TryAcquireToken(104, isRanged: false, time, 3.5f, AttackTokenPriority.Minion);
-            if (acquired4)
-            {
-                Debug.LogError("Expected 4th minion token request to be denied when capacity is 3!");
-                return false;
-            }
+            if (acquired4) return Fail("Expected 4th minion token request to be denied when capacity is 3!");
 
             // 3. Movement evaluator state check:
             // Minion 101 (hasToken == true) at 4m -> must evaluate to EngageDirect (charging player)
@@ -178,61 +133,28 @@ namespace FarmBeware.EditorTests
             evaluator.EvaluateMovement(monsterPos, playerPos, 4.0f, hasAttackToken: dispatcher.HasToken(101, false, time), isRanged: false, entityId: 101, attackRange: 1.5f, out MonsterTacticalState state101);
             evaluator.EvaluateMovement(monsterPos, playerPos, 4.0f, hasAttackToken: dispatcher.HasToken(104, false, time), isRanged: false, entityId: 104, attackRange: 1.5f, out MonsterTacticalState state104);
 
-            if (state101 != MonsterTacticalState.EngageDirect)
-            {
-                Debug.LogError($"Expected EngageDirect for token holder 101, got {state101}!");
-                return false;
-            }
-            if (state104 != MonsterTacticalState.FlankOrbit)
-            {
-                Debug.LogError($"Expected FlankOrbit for waiting minion 104, got {state104}!");
-                return false;
-            }
+            if (state101 != MonsterTacticalState.EngageDirect) return Fail($"Expected EngageDirect for token holder 101, got {state101}!");
+            if (state104 != MonsterTacticalState.FlankOrbit) return Fail($"Expected FlankOrbit for waiting minion 104, got {state104}!");
 
             // 4. Boss (ID: 999, Priority: Boss) requests token: must succeed via priority eviction of a minion token!
             bool bossAcquired = dispatcher.TryAcquireToken(999, isRanged: false, time, 3.5f, AttackTokenPriority.Boss);
-            if (!bossAcquired)
-            {
-                Debug.LogError("Expected Boss token request to succeed via priority eviction!");
-                return false;
-            }
-            if (!dispatcher.HasToken(999, false, time))
-            {
-                Debug.LogError("Expected Boss 999 to hold an active token!");
-                return false;
-            }
+            if (!bossAcquired) return Fail("Expected Boss token request to succeed via priority eviction!");
+            if (!dispatcher.HasToken(999, false, time)) return Fail("Expected Boss 999 to hold an active token!");
 
             // 5. Strike completion: Token release frees up a slot
             dispatcher.ReleaseToken(102, false);
-            if (dispatcher.HasToken(102, false, time))
-            {
-                Debug.LogError("Expected entity 102 to no longer hold a token after release!");
-                return false;
-            }
+            if (dispatcher.HasToken(102, false, time)) return Fail("Expected entity 102 to no longer hold a token after release!");
 
             // Minion 104 now claims the freed slot, breaking out of orbit!
             bool acquired4AfterRelease = dispatcher.TryAcquireToken(104, isRanged: false, time, 3.5f, AttackTokenPriority.Minion);
-            if (!acquired4AfterRelease)
-            {
-                Debug.LogError("Expected waiting minion 104 to acquire token immediately after token release!");
-                return false;
-            }
+            if (!acquired4AfterRelease) return Fail("Expected waiting minion 104 to acquire token immediately after token release!");
             evaluator.EvaluateMovement(monsterPos, playerPos, 4.0f, hasAttackToken: dispatcher.HasToken(104, false, time), isRanged: false, entityId: 104, attackRange: 1.5f, out MonsterTacticalState state104After);
-            if (state104After != MonsterTacticalState.EngageDirect)
-            {
-                Debug.LogError($"Expected minion 104 to transition from FlankOrbit to EngageDirect after acquiring freed token, got {state104After}!");
-                return false;
-            }
+            if (state104After != MonsterTacticalState.EngageDirect) return Fail($"Expected minion 104 to transition from FlankOrbit to EngageDirect after acquiring freed token, got {state104After}!");
 
             // 6. Expiration check: advancing past 3.5s automatically expires remaining unreleased tokens
             float futureTime = time + 4.0f;
-            if (dispatcher.HasToken(104, false, futureTime))
-            {
-                Debug.LogError("Expected token for entity 104 to expire after 3.5s duration elapsed!");
-                return false;
-            }
+            if (dispatcher.HasToken(104, false, futureTime)) return Fail("Expected token for entity 104 to expire after 3.5s duration elapsed!");
 
-            Debug.Log("✅ Test 17: Attack token dispatcher anticipatory acquisition, priority eviction, and orbit-to-charge transition verified.");
             return true;
         }
 
@@ -244,33 +166,17 @@ namespace FarmBeware.EditorTests
             {
                 // Part 1: Boss Spawn Order in 100-Day Campaign (Day 40 Cyclops, Day 70 Colossus, Day 85 Dual, Day 100 Ranger)
                 var d40Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(40, 5);
-                if (d40Schedule == null || d40Schedule.Count == 0 || d40Schedule[d40Schedule.Count - 1] != EnemyType.CyclopsTuberMaw)
-                {
-                    Debug.LogError("[Test 24] Day 40 Wave 5 schedule invalid or missing CyclopsTuberMaw at end!");
-                    return false;
-                }
+                if (d40Schedule == null || d40Schedule.Count == 0 || d40Schedule[d40Schedule.Count - 1] != EnemyType.CyclopsTuberMaw) return Fail("[Test 24] Day 40 Wave 5 schedule invalid or missing CyclopsTuberMaw at end!");
                 for (int i = 0; i < d40Schedule.Count - 1; i++)
                 {
-                    if (d40Schedule[i] == EnemyType.CyclopsTuberMaw)
-                    {
-                        Debug.LogError($"[Test 24] Day 40 Wave 5 has CyclopsTuberMaw at index {i}, should only appear at the end!");
-                        return false;
-                    }
+                    if (d40Schedule[i] == EnemyType.CyclopsTuberMaw) return Fail($"[Test 24] Day 40 Wave 5 has CyclopsTuberMaw at index {i}, should only appear at the end!");
                 }
 
                 var d70Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(70, 5);
-                if (d70Schedule[d70Schedule.Count - 1] != EnemyType.TaroColossus)
-                {
-                    Debug.LogError($"[Test 24] Day 70 Wave 5 last enemy was {d70Schedule[d70Schedule.Count - 1]}, expected TaroColossus!");
-                    return false;
-                }
+                if (d70Schedule[d70Schedule.Count - 1] != EnemyType.TaroColossus) return Fail($"[Test 24] Day 70 Wave 5 last enemy was {d70Schedule[d70Schedule.Count - 1]}, expected TaroColossus!");
 
                 var d100Schedule = WaveProgressionEngine.GetEnemiesScheduleForDayAndWave(100, 6);
-                if (d100Schedule[d100Schedule.Count - 1] != EnemyType.TheRanger)
-                {
-                    Debug.LogError($"[Test 24] Day 100 Wave 6 last enemy was {d100Schedule[d100Schedule.Count - 1]}, expected TheRanger!");
-                    return false;
-                }
+                if (d100Schedule[d100Schedule.Count - 1] != EnemyType.TheRanger) return Fail($"[Test 24] Day 100 Wave 6 last enemy was {d100Schedule[d100Schedule.Count - 1]}, expected TheRanger!");
 
                 // Verify WaveProgressionEngine sorts Dual Guardian bosses (Day 85) to the end
                 var engine = new WaveProgressionEngine();
@@ -279,11 +185,7 @@ namespace FarmBeware.EditorTests
                 var wave5List = engine.PrepareNextWave();
                 if (wave5List.Count < 2 ||
                     !WaveProgressionEngine.IsBossType(wave5List[wave5List.Count - 1]) ||
-                    !WaveProgressionEngine.IsBossType(wave5List[wave5List.Count - 2]))
-                {
-                    Debug.LogError("[Test 24] WaveProgressionEngine PrepareNextWave for Day 85 Wave 5 did not sort both bosses to end!");
-                    return false;
-                }
+                    !WaveProgressionEngine.IsBossType(wave5List[wave5List.Count - 2])) return Fail("[Test 24] WaveProgressionEngine PrepareNextWave for Day 85 Wave 5 did not sort both bosses to end!");
 
                 // Part 2: Wave Quota Decoupling from Minions
                 var engineQuota = new WaveProgressionEngine();
@@ -294,16 +196,8 @@ namespace FarmBeware.EditorTests
 
                 // Dynamically summon minion
                 engineQuota.RegisterDynamicEnemy();
-                if (engineQuota.TotalScheduledEnemies != scheduledQuota)
-                {
-                    Debug.LogError($"[Test 24] RegisterDynamicEnemy mutated TotalScheduledEnemies from {scheduledQuota} to {engineQuota.TotalScheduledEnemies}!");
-                    return false;
-                }
-                if (engineQuota.ActiveEnemiesRemaining != initialRemaining)
-                {
-                    Debug.LogError("[Test 24] RegisterDynamicEnemy mutated ActiveEnemiesRemaining!");
-                    return false;
-                }
+                if (engineQuota.TotalScheduledEnemies != scheduledQuota) return Fail($"[Test 24] RegisterDynamicEnemy mutated TotalScheduledEnemies from {scheduledQuota} to {engineQuota.TotalScheduledEnemies}!");
+                if (engineQuota.ActiveEnemiesRemaining != initialRemaining) return Fail("[Test 24] RegisterDynamicEnemy mutated ActiveEnemiesRemaining!");
 
                 // Part 3: Minion Flag and Boss Death Dismissal
                 var bossGo = new GameObject("Test_Boss", typeof(Rigidbody), typeof(BoxCollider), typeof(EnemyBase), typeof(BossSummonAbility));
@@ -320,11 +214,7 @@ namespace FarmBeware.EditorTests
                 minionEnemy.enemyType = EnemyType.TuberMaw;
                 minionEnemy.isSummonedMinion = true;
 
-                if (!minionEnemy.isSummonedMinion)
-                {
-                    Debug.LogError("[Test 24] Minion isSummonedMinion flag failed to persist!");
-                    return false;
-                }
+                if (!minionEnemy.isSummonedMinion) return Fail("[Test 24] Minion isSummonedMinion flag failed to persist!");
 
                 // Part 4: NightBrawlManager Stop Spawning on Wave Completion & HandleEnemyDied minion check
                 var brawlGo = new GameObject("Test_NightBrawlManager", typeof(NightBrawlManager));
@@ -332,11 +222,7 @@ namespace FarmBeware.EditorTests
                 var brawlMgr = brawlGo.GetComponent<NightBrawlManager>();
 
                 // Verify IsSpawningWave property exists and defaults to false
-                if (brawlMgr.IsSpawningWave)
-                {
-                    Debug.LogError("[Test 24] NightBrawlManager.IsSpawningWave should be false before spawning!");
-                    return false;
-                }
+                if (brawlMgr.IsSpawningWave) return Fail("[Test 24] NightBrawlManager.IsSpawningWave should be false before spawning!");
 
                 // Initialize WaveEngine for active night and wave
                 brawlMgr.WaveEngine.StartNight(1);
@@ -348,49 +234,28 @@ namespace FarmBeware.EditorTests
                 handleDiedMethod?.Invoke(brawlMgr, new object[] { minionEnemy });
                 int progressAfter = brawlMgr.WaveEngine.TotalDefeatedEnemies;
 
-                if (progressAfter != progressBefore)
-                {
-                    Debug.LogError($"[Test 24] Minion death advanced WaveEngine defeated count from {progressBefore} to {progressAfter}!");
-                    return false;
-                }
+                if (progressAfter != progressBefore) return Fail($"[Test 24] Minion death advanced WaveEngine defeated count from {progressBefore} to {progressAfter}!");
 
                 // Simulate regular enemy death
                 minionEnemy.isSummonedMinion = false;
                 handleDiedMethod?.Invoke(brawlMgr, new object[] { minionEnemy });
-                if (brawlMgr.WaveEngine.TotalDefeatedEnemies != progressBefore + 1)
-                {
-                    Debug.LogError("[Test 24] Regular enemy death did not advance WaveEngine defeated count!");
-                    return false;
-                }
+                if (brawlMgr.WaveEngine.TotalDefeatedEnemies != progressBefore + 1) return Fail("[Test 24] Regular enemy death did not advance WaveEngine defeated count!");
 
                 // Verify HandleWaveCompleted stops spawning
                 var handleCompletedMethod = typeof(NightBrawlManager).GetMethod("HandleWaveCompleted", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 handleCompletedMethod?.Invoke(brawlMgr, new object[] { 1, 1 });
-                if (brawlMgr.IsSpawningWave)
-                {
-                    Debug.LogError("[Test 24] HandleWaveCompleted did not reset IsSpawningWave to false!");
-                    return false;
-                }
+                if (brawlMgr.IsSpawningWave) return Fail("[Test 24] HandleWaveCompleted did not reset IsSpawningWave to false!");
 
                 // Verify The Ranger prefab enforces MAX 3 AT A TIME summon cap (Bab 3 REQ-COMB-007 / image 5.png)
                 var rangerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Enemies/Boss_TheRanger.prefab");
                 var rangerSummon = rangerPrefab != null ? rangerPrefab.GetComponent<BossSummonAbility>() : null;
-                if (rangerSummon == null)
-                {
-                    Debug.LogError("[Test 24] Missing Boss_TheRanger.prefab or BossSummonAbility component!");
-                    return false;
-                }
+                if (rangerSummon == null) return Fail("[Test 24] Missing Boss_TheRanger.prefab or BossSummonAbility component!");
                 var maxMinionsField = typeof(BossSummonAbility).GetField("maxActiveMinions", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 var minionCountField = typeof(BossSummonAbility).GetField("minionCount", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 int rangerMaxMinions = maxMinionsField != null ? (int)maxMinionsField.GetValue(rangerSummon) : -1;
                 int rangerMinionCount = minionCountField != null ? (int)minionCountField.GetValue(rangerSummon) : -1;
-                if (rangerMaxMinions != 3 || rangerMinionCount != 3)
-                {
-                    Debug.LogError($"[Test 24] Boss_TheRanger summon cap mismatch: maxActiveMinions={rangerMaxMinions} (exp 3), minionCount={rangerMinionCount} (exp 3)!");
-                    return false;
-                }
+                if (rangerMaxMinions != 3 || rangerMinionCount != 3) return Fail($"[Test 24] Boss_TheRanger summon cap mismatch: maxActiveMinions={rangerMaxMinions} (exp 3), minionCount={rangerMinionCount} (exp 3)!");
 
-                Debug.Log("✅ Test 24: Night Brawl wave spawn leak prevention, minion quota decoupling, and boss spawn order verified.");
                 return true;
             }
             finally
@@ -415,33 +280,16 @@ namespace FarmBeware.EditorTests
             int d5 = EquipmentUpgradeEvaluator.CalculateWeaponDamage(baseDmg, 5);
             int d10 = EquipmentUpgradeEvaluator.CalculateWeaponDamage(baseDmg, 10);
 
-            if (d1 != 25)
-            {
-                Debug.LogError($"[Test 80] Weapon Lv.1 damage expected 25, got {d1}");
-                return false;
-            }
-            if (d5 != 40)
-            {
-                Debug.LogError($"[Test 80] Weapon Lv.5 damage expected 40 (+60%), got {d5}");
-                return false;
-            }
-            if (d10 < 62 || d10 > 63)
-            {
-                Debug.LogError($"[Test 80] Weapon Lv.10 damage expected 62-63 (+150%), got {d10}");
-                return false;
-            }
+            if (d1 != 25) return Fail($"[Test 80] Weapon Lv.1 damage expected 25, got {d1}");
+            if (d5 != 40) return Fail($"[Test 80] Weapon Lv.5 damage expected 40 (+60%), got {d5}");
+            if (d10 < 62 || d10 > 63) return Fail($"[Test 80] Weapon Lv.10 damage expected 62-63 (+150%), got {d10}");
 
             int cost1 = EquipmentUpgradeEvaluator.GetWeaponUpgradeCost(1);
             int cost9 = EquipmentUpgradeEvaluator.GetWeaponUpgradeCost(9);
             int cost10 = EquipmentUpgradeEvaluator.GetWeaponUpgradeCost(10);
 
-            if (cost1 != 300 || cost9 != 22000 || cost10 != 0)
-            {
-                Debug.LogError($"[Test 80] Weapon upgrade costs mismatch: cost1={cost1}, cost9={cost9}, cost10={cost10}");
-                return false;
-            }
+            if (cost1 != 300 || cost9 != 22000 || cost10 != 0) return Fail($"[Test 80] Weapon upgrade costs mismatch: cost1={cost1}, cost9={cost9}, cost10={cost10}");
 
-            Debug.Log("✅ Test 80: Weapon Basic Upgrade Lv.1 to Lv.10 damage scaling (+15% to +150%) and cost curve verified.");
             return true;
         }
 
@@ -455,11 +303,7 @@ namespace FarmBeware.EditorTests
             for (int lv = 1; lv <= 10; lv++)
             {
                 float dr = EquipmentUpgradeEvaluator.GetArmorMitigationRatio(lv);
-                if (dr <= prevDr)
-                {
-                    Debug.LogError($"[Test 81] Armor plating DR is not strictly increasing at Lv.{lv}: {dr} <= {prevDr}");
-                    return false;
-                }
+                if (dr <= prevDr) return Fail($"[Test 81] Armor plating DR is not strictly increasing at Lv.{lv}: {dr} <= {prevDr}");
                 prevDr = dr;
             }
 
@@ -468,21 +312,13 @@ namespace FarmBeware.EditorTests
             float m5 = EquipmentUpgradeEvaluator.GetArmorMitigationRatio(5);
             float m10 = EquipmentUpgradeEvaluator.GetArmorMitigationRatio(10);
 
-            if (m1 != 0f || Mathf.Abs(m2 - 0.02f) > 0.001f || Mathf.Abs(m5 - 0.09f) > 0.001f || Mathf.Abs(m10 - 0.32f) > 0.001f)
-            {
-                Debug.LogError($"[Test 81] Armor mitigation ratio mismatch: m1={m1}, m2={m2}, m5={m5}, m10={m10}");
-                return false;
-            }
+            if (m1 != 0f || Mathf.Abs(m2 - 0.02f) > 0.001f || Mathf.Abs(m5 - 0.09f) > 0.001f || Mathf.Abs(m10 - 0.32f) > 0.001f) return Fail($"[Test 81] Armor mitigation ratio mismatch: m1={m1}, m2={m2}, m5={m5}, m10={m10}");
 
             int ac1 = EquipmentUpgradeEvaluator.GetArmorUpgradeCost(1);
             int ac5 = EquipmentUpgradeEvaluator.GetArmorUpgradeCost(5);
             int ac9 = EquipmentUpgradeEvaluator.GetArmorUpgradeCost(9);
 
-            if (ac1 != 400 || ac5 != 6000 || ac9 != 48000)
-            {
-                Debug.LogError($"[Test 81] Armor upgrade costs mismatch: ac1={ac1}, ac5={ac5}, ac9={ac9}");
-                return false;
-            }
+            if (ac1 != 400 || ac5 != 6000 || ac9 != 48000) return Fail($"[Test 81] Armor upgrade costs mismatch: ac1={ac1}, ac5={ac5}, ac9={ac9}");
 
             // V0.4 Taro Pre-DR Flat Armor (floor 35% Raw DMG) & Normalized Max HP (260 * 1.15 = 299)
             int flatLv6 = EquipmentUpgradeEvaluator.EvaluateTaroPreDrFlatArmor(6);
@@ -490,23 +326,14 @@ namespace FarmBeware.EditorTests
             int preDrRanger = EquipmentUpgradeEvaluator.CalculatePreDrDamage(129, flatLv6); // 129 - 14 = 115
             int normMaxHp = EquipmentUpgradeEvaluator.CalculateNormalizedMaxHealth(100, 160, 0.15f);
 
-            if (flatLv6 != 14 || preDrLow != 5 || preDrRanger != 115 || normMaxHp != 299)
-            {
-                Debug.LogError($"[Test 81] Taro Pre-DR / Normalized Max HP mismatch: flat={flatLv6}, preLow={preDrLow}, preRanger={preDrRanger}, maxHp={normMaxHp}");
-                return false;
-            }
+            if (flatLv6 != 14 || preDrLow != 5 || preDrRanger != 115 || normMaxHp != 299) return Fail($"[Test 81] Taro Pre-DR / Normalized Max HP mismatch: flat={flatLv6}, preLow={preDrLow}, preRanger={preDrRanger}, maxHp={normMaxHp}");
 
             // V0.4 Taro & Corn Set Bonuses
             var taroBonus = EquipmentUpgradeEvaluator.EvaluateTaroSetBonus(5);
             var cornBonus = EquipmentUpgradeEvaluator.EvaluateCornSetBonus(5);
             if (Mathf.Abs(taroBonus.PoiseDamageBonus - 0.15f) > 0.001f || !taroBonus.HasHeavyStartupSuperArmor || !taroBonus.HasRootCounterShockwave ||
-                Mathf.Abs(cornBonus.ProjectileSpeedBonus - 0.12f) > 0.001f || Mathf.Abs(cornBonus.CritDamageBonus - 0.20f) > 0.001f || cornBonus.HeavyVolleyExtraPierce != 1 || !cornBonus.HasGoldenRicochet)
-            {
-                Debug.LogError("[Test 81] Taro or Corn Set Bonus evaluation mismatch!");
-                return false;
-            }
+                Mathf.Abs(cornBonus.ProjectileSpeedBonus - 0.12f) > 0.001f || Mathf.Abs(cornBonus.CritDamageBonus - 0.20f) > 0.001f || cornBonus.HeavyVolleyExtraPierce != 1 || !cornBonus.HasGoldenRicochet) return Fail("[Test 81] Taro or Corn Set Bonus evaluation mismatch!");
 
-            Debug.Log("✅ Test 81: V0.4 Plating Lv.1-10 strictly increasing DR, Taro Pre-DR Flat Armor, Normalized Max HP (299), & Taro/Corn Set Bonuses verified.");
             return true;
         }
 
@@ -533,19 +360,11 @@ namespace FarmBeware.EditorTests
                 if (matSpore != null) inv.AddItem(matSpore, 5);
 
                 bool selectSweetPotato = wu.SelectSpecialization(SpecializationPath.SweetPotato, inv);
-                if (!selectSweetPotato || wu.activeSpecialization != SpecializationPath.SweetPotato)
-                {
-                    Debug.LogError("[Test 82] Failed to select Sweet Potato specialization path!");
-                    return false;
-                }
+                if (!selectSweetPotato || wu.activeSpecialization != SpecializationPath.SweetPotato) return Fail("[Test 82] Failed to select Sweet Potato specialization path!");
 
                 // Exclusivity test: attempting to switch via SelectSpecialization must be rejected
                 bool switchTaro = wu.SelectSpecialization(SpecializationPath.Taro, inv);
-                if (switchTaro || wu.activeSpecialization != SpecializationPath.SweetPotato)
-                {
-                    Debug.LogError("[Test 82] Exclusivity violated! Switching specialization paths was improperly allowed.");
-                    return false;
-                }
+                if (switchTaro || wu.activeSpecialization != SpecializationPath.SweetPotato) return Fail("[Test 82] Exclusivity violated! Switching specialization paths was improperly allowed.");
 
                 // Per-level specialization modifier progression (Sweet Potato Lv.1-6 & Taro Lv.1-6)
                 var spLv1 = EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(SpecializationPath.SweetPotato, 1);
@@ -556,11 +375,7 @@ namespace FarmBeware.EditorTests
                     Mathf.Abs(spLv2.MoveSpeedBonus - 0.10f) > 0.001f ||
                     Mathf.Abs(spLv6.DashAttackMultiplier - 1.50f) > 0.001f ||
                     Mathf.Abs(spLv6.AttackSpeedBonus - 0.45f) > 0.001f ||
-                    Mathf.Abs(spLv6.DamageReductionBonus - 0.20f) > 0.001f)
-                {
-                    Debug.LogError("[Test 82] Sweet Potato Lv.1-6 specialization modifier math mismatch!");
-                    return false;
-                }
+                    Mathf.Abs(spLv6.DamageReductionBonus - 0.20f) > 0.001f) return Fail("[Test 82] Sweet Potato Lv.1-6 specialization modifier math mismatch!");
 
                 var taroLv1 = EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(SpecializationPath.Taro, 1);
                 var taroLv4 = EquipmentUpgradeEvaluator.EvaluateSpecializationCombatModifiers(SpecializationPath.Taro, 4);
@@ -570,11 +385,7 @@ namespace FarmBeware.EditorTests
                     Mathf.Abs(taroLv4.HeavyKnockbackMultiplier - 1.50f) > 0.001f ||
                     Mathf.Abs(taroLv6.HeavyAttackMultiplier - 1.50f) > 0.001f ||
                     !taroLv6.HasHeavyShockwave ||
-                    Mathf.Abs(taroLv6.DamageReductionBonus - 0.45f) > 0.001f)
-                {
-                    Debug.LogError("[Test 82] Taro Lv.1-6 specialization modifier math mismatch!");
-                    return false;
-                }
+                    Mathf.Abs(taroLv6.DamageReductionBonus - 0.45f) > 0.001f) return Fail("[Test 82] Taro Lv.1-6 specialization modifier math mismatch!");
 
                 // SwitchSpecialization preserves historical unlocks so ACH_UPG_TRIPLE_THREAT is obtainable
                 var matHard = db?.GetItem(EquipmentUpgradeEvaluator.MatHardenedRoot);
@@ -582,26 +393,13 @@ namespace FarmBeware.EditorTests
                 if (matHard != null) inv.AddItem(matHard, 5);
                 if (matShrap != null) inv.AddItem(matShrap, 5);
                 if (!wu.SwitchSpecialization(SpecializationPath.Taro, inv) ||
-                    !wu.SwitchSpecialization(SpecializationPath.Corn, inv))
-                {
-                    Debug.LogError("[Test 82] SwitchSpecialization failed to switch through Taro and Corn paths!");
-                    return false;
-                }
-                if (!wu.hasEverUnlockedSweetPotato || !wu.hasEverUnlockedTaro || !wu.hasEverUnlockedCorn)
-                {
-                    Debug.LogError("[Test 82] Historical specialization flags not preserved across SwitchSpecialization!");
-                    return false;
-                }
+                    !wu.SwitchSpecialization(SpecializationPath.Corn, inv)) return Fail("[Test 82] SwitchSpecialization failed to switch through Taro and Corn paths!");
+                if (!wu.hasEverUnlockedSweetPotato || !wu.hasEverUnlockedTaro || !wu.hasEverUnlockedCorn) return Fail("[Test 82] Historical specialization flags not preserved across SwitchSpecialization!");
 
                 var achEngine = new FeaturesAchievements.Core.AchievementEngine();
                 achEngine.RecordEquipmentUpgraded(wu.weaponLevel, 1, wu.hasEverUnlockedSweetPotato, wu.hasEverUnlockedTaro, wu.hasEverUnlockedCorn, wu.specializationNodeLevel, 0);
-                if (!achEngine.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeTripleThreat))
-                {
-                    Debug.LogError("[Test 82] ACH_UPG_TRIPLE_THREAT did not unlock after unlocking all 3 specialization paths!");
-                    return false;
-                }
+                if (!achEngine.IsUnlocked(FeaturesAchievements.Core.AchievementIds.UpgradeTripleThreat)) return Fail("[Test 82] ACH_UPG_TRIPLE_THREAT did not unlock after unlocking all 3 specialization paths!");
 
-                Debug.Log("✅ Test 82: Specialization Tree exclusivity, Lv.1-6 combat modifiers, and Triple Threat historical unlock verified.");
                 return true;
             }
             finally
@@ -621,25 +419,12 @@ namespace FarmBeware.EditorTests
             var set4 = EquipmentUpgradeEvaluator.EvaluateSweetPotatoSetBonus(4);
             var set5 = EquipmentUpgradeEvaluator.EvaluateSweetPotatoSetBonus(5);
 
-            if (set2.AttackSpeedBonus != 0.10f || set2.DodgeDamageBonus != 0f)
-            {
-                Debug.LogError($"[Test 83] 2-Piece bonus mismatch: AtkSpd={set2.AttackSpeedBonus}, DodgeDmg={set2.DodgeDamageBonus}");
-                return false;
-            }
+            if (set2.AttackSpeedBonus != 0.10f || set2.DodgeDamageBonus != 0f) return Fail($"[Test 83] 2-Piece bonus mismatch: AtkSpd={set2.AttackSpeedBonus}, DodgeDmg={set2.DodgeDamageBonus}");
 
-            if (set4.DodgeDamageBonus != 0.15f)
-            {
-                Debug.LogError($"[Test 83] 4-Piece bonus mismatch: DodgeDmg={set4.DodgeDamageBonus}");
-                return false;
-            }
+            if (set4.DodgeDamageBonus != 0.15f) return Fail($"[Test 83] 4-Piece bonus mismatch: DodgeDmg={set4.DodgeDamageBonus}");
 
-            if (!set5.HasShadowDashReset)
-            {
-                Debug.LogError("[Test 83] 5-Piece capstone Shadow Dash reset not active!");
-                return false;
-            }
+            if (!set5.HasShadowDashReset) return Fail("[Test 83] 5-Piece capstone Shadow Dash reset not active!");
 
-            Debug.Log("✅ Test 83: Sweet Potato Combat Set bonuses (2-piece AtkSpd, 4-piece DodgeDmg, 5-piece ShadowDash) verified.");
             return true;
         }
 
@@ -683,7 +468,6 @@ namespace FarmBeware.EditorTests
             }
 
             GameObject.DestroyImmediate(go);
-            Debug.Log("✅ Test 85: Complete Workbench & Armor Save/Load state hydration verified.");
             return true;
         }
 
@@ -722,46 +506,22 @@ namespace FarmBeware.EditorTests
 
                 // 1. Initial Daytime Agricultural Stance
                 inv.SelectHotbarSlot(0); // Select Hoe
-                if (stanceMgr.CurrentStance != PlayerStanceMode.Agricultural || stanceMgr.IsInCombatStance)
-                {
-                    Debug.LogError($"[Test 86] Initial stance was not Agricultural! Got: {stanceMgr.CurrentStance}");
-                    return false;
-                }
+                if (stanceMgr.CurrentStance != PlayerStanceMode.Agricultural || stanceMgr.IsInCombatStance) return Fail($"[Test 86] Initial stance was not Agricultural! Got: {stanceMgr.CurrentStance}");
 
-                if (equip.CurrentEquippedItem != hoeItem)
-                {
-                    Debug.LogError("[Test 86] PlayerEquipment did not return selected hotbar Hoe in Agricultural stance!");
-                    return false;
-                }
+                if (equip.CurrentEquippedItem != hoeItem) return Fail("[Test 86] PlayerEquipment did not return selected hotbar Hoe in Agricultural stance!");
 
                 // 2. Transition to Night Phase -> Auto-Wield Weapon
                 stanceMgr.TransitionToPhase(DayPhase.Night);
 
-                if (stanceMgr.CurrentStance != PlayerStanceMode.CombatBrawl || !stanceMgr.IsInCombatStance)
-                {
-                    Debug.LogError($"[Test 86] Night transition failed to enter CombatBrawl stance! Got: {stanceMgr.CurrentStance}");
-                    return false;
-                }
+                if (stanceMgr.CurrentStance != PlayerStanceMode.CombatBrawl || !stanceMgr.IsInCombatStance) return Fail($"[Test 86] Night transition failed to enter CombatBrawl stance! Got: {stanceMgr.CurrentStance}");
 
-                if (stanceMgr.Context.SavedAgriculturalHotbarIndex != 0)
-                {
-                    Debug.LogError($"[Test 86] Stance context failed to save agricultural hotbar index! Expected 0, got {stanceMgr.Context.SavedAgriculturalHotbarIndex}");
-                    return false;
-                }
+                if (stanceMgr.Context.SavedAgriculturalHotbarIndex != 0) return Fail($"[Test 86] Stance context failed to save agricultural hotbar index! Expected 0, got {stanceMgr.Context.SavedAgriculturalHotbarIndex}");
 
                 // Explicit hotbar selection of Hoe/Waterer at night must stay non-weapon and block attacks (BUG 027 / BUG 035).
-                if (equip.CurrentEquippedItem != hoeItem || equip.CanPerformAttackWithCurrentItem())
-                {
-                    Debug.LogError($"[Test 86] Farming tool Hoe must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
-                    return false;
-                }
+                if (equip.CurrentEquippedItem != hoeItem || equip.CanPerformAttackWithCurrentItem()) return Fail($"[Test 86] Farming tool Hoe must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
 
                 inv.SelectHotbarSlot(1); // Select Waterer
-                if (equip.CurrentEquippedItem != watererItem || equip.CanPerformAttackWithCurrentItem())
-                {
-                    Debug.LogError($"[Test 86] Farming tool Waterer must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
-                    return false;
-                }
+                if (equip.CurrentEquippedItem != watererItem || equip.CanPerformAttackWithCurrentItem()) return Fail($"[Test 86] Farming tool Waterer must remain non-weapon and block attack at night! Got: {equip.CurrentEquippedItem?.itemName ?? "null"}");
 
                 // Restore slot 0 for subsequent hotbar trigger checks, and verify empty slot with no weapon does not fake a farming tool weapon.
                 inv.SelectHotbarSlot(0);
@@ -770,74 +530,41 @@ namespace FarmBeware.EditorTests
                     armorState.EquipItem(EquipmentSlotType.MainWeapon, dummySword, out _);
                     inv.SelectHotbarSlot(3); // Empty slot -> resolves equipped MainWeapon
                     var activeCombatWeapon = equip.CurrentEquippedItem;
-                    if (activeCombatWeapon != dummySword)
-                    {
-                        Debug.LogError($"[Test 86] Equipped combat weapon was not returned on empty hotbar slot at night! Got: {activeCombatWeapon?.itemName ?? "null"}");
-                        return false;
-                    }
+                    if (activeCombatWeapon != dummySword) return Fail($"[Test 86] Equipped combat weapon was not returned on empty hotbar slot at night! Got: {activeCombatWeapon?.itemName ?? "null"}");
                     armorState.UnequipItem(EquipmentSlotType.MainWeapon, out _);
                 }
 
                 // 3. Hotbar Rules at Night (MVP Guideline)
                 // Triggering Hoe (Slot 0) must be rejected
                 bool hoeTrigger = stanceMgr.HandleHotbarTrigger(0, inv);
-                if (hoeTrigger)
-                {
-                    Debug.LogError("[Test 86] GDD Violation: Hoe trigger was allowed during night brawl!");
-                    return false;
-                }
+                if (hoeTrigger) return Fail("[Test 86] GDD Violation: Hoe trigger was allowed during night brawl!");
 
                 // Triggering Waterer (Slot 1) must be rejected
                 bool watererTrigger = stanceMgr.HandleHotbarTrigger(1, inv);
-                if (watererTrigger)
-                {
-                    Debug.LogError("[Test 86] GDD Violation: Waterer trigger was allowed during night brawl!");
-                    return false;
-                }
+                if (watererTrigger) return Fail("[Test 86] GDD Violation: Waterer trigger was allowed during night brawl!");
 
                 // Triggering Food Buff (Slot 2) must be permitted
                 int initialFoodQty = inv.slots[2].quantity;
                 bool foodTrigger = stanceMgr.HandleHotbarTrigger(2, inv);
-                if (!foodTrigger || inv.slots[2].quantity != initialFoodQty - 1)
-                {
-                    Debug.LogError($"[Test 86] Food Buff consumption failed at night! trigger={foodTrigger}, qty={inv.slots[2].quantity}");
-                    return false;
-                }
+                if (!foodTrigger || inv.slots[2].quantity != initialFoodQty - 1) return Fail($"[Test 86] Food Buff consumption failed at night! trigger={foodTrigger}, qty={inv.slots[2].quantity}");
 
                 // 4. Equipping new weapon in Panel_Equipment updates active combat weapon immediately
                 if (dummySword != null)
                 {
                     armorState.EquipItem(EquipmentSlotType.MainWeapon, dummySword, out _);
-                    if (equip.CurrentEquippedItem != dummySword)
-                    {
-                        Debug.LogError("[Test 86] Equipping DummySword in MainWeapon slot did not update CurrentEquippedItem!");
-                        return false;
-                    }
+                    if (equip.CurrentEquippedItem != dummySword) return Fail("[Test 86] Equipping DummySword in MainWeapon slot did not update CurrentEquippedItem!");
                 }
 
                 // 5. Transition to Dawn (06:00) -> Agricultural Stance & Hotbar Restored
                 stanceMgr.TransitionToPhase(DayPhase.Dawn);
 
-                if (stanceMgr.CurrentStance != PlayerStanceMode.Agricultural || stanceMgr.IsInCombatStance)
-                {
-                    Debug.LogError($"[Test 86] Dawn transition failed to restore Agricultural stance! Got: {stanceMgr.CurrentStance}");
-                    return false;
-                }
+                if (stanceMgr.CurrentStance != PlayerStanceMode.Agricultural || stanceMgr.IsInCombatStance) return Fail($"[Test 86] Dawn transition failed to restore Agricultural stance! Got: {stanceMgr.CurrentStance}");
 
-                if (inv.selectedHotbarIndex != 0)
-                {
-                    Debug.LogError($"[Test 86] Saved hotbar index was not restored upon Dawn! Expected 0, got {inv.selectedHotbarIndex}");
-                    return false;
-                }
+                if (inv.selectedHotbarIndex != 0) return Fail($"[Test 86] Saved hotbar index was not restored upon Dawn! Expected 0, got {inv.selectedHotbarIndex}");
 
-                if (equip.CurrentEquippedItem != hoeItem)
-                {
-                    Debug.LogError("[Test 86] Player did not resume holding agricultural tool (Hoe) upon Dawn!");
-                    return false;
-                }
+                if (equip.CurrentEquippedItem != hoeItem) return Fail("[Test 86] Player did not resume holding agricultural tool (Hoe) upon Dawn!");
 
                 ScriptableObject.DestroyImmediate(foodBuff);
-                Debug.Log("✅ Test 86: Contextual Combat Stance, weapon auto-wielding, night hotbar rules, and dawn restoration verified.");
                 return true;
             }
             finally
@@ -856,52 +583,27 @@ namespace FarmBeware.EditorTests
             var heavy = ImpactKinematicsProfile.Evaluate(AttackImpactTier.HeavyCleave, isCrit: false);
             var riposte = ImpactKinematicsProfile.Evaluate(AttackImpactTier.RiposteStrike, isCrit: true);
 
-            if (light1.VictimHitstopSec >= heavy.VictimHitstopSec || heavy.VictimHitstopSec >= riposte.VictimHitstopSec)
-            {
-                Debug.LogError($"[Test 87] Hitstop tier progression invalid: L1={light1.VictimHitstopSec}, Heavy={heavy.VictimHitstopSec}, Riposte={riposte.VictimHitstopSec}");
-                return false;
-            }
+            if (light1.VictimHitstopSec >= heavy.VictimHitstopSec || heavy.VictimHitstopSec >= riposte.VictimHitstopSec) return Fail($"[Test 87] Hitstop tier progression invalid: L1={light1.VictimHitstopSec}, Heavy={heavy.VictimHitstopSec}, Riposte={riposte.VictimHitstopSec}");
 
-            if (riposte.CameraTrauma <= heavy.CameraTrauma || riposte.SparkBurstCount <= light1.SparkBurstCount)
-            {
-                Debug.LogError("[Test 87] Riposte camera trauma or spark burst count did not exceed lower tiers!");
-                return false;
-            }
+            if (riposte.CameraTrauma <= heavy.CameraTrauma || riposte.SparkBurstCount <= light1.SparkBurstCount) return Fail("[Test 87] Riposte camera trauma or spark burst count did not exceed lower tiers!");
 
             // Verify DefenseEvaluator Parry -> Riposte window -> Consumption
             var def = new DefenseEvaluator();
             def.TriggerParry();
             bool negated = def.EvaluateIncomingDamage(30, isUnblockable: false, out bool parryOk, out bool dodgeOk);
-            if (!negated || !parryOk || dodgeOk || !def.IsRiposteWindowActive)
-            {
-                Debug.LogError($"[Test 87] Parry failed to open Riposte window! negated={negated}, parryOk={parryOk}, riposte={def.IsRiposteWindowActive}");
-                return false;
-            }
+            if (!negated || !parryOk || dodgeOk || !def.IsRiposteWindowActive) return Fail($"[Test 87] Parry failed to open Riposte window! negated={negated}, parryOk={parryOk}, riposte={def.IsRiposteWindowActive}");
 
-            if (!def.TryConsumeRiposte() || def.IsRiposteWindowActive)
-            {
-                Debug.LogError("[Test 87] TryConsumeRiposte failed or did not clear IsRiposteWindowActive!");
-                return false;
-            }
+            if (!def.TryConsumeRiposte() || def.IsRiposteWindowActive) return Fail("[Test 87] TryConsumeRiposte failed or did not clear IsRiposteWindowActive!");
 
             // Verify Dodge-Strike Empowerment + Sweet Potato 4-Piece Set Bonus
             def.ActivateDodgeEmpowerment();
-            if (!def.IsDodgeEmpowermentActive)
-            {
-                Debug.LogError("[Test 87] ActivateDodgeEmpowerment did not set IsDodgeEmpowermentActive!");
-                return false;
-            }
+            if (!def.IsDodgeEmpowermentActive) return Fail("[Test 87] ActivateDodgeEmpowerment did not set IsDodgeEmpowermentActive!");
 
             var modsBase = CombatStatModifiers.Evaluate(false, false, false, false, false, false, isDodgeEmpowered: false, setDodgeDamageBonus: 0f);
             var modsEmpowered = CombatStatModifiers.Evaluate(false, false, false, false, false, false, isDodgeEmpowered: true, setDodgeDamageBonus: 0.15f);
 
-            if (modsEmpowered.DamageMultiplier <= modsBase.DamageMultiplier * 1.25f)
-            {
-                Debug.LogError($"[Test 87] Dodge-Strike + 4-Piece Set empowerment multiplier too low: base={modsBase.DamageMultiplier}, empowered={modsEmpowered.DamageMultiplier}");
-                return false;
-            }
+            if (modsEmpowered.DamageMultiplier <= modsBase.DamageMultiplier * 1.25f) return Fail($"[Test 87] Dodge-Strike + 4-Piece Set empowerment multiplier too low: base={modsBase.DamageMultiplier}, empowered={modsEmpowered.DamageMultiplier}");
 
-            Debug.Log("✅ Test 87: 5-tier ImpactKinematicsProfile, Parry Riposte window, and Dodge-Strike empowerment verified.");
             return true;
         }
 
@@ -915,22 +617,14 @@ namespace FarmBeware.EditorTests
             int midSpeedDmg = ImpactKinematicsProfile.EvaluateWallSplatDamage(6.0f);
             int maxSpeedDmg = ImpactKinematicsProfile.EvaluateWallSplatDamage(12.0f);
 
-            if (lowSpeedDmg != 0 || midSpeedDmg < 22 || maxSpeedDmg != 38)
-            {
-                Debug.LogError($"[Test 88] Wall-Splat damage scaling mismatch: low={lowSpeedDmg}, mid={midSpeedDmg}, max={maxSpeedDmg}");
-                return false;
-            }
+            if (lowSpeedDmg != 0 || midSpeedDmg < 22 || maxSpeedDmg != 38) return Fail($"[Test 88] Wall-Splat damage scaling mismatch: low={lowSpeedDmg}, mid={midSpeedDmg}, max={maxSpeedDmg}");
 
             // Branching Heavy Finisher 1: Light1 -> HeavyFinisher1
             var csm = new FeaturesCombat.Melee.MeleeCombatStateMachine();
             csm.TryTriggerLight(1.0f, out _, out _);
             if (!csm.TryTriggerHeavyFinisher(1.1f, 0.85f, out var branch1) ||
                 branch1 != FeaturesCombat.Melee.MeleeCombatState.HeavyFinisher1 ||
-                Mathf.Abs(csm.GetCurrentDamageMultiplier() - 1.9f) > 0.01f)
-            {
-                Debug.LogError($"[Test 88] L -> H failed to enter HeavyFinisher1 (1.9x)! state={csm.CurrentState}");
-                return false;
-            }
+                Mathf.Abs(csm.GetCurrentDamageMultiplier() - 1.9f) > 0.01f) return Fail($"[Test 88] L -> H failed to enter HeavyFinisher1 (1.9x)! state={csm.CurrentState}");
 
             // Branching Heavy Finisher 2: Light1 -> Light2 -> HeavyFinisher2
             csm.ResetToIdle();
@@ -938,13 +632,8 @@ namespace FarmBeware.EditorTests
             csm.TryTriggerLight(2.2f, 0.85f, out _, out _);
             if (!csm.TryTriggerHeavyFinisher(2.3f, 0.85f, out var branch2) ||
                 branch2 != FeaturesCombat.Melee.MeleeCombatState.HeavyFinisher2 ||
-                Mathf.Abs(csm.GetCurrentDamageMultiplier() - 2.4f) > 0.01f)
-            {
-                Debug.LogError($"[Test 88] L -> L -> H failed to enter HeavyFinisher2 (2.4x)! state={csm.CurrentState}");
-                return false;
-            }
+                Mathf.Abs(csm.GetCurrentDamageMultiplier() - 2.4f) > 0.01f) return Fail($"[Test 88] L -> L -> H failed to enter HeavyFinisher2 (2.4x)! state={csm.CurrentState}");
 
-            Debug.Log("✅ Test 88: Environmental Wall-Splat kinetic damage and branching heavy finishers (L->H, L->L->H) verified.");
             return true;
         }
 
@@ -956,45 +645,21 @@ namespace FarmBeware.EditorTests
         public static bool Test_CornCobRepeater_RangedWeaponAsset_And_CornSpecScaling()
         {
             var slingshot = AssetDatabase.LoadAssetAtPath<ToolItemData>("Assets/Data/Items/Equipment/Tool_CornRepeater.asset");
-            if (slingshot == null || !slingshot.isWeapon || !slingshot.isRangedWeapon)
-            {
-                Debug.LogError("[Test 89] Tool_CornRepeater.asset (Homestead Slingshot) missing or not configured as ranged weapon!");
-                return false;
-            }
+            if (slingshot == null || !slingshot.isWeapon || !slingshot.isRangedWeapon) return Fail("[Test 89] Tool_CornRepeater.asset (Homestead Slingshot) missing or not configured as ranged weapon!");
 
-            if (slingshot.equipPrefab != null)
-            {
-                Debug.LogError($"[Test 89] Homestead Slingshot must not reference a melee sword equipPrefab (found {slingshot.equipPrefab.name})!");
-                return false;
-            }
+            if (slingshot.equipPrefab != null) return Fail($"[Test 89] Homestead Slingshot must not reference a melee sword equipPrefab (found {slingshot.equipPrefab.name})!");
 
-            if (slingshot.itemIcon == null)
-            {
-                Debug.LogError("[Test 89] Homestead Slingshot (Tool_CornRepeater.asset) is missing its persistent itemIcon Sprite!");
-                return false;
-            }
+            if (slingshot.itemIcon == null) return Fail("[Test 89] Homestead Slingshot (Tool_CornRepeater.asset) is missing its persistent itemIcon Sprite!");
 
-            if (!EquipmentSlotUI.IsValidItemForSlot(slingshot, EquipmentSlotType.MainWeapon))
-            {
-                Debug.LogError("[Test 89] Homestead Slingshot rejected by EquipmentSlotUI MainWeapon slot!");
-                return false;
-            }
+            if (!EquipmentSlotUI.IsValidItemForSlot(slingshot, EquipmentSlotType.MainWeapon)) return Fail("[Test 89] Homestead Slingshot rejected by EquipmentSlotUI MainWeapon slot!");
 
             // Verify 3D Y-Frame Slingshot procedural visual has zero melee WeaponHitbox / WeaponTrailController
             var socketGo = new GameObject("Test_HandSocket");
             try
             {
                 var model = FeaturesCombat.Adapters.SlingshotVisualFactory.CreateSlingshot3DModel(socketGo.transform);
-                if (model == null || model.GetComponentInChildren<FeaturesCombat.WeaponHitbox>() != null)
-                {
-                    Debug.LogError("[Test 89] Slingshot 3D model is null or unexpectedly contains a melee WeaponHitbox!");
-                    return false;
-                }
-                if (FeaturesCombat.Adapters.SlingshotVisualFactory.GetSlingshotIconSprite() == null)
-                {
-                    Debug.LogError("[Test 89] Slingshot 2D icon sprite generation failed!");
-                    return false;
-                }
+                if (model == null || model.GetComponentInChildren<FeaturesCombat.WeaponHitbox>() != null) return Fail("[Test 89] Slingshot 3D model is null or unexpectedly contains a melee WeaponHitbox!");
+                if (FeaturesCombat.Adapters.SlingshotVisualFactory.GetSlingshotIconSprite() == null) return Fail("[Test 89] Slingshot 2D icon sprite generation failed!");
             }
             finally
             {
@@ -1007,31 +672,14 @@ namespace FarmBeware.EditorTests
             var cornLv6Heavy = RangedWeaponEvaluator.EvaluateShot(22, 22f, 5f, weaponLevel: 10, isCornSpecActive: true, cornSpecNodeLevel: 6, comboIndex: 0, isHeavyVolley: true, isSkillBarrage: false);
             var cornSkill = RangedWeaponEvaluator.EvaluateShot(22, 22f, 5f, weaponLevel: 10, isCornSpecActive: true, cornSpecNodeLevel: 6, comboIndex: 0, isHeavyVolley: false, isSkillBarrage: true);
 
-            if (baseShot.ProjectileCount != 1 || baseShot.MaxPierceCount != 0 || baseShot.HasCritExplosion)
-            {
-                Debug.LogError("[Test 89] Base Homestead Slingshot shot profile invalid!");
-                return false;
-            }
+            if (baseShot.ProjectileCount != 1 || baseShot.MaxPierceCount != 0 || baseShot.HasCritExplosion) return Fail("[Test 89] Base Homestead Slingshot shot profile invalid!");
 
-            if (cornLv3Combo3.ProjectileCount != 2 || cornLv3Combo3.MaxPierceCount != 1)
-            {
-                Debug.LogError($"[Test 89] Corn Lv.3 Combo-3 shot mismatch: count={cornLv3Combo3.ProjectileCount}, pierce={cornLv3Combo3.MaxPierceCount}");
-                return false;
-            }
+            if (cornLv3Combo3.ProjectileCount != 2 || cornLv3Combo3.MaxPierceCount != 1) return Fail($"[Test 89] Corn Lv.3 Combo-3 shot mismatch: count={cornLv3Combo3.ProjectileCount}, pierce={cornLv3Combo3.MaxPierceCount}");
 
-            if (cornLv6Heavy.ProjectileCount != 3 || cornLv6Heavy.MaxPierceCount != 3 || !cornLv6Heavy.HasCritExplosion || cornLv6Heavy.ExplosionRadius < 3.0f)
-            {
-                Debug.LogError($"[Test 89] Corn Lv.6 Heavy Volley mismatch: count={cornLv6Heavy.ProjectileCount}, pierce={cornLv6Heavy.MaxPierceCount}, explosion={cornLv6Heavy.HasCritExplosion}");
-                return false;
-            }
+            if (cornLv6Heavy.ProjectileCount != 3 || cornLv6Heavy.MaxPierceCount != 3 || !cornLv6Heavy.HasCritExplosion || cornLv6Heavy.ExplosionRadius < 3.0f) return Fail($"[Test 89] Corn Lv.6 Heavy Volley mismatch: count={cornLv6Heavy.ProjectileCount}, pierce={cornLv6Heavy.MaxPierceCount}, explosion={cornLv6Heavy.HasCritExplosion}");
 
-            if (cornSkill.ProjectileCount != 5)
-            {
-                Debug.LogError($"[Test 89] Corn Skill Barrage projectile count expected 5, got {cornSkill.ProjectileCount}");
-                return false;
-            }
+            if (cornSkill.ProjectileCount != 5) return Fail($"[Test 89] Corn Skill Barrage projectile count expected 5, got {cornSkill.ProjectileCount}");
 
-            Debug.Log("✅ Test 89: Homestead Slingshot ranged weapon asset, 3D Slingshot visual (zero DummySword/melee hitbox), and Corn Specialization Lv.1-6 scaling verified.");
             return true;
         }
 
@@ -1089,17 +737,9 @@ namespace FarmBeware.EditorTests
                 equip.SetObstacleLayerMask(1 << wallLayer);
                 equip.PerformDirectMeleeSweep(damage: 30, knockback: 2f, is360: false, rangeOverride: 3.5f);
 
-                if (enemy1.currentHealth != 100)
-                {
-                    Debug.LogError($"[Test 108] Target behind solid wall took damage! HP={enemy1.currentHealth} (Expected 100). LoS check failed!");
-                    return false;
-                }
+                if (enemy1.currentHealth != 100) return Fail($"[Test 108] Target behind solid wall took damage! HP={enemy1.currentHealth} (Expected 100). LoS check failed!");
 
-                if (enemy2.currentHealth >= 100000)
-                {
-                    Debug.LogError($"[Test 108] Target in open area did not take damage! HP={enemy2.currentHealth} (Expected < 100000).");
-                    return false;
-                }
+                if (enemy2.currentHealth >= 100000) return Fail($"[Test 108] Target in open area did not take damage! HP={enemy2.currentHealth} (Expected < 100000).");
 
                 // 6. Test Zero-GC Memory Allocation during attack sweeps with obstacles
                 for (int i = 0; i < 5; i++)
@@ -1114,11 +754,7 @@ namespace FarmBeware.EditorTests
                 }
                 long allocatedBytes = System.GC.GetAllocatedBytesForCurrentThread() - startBytes;
 
-                if (allocatedBytes != 0)
-                {
-                    Debug.LogError($"[Test 108] Zero-GC violation! Allocated {allocatedBytes} bytes during 100 LoS melee sweeps.");
-                    return false;
-                }
+                if (allocatedBytes != 0) return Fail($"[Test 108] Zero-GC violation! Allocated {allocatedBytes} bytes during 100 LoS melee sweeps.");
 
                 // 7. Verify WeaponHitbox component adheres to same LoS occlusion
                 var hitbox = playerGo.AddComponent<FeaturesCombat.WeaponHitbox>();
@@ -1126,11 +762,7 @@ namespace FarmBeware.EditorTests
                 hitbox.ConfigureHitRange(3.5f);
                 hitbox.Activate(playerGo, damage: 25, knockback: 1f, direction: Vector3.forward);
 
-                if (enemy1.currentHealth != 100)
-                {
-                    Debug.LogError($"[Test 108] WeaponHitbox dealt damage through wall! HP={enemy1.currentHealth} (Expected 100).");
-                    return false;
-                }
+                if (enemy1.currentHealth != 100) return Fail($"[Test 108] WeaponHitbox dealt damage through wall! HP={enemy1.currentHealth} (Expected 100).");
 
                 // 8. Remove Wall Obstacle -> Target 1 must now receive damage
                 Object.DestroyImmediate(wallGo);
@@ -1138,13 +770,8 @@ namespace FarmBeware.EditorTests
                 Physics.SyncTransforms();
 
                 equip.PerformDirectMeleeSweep(damage: 30, knockback: 2f, is360: false, rangeOverride: 3.5f);
-                if (enemy1.currentHealth >= 100)
-                {
-                    Debug.LogError($"[Test 108] Target did not take damage after wall removal! HP={enemy1.currentHealth} (Expected < 100).");
-                    return false;
-                }
+                if (enemy1.currentHealth >= 100) return Fail($"[Test 108] Target did not take damage after wall removal! HP={enemy1.currentHealth} (Expected < 100).");
 
-                Debug.Log("✅ Test 108: Zero-GC Line-of-Sight (LoS) Melee Occlusion & Solid Wall Anti-Penetration verified (0 damage through walls, full damage in open, 0 B GC).");
                 return true;
             }
             catch (System.Exception ex)
@@ -1169,11 +796,7 @@ namespace FarmBeware.EditorTests
             {
                 // 1. Pure-Logic FSM: 1.8s default reset, 3-hit light cycle, 4-hit heavy chain, and branching finishers
                 var fsm = new FeaturesCombat.Melee.MeleeCombatStateMachine();
-                if (Mathf.Abs(fsm.ComboResetWindow - 1.8f) > 0.01f)
-                {
-                    Debug.LogError($"[Test 115] Expected default ComboResetWindow 1.8f, got {fsm.ComboResetWindow}");
-                    return false;
-                }
+                if (Mathf.Abs(fsm.ComboResetWindow - 1.8f) > 0.01f) return Fail($"[Test 115] Expected default ComboResetWindow 1.8f, got {fsm.ComboResetWindow}");
 
                 var l1 = FeaturesCombat.Melee.MeleeCombatState.Idle;
                 var l2 = FeaturesCombat.Melee.MeleeCombatState.Idle;
@@ -1182,11 +805,7 @@ namespace FarmBeware.EditorTests
                 if (!fsm.TryTriggerLight(1.0f, 1.0f, out l1, out _) || l1 != FeaturesCombat.Melee.MeleeCombatState.Light1 ||
                     !fsm.TryTriggerLight(1.2f, 0.90f, out l2, out _) || l2 != FeaturesCombat.Melee.MeleeCombatState.Light2 ||
                     !fsm.TryTriggerLight(1.5f, 0.90f, out l3, out _) || l3 != FeaturesCombat.Melee.MeleeCombatState.Light3_Finisher ||
-                    !fsm.TryTriggerLight(1.9f, 0.90f, out l4, out _) || l4 != FeaturesCombat.Melee.MeleeCombatState.Light1)
-                {
-                    Debug.LogError($"[Test 115] Light 3-hit cycle failed: {l1} -> {l2} -> {l3} -> {l4}");
-                    return false;
-                }
+                    !fsm.TryTriggerLight(1.9f, 0.90f, out l4, out _) || l4 != FeaturesCombat.Melee.MeleeCombatState.Light1) return Fail($"[Test 115] Light 3-hit cycle failed: {l1} -> {l2} -> {l3} -> {l4}");
 
                 fsm.ResetToIdle();
                 var h1 = FeaturesCombat.Melee.MeleeCombatState.Idle;
@@ -1196,69 +815,37 @@ namespace FarmBeware.EditorTests
                 if (!fsm.TryTriggerHeavyChain(10.0f, 1.0f, out h1, out _) || h1 != FeaturesCombat.Melee.MeleeCombatState.HeavyRelease ||
                     !fsm.TryTriggerHeavyChain(10.4f, 0.90f, out h2, out _) || h2 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain2 ||
                     !fsm.TryTriggerHeavyChain(10.8f, 0.90f, out h3, out _) || h3 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain3 ||
-                    !fsm.TryTriggerHeavyChain(11.3f, 0.90f, out h4, out _) || h4 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain4)
-                {
-                    Debug.LogError($"[Test 115] Heavy 4-hit chain failed: {h1} -> {h2} -> {h3} -> {h4}");
-                    return false;
-                }
+                    !fsm.TryTriggerHeavyChain(11.3f, 0.90f, out h4, out _) || h4 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain4) return Fail($"[Test 115] Heavy 4-hit chain failed: {h1} -> {h2} -> {h3} -> {h4}");
 
                 fsm.ResetToIdle();
                 fsm.TryTriggerLight(20.0f, 1.0f, out _, out _);
                 fsm.TryTriggerLight(20.2f, 0.90f, out _, out _);
                 fsm.TryTriggerLight(20.5f, 0.90f, out _, out _);
-                if (!fsm.TryTriggerHeavyFinisher(20.9f, 0.90f, out var bh3) || bh3 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain4)
-                {
-                    Debug.LogError($"[Test 115] L->L->L->H branching failed: {bh3}");
-                    return false;
-                }
+                if (!fsm.TryTriggerHeavyFinisher(20.9f, 0.90f, out var bh3) || bh3 != FeaturesCombat.Melee.MeleeCombatState.HeavyChain4) return Fail($"[Test 115] L->L->L->H branching failed: {bh3}");
 
                 // 2. PlayerEquipment: Per-step Heavy timing + EndActiveSwingTrailAndHitbox vs CancelActiveAttackSwing
                 var equipGo = new GameObject("Test115_PlayerEquip");
                 cleanup.Add(equipGo);
                 var equip = equipGo.AddComponent<PlayerEquipment>();
                 equip.ResolveHeavyStepTiming(1, out float h2Delay, out float h2Dur);
-                if (h2Delay + h2Dur > 0.405f)
-                {
-                    Debug.LogError($"[Test 115] Heavy_Attack2 swing window ({h2Delay}+{h2Dur}={h2Delay + h2Dur:F2}s) exceeds 0.40s clip!");
-                    return false;
-                }
+                if (h2Delay + h2Dur > 0.405f) return Fail($"[Test 115] Heavy_Attack2 swing window ({h2Delay}+{h2Dur}={h2Delay + h2Dur:F2}s) exceeds 0.40s clip!");
 
                 equip.CombatStateMachine.TryTriggerLight(1.0f, 1.0f, out _, out _);
                 equip.EndActiveSwingTrailAndHitbox();
-                if (equip.CombatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Light1)
-                {
-                    Debug.LogError("[Test 115] EndActiveSwingTrailAndHitbox reset combo state when it should preserve it!");
-                    return false;
-                }
+                if (equip.CombatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Light1) return Fail("[Test 115] EndActiveSwingTrailAndHitbox reset combo state when it should preserve it!");
                 equip.CancelActiveAttackSwing();
-                if (equip.CombatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Idle)
-                {
-                    Debug.LogError("[Test 115] CancelActiveAttackSwing did not reset combo state to Idle!");
-                    return false;
-                }
+                if (equip.CombatStateMachine.CurrentState != FeaturesCombat.Melee.MeleeCombatState.Idle) return Fail("[Test 115] CancelActiveAttackSwing did not reset combo state to Idle!");
 
                 // 3. PlayerModular_Animator.controller topology & Sliding sync
                 var ac = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>("Assets/Art/Characters/PlayerModular/PlayerModular_Animator.controller");
-                if (ac == null)
-                {
-                    Debug.LogError("[Test 115] PlayerModular_Animator.controller not found!");
-                    return false;
-                }
-                if (!ac.parameters.Any(p => p.name == "InAttackRecovery" && p.type == AnimatorControllerParameterType.Bool))
-                {
-                    Debug.LogError("[Test 115] InAttackRecovery Bool parameter missing on PlayerModular_Animator.controller!");
-                    return false;
-                }
+                if (ac == null) return Fail("[Test 115] PlayerModular_Animator.controller not found!");
+                if (!ac.parameters.Any(p => p.name == "InAttackRecovery" && p.type == AnimatorControllerParameterType.Bool)) return Fail("[Test 115] InAttackRecovery Bool parameter missing on PlayerModular_Animator.controller!");
 
                 var sm = ac.layers[0].stateMachine;
                 var stateMap = sm.states.ToDictionary(s => s.state.name, s => s.state);
                 foreach (var kv in stateMap)
                 {
-                    if (!Mathf.Approximately(kv.Value.speed, 1.0f))
-                    {
-                        Debug.LogError($"[Test 115] State {kv.Key} speed={kv.Value.speed}, expected 1.00!");
-                        return false;
-                    }
+                    if (!Mathf.Approximately(kv.Value.speed, 1.0f)) return Fail($"[Test 115] State {kv.Key} speed={kv.Value.speed}, expected 1.00!");
                 }
 
                 foreach (var entry in new[] { "Idle", "Moving", "Moving_Fast", "Parry_Guard" })
@@ -1266,42 +853,22 @@ namespace FarmBeware.EditorTests
                     var dests = new HashSet<string>(stateMap[entry].transitions.Where(t => t.destinationState != null).Select(t => t.destinationState.name));
                     foreach (var req in new[] { "Attack_Combo1", "Attack_Combo2", "Attack_Combo3", "Heavy_Attack1", "Heavy_Attack2", "Heavy_Attack3", "Heavy_Attack4" })
                     {
-                        if (!dests.Contains(req))
-                        {
-                            Debug.LogError($"[Test 115] Entry state {entry} missing transition to {req}!");
-                            return false;
-                        }
+                        if (!dests.Contains(req)) return Fail($"[Test 115] Entry state {entry} missing transition to {req}!");
                     }
                 }
 
                 foreach (var atk in new[] { "Attack_Combo1", "Attack_Combo2", "Attack_Combo3", "Heavy_Attack1", "Heavy_Attack2", "Heavy_Attack3", "Heavy_Attack4" })
                 {
                     var trans = stateMap[atk].transitions;
-                    if (trans.Length == 0 || trans[trans.Length - 1].destinationState == null || trans[trans.Length - 1].destinationState.name != "Idle")
-                    {
-                        Debug.LogError($"[Test 115] Attack state {atk} must end with -> Idle exit transition!");
-                        return false;
-                    }
-                    if (!trans.Any(t => t.destinationState?.name == "Moving") || !trans.Any(t => t.destinationState?.name == "Moving_Fast"))
-                    {
-                        Debug.LogError($"[Test 115] Attack state {atk} missing Walk/Sprint recovery cancel transitions!");
-                        return false;
-                    }
+                    if (trans.Length == 0 || trans[trans.Length - 1].destinationState == null || trans[trans.Length - 1].destinationState.name != "Idle") return Fail($"[Test 115] Attack state {atk} must end with -> Idle exit transition!");
+                    if (!trans.Any(t => t.destinationState?.name == "Moving") || !trans.Any(t => t.destinationState?.name == "Moving_Fast")) return Fail($"[Test 115] Attack state {atk} missing Walk/Sprint recovery cancel transitions!");
                 }
 
-                if (!stateMap["Sliding"].transitions.Any(t => t.destinationState?.name == "Idle" && t.exitTime <= 0.85f))
-                {
-                    Debug.LogError("[Test 115] Sliding -> Idle exitTime must be synced <= 0.85f!");
-                    return false;
-                }
+                if (!stateMap["Sliding"].transitions.Any(t => t.destinationState?.name == "Idle" && t.exitTime <= 0.85f)) return Fail("[Test 115] Sliding -> Idle exitTime must be synced <= 0.85f!");
 
                 // 4. Live Animator simulation on modular prefab: hold + 1-frame chain + cancels
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/character_player_modular.prefab");
-                if (prefab == null)
-                {
-                    Debug.LogError("[Test 115] character_player_modular.prefab not found!");
-                    return false;
-                }
+                if (prefab == null) return Fail("[Test 115] character_player_modular.prefab not found!");
 
                 var simGo = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
                 cleanup.Add(simGo);
@@ -1337,13 +904,8 @@ namespace FarmBeware.EditorTests
                         }
                     }
                 }
-                if (maxNorm < 1.0f || !chainedImmediate)
-                {
-                    Debug.LogError($"[Test 115] Modular Animator simulation failed: maxNorm={maxNorm:F2}, chainedImmediate={chainedImmediate}");
-                    return false;
-                }
+                if (maxNorm < 1.0f || !chainedImmediate) return Fail($"[Test 115] Modular Animator simulation failed: maxNorm={maxNorm:F2}, chainedImmediate={chainedImmediate}");
 
-                Debug.Log("✅ Test 115: PlayerModular combat overhaul, Heavy timing calibration, end-frame hold, immediate combo/cancels, and Dodge sync verified.");
                 return true;
             }
             finally
@@ -1381,40 +943,20 @@ namespace FarmBeware.EditorTests
                 for (int i = 0; i < moveIds.Length; i++)
                 {
                     var m = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(moveIds[i]);
-                    if (m.StartupSec + m.ActiveSec > m.ClipDurationSec + 0.02f)
-                    {
-                        Debug.LogError($"[Test 118] {m.ActionID} Startup+Active ({m.StartupSec}+{m.ActiveSec}) exceeds clip {m.ClipDurationSec}!");
-                        return false;
-                    }
-                    if (m.MoveCancelNormTime >= 0.94f)
-                    {
-                        Debug.LogError($"[Test 118] {m.ActionID} MoveCancelNormTime ({m.MoveCancelNormTime}) must be < 0.94f!");
-                        return false;
-                    }
+                    if (m.StartupSec + m.ActiveSec > m.ClipDurationSec + 0.02f) return Fail($"[Test 118] {m.ActionID} Startup+Active ({m.StartupSec}+{m.ActiveSec}) exceeds clip {m.ClipDurationSec}!");
+                    if (m.MoveCancelNormTime >= 0.94f) return Fail($"[Test 118] {m.ActionID} MoveCancelNormTime ({m.MoveCancelNormTime}) must be < 0.94f!");
                 }
 
                 var mL1 = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(FeaturesCombat.Core.PureLogic.CombatActionID.Light1);
                 var mL2 = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(FeaturesCombat.Core.PureLogic.CombatActionID.Light2);
                 var mH2 = FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.GetMove(FeaturesCombat.Core.PureLogic.CombatActionID.HeavyChain2);
-                if (mL1.KnockbackForce > 2.5f || mL2.KnockbackForce > 2.5f)
-                {
-                    Debug.LogError($"[Test 118] Light 1-2 knockback too high (L1={mL1.KnockbackForce}, L2={mL2.KnockbackForce}), would break Light 3 combo spacing!");
-                    return false;
-                }
-                if (mH2.StartupSec + mH2.ActiveSec > 0.405f)
-                {
-                    Debug.LogError($"[Test 118] HeavyChain2 Startup+Active ({mH2.StartupSec}+{mH2.ActiveSec}) exceeds 0.405s clip ceiling!");
-                    return false;
-                }
+                if (mL1.KnockbackForce > 2.5f || mL2.KnockbackForce > 2.5f) return Fail($"[Test 118] Light 1-2 knockback too high (L1={mL1.KnockbackForce}, L2={mL2.KnockbackForce}), would break Light 3 combo spacing!");
+                if (mH2.StartupSec + mH2.ActiveSec > 0.405f) return Fail($"[Test 118] HeavyChain2 Startup+Active ({mH2.StartupSec}+{mH2.ActiveSec}) exceeds 0.405s clip ceiling!");
 
                 // Phase transition checks
                 if (FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.EvaluatePhase(mL1, 0.05f) != FeaturesCombat.Core.PureLogic.CombatPhase.Startup ||
                     FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.EvaluatePhase(mL1, 0.15f) != FeaturesCombat.Core.PureLogic.CombatPhase.Active ||
-                    FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.EvaluatePhase(mL1, 0.30f) != FeaturesCombat.Core.PureLogic.CombatPhase.Recovery)
-                {
-                    Debug.LogError("[Test 118] EvaluatePhase failed to map Startup -> Active -> Recovery!");
-                    return false;
-                }
+                    FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.EvaluatePhase(mL1, 0.30f) != FeaturesCombat.Core.PureLogic.CombatPhase.Recovery) return Fail("[Test 118] EvaluatePhase failed to map Startup -> Active -> Recovery!");
 
                 // 2. Priority Buffer + 2D Cancel Matrix + Heavy->Light1
                 var buffer = new FeaturesCombat.Core.PureLogic.CombatInputBuffer();
@@ -1425,75 +967,43 @@ namespace FarmBeware.EditorTests
                 var p1 = FeaturesCombat.Core.PureLogic.PlayerCancelAction.None;
                 var p2 = FeaturesCombat.Core.PureLogic.PlayerCancelAction.None;
                 if (!buffer.TryConsumeHighestPriority(10.10f, out p1) || p1 != FeaturesCombat.Core.PureLogic.PlayerCancelAction.Parry ||
-                    !buffer.TryConsumeHighestPriority(10.10f, out p2) || p2 != FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge)
-                {
-                    Debug.LogError($"[Test 118] CombatInputBuffer priority mismatch: p1={p1}, p2={p2}!");
-                    return false;
-                }
-                if (buffer.HasBuffered(FeaturesCombat.Core.PureLogic.PlayerCancelAction.LightAttack, 10.50f))
-                {
-                    Debug.LogError("[Test 118] CombatInputBuffer failed to expire stale attack input!");
-                    return false;
-                }
+                    !buffer.TryConsumeHighestPriority(10.10f, out p2) || p2 != FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge) return Fail($"[Test 118] CombatInputBuffer priority mismatch: p1={p1}, p2={p2}!");
+                if (buffer.HasBuffered(FeaturesCombat.Core.PureLogic.PlayerCancelAction.LightAttack, 10.50f)) return Fail("[Test 118] CombatInputBuffer failed to expire stale attack input!");
 
                 if (FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Light1, 0.10f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge, false) ||
                     !FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Light1, 0.25f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge, false) ||
                     !FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Light2, 0.70f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.Move, false) ||
                     FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Idle, 0f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.LightAttack, false, isDodging: true, dodgeProgress: 0.50f) ||
-                    !FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Idle, 0f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.LightAttack, false, isDodging: true, dodgeProgress: 0.80f))
-                {
-                    Debug.LogError("[Test 118] CanCancel 2D matrix assertion failed!");
-                    return false;
-                }
+                    !FeaturesCombat.Core.PureLogic.CombatFrameDataSheet.CanCancel(FeaturesCombat.Core.PureLogic.CombatActionID.Idle, 0f, FeaturesCombat.Core.PureLogic.PlayerCancelAction.LightAttack, false, isDodging: true, dodgeProgress: 0.80f)) return Fail("[Test 118] CanCancel 2D matrix assertion failed!");
 
                 var hToLMachine = new FeaturesCombat.Melee.MeleeCombatStateMachine();
                 var hToLState = FeaturesCombat.Melee.MeleeCombatState.Idle;
                 if (!hToLMachine.TryTriggerHeavyChain(1.0f, 1.0f, out _, out _) ||
                     !hToLMachine.TryTriggerLight(1.4f, 0.65f, out hToLState, out _) ||
-                    hToLState != FeaturesCombat.Melee.MeleeCombatState.Light1)
-                {
-                    Debug.LogError($"[Test 118] Heavy -> Light1 chain failed! Got {hToLState}");
-                    return false;
-                }
+                    hToLState != FeaturesCombat.Melee.MeleeCombatState.Light1) return Fail($"[Test 118] Heavy -> Light1 chain failed! Got {hToLState}");
 
                 // 3. EnemyCombatProfile differentiation & Tracking Lock-Off across all 6 archetypes
                 foreach (FeaturesCombat.EnemyType et in System.Enum.GetValues(typeof(FeaturesCombat.EnemyType)))
                 {
                     var ep = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(et);
-                    if (ep.WindupDurationSec < 0.42f || ep.TrackingCutoffRatio < 0.50f || ep.TrackingCutoffRatio > 0.70f)
-                    {
-                        Debug.LogError($"[Test 118] Profile {et} out of readability bounds: windup={ep.WindupDurationSec}, cutoff={ep.TrackingCutoffRatio}!");
-                        return false;
-                    }
+                    if (ep.WindupDurationSec < 0.42f || ep.TrackingCutoffRatio < 0.50f || ep.TrackingCutoffRatio > 0.70f) return Fail($"[Test 118] Profile {et} out of readability bounds: windup={ep.WindupDurationSec}, cutoff={ep.TrackingCutoffRatio}!");
                     bool preTrack = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.EvaluateWindupTracking(ep, ep.WindupDurationSec * 0.25f, out bool lockBefore, out _);
                     bool postTrack = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.EvaluateWindupTracking(ep, ep.WindupDurationSec * 0.85f, out bool lockAfter, out _);
-                    if (!preTrack || lockBefore || postTrack || !lockAfter)
-                    {
-                        Debug.LogError($"[Test 118] Tracking lock-off failed for {et}!");
-                        return false;
-                    }
+                    if (!preTrack || lockBefore || postTrack || !lockAfter) return Fail($"[Test 118] Tracking lock-off failed for {et}!");
                 }
 
                 var pMaw = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(FeaturesCombat.EnemyType.TuberMaw);
                 var pBrute = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(FeaturesCombat.EnemyType.TaroBrute);
                 var pCol = FeaturesCombat.Core.PureLogic.EnemyCombatProfile.GetProfile(FeaturesCombat.EnemyType.TaroColossus);
                 if (!(pMaw.MaxPoise < pBrute.MaxPoise && pBrute.MaxPoise < pCol.MaxPoise) ||
-                    pMaw.InnateSuperArmor || !pBrute.InnateSuperArmor || !pCol.InnateSuperArmor)
-                {
-                    Debug.LogError("[Test 118] Enemy Poise / SuperArmor archetype hierarchy invalid!");
-                    return false;
-                }
+                    pMaw.InnateSuperArmor || !pBrute.InnateSuperArmor || !pCol.InnateSuperArmor) return Fail("[Test 118] Enemy Poise / SuperArmor archetype hierarchy invalid!");
 
                 // 4. Staggered melee commit cadence & immediate token eviction on stagger
                 var disp = new FeaturesCombat.Core.PureLogic.AttackTokenDispatcher(3, 2) { MinCommitStaggerSec = 0.28f };
                 if (!disp.TryAcquireToken(101, false, 10.0f, 2.5f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion, 1.5f, true) ||
                     disp.TryAcquireToken(102, false, 10.0f, 2.5f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion, 1.5f, true) ||
                     !disp.TryAcquireToken(102, false, 10.30f, 2.5f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion, 1.5f, true) ||
-                    !disp.TryAcquireToken(201, false, 10.32f, 2.5f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Boss, 2.0f, true))
-                {
-                    Debug.LogError("[Test 118] AttackTokenDispatcher commit stagger or Boss override failed!");
-                    return false;
-                }
+                    !disp.TryAcquireToken(201, false, 10.32f, 2.5f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Boss, 2.0f, true)) return Fail("[Test 118] AttackTokenDispatcher commit stagger or Boss override failed!");
 
                 if (FeaturesCombat.NightBrawlManager.Instance == null)
                 {
@@ -1518,11 +1028,7 @@ namespace FarmBeware.EditorTests
                 // Acquire anticipatory uncommitted token (isPerformingSkill == false)
                 liveDisp.TryAcquireToken(mawGo.GetInstanceID(), false, Time.time, 3.0f, FeaturesCombat.Core.PureLogic.AttackTokenPriority.Minion, 2.0f, false);
                 maw.TakeDamage(20, mawGo.transform.position, Vector3.forward, 60f, 3.0f, 1.5f);
-                if (liveDisp.HasToken(mawGo.GetInstanceID(), false, Time.time))
-                {
-                    Debug.LogError("[Test 118] EnemyBase failed to evict anticipatory melee token on stagger!");
-                    return false;
-                }
+                if (liveDisp.HasToken(mawGo.GetInstanceID(), false, Time.time)) return Fail("[Test 118] EnemyBase failed to evict anticipatory melee token on stagger!");
 
                 // 5. HitstopCoordinator IsEntityInHitstop & QueueKnockbackOrApply
                 if (FeaturesCombat.Adapters.HitstopCoordinator.Instance == null)
@@ -1533,11 +1039,7 @@ namespace FarmBeware.EditorTests
                 }
                 var hs = FeaturesCombat.Adapters.HitstopCoordinator.Instance;
                 hs.RegisterHitstop(mawGo, 0.12f, 0f);
-                if (!hs.IsEntityInHitstop(mawGo) || !hs.QueueKnockbackOrApply(mawGo, Vector3.forward * 4f))
-                {
-                    Debug.LogError("[Test 118] HitstopCoordinator IsEntityInHitstop or QueueKnockbackOrApply failed!");
-                    return false;
-                }
+                if (!hs.IsEntityInHitstop(mawGo) || !hs.QueueKnockbackOrApply(mawGo, Vector3.forward * 4f)) return Fail("[Test 118] HitstopCoordinator IsEntityInHitstop or QueueKnockbackOrApply failed!");
                 hs.Unregister(mawGo, false);
 
                 // 6. Zero-GC Audit across 5,000 pure-logic combat evaluations
@@ -1566,13 +1068,8 @@ namespace FarmBeware.EditorTests
                     disp.CountActiveTokens(false, 10.5f);
                 }
                 long memAfter = System.GC.GetAllocatedBytesForCurrentThread();
-                if (memAfter - memBefore > 0)
-                {
-                    Debug.LogError($"[Test 118] Zero-GC violation in combat hot-path: allocated {memAfter - memBefore} bytes over 5,000 iterations!");
-                    return false;
-                }
+                if (memAfter - memBefore > 0) return Fail($"[Test 118] Zero-GC violation in combat hot-path: allocated {memAfter - memBefore} bytes over 5,000 iterations!");
 
-                Debug.Log("✅ Test 118: Combat FrameDataSheet, 2D Cancel/Buffer Priority, Archetype Tracking Lock-Off, Token Cadence, Deferred Knockback, and Zero-GC (0 B) verified.");
                 return true;
             }
             catch (System.Exception ex)
@@ -1598,11 +1095,7 @@ namespace FarmBeware.EditorTests
             {
                 // 1. Verify PlayerModular HandSocket anatomical palm alignment and swing arc clearance
                 var modPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/character_player_modular.prefab");
-                if (modPrefab == null)
-                {
-                    Debug.LogError("[Test 119] character_player_modular.prefab not found!");
-                    return false;
-                }
+                if (modPrefab == null) return Fail("[Test 119] character_player_modular.prefab not found!");
 
                 var simChar = Object.Instantiate(modPrefab);
                 cleanup.Add(simChar);
@@ -1615,24 +1108,12 @@ namespace FarmBeware.EditorTests
                         break;
                     }
                 }
-                if (simSocket == null)
-                {
-                    Debug.LogError("[Test 119] HandSocket missing on character_player_modular.prefab!");
-                    return false;
-                }
+                if (simSocket == null) return Fail("[Test 119] HandSocket missing on character_player_modular.prefab!");
 
-                if (Vector3.Distance(simSocket.localPosition, new Vector3(-0.01f, 0.08f, 0.02f)) > 0.01f)
-                {
-                    Debug.LogError($"[Test 119] PlayerModular HandSocket localPosition expected ~(-0.01, 0.08, 0.02), got {simSocket.localPosition:F3}!");
-                    return false;
-                }
+                if (Vector3.Distance(simSocket.localPosition, new Vector3(-0.01f, 0.08f, 0.02f)) > 0.01f) return Fail($"[Test 119] PlayerModular HandSocket localPosition expected ~(-0.01, 0.08, 0.02), got {simSocket.localPosition:F3}!");
 
                 float rotDelta = Quaternion.Angle(simSocket.localRotation, Quaternion.Euler(0f, 0f, 75f));
-                if (rotDelta > 1.0f)
-                {
-                    Debug.LogError($"[Test 119] PlayerModular HandSocket localRotation expected ~(0, 0, 75), got {simSocket.localEulerAngles:F1} (delta={rotDelta:F2})!");
-                    return false;
-                }
+                if (rotDelta > 1.0f) return Fail($"[Test 119] PlayerModular HandSocket localRotation expected ~(0, 0, 75), got {simSocket.localEulerAngles:F1} (delta={rotDelta:F2})!");
 
                 var animAssets = AssetDatabase.LoadAllAssetsAtPath("Assets/Art/Characters/PlayerModular/character_anim_attack.fbx");
                 var clipCheckedCount = 0;
@@ -1656,59 +1137,27 @@ namespace FarmBeware.EditorTests
                     }
 
                     float minAllowedY = clip.name.Equals("attack1", System.StringComparison.OrdinalIgnoreCase) ? 0.10f : 0.30f;
-                    if (minY < minAllowedY || maxFwdZ < 1.35f)
-                    {
-                        Debug.LogError($"[Test 119] Clip '{clip.name}' sword arc misaligned: minY={minY:F3} (expected>={minAllowedY:F2}), maxFwdZ={maxFwdZ:F3} (expected>=1.35)!");
-                        return false;
-                    }
+                    if (minY < minAllowedY || maxFwdZ < 1.35f) return Fail($"[Test 119] Clip '{clip.name}' sword arc misaligned: minY={minY:F3} (expected>={minAllowedY:F2}), maxFwdZ={maxFwdZ:F3} (expected>=1.35)!");
                 }
-                if (clipCheckedCount < 3)
-                {
-                    Debug.LogError($"[Test 119] Expected 3 sampled attack clips, found {clipCheckedCount}!");
-                    return false;
-                }
+                if (clipCheckedCount < 3) return Fail($"[Test 119] Expected 3 sampled attack clips, found {clipCheckedCount}!");
 
                 // 2. Verify DummySword & DummyHoe trail calibration for PlayerModular scale
                 var swordPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Weapons/DummySword.prefab");
                 var swordTrail = swordPrefab != null ? swordPrefab.transform.Find("WeaponSlashTrail")?.GetComponent<TrailRenderer>() : null;
                 var swordTipAnchor = swordPrefab != null ? swordPrefab.transform.Find("TipAnchor") : null;
                 var swordWt = swordPrefab != null ? swordPrefab.GetComponent<FeaturesCombat.Adapters.WeaponTrailController>() : null;
-                if (swordTrail == null || swordTipAnchor == null || swordWt == null)
-                {
-                    Debug.LogError("[Test 119] DummySword trail components missing!");
-                    return false;
-                }
+                if (swordTrail == null || swordTipAnchor == null || swordWt == null) return Fail("[Test 119] DummySword trail components missing!");
 
-                if (swordTrail.transform.localPosition.y < 0.50f || swordTrail.transform.localPosition.y > 0.70f)
-                {
-                    Debug.LogError($"[Test 119] DummySword trail Y expected in [0.50, 0.70], got {swordTrail.transform.localPosition.y:F3}!");
-                    return false;
-                }
-                if (swordWt.BaseWidth < 0.24f || swordWt.BaseWidth > 0.38f)
-                {
-                    Debug.LogError($"[Test 119] DummySword BaseWidth expected in [0.24, 0.38], got {swordWt.BaseWidth:F3}!");
-                    return false;
-                }
+                if (swordTrail.transform.localPosition.y < 0.50f || swordTrail.transform.localPosition.y > 0.70f) return Fail($"[Test 119] DummySword trail Y expected in [0.50, 0.70], got {swordTrail.transform.localPosition.y:F3}!");
+                if (swordWt.BaseWidth < 0.24f || swordWt.BaseWidth > 0.38f) return Fail($"[Test 119] DummySword BaseWidth expected in [0.24, 0.38], got {swordWt.BaseWidth:F3}!");
                 float heavyRibbonTop = swordTrail.transform.localPosition.y + (swordWt.BaseWidth * 1.35f * 0.5f);
-                if (heavyRibbonTop > swordTipAnchor.localPosition.y)
-                {
-                    Debug.LogError($"[Test 119] DummySword heavy trail ribbon top ({heavyRibbonTop:F3}) overshoots TipAnchor ({swordTipAnchor.localPosition.y:F3})!");
-                    return false;
-                }
-                if (swordTrail.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
-                {
-                    Debug.LogError("[Test 119] DummySword TrailRenderer must disable shadow casting!");
-                    return false;
-                }
+                if (heavyRibbonTop > swordTipAnchor.localPosition.y) return Fail($"[Test 119] DummySword heavy trail ribbon top ({heavyRibbonTop:F3}) overshoots TipAnchor ({swordTipAnchor.localPosition.y:F3})!");
+                if (swordTrail.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off) return Fail("[Test 119] DummySword TrailRenderer must disable shadow casting!");
 
                 var hoePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Weapons/DummyHoe.prefab");
                 var hoeTrail = hoePrefab != null ? hoePrefab.transform.Find("WeaponSlashTrail")?.GetComponent<TrailRenderer>() : null;
                 var hoeWt = hoePrefab != null ? hoePrefab.GetComponent<FeaturesCombat.Adapters.WeaponTrailController>() : null;
-                if (hoeTrail == null || hoeWt == null || hoeWt.BaseWidth < 0.18f || hoeWt.BaseWidth > 0.30f || hoeTrail.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
-                {
-                    Debug.LogError($"[Test 119] DummyHoe trail settings out of calibrated bounds! baseWidth={(hoeWt != null ? hoeWt.BaseWidth : -1f):F3}");
-                    return false;
-                }
+                if (hoeTrail == null || hoeWt == null || hoeWt.BaseWidth < 0.18f || hoeWt.BaseWidth > 0.30f || hoeTrail.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off) return Fail($"[Test 119] DummyHoe trail settings out of calibrated bounds! baseWidth={(hoeWt != null ? hoeWt.BaseWidth : -1f):F3}");
 
                 // 3. Verify bare-hands trail stays intact across DestroyCurrentWeapon() and sits on the fist (never +0.85m offset)
                 var testPlayerGo = new GameObject("Test119_Player");
@@ -1729,33 +1178,16 @@ namespace FarmBeware.EditorTests
 
                 var bareWt = bareAnchor != null ? bareAnchor.GetComponent<FeaturesCombat.Adapters.WeaponTrailController>() : null;
                 var bareTr = bareAnchor != null ? bareAnchor.GetComponentInChildren<TrailRenderer>(true) : null;
-                if (rHandBone == null || bareAnchor == null || bareWt == null || bareTr == null)
-                {
-                    Debug.LogError("[Test 119] BareHandsTrailAnchor or its TrailRenderer missing after PlayerEquipment initialization!");
-                    return false;
-                }
+                if (rHandBone == null || bareAnchor == null || bareWt == null || bareTr == null) return Fail("[Test 119] BareHandsTrailAnchor or its TrailRenderer missing after PlayerEquipment initialization!");
 
                 float bareDistFromHand = Vector3.Distance(bareTr.transform.position, rHandBone.position);
-                if (bareDistFromHand > 0.18f)
-                {
-                    Debug.LogError($"[Test 119] BareHands trail is too far from RightHand bone ({bareDistFromHand:F3}m > 0.18m)!");
-                    return false;
-                }
-                if (bareWt.BaseWidth < 0.10f || bareWt.BaseWidth > 0.20f)
-                {
-                    Debug.LogError($"[Test 119] BareHands BaseWidth expected in [0.10, 0.20], got {bareWt.BaseWidth:F3}!");
-                    return false;
-                }
+                if (bareDistFromHand > 0.18f) return Fail($"[Test 119] BareHands trail is too far from RightHand bone ({bareDistFromHand:F3}m > 0.18m)!");
+                if (bareWt.BaseWidth < 0.10f || bareWt.BaseWidth > 0.20f) return Fail($"[Test 119] BareHands BaseWidth expected in [0.10, 0.20], got {bareWt.BaseWidth:F3}!");
 
                 pe.SpawnWeaponPrefab(swordPrefab);
                 pe.DestroyCurrentWeapon();
-                if (bareAnchor == null || bareTr == null)
-                {
-                    Debug.LogError("[Test 119] DestroyCurrentWeapon() destroyed BareHandsTrailAnchor or its TrailRenderer!");
-                    return false;
-                }
+                if (bareAnchor == null || bareTr == null) return Fail("[Test 119] DestroyCurrentWeapon() destroyed BareHandsTrailAnchor or its TrailRenderer!");
 
-                Debug.Log("✅ Test 119: PlayerModular HandSocket palm alignment, calibrated trail scales, blade-arc clearance, and bare-hands trail lifecycle verified.");
                 return true;
             }
             catch (System.Exception ex)
@@ -1789,11 +1221,7 @@ namespace FarmBeware.EditorTests
 
                 if (drNakedLv10 != 0f || Mathf.Abs(drFullLv1 - (16f / 56f)) > 0.001f ||
                     Mathf.Abs(drFullLv5 - (1f - (40f / 56f) * 0.91f)) > 0.001f ||
-                    Mathf.Abs(drFullLv10 - (1f - (40f / 56f) * 0.68f)) > 0.001f)
-                {
-                    Debug.LogError($"[Test 122] Mitigation math mismatch: nakedLv10={drNakedLv10:F3}, lv1={drFullLv1:F3}, lv5={drFullLv5:F3}, lv10={drFullLv10:F3}");
-                    return false;
-                }
+                    Mathf.Abs(drFullLv10 - (1f - (40f / 56f) * 0.68f)) > 0.001f) return Fail($"[Test 122] Mitigation math mismatch: nakedLv10={drNakedLv10:F3}, lv1={drFullLv1:F3}, lv5={drFullLv5:F3}, lv10={drFullLv10:F3}");
 
                 // 2. Live PlayerStats + PlayerControl + PlayerEquipment + PlayerArmorUpgradeState stat wiring
                 typeof(PlayerArmorUpgradeState).GetProperty("Instance")?.SetValue(null, null);
@@ -1822,19 +1250,11 @@ namespace FarmBeware.EditorTests
                 if (nakedSnap.TotalMitigationRatio != 0f || stats.maxHealth != 100 ||
                     Mathf.Abs(control.EffectiveWalkSpeed - 5.0f) > 0.01f ||
                     Mathf.Abs(equip.GetArmorAttackSpeedMultiplier() - 1.0f) > 0.001f ||
-                    equip.GetArmorCriticalChance() != 0f)
-                {
-                    Debug.LogError($"[Test 122] Naked baseline contaminated: totalDR={nakedSnap.TotalMitigationRatio}, maxHP={stats.maxHealth}, spd={control.EffectiveWalkSpeed}");
-                    return false;
-                }
+                    equip.GetArmorCriticalChance() != 0f) return Fail($"[Test 122] Naked baseline contaminated: totalDR={nakedSnap.TotalMitigationRatio}, maxHP={stats.maxHealth}, spd={control.EffectiveWalkSpeed}");
 
                 stats.currentHealth = 100;
                 stats.TakeDamage(50);
-                if (stats.currentHealth != 50)
-                {
-                    Debug.LogError($"[Test 122] Naked player with Lv.10 plating took {100 - stats.currentHealth} dmg from 50 (expected full 50)!");
-                    return false;
-                }
+                if (stats.currentHealth != 50) return Fail($"[Test 122] Naked player with Lv.10 plating took {100 - stats.currentHealth} dmg from 50 (expected full 50)!");
 
                 // Equip all 5 Sweet Potato armor pieces
                 var hood = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/Data/Items/Equipment/item_burrow_hood.asset");
@@ -1854,20 +1274,12 @@ namespace FarmBeware.EditorTests
                 if (fullSnapLv1.EquippedArmorPieceCount != 5 || fullSnapLv1.BonusHealth != 100 || fullSnapLv1.BonusDefense != 16 ||
                     Mathf.Abs(fullSnapLv1.BonusMoveSpeed - 0.17f) > 0.001f ||
                     Mathf.Abs(fullSnapLv1.TotalAttackSpeed - 0.23f) > 0.001f ||
-                    Mathf.Abs(fullSnapLv1.BonusCriticalChance - 0.12f) > 0.001f)
-                {
-                    Debug.LogError($"[Test 122] Full 5-pc snapshot mismatch: pcs={fullSnapLv1.EquippedArmorPieceCount}, hp={fullSnapLv1.BonusHealth}, def={fullSnapLv1.BonusDefense}, move={fullSnapLv1.BonusMoveSpeed}, atk={fullSnapLv1.TotalAttackSpeed}, crit={fullSnapLv1.BonusCriticalChance}");
-                    return false;
-                }
+                    Mathf.Abs(fullSnapLv1.BonusCriticalChance - 0.12f) > 0.001f) return Fail($"[Test 122] Full 5-pc snapshot mismatch: pcs={fullSnapLv1.EquippedArmorPieceCount}, hp={fullSnapLv1.BonusHealth}, def={fullSnapLv1.BonusDefense}, move={fullSnapLv1.BonusMoveSpeed}, atk={fullSnapLv1.TotalAttackSpeed}, crit={fullSnapLv1.BonusCriticalChance}");
 
                 if (stats.maxHealth != 200 ||
                     Mathf.Abs(control.EffectiveWalkSpeed - 5.85f) > 0.01f ||
                     Mathf.Abs(equip.GetArmorAttackSpeedMultiplier() - 1.23f) > 0.001f ||
-                    Mathf.Abs(equip.GetArmorCriticalChance() - 0.12f) > 0.001f)
-                {
-                    Debug.LogError($"[Test 122] Wired runtime stats mismatch: maxHP={stats.maxHealth}, walkSpd={control.EffectiveWalkSpeed}, atkMult={equip.GetArmorAttackSpeedMultiplier()}, crit={equip.GetArmorCriticalChance()}");
-                    return false;
-                }
+                    Mathf.Abs(equip.GetArmorCriticalChance() - 0.12f) > 0.001f) return Fail($"[Test 122] Wired runtime stats mismatch: maxHP={stats.maxHealth}, walkSpd={control.EffectiveWalkSpeed}, atkMult={equip.GetArmorAttackSpeedMultiplier()}, crit={equip.GetArmorCriticalChance()}");
 
                 // Damage taken at Lv.1 Full Set (28.57% DR -> 100 raw becomes 71) vs Lv.10 Full Set (51.43% DR -> 100 raw becomes 49)
                 stats.currentHealth = stats.maxHealth;
@@ -1879,19 +1291,11 @@ namespace FarmBeware.EditorTests
                 stats.TakeDamage(100);
                 int lv10DmgTaken = stats.maxHealth - stats.currentHealth;
 
-                if (lv1DmgTaken != 71 || lv10DmgTaken != 49)
-                {
-                    Debug.LogError($"[Test 122] Armor damage reduction mismatch on TakeDamage(100): Lv.1={lv1DmgTaken} (expected 71), Lv.10={lv10DmgTaken} (expected 49)!");
-                    return false;
-                }
+                if (lv1DmgTaken != 71 || lv10DmgTaken != 49) return Fail($"[Test 122] Armor damage reduction mismatch on TakeDamage(100): Lv.1={lv1DmgTaken} (expected 71), Lv.10={lv10DmgTaken} (expected 49)!");
 
                 // Unequipping chest must reduce maxHealth cleanly from 200 back to 165
                 armorState.UnequipItem(EquipmentSlotType.Chest, out _);
-                if (stats.maxHealth != 165)
-                {
-                    Debug.LogError($"[Test 122] Unequipping Chest should drop maxHealth from 200 to 165, got {stats.maxHealth}!");
-                    return false;
-                }
+                if (stats.maxHealth != 165) return Fail($"[Test 122] Unequipping Chest should drop maxHealth from 200 to 165, got {stats.maxHealth}!");
 
                 // 3. Informative UI verification on EquipmentLoadoutPanelUI
                 var eqPanelHost = new GameObject("Test122_LoadoutPanel", typeof(RectTransform));
@@ -1901,11 +1305,7 @@ namespace FarmBeware.EditorTests
                 var panelUi = eqPanelHost.AddComponent<PlayerUI.EquipmentLoadoutPanelUI>();
                 panelUi.RefreshLoadoutDisplay();
                 var summaryTxt = vpGo.transform.Find("LoadoutTelemetryContainer/GearBonusBar/GearStatsText")?.GetComponent<UnityEngine.UI.Text>();
-                if (summaryTxt == null || !summaryTxt.text.Contains("ATK SPD:") || !summaryTxt.text.Contains("MOVE:") || !summaryTxt.text.Contains("% DR"))
-                {
-                    Debug.LogError($"[Test 122] EquipmentLoadoutPanelUI summary text uninformative: '{summaryTxt?.text}'");
-                    return false;
-                }
+                if (summaryTxt == null || !summaryTxt.text.Contains("ATK SPD:") || !summaryTxt.text.Contains("MOVE:") || !summaryTxt.text.Contains("% DR")) return Fail($"[Test 122] EquipmentLoadoutPanelUI summary text uninformative: '{summaryTxt?.text}'");
 
                 // 4. Zero-GC check on 5,000 GetAggregatedArmorStats calls
                 armorState.GetAggregatedArmorStats();
@@ -1916,13 +1316,8 @@ namespace FarmBeware.EditorTests
                     if (s.BonusDefense < 0) return false;
                 }
                 long memAfter = System.GC.GetAllocatedBytesForCurrentThread();
-                if (memAfter - memBefore > 0)
-                {
-                    Debug.LogError($"[Test 122] Zero-GC violation in GetAggregatedArmorStats: allocated {memAfter - memBefore} bytes!");
-                    return false;
-                }
+                if (memAfter - memBefore > 0) return Fail($"[Test 122] Zero-GC violation in GetAggregatedArmorStats: allocated {memAfter - memBefore} bytes!");
 
-                Debug.Log("✅ Test 122: Armor 5-stat wiring (HP/DEF/Move/AtkSpd/Crit), DR math, Zero-GC snapshot, and informative paperdoll UI verified.");
                 return true;
             }
             catch (System.Exception ex)

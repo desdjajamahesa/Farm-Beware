@@ -155,44 +155,24 @@ namespace FarmBeware.EditorTests
                 if (wallet.CurrentGold != 0 ||
                     svc.UnclaimedRewardCount != 5 ||
                     svc.UnreadCount < 5 ||
-                    svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId))
-                {
-                    Debug.LogError($"[Test V06-1] Rewards were auto-granted or unread/unclaimed mismatch! Gold={wallet.CurrentGold}, Unclaimed={svc.UnclaimedRewardCount}, Unread={svc.UnreadCount}");
-                    return false;
-                }
+                    svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId)) return Fail($"[Test V06-1] Rewards were auto-granted or unread/unclaimed mismatch! Gold={wallet.CurrentGold}, Unclaimed={svc.UnclaimedRewardCount}, Unread={svc.UnreadCount}");
 
                 // 2. Single claim + idempotency + Claim All (also unlocks & claims EconRichFarmer +2.5k when gold crosses 10k)
                 if (!svc.TryClaimReward(AchievementIds.FarmFirstHarvest) ||
                     wallet.CurrentGold != 2000 ||
-                    svc.TryClaimReward(AchievementIds.FarmFirstHarvest))
-                {
-                    Debug.LogError($"[Test V06-1] Single manual claim or idempotency failed! Gold={wallet.CurrentGold}");
-                    return false;
-                }
+                    svc.TryClaimReward(AchievementIds.FarmFirstHarvest)) return Fail($"[Test V06-1] Single manual claim or idempotency failed! Gold={wallet.CurrentGold}");
 
                 int claimedRest = svc.TryClaimAllRewards();
                 if (claimedRest != 5 ||
                     wallet.CurrentGold != 219500 ||
                     !svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId) ||
-                    svc.UnclaimedRewardCount != 0)
-                {
-                    Debug.LogError($"[Test V06-1] TryClaimAllRewards failed! Claimed={claimedRest}, Gold={wallet.CurrentGold}, Cosmetic={svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId)}, Unclaimed={svc.UnclaimedRewardCount}");
-                    return false;
-                }
+                    svc.UnclaimedRewardCount != 0) return Fail($"[Test V06-1] TryClaimAllRewards failed! Claimed={claimedRest}, Gold={wallet.CurrentGold}, Cosmetic={svc.IsCosmeticUnlocked(AchievementDatabase.MasterFarmerCosmeticId)}, Unclaimed={svc.UnclaimedRewardCount}");
 
                 // 3. Zero Gold-Leak into EconMillionaireFarmer
-                if (svc.GetProgress(AchievementIds.EconMillionaireFarmer) != 0)
-                {
-                    Debug.LogError($"[Test V06-1] Achievement reward gold leaked into EconMillionaireFarmer! Progress={svc.GetProgress(AchievementIds.EconMillionaireFarmer)}");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.EconMillionaireFarmer) != 0) return Fail($"[Test V06-1] Achievement reward gold leaked into EconMillionaireFarmer! Progress={svc.GetProgress(AchievementIds.EconMillionaireFarmer)}");
 
                 wallet.AddGold(5000);
-                if (svc.GetProgress(AchievementIds.EconMillionaireFarmer) != 5000)
-                {
-                    Debug.LogError($"[Test V06-1] Normal wallet.AddGold failed to advance EconMillionaireFarmer! Progress={svc.GetProgress(AchievementIds.EconMillionaireFarmer)}");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.EconMillionaireFarmer) != 5000) return Fail($"[Test V06-1] Normal wallet.AddGold failed to advance EconMillionaireFarmer! Progress={svc.GetProgress(AchievementIds.EconMillionaireFarmer)}");
 
                 // 4. Backward-Safe V0.5 Save Import + End-of-Load Reconciliation
                 var legacyPayload = new AchievementSavePayload
@@ -219,22 +199,13 @@ namespace FarmBeware.EditorTests
                     svc.TryClaimReward(AchievementIds.FarmFirstHarvest) ||
                     svc.UnclaimedRewardCount != 1 ||
                     svc.UnreadCount != 0 ||
-                    mgr.Engine.Counters.highestFarmlandPlotsUnlocked != 6)
-                {
-                    Debug.LogError($"[Test V06-1] Legacy V0.5 save import failed defensive guards! Claimed={svc.IsRewardClaimed(AchievementIds.FarmFirstHarvest)}, Unclaimed={svc.UnclaimedRewardCount}, Unread={svc.UnreadCount}, Plots={mgr.Engine.Counters.highestFarmlandPlotsUnlocked}");
-                    return false;
-                }
+                    mgr.Engine.Counters.highestFarmlandPlotsUnlocked != 6) return Fail($"[Test V06-1] Legacy V0.5 save import failed defensive guards! Claimed={svc.IsRewardClaimed(AchievementIds.FarmFirstHarvest)}, Unclaimed={svc.UnclaimedRewardCount}, Unread={svc.UnreadCount}, Plots={mgr.Engine.Counters.highestFarmlandPlotsUnlocked}");
 
                 // Reconcile hooks (matching end of SaveSystemManager.ApplyLoadedGameState)
                 AchievementTelemetryHooks.ReportFarmlandPlotsExpanded(16);
                 AchievementTelemetryHooks.ReportEquipmentSnapshot(10, 10, 5, 1, 6, true, false, false, 0);
-                if (!svc.IsUnlocked(AchievementIds.FarmOfDreams) || !svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped))
-                {
-                    Debug.LogError($"[Test V06-1] Post-load V0.5 reconciliation failed! FarmOfDreams={svc.IsUnlocked(AchievementIds.FarmOfDreams)}, FullyEquipped={svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped)}");
-                    return false;
-                }
+                if (!svc.IsUnlocked(AchievementIds.FarmOfDreams) || !svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped)) return Fail($"[Test V06-1] Post-load V0.5 reconciliation failed! FarmOfDreams={svc.IsUnlocked(AchievementIds.FarmOfDreams)}, FullyEquipped={svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped)}");
 
-                Debug.Log("✅ Test V06-1: Manual Claim, Zero Gold-Leak, Backward-Safe V0.5 Save, and Post-Load Reconciliation verified.");
                 return true;
             }
             catch (Exception ex)
@@ -324,39 +295,19 @@ namespace FarmBeware.EditorTests
                 weaponState.totalBossesDefeated = 5;
 
                 // 2. Per-Doctrine Mastery (No Cross-Pollution): SP Node 1 -> Switch Taro -> Taro Node 6
-                if (!weaponState.SelectSpecialization(SpecializationPath.SweetPotato, inv))
-                {
-                    Debug.LogError("[Test V06-2] Failed to select Sweet Potato Node 1!");
-                    return false;
-                }
-                if (svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery) != 1)
-                {
-                    Debug.LogError($"[Test V06-2] Expected SP Mastery progress 1, got {svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery)}");
-                    return false;
-                }
+                if (!weaponState.SelectSpecialization(SpecializationPath.SweetPotato, inv)) return Fail("[Test V06-2] Failed to select Sweet Potato Node 1!");
+                if (svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery) != 1) return Fail($"[Test V06-2] Expected SP Mastery progress 1, got {svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery)}");
 
-                if (!weaponState.SwitchSpecialization(SpecializationPath.Taro, inv))
-                {
-                    Debug.LogError("[Test V06-2] SwitchSpecialization to Taro failed!");
-                    return false;
-                }
+                if (!weaponState.SwitchSpecialization(SpecializationPath.Taro, inv)) return Fail("[Test V06-2] SwitchSpecialization to Taro failed!");
                 for (int n = 2; n <= 6; n++)
                 {
-                    if (!weaponState.UpgradeActiveSpecialization(inv))
-                    {
-                        Debug.LogError($"[Test V06-2] Failed upgrading Taro node {n}!");
-                        return false;
-                    }
+                    if (!weaponState.UpgradeActiveSpecialization(inv)) return Fail($"[Test V06-2] Failed upgrading Taro node {n}!");
                 }
 
                 if (!svc.IsUnlocked(AchievementIds.UpgradeTaroMastery) ||
                     svc.IsUnlocked(AchievementIds.UpgradeSweetPotatoMastery) ||
                     svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery) != 1 ||
-                    svc.IsUnlocked(AchievementIds.UpgradeCornMastery))
-                {
-                    Debug.LogError($"[Test V06-2] Cross-pollution detected! Taro={svc.IsUnlocked(AchievementIds.UpgradeTaroMastery)}, SP={svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery)}/6, Corn={svc.GetProgress(AchievementIds.UpgradeCornMastery)}/6");
-                    return false;
-                }
+                    svc.IsUnlocked(AchievementIds.UpgradeCornMastery)) return Fail($"[Test V06-2] Cross-pollution detected! Taro={svc.IsUnlocked(AchievementIds.UpgradeTaroMastery)}, SP={svc.GetProgress(AchievementIds.UpgradeSweetPotatoMastery)}/6, Corn={svc.GetProgress(AchievementIds.UpgradeCornMastery)}/6");
 
                 // 3. WorkbenchUI Switch & Reset + SpecConfirmOverlay Cleanup
                 var wbGo = new GameObject("TestV06_WorkbenchUI_138");
@@ -370,42 +321,22 @@ namespace FarmBeware.EditorTests
                 typeof(WorkbenchUI).GetField("inspectedPath", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(wb, SpecializationPath.Corn);
 
                 wb.OnClickRequestSwitchSpecialization();
-                if (!wb.IsSpecConfirmOpen)
-                {
-                    Debug.LogError("[Test V06-2] WorkbenchUI SpecConfirmOverlay did not open on Switch request!");
-                    return false;
-                }
+                if (!wb.IsSpecConfirmOpen) return Fail("[Test V06-2] WorkbenchUI SpecConfirmOverlay did not open on Switch request!");
 
                 wb.Close();
-                if (wb.IsSpecConfirmOpen)
-                {
-                    Debug.LogError("[Test V06-2] WorkbenchUI.Close() failed to hide/reset SpecConfirmOverlay!");
-                    return false;
-                }
+                if (wb.IsSpecConfirmOpen) return Fail("[Test V06-2] WorkbenchUI.Close() failed to hide/reset SpecConfirmOverlay!");
 
                 typeof(WorkbenchUI).GetField("inspectedPath", BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(wb, SpecializationPath.Corn);
                 wb.OnClickRequestSwitchSpecialization();
                 wb.OnClickConfirmSpecAction();
                 if (weaponState.activeSpecialization != SpecializationPath.Corn ||
                     wb.IsSpecConfirmOpen ||
-                    !svc.IsUnlocked(AchievementIds.UpgradeTripleThreat))
-                {
-                    Debug.LogError($"[Test V06-2] WorkbenchUI Switch confirmation failed! Active={weaponState.activeSpecialization}, ConfirmOpen={wb.IsSpecConfirmOpen}, TripleThreat={svc.IsUnlocked(AchievementIds.UpgradeTripleThreat)}");
-                    return false;
-                }
+                    !svc.IsUnlocked(AchievementIds.UpgradeTripleThreat)) return Fail($"[Test V06-2] WorkbenchUI Switch confirmation failed! Active={weaponState.activeSpecialization}, ConfirmOpen={wb.IsSpecConfirmOpen}, TripleThreat={svc.IsUnlocked(AchievementIds.UpgradeTripleThreat)}");
 
                 wb.OnClickRequestResetSpecialization();
-                if (!wb.IsSpecConfirmOpen)
-                {
-                    Debug.LogError("[Test V06-2] WorkbenchUI SpecConfirmOverlay did not open on Reset request!");
-                    return false;
-                }
+                if (!wb.IsSpecConfirmOpen) return Fail("[Test V06-2] WorkbenchUI SpecConfirmOverlay did not open on Reset request!");
                 wb.OnClickConfirmSpecAction();
-                if (weaponState.activeSpecialization != SpecializationPath.None || wb.IsSpecConfirmOpen)
-                {
-                    Debug.LogError($"[Test V06-2] WorkbenchUI Reset confirmation failed! Active={weaponState.activeSpecialization}");
-                    return false;
-                }
+                if (weaponState.activeSpecialization != SpecializationPath.None || wb.IsSpecConfirmOpen) return Fail($"[Test V06-2] WorkbenchUI Reset confirmation failed! Active={weaponState.activeSpecialization}");
 
                 // 4. UpgradeFirstUpgrade (Weapon-only) & UpgradeFullyEquipped (Lv.10 + Lv.10 + 5 armor slots)
                 var eqDummy = ScriptableObject.CreateInstance<EquipmentItemData>();
@@ -414,77 +345,41 @@ namespace FarmBeware.EditorTests
                 createdAssets.Add(eqDummy);
 
                 armorState.EquipItem(EquipmentSlotType.Helmet, eqDummy, out _);
-                if (!armorState.UpgradeArmor(wallet, inv) || svc.IsUnlocked(AchievementIds.UpgradeFirstUpgrade))
-                {
-                    Debug.LogError("[Test V06-2] UpgradeFirstUpgrade falsely unlocked on armor-only upgrade!");
-                    return false;
-                }
+                if (!armorState.UpgradeArmor(wallet, inv) || svc.IsUnlocked(AchievementIds.UpgradeFirstUpgrade)) return Fail("[Test V06-2] UpgradeFirstUpgrade falsely unlocked on armor-only upgrade!");
 
-                if (!weaponState.UpgradeBaseLevel(inv) || !svc.IsUnlocked(AchievementIds.UpgradeFirstUpgrade))
-                {
-                    Debug.LogError("[Test V06-2] UpgradeFirstUpgrade did not unlock on weapon upgrade!");
-                    return false;
-                }
+                if (!weaponState.UpgradeBaseLevel(inv) || !svc.IsUnlocked(AchievementIds.UpgradeFirstUpgrade)) return Fail("[Test V06-2] UpgradeFirstUpgrade did not unlock on weapon upgrade!");
 
                 while (weaponState.weaponLevel < 10) weaponState.UpgradeBaseLevel(inv);
                 while (armorState.armorLevel < 10) armorState.UpgradeArmor(wallet, inv);
                 armorState.EquipItem(EquipmentSlotType.Chest, eqDummy, out _);
                 armorState.EquipItem(EquipmentSlotType.Gloves, eqDummy, out _);
                 armorState.EquipItem(EquipmentSlotType.Pants, eqDummy, out _);
-                if (svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped))
-                {
-                    Debug.LogError("[Test V06-2] UpgradeFullyEquipped unlocked prematurely with 4 armor pieces!");
-                    return false;
-                }
+                if (svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped)) return Fail("[Test V06-2] UpgradeFullyEquipped unlocked prematurely with 4 armor pieces!");
 
                 armorState.EquipItem(EquipmentSlotType.Boots, eqDummy, out _);
-                if (!svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped))
-                {
-                    Debug.LogError("[Test V06-2] UpgradeFullyEquipped failed to unlock after equipping 5th armor slot at Lv.10/Lv.10!");
-                    return false;
-                }
+                if (!svc.IsUnlocked(AchievementIds.UpgradeFullyEquipped)) return Fail("[Test V06-2] UpgradeFullyEquipped failed to unlock after equipping 5th armor slot at Lv.10/Lv.10!");
 
                 // 5. FarmOfDreams (16 plots via FarmlandExpansionManager, NOT 1,000 crops)
                 AchievementTelemetryHooks.ReportCropHarvested("corn", 1000, 20f, 10f);
-                if (svc.IsUnlocked(AchievementIds.FarmOfDreams))
-                {
-                    Debug.LogError("[Test V06-2] FarmOfDreams falsely unlocked from 1,000 crops!");
-                    return false;
-                }
+                if (svc.IsUnlocked(AchievementIds.FarmOfDreams)) return Fail("[Test V06-2] FarmOfDreams falsely unlocked from 1,000 crops!");
 
                 var expGo = new GameObject("TestV06_FarmlandExpansion_138");
                 cleanup.Add(expGo);
                 var expansionMgr = expGo.AddComponent<FarmlandExpansionManager>();
                 for (int d = 0; d < 5; d++)
                 {
-                    if (!expansionMgr.TryExpand(wallet))
-                    {
-                        Debug.LogError($"[Test V06-2] FarmlandExpansionManager.TryExpand failed at deed {d + 1}!");
-                        return false;
-                    }
+                    if (!expansionMgr.TryExpand(wallet)) return Fail($"[Test V06-2] FarmlandExpansionManager.TryExpand failed at deed {d + 1}!");
                 }
-                if (!svc.IsUnlocked(AchievementIds.FarmOfDreams))
-                {
-                    Debug.LogError("[Test V06-2] FarmOfDreams failed to unlock after 5 Land Expansion Deeds (16 plots)!");
-                    return false;
-                }
+                if (!svc.IsUnlocked(AchievementIds.FarmOfDreams)) return Fail("[Test V06-2] FarmOfDreams failed to unlock after 5 Land Expansion Deeds (16 plots)!");
 
                 // 6. BossApexHunter reset on player death vs BossHunter lifetime preserved
                 AchievementTelemetryHooks.ReportEnemyDefeated("CyclopsTuberMaw", isBoss: true, killedBySpecEffect: false);
                 AchievementTelemetryHooks.ReportEnemyDefeated("TaroColossus", isBoss: true, killedBySpecEffect: false);
                 AchievementTelemetryHooks.ReportPlayerDied(isDuringNight: true);
-                if (svc.GetProgress(AchievementIds.BossApexHunter) != 0 || svc.GetProgress(AchievementIds.BossHunter) != 2)
-                {
-                    Debug.LogError($"[Test V06-2] BossApexHunter death reset mismatch! Apex={svc.GetProgress(AchievementIds.BossApexHunter)}, Hunter={svc.GetProgress(AchievementIds.BossHunter)}");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.BossApexHunter) != 0 || svc.GetProgress(AchievementIds.BossHunter) != 2) return Fail($"[Test V06-2] BossApexHunter death reset mismatch! Apex={svc.GetProgress(AchievementIds.BossApexHunter)}, Hunter={svc.GetProgress(AchievementIds.BossHunter)}");
 
                 AchievementTelemetryHooks.ReportEnemyDefeated("TheRanger", isBoss: true, killedBySpecEffect: false);
-                if (!svc.IsUnlocked(AchievementIds.BossHunter) || svc.IsUnlocked(AchievementIds.BossApexHunter) || svc.GetProgress(AchievementIds.BossApexHunter) != 1)
-                {
-                    Debug.LogError($"[Test V06-2] BossHunter vs BossApexHunter separation failed! Hunter={svc.IsUnlocked(AchievementIds.BossHunter)}, Apex={svc.GetProgress(AchievementIds.BossApexHunter)}");
-                    return false;
-                }
+                if (!svc.IsUnlocked(AchievementIds.BossHunter) || svc.IsUnlocked(AchievementIds.BossApexHunter) || svc.GetProgress(AchievementIds.BossApexHunter) != 1) return Fail($"[Test V06-2] BossHunter vs BossApexHunter separation failed! Hunter={svc.IsUnlocked(AchievementIds.BossHunter)}, Apex={svc.GetProgress(AchievementIds.BossApexHunter)}");
 
                 // 7. BedInteractable daytime sleep < 12:00 vs >= 12:00 (Well-Rested window)
                 ServiceLocator.Unregister<IFadeService>();
@@ -495,19 +390,11 @@ namespace FarmBeware.EditorTests
                 cleanup.Add(bedGo);
                 var bed = bedGo.AddComponent<BedInteractable>();
                 var routineMethod = typeof(BedInteractable).GetMethod("RoutineDaytimeSleep", BindingFlags.NonPublic | BindingFlags.Instance);
-                if (routineMethod == null)
-                {
-                    Debug.LogError("[Test V06-2] BedInteractable.RoutineDaytimeSleep method missing!");
-                    return false;
-                }
+                if (routineMethod == null) return Fail("[Test V06-2] BedInteractable.RoutineDaytimeSleep method missing!");
 
                 AchievementTelemetryHooks.ReportDayChanged(1);
                 AchievementTelemetryHooks.ReportNightSurvived(1, 1);
-                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 1)
-                {
-                    Debug.LogError("[Test V06-2] NoRestForTheFarmer did not increment to 1 after Night 1!");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 1) return Fail("[Test V06-2] NoRestForTheFarmer did not increment to 1 after Night 1!");
 
                 // Afternoon sleep (14:00) for Well-Rested must NOT break streak
                 timeStub.CurrentHour = 14f;
@@ -515,11 +402,7 @@ namespace FarmBeware.EditorTests
                 enum14.MoveNext();
                 enum14.MoveNext();
                 UIModalHelper.RemovePauseMenuBlock("BedSleep");
-                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 1)
-                {
-                    Debug.LogError($"[Test V06-2] Afternoon Well-Rested sleep at 14:00 reset NoRestForTheFarmer streak! Progress={svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer)}");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 1) return Fail($"[Test V06-2] Afternoon Well-Rested sleep at 14:00 reset NoRestForTheFarmer streak! Progress={svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer)}");
 
                 // Early morning skip (< 12:00, e.g. 09:00) MUST reset streak
                 timeStub.CurrentHour = 9f;
@@ -527,11 +410,7 @@ namespace FarmBeware.EditorTests
                 enum09.MoveNext();
                 enum09.MoveNext();
                 UIModalHelper.RemovePauseMenuBlock("BedSleep");
-                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 0)
-                {
-                    Debug.LogError($"[Test V06-2] Early sleep at 09:00 failed to reset NoRestForTheFarmer streak! Progress={svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer)}");
-                    return false;
-                }
+                if (svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer) != 0) return Fail($"[Test V06-2] Early sleep at 09:00 failed to reset NoRestForTheFarmer streak! Progress={svc.GetProgress(AchievementIds.SpecialNoRestForTheFarmer)}");
 
                 // 8. FarmlandTile Perfect Timing save/load guard
                 var tileGo = new GameObject("TestV06_Tile_138");
@@ -544,20 +423,11 @@ namespace FarmBeware.EditorTests
 
                 tile.RestoreCropState(TileState.ReadyToHarvest, testSeed, 1f, 30f, 30f);
                 tile.RestorePerfectTimingRemaining(-1f);
-                if (tile.RemainingPerfectTimingSeconds >= 0f)
-                {
-                    Debug.LogError($"[Test V06-2] Old save (-1f) produced active PerfectTimingSeconds={tile.RemainingPerfectTimingSeconds}");
-                    return false;
-                }
+                if (tile.RemainingPerfectTimingSeconds >= 0f) return Fail($"[Test V06-2] Old save (-1f) produced active PerfectTimingSeconds={tile.RemainingPerfectTimingSeconds}");
 
                 tile.RestorePerfectTimingRemaining(5f);
-                if (tile.RemainingPerfectTimingSeconds <= 0f || tile.RemainingPerfectTimingSeconds > 5.1f)
-                {
-                    Debug.LogError($"[Test V06-2] Valid 5s PerfectTiming restoration failed! Remaining={tile.RemainingPerfectTimingSeconds}");
-                    return false;
-                }
+                if (tile.RemainingPerfectTimingSeconds <= 0f || tile.RemainingPerfectTimingSeconds > 5.1f) return Fail($"[Test V06-2] Valid 5s PerfectTiming restoration failed! Remaining={tile.RemainingPerfectTimingSeconds}");
 
-                Debug.Log("✅ Test V06-2: Per-Doctrine Mastery (no cross-pollution), WorkbenchUI Switch/Reset + Overlay cleanup, V0.6 Rules Hygiene, Bed <12:00, and Farmland Perfect Timing guard verified.");
                 return true;
             }
             catch (Exception ex)
@@ -697,51 +567,27 @@ namespace FarmBeware.EditorTests
                 if (modalPanel != null) cleanup.Add(modalPanel);
 
                 // 3. Toast Layering, ICutsceneSuppressibleHud, FIFO Queue Retention & Click Guards
-                if (toastUi.SortingOrder != 720 || !(toastUi is ICutsceneSuppressibleHud suppressible))
-                {
-                    Debug.LogError($"[Test V06-3] Toast sortingOrder ({toastUi.SortingOrder}) != 720 or missing ICutsceneSuppressibleHud!");
-                    return false;
-                }
+                if (toastUi.SortingOrder != 720 || !(toastUi is ICutsceneSuppressibleHud suppressible)) return Fail($"[Test V06-3] Toast sortingOrder ({toastUi.SortingOrder}) != 720 or missing ICutsceneSuppressibleHud!");
 
                 AchievementTelemetryHooks.ReportCropHarvested("sweet_potato", 1, 2f, 6.5f); // Unlocks 3 items (1 showing, 2 queued)
-                if (!toastUi.IsShowing || toastUi.QueuedCount < 2)
-                {
-                    Debug.LogError($"[Test V06-3] Initial toast queue check failed! Showing={toastUi.IsShowing}, Queued={toastUi.QueuedCount}");
-                    return false;
-                }
+                if (!toastUi.IsShowing || toastUi.QueuedCount < 2) return Fail($"[Test V06-3] Initial toast queue check failed! Showing={toastUi.IsShowing}, Queued={toastUi.QueuedCount}");
 
                 cutsceneStub.IsCutscenePlaying = true;
                 suppressible.SnapHidden();
                 toastUi.SimulateToast(0.5f);
                 AchievementTelemetryHooks.ReportCropHarvested("taro", 49, 20f, 10f); // Enqueue 4th during cutscene
-                if (toastUi.IsShowing || toastPanel.activeSelf || toastUi.QueuedCount < 3 || AchievementToastUI.CanOpenFromToast())
-                {
-                    Debug.LogError($"[Test V06-3] Cutscene suppression or queue retention failed! Showing={toastUi.IsShowing}, Active={toastPanel.activeSelf}, Queued={toastUi.QueuedCount}, CanOpen={AchievementToastUI.CanOpenFromToast()}");
-                    return false;
-                }
+                if (toastUi.IsShowing || toastPanel.activeSelf || toastUi.QueuedCount < 3 || AchievementToastUI.CanOpenFromToast()) return Fail($"[Test V06-3] Cutscene suppression or queue retention failed! Showing={toastUi.IsShowing}, Active={toastPanel.activeSelf}, Queued={toastUi.QueuedCount}, CanOpen={AchievementToastUI.CanOpenFromToast()}");
 
                 cutsceneStub.IsCutscenePlaying = false;
                 cutsceneStub.IsBossFocusActive = true;
-                if (AchievementToastUI.CanOpenFromToast())
-                {
-                    Debug.LogError("[Test V06-3] CanOpenFromToast allowed click during BossFocusActive!");
-                    return false;
-                }
+                if (AchievementToastUI.CanOpenFromToast()) return Fail("[Test V06-3] CanOpenFromToast allowed click during BossFocusActive!");
                 cutsceneStub.IsBossFocusActive = false;
 
                 toastUi.SimulateToast(0.1f);
-                if (!toastUi.IsShowing || !toastPanel.activeSelf)
-                {
-                    Debug.LogError("[Test V06-3] Suppressed toast failed to resume after cutscene ended!");
-                    return false;
-                }
+                if (!toastUi.IsShowing || !toastPanel.activeSelf) return Fail("[Test V06-3] Suppressed toast failed to resume after cutscene ended!");
 
                 trophyStub.IsInTrophyMode = true;
-                if (AchievementToastUI.CanOpenFromToast())
-                {
-                    Debug.LogError("[Test V06-3] CanOpenFromToast allowed click during TrophyMode!");
-                    return false;
-                }
+                if (AchievementToastUI.CanOpenFromToast()) return Fail("[Test V06-3] CanOpenFromToast allowed click during TrophyMode!");
                 trophyStub.IsInTrophyMode = false;
 
                 // 4. Single-ESC via ModalStackManager (zero double-close on lower modal)
@@ -749,25 +595,13 @@ namespace FarmBeware.EditorTests
                 ModalStackManager.Instance.Clear();
                 ModalStackManager.Instance.Push(lowerModal);
 
-                if (AchievementToastUI.CanOpenFromToast())
-                {
-                    Debug.LogError("[Test V06-3] CanOpenFromToast allowed click while ModalStack had active modal!");
-                    return false;
-                }
+                if (AchievementToastUI.CanOpenFromToast()) return Fail("[Test V06-3] CanOpenFromToast allowed click while ModalStack had active modal!");
 
                 modalUi.OpenAchievements();
-                if (!modalUi.IsOpen || ModalStackManager.Instance.OpenModalCount != 2)
-                {
-                    Debug.LogError($"[Test V06-3] ModalStack did not stack AchievementsUI on top! Count={ModalStackManager.Instance.OpenModalCount}");
-                    return false;
-                }
+                if (!modalUi.IsOpen || ModalStackManager.Instance.OpenModalCount != 2) return Fail($"[Test V06-3] ModalStack did not stack AchievementsUI on top! Count={ModalStackManager.Instance.OpenModalCount}");
 
                 ModalStackManager.Instance.Pop();
-                if (modalUi.IsOpen || !lowerModal.IsOpen || ModalStackManager.Instance.OpenModalCount != 1 || UIModalHelper.LastFrameUIPanelClosed != Time.frameCount)
-                {
-                    Debug.LogError($"[Test V06-3] Single-ESC Pop caused double-close or missed LastFrameUIPanelClosed! AchOpen={modalUi.IsOpen}, LowerOpen={lowerModal.IsOpen}, Stack={ModalStackManager.Instance.OpenModalCount}");
-                    return false;
-                }
+                if (modalUi.IsOpen || !lowerModal.IsOpen || ModalStackManager.Instance.OpenModalCount != 1 || UIModalHelper.LastFrameUIPanelClosed != Time.frameCount) return Fail($"[Test V06-3] Single-ESC Pop caused double-close or missed LastFrameUIPanelClosed! AchOpen={modalUi.IsOpen}, LowerOpen={lowerModal.IsOpen}, Stack={ModalStackManager.Instance.OpenModalCount}");
                 ModalStackManager.Instance.Clear();
 
                 // 5. BossTrophyStrip synced with INarrativeFactBoard.TrophyUnlockedBitmask
@@ -777,18 +611,10 @@ namespace FarmBeware.EditorTests
                 if (!modalUi.IsBossTrophyStripVisible ||
                     !modalUi.BossTrophyStripText.Contains("2 / 3") ||
                     !modalUi.BossTrophyStripText.Contains("Cyclops") ||
-                    !modalUi.BossTrophyStripText.Contains("The Ranger"))
-                {
-                    Debug.LogError($"[Test V06-3] BossTrophyStrip bitmask sync failed! Visible={modalUi.IsBossTrophyStripVisible}, Text='{modalUi.BossTrophyStripText}'");
-                    return false;
-                }
+                    !modalUi.BossTrophyStripText.Contains("The Ranger")) return Fail($"[Test V06-3] BossTrophyStrip bitmask sync failed! Visible={modalUi.IsBossTrophyStripVisible}, Text='{modalUi.BossTrophyStripText}'");
 
                 modalUi.SetCategoryFilter(AchievementCategory.Farming);
-                if (modalUi.IsBossTrophyStripVisible)
-                {
-                    Debug.LogError("[Test V06-3] BossTrophyStrip visible on Farming tab!");
-                    return false;
-                }
+                if (modalUi.IsBossTrophyStripVisible) return Fail("[Test V06-3] BossTrophyStrip visible on Farming tab!");
                 modalUi.CloseAchievements();
 
                 // 6. MainMenuController PauseSidePanel (WoodenBoardStyle, Btn_Journal & Btn_Achievements, LIFO)
@@ -821,30 +647,17 @@ namespace FarmBeware.EditorTests
                     btnJournal == null || btnAchievements == null ||
                     btnJournal.GetComponent<Image>().sprite == dummyPlankSprite ||
                     btnAchievements.GetComponent<Image>().sprite == dummyPlankSprite ||
-                    btnAchLabel == null || !btnAchLabel.text.Contains("CLAIM"))
-                {
-                    Debug.LogError($"[Test V06-3] PauseSidePanel structure/styling/badge check failed! SidePanel={sidePanel != null}, Active={sidePanel?.activeSelf}, AchLabel='{btnAchLabel?.text}'");
-                    return false;
-                }
+                    btnAchLabel == null || !btnAchLabel.text.Contains("CLAIM")) return Fail($"[Test V06-3] PauseSidePanel structure/styling/badge check failed! SidePanel={sidePanel != null}, Active={sidePanel?.activeSelf}, AchLabel='{btnAchLabel?.text}'");
 
                 // LIFO OnAchievementsClicked -> ResumeGame() -> ShowAchievements()
                 menuCtrl.OnAchievementsClicked();
-                if (menuCtrl.IsMenuActive || sidePanel.activeSelf || !modalUi.IsOpen)
-                {
-                    Debug.LogError($"[Test V06-3] OnAchievementsClicked LIFO failed! MenuActive={menuCtrl.IsMenuActive}, SidePanelActive={sidePanel.activeSelf}, AchOpen={modalUi.IsOpen}");
-                    return false;
-                }
+                if (menuCtrl.IsMenuActive || sidePanel.activeSelf || !modalUi.IsOpen) return Fail($"[Test V06-3] OnAchievementsClicked LIFO failed! MenuActive={menuCtrl.IsMenuActive}, SidePanelActive={sidePanel.activeSelf}, AchOpen={modalUi.IsOpen}");
                 modalUi.CloseAchievements();
 
                 // MainMenu mode (isPause == false) must keep PauseSidePanel hidden
                 menuCtrl.ShowMenu(isPause: false);
-                if (sidePanel.activeSelf)
-                {
-                    Debug.LogError("[Test V06-3] PauseSidePanel remained visible in Main Menu (isPause=false)!");
-                    return false;
-                }
+                if (sidePanel.activeSelf) return Fail("[Test V06-3] PauseSidePanel remained visible in Main Menu (isPause=false)!");
 
-                Debug.Log("✅ Test V06-3: AchievementToastUI (720 + suppression + guards), Single-ESC ModalStack, BossTrophyStrip, and PauseSidePanel LIFO verified.");
                 return true;
             }
             catch (Exception ex)

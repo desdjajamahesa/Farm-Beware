@@ -34,11 +34,7 @@ namespace FarmBeware.EditorTests
                 // 1. Verify FiveDayMvp & WaveCampaignMode have been completely purged
                 var combatAssembly = typeof(WaveProgressionEngine).Assembly;
                 if (combatAssembly.GetType("FeaturesCombat.Wave.WaveCampaignMode") != null ||
-                    typeof(WaveProgressionEngine).GetMethod("GetFiveDayMvpSchedule", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) != null)
-                {
-                    Debug.LogError("[Test 128] FiveDayMvp or WaveCampaignMode still exists after V0.4 purge!");
-                    return false;
-                }
+                    typeof(WaveProgressionEngine).GetMethod("GetFiveDayMvpSchedule", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) != null) return Fail("[Test 128] FiveDayMvp or WaveCampaignMode still exists after V0.4 purge!");
 
                 // 2. Verify exact 500 cumulative waves across Day 1..100 & Pre-D100 boss supply
                 int cumulativeWaves = 0;
@@ -78,17 +74,9 @@ namespace FarmBeware.EditorTests
                     }
                 }
 
-                if (cumulativeWaves != 500)
-                {
-                    Debug.LogError($"[Test 128] Expected 500 cumulative waves Day 1..100, got {cumulativeWaves}!");
-                    return false;
-                }
+                if (cumulativeWaves != 500) return Fail($"[Test 128] Expected 500 cumulative waves Day 1..100, got {cumulativeWaves}!");
 
-                if (preD100Kills != 17 || preD100CyclopsCores != 7 || preD100ColossusCores != 8 || preD100CobCores != 6 || d100CobCores != 2)
-                {
-                    Debug.LogError($"[Test 128] Boss supply mismatch! kills={preD100Kills}/17, Cyclops={preD100CyclopsCores}/7, Colossus={preD100ColossusCores}/8, Cob(pre-D100)={preD100CobCores}/6, Cob(D100)={d100CobCores}/2");
-                    return false;
-                }
+                if (preD100Kills != 17 || preD100CyclopsCores != 7 || preD100ColossusCores != 8 || preD100CobCores != 6 || d100CobCores != 2) return Fail($"[Test 128] Boss supply mismatch! kills={preD100Kills}/17, Cyclops={preD100CyclopsCores}/7, Colossus={preD100ColossusCores}/8, Cob(pre-D100)={preD100CobCores}/6, Cob(D100)={d100CobCores}/2");
 
                 // Explicit 2x core drops check on Days 40, 70, 90, 96, 100 vs 1x on standard boss nights
                 if (WaveProgressionEngine.GetBossCoreDropCount(40, EnemyType.CyclopsTuberMaw) != 2 ||
@@ -97,19 +85,11 @@ namespace FarmBeware.EditorTests
                     WaveProgressionEngine.GetBossCoreDropCount(96, EnemyType.TheRanger) != 2 ||
                     WaveProgressionEngine.GetBossCoreDropCount(100, EnemyType.TheRanger) != 2 ||
                     WaveProgressionEngine.GetBossCoreDropCount(10, EnemyType.CyclopsTuberMaw) != 1 ||
-                    WaveProgressionEngine.GetBossCoreDropCount(45, EnemyType.CyclopsTuberMaw) != 1)
-                {
-                    Debug.LogError("[Test 128] Boss core drop multiplier mismatch for 2x / 1x boss nights!");
-                    return false;
-                }
+                    WaveProgressionEngine.GetBossCoreDropCount(45, EnemyType.CyclopsTuberMaw) != 1) return Fail("[Test 128] Boss core drop multiplier mismatch for 2x / 1x boss nights!");
 
                 // 3. Adaptive intermission (15s normal / 30s boss), 0.6s grace delay & double-skip protection
                 if (!Mathf.Approximately(WaveProgressionEngine.GetIntermissionDelay(false), 15f) ||
-                    !Mathf.Approximately(WaveProgressionEngine.GetIntermissionDelay(true), 30f))
-                {
-                    Debug.LogError("[Test 128] Intermission delay must be 15s (normal) / 30s (boss)!");
-                    return false;
-                }
+                    !Mathf.Approximately(WaveProgressionEngine.GetIntermissionDelay(true), 30f)) return Fail("[Test 128] Intermission delay must be 15s (normal) / 30s (boss)!");
 
                 brawlGo = new GameObject("Test128_NightBrawl");
                 var brawl = brawlGo.AddComponent<NightBrawlManager>();
@@ -118,28 +98,15 @@ namespace FarmBeware.EditorTests
                 wallet.SetGold(0);
 
                 brawl.SetIntermissionStateForTest(active: true, elapsedSeconds: 0.25f, resetAwardFlag: true);
-                if (brawl.CanAcceptIntermissionSkipInput() || brawl.TryConsumeIntermissionSkipBonus(wallet))
-                {
-                    Debug.LogError("[Test 128] Skip input must be rejected before 0.6s grace delay!");
-                    return false;
-                }
+                if (brawl.CanAcceptIntermissionSkipInput() || brawl.TryConsumeIntermissionSkipBonus(wallet)) return Fail("[Test 128] Skip input must be rejected before 0.6s grace delay!");
 
                 brawl.SetIntermissionStateForTest(active: true, elapsedSeconds: NightBrawlManager.IntermissionSkipGraceDelay, resetAwardFlag: false);
-                if (!brawl.CanAcceptIntermissionSkipInput())
-                {
-                    Debug.LogError("[Test 128] Skip input should be accepted at 0.6s grace delay!");
-                    return false;
-                }
+                if (!brawl.CanAcceptIntermissionSkipInput()) return Fail("[Test 128] Skip input should be accepted at 0.6s grace delay!");
 
                 bool firstSkip = brawl.TryConsumeIntermissionSkipBonus(wallet);
                 bool secondSkip = brawl.TryConsumeIntermissionSkipBonus(wallet);
-                if (!firstSkip || secondSkip || wallet.CurrentGold != WaveProgressionEngine.SkipIntermissionGoldBonus)
-                {
-                    Debug.LogError($"[Test 128] Intermission skip bonus double-award check failed! first={firstSkip}, second={secondSkip}, gold={wallet.CurrentGold}");
-                    return false;
-                }
+                if (!firstSkip || secondSkip || wallet.CurrentGold != WaveProgressionEngine.SkipIntermissionGoldBonus) return Fail($"[Test 128] Intermission skip bonus double-award check failed! first={firstSkip}, second={secondSkip}, gold={wallet.CurrentGold}");
 
-                Debug.Log("✅ Test 128: 500-wave 100-day campaign, 17 pre-D100 boss kills (7/8/6 cores), 15s/30s intermission, 0.6s skip grace, and single +100G skip payout verified.");
                 return true;
             }
             catch (Exception ex)
@@ -171,42 +138,23 @@ namespace FarmBeware.EditorTests
                 for (int lv = 1; lv <= 10; lv++)
                 {
                     float dr = EquipmentUpgradeEvaluator.GetArmorMitigationRatio(lv);
-                    if (Mathf.Abs(dr - expectedDr[lv - 1]) > 0.0001f)
-                    {
-                        Debug.LogError($"[Test 129] Plating Lv {lv} DR mismatch: expected {expectedDr[lv - 1]}, got {dr}");
-                        return false;
-                    }
-                    if (lv > 1 && dr <= EquipmentUpgradeEvaluator.GetArmorMitigationRatio(lv - 1))
-                    {
-                        Debug.LogError($"[Test 129] Dead level detected at Plating Lv {lv}!");
-                        return false;
-                    }
+                    if (Mathf.Abs(dr - expectedDr[lv - 1]) > 0.0001f) return Fail($"[Test 129] Plating Lv {lv} DR mismatch: expected {expectedDr[lv - 1]}, got {dr}");
+                    if (lv > 1 && dr <= EquipmentUpgradeEvaluator.GetArmorMitigationRatio(lv - 1)) return Fail($"[Test 129] Dead level detected at Plating Lv {lv}!");
                 }
 
                 // 2. Taro Pre-DR Flat Armor & 35% floor
                 for (int lv = 1; lv <= 6; lv++)
                 {
                     int expectedFlat = 2 + lv * 2;
-                    if (EquipmentUpgradeEvaluator.EvaluateTaroPreDrFlatArmor(lv) != expectedFlat)
-                    {
-                        Debug.LogError($"[Test 129] Taro Flat Armor Lv {lv} expected {expectedFlat}");
-                        return false;
-                    }
+                    if (EquipmentUpgradeEvaluator.EvaluateTaroPreDrFlatArmor(lv) != expectedFlat) return Fail($"[Test 129] Taro Flat Armor Lv {lv} expected {expectedFlat}");
                 }
                 int flooredEarly = EquipmentUpgradeEvaluator.CalculatePreDrDamage(10, 14);
-                if (flooredEarly != 4) // max(10 * 0.35 = 3.5, -4) -> Round(3.5) = 4
-                {
-                    Debug.LogError($"[Test 129] Taro Pre-DR 35% floor mismatch on 10 Raw vs 14 Flat: expected 4, got {flooredEarly}");
-                    return false;
-                }
+                // max(10 * 0.35 = 3.5, -4) -> Round(3.5) = 4
+                if (flooredEarly != 4) return Fail($"[Test 129] Taro Pre-DR 35% floor mismatch on 10 Raw vs 14 Flat: expected 4, got {flooredEarly}");
 
                 // 3. Normalized MaxHP (260 * 1.15 = 299) & Full Taro Set + Day 100 Ranger (129 Raw -> 39 DMG / 28 DMG with Iron Root Stance)
                 int taroMaxHp = EquipmentUpgradeEvaluator.CalculateNormalizedMaxHealth(100, 160, 0.15f);
-                if (taroMaxHp != 299)
-                {
-                    Debug.LogError($"[Test 129] Normalized Max HP expected 299 (260 * 1.15), got {taroMaxHp}");
-                    return false;
-                }
+                if (taroMaxHp != 299) return Fail($"[Test 129] Normalized Max HP expected 299 (260 * 1.15), got {taroMaxHp}");
 
                 var taroHelm = AssetDatabase.LoadAssetAtPath<EquipmentItemData>("Assets/Data/Items/Equipment/item_taro_horn_helm.asset");
                 var taroChest = AssetDatabase.LoadAssetAtPath<EquipmentItemData>("Assets/Data/Items/Equipment/item_colossus_bark_plate.asset");
@@ -221,11 +169,7 @@ namespace FarmBeware.EditorTests
                 var cornEmblem = AssetDatabase.LoadAssetAtPath<EquipmentItemData>("Assets/Data/Items/Equipment/item_golden_cob_emblem.asset");
 
                 if (taroHelm == null || taroChest == null || taroGloves == null || taroBoots == null || taroTalisman == null ||
-                    cornVisor == null || cornCoat == null || cornBracers == null || cornBoots == null || cornEmblem == null)
-                {
-                    Debug.LogError("[Test 129] Missing one or more Taro/Corn Armor assets!");
-                    return false;
-                }
+                    cornVisor == null || cornCoat == null || cornBracers == null || cornBoots == null || cornEmblem == null) return Fail("[Test 129] Missing one or more Taro/Corn Armor assets!");
 
                 playerGo = new GameObject("Test129_Player");
                 playerGo.AddComponent<Rigidbody>();
@@ -239,11 +183,7 @@ namespace FarmBeware.EditorTests
 
                 // Single Source of Truth Dodge i-Frames
                 if (!Mathf.Approximately(DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION, 0.30f) ||
-                    !Mathf.Approximately(pCtrl.DodgeIFrameDuration, DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION))
-                {
-                    Debug.LogError($"[Test 129] Dodge i-Frame SSOT mismatch! Evaluator={DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION}, Control={pCtrl.DodgeIFrameDuration}");
-                    return false;
-                }
+                    !Mathf.Approximately(pCtrl.DodgeIFrameDuration, DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION)) return Fail($"[Test 129] Dodge i-Frame SSOT mismatch! Evaluator={DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION}, Control={pCtrl.DodgeIFrameDuration}");
 
                 // Equip Full Taro Set + Plating Lv 10 + Taro Spec Lv 6
                 armorState.armorLevel = 10;
@@ -258,42 +198,26 @@ namespace FarmBeware.EditorTests
                 weaponState.specializationNodeLevel = 6;
 
                 stats.RefreshArmorDerivedStats(adjustCurrentHealth: true);
-                if (stats.maxHealth != 299)
-                {
-                    Debug.LogError($"[Test 129] PlayerStats Runtime MaxHealth expected 299, got {stats.maxHealth}");
-                    return false;
-                }
+                if (stats.maxHealth != 299) return Fail($"[Test 129] PlayerStats Runtime MaxHealth expected 299, got {stats.maxHealth}");
 
                 var taroSnap = armorState.GetAggregatedArmorStats();
                 if (taroSnap.TaroSetBonus.EquippedPieceCount != 5 ||
                     !taroSnap.TaroSetBonus.HasHeavyStartupSuperArmor ||
                     !taroSnap.TaroSetBonus.HasRootCounterShockwave ||
-                    Mathf.Abs(taroSnap.BonusHealingReceived - 0.05f) > 0.001f)
-                {
-                    Debug.LogError("[Test 129] Full Taro Set bonus aggregation mismatch!");
-                    return false;
-                }
+                    Mathf.Abs(taroSnap.BonusHealingReceived - 0.05f) > 0.001f) return Fail("[Test 129] Full Taro Set bonus aggregation mismatch!");
 
                 // Day 100 Ranger hit 1 (no food, no recent damage) -> 39 DMG
                 stats.currentHealth = 299;
                 stats.TakeDamage(129, Vector3.zero, Vector3.back);
                 int normalTaken = 299 - stats.currentHealth;
-                if (normalTaken != 39)
-                {
-                    Debug.LogError($"[Test 129] Day 100 Ranger vs Full Taro Lv10+Spec6 expected 39 DMG, got {normalTaken}!");
-                    return false;
-                }
+                if (normalTaken != 39) return Fail($"[Test 129] Day 100 Ranger vs Full Taro Lv10+Spec6 expected 39 DMG, got {normalTaken}!");
 
                 // Follow-up hit within 3s triggers Taro Lv.5 Unbreakable Root (+15%) + Iron Root Stance (+25%) + Thick Skin (+10%) = 50% Stage 2 -> 22 DMG
                 stats.currentHealth = 299;
                 buffMgr.SetActiveGastronomyBuff(GastronomyBuffType.IronRootStance, 60f);
                 stats.TakeDamage(129, Vector3.zero, Vector3.back);
                 int ironRootAdaptiveTaken = 299 - stats.currentHealth;
-                if (ironRootAdaptiveTaken != 22)
-                {
-                    Debug.LogError($"[Test 129] Day 100 Ranger vs Iron Root + Unbreakable Root expected 22 DMG, got {ironRootAdaptiveTaken}!");
-                    return false;
-                }
+                if (ironRootAdaptiveTaken != 22) return Fail($"[Test 129] Day 100 Ranger vs Iron Root + Unbreakable Root expected 22 DMG, got {ironRootAdaptiveTaken}!");
 
                 // Fresh hit with Iron Root Stance active (without prior Unbreakable Root proc) -> 28 DMG exact V0.4 table
                 Object.DestroyImmediate(stats);
@@ -302,30 +226,14 @@ namespace FarmBeware.EditorTests
                 stats.currentHealth = 299;
                 stats.TakeDamage(129, Vector3.zero, Vector3.back);
                 int ironRootFreshTaken = 299 - stats.currentHealth;
-                if (ironRootFreshTaken != 28)
-                {
-                    Debug.LogError($"[Test 129] Day 100 Ranger vs fresh Iron Root Stance expected 28 DMG, got {ironRootFreshTaken}!");
-                    return false;
-                }
+                if (ironRootFreshTaken != 28) return Fail($"[Test 129] Day 100 Ranger vs fresh Iron Root Stance expected 28 DMG, got {ironRootFreshTaken}!");
 
                 // Taro 5-pc Root Counter Shockwave arm -> consume -> ICD 6.0s blocks immediate re-arm
-                if (!Mathf.Approximately(PlayerStats.RootCounterShockwaveICD, 6.0f))
-                {
-                    Debug.LogError("[Test 129] RootCounterShockwaveICD must be 6.0f!");
-                    return false;
-                }
+                if (!Mathf.Approximately(PlayerStats.RootCounterShockwaveICD, 6.0f)) return Fail("[Test 129] RootCounterShockwaveICD must be 6.0f!");
                 stats.ArmRootCounterIfEligible();
-                if (!stats.IsRootCounterArmed || !stats.TryConsumeRootCounter() || stats.IsRootCounterArmed)
-                {
-                    Debug.LogError("[Test 129] RootCounter arm/consume lifecycle failed!");
-                    return false;
-                }
+                if (!stats.IsRootCounterArmed || !stats.TryConsumeRootCounter() || stats.IsRootCounterArmed) return Fail("[Test 129] RootCounter arm/consume lifecycle failed!");
                 stats.ArmRootCounterIfEligible();
-                if (stats.IsRootCounterArmed)
-                {
-                    Debug.LogError("[Test 129] RootCounter bypassed 6.0s internal cooldown!");
-                    return false;
-                }
+                if (stats.IsRootCounterArmed) return Fail("[Test 129] RootCounter bypassed 6.0s internal cooldown!");
 
                 // Equip Full Corn Set: check 2/4/5-pc bonuses & -10% Dodge Stamina from Stalker Tread Boots
                 armorState.EquipItem(EquipmentSlotType.Helmet, cornVisor, out _);
@@ -342,13 +250,8 @@ namespace FarmBeware.EditorTests
                     cornSnap.CornSetBonus.HeavyVolleyExtraPierce != 1 ||
                     !cornSnap.CornSetBonus.HasGoldenRicochet ||
                     Mathf.Abs(cornSnap.BonusDodgeStaminaReduction - 0.10f) > 0.001f ||
-                    !Mathf.Approximately(PlayerEquipment.GoldenRicochetICD, 1.5f))
-                {
-                    Debug.LogError($"[Test 129] Corn Set or Stalker Boots Dodge Stamina mismatch! dodgeRed={cornSnap.BonusDodgeStaminaReduction}, ricochet={cornSnap.CornSetBonus.HasGoldenRicochet}");
-                    return false;
-                }
+                    !Mathf.Approximately(PlayerEquipment.GoldenRicochetICD, 1.5f)) return Fail($"[Test 129] Corn Set or Stalker Boots Dodge Stamina mismatch! dodgeRed={cornSnap.BonusDodgeStaminaReduction}, ricochet={cornSnap.CornSetBonus.HasGoldenRicochet}");
 
-                Debug.Log("✅ Test 129: Plating Lv1-10, Taro Pre-DR (35% floor), 299 MaxHP, Day100 Ranger (39/28 DMG), 0.30s i-Frames SSOT, & Taro/Corn set bonuses verified.");
                 return true;
             }
             catch (Exception ex)
@@ -409,21 +312,13 @@ namespace FarmBeware.EditorTests
                 var platter = AssetDatabase.LoadAssetAtPath<FoodItemData>("Assets/Data/Items/Food/Food_GreenhollowBerserkerPlatter.asset");
                 var bottleItem = AssetDatabase.LoadAssetAtPath<FoodItemData>("Assets/Data/Items/Food/Food_BottleOfWater.asset");
 
-                if (cup == null || broth == null || elixir == null || platter == null || bottleItem == null)
-                {
-                    Debug.LogError("[Test 130] Missing one or more V0.4 Food assets!");
-                    return false;
-                }
+                if (cup == null || broth == null || elixir == null || platter == null || bottleItem == null) return Fail("[Test 130] Missing one or more V0.4 Food assets!");
 
                 if (!cup.isInstantRecovery || !Mathf.Approximately(cup.healPercentMaxHp, 0.10f) ||
                     !broth.isInstantRecovery || !Mathf.Approximately(broth.healPercentMaxHp, 0.25f) ||
                     !elixir.isInstantRecovery || !Mathf.Approximately(elixir.healPercentMaxHp, 0.50f) ||
                     !Mathf.Approximately(elixir.staminaRestorePercent, 0.10f) ||
-                    platter.gastronomyBuff != GastronomyBuffType.BerserkerHarvest)
-                {
-                    Debug.LogError("[Test 130] V0.4 Food asset properties mismatch!");
-                    return false;
-                }
+                    platter.gastronomyBuff != GastronomyBuffType.BerserkerHarvest) return Fail("[Test 130] V0.4 Food asset properties mismatch!");
 
                 // Consume Gastronomy food first at t=100
                 inv.SetFoodCooldownTimeOverride(100.0);
@@ -434,18 +329,10 @@ namespace FarmBeware.EditorTests
                 inv.slots[2].item = bottleItem;
                 inv.slots[2].quantity = 1;
 
-                if (!inv.TryUseItem(0) || buffMgr.ActiveGastronomyBuff != GastronomyBuffType.BerserkerHarvest)
-                {
-                    Debug.LogError("[Test 130] Consuming Gastronomy Platter did not activate BerserkerHarvest!");
-                    return false;
-                }
+                if (!inv.TryUseItem(0) || buffMgr.ActiveGastronomyBuff != GastronomyBuffType.BerserkerHarvest) return Fail("[Test 130] Consuming Gastronomy Platter did not activate BerserkerHarvest!");
 
                 // Cooldown 3.0s blocks immediate Instant Recovery food, while Bottle of Water remains exempt
-                if (inv.TryUseItem(1))
-                {
-                    Debug.LogError("[Test 130] Instant Recovery bypassed 3.0s global food cooldown!");
-                    return false;
-                }
+                if (inv.TryUseItem(1)) return Fail("[Test 130] Instant Recovery bypassed 3.0s global food cooldown!");
                 if (existingBottle == null)
                 {
                     tempBottleGo = new GameObject("Test130_Bottle");
@@ -454,11 +341,7 @@ namespace FarmBeware.EditorTests
                 existingBottle.SetBottleLevel(1);
                 existingBottle.SetWater(100f);
                 ServiceLocator.Register<IWaterService>(existingBottle);
-                if (!inv.TryUseItem(2))
-                {
-                    Debug.LogError("[Test 130] Bottle of Water should be exempt from 3.0s food cooldown!");
-                    return false;
-                }
+                if (!inv.TryUseItem(2)) return Fail("[Test 130] Bottle of Water should be exempt from 3.0s food cooldown!");
 
                 // After 3.0s, Instant Recovery Elixir heals round(235 * 0.50 * 1.05) = 123 HP, restores 12 Stam, AND preserves BerserkerHarvest!
                 inv.SetFoodCooldownTimeOverride(103.5);
@@ -468,19 +351,11 @@ namespace FarmBeware.EditorTests
                 if (!inv.TryUseItem(1) ||
                     stats.currentHealth != 50 + expectedElixirHeal ||
                     !Mathf.Approximately(stats.currentStamina, 52f) ||
-                    buffMgr.ActiveGastronomyBuff != GastronomyBuffType.BerserkerHarvest)
-                {
-                    Debug.LogError($"[Test 130] Instant Recovery failed! hp={stats.currentHealth}/{50 + expectedElixirHeal}, stam={stats.currentStamina}, buff={buffMgr.ActiveGastronomyBuff}");
-                    return false;
-                }
+                    buffMgr.ActiveGastronomyBuff != GastronomyBuffType.BerserkerHarvest) return Fail($"[Test 130] Instant Recovery failed! hp={stats.currentHealth}/{50 + expectedElixirHeal}, stam={stats.currentStamina}, buff={buffMgr.ActiveGastronomyBuff}");
 
                 // 2. Verify all 13 KitchenRecipe assets strip Food_BottleOfWater from ingredients[]
                 string[] recipeGuids = AssetDatabase.FindAssets("t:KitchenRecipe", new[] { "Assets/Data/Recipes/Cooking" });
-                if (recipeGuids.Length != 13)
-                {
-                    Debug.LogError($"[Test 130] Expected 13 KitchenRecipe assets, found {recipeGuids.Length}!");
-                    return false;
-                }
+                if (recipeGuids.Length != 13) return Fail($"[Test 130] Expected 13 KitchenRecipe assets, found {recipeGuids.Length}!");
 
                 KitchenRecipe waterRecipe = null;
                 for (int i = 0; i < recipeGuids.Length; i++)
@@ -490,11 +365,7 @@ namespace FarmBeware.EditorTests
                     var ingList = rec.GetAllIngredients();
                     for (int k = 0; k < ingList.Count; k++)
                     {
-                        if (ingList[k]?.item != null && string.Equals(ingList[k].item.itemId, "food_bottle_water", StringComparison.OrdinalIgnoreCase))
-                        {
-                            Debug.LogError($"[Test 130] Recipe '{rec.recipeName}' still contains food_bottle_water inside ingredients[]!");
-                            return false;
-                        }
+                        if (ingList[k]?.item != null && string.Equals(ingList[k].item.itemId, "food_bottle_water", StringComparison.OrdinalIgnoreCase)) return Fail($"[Test 130] Recipe '{rec.recipeName}' still contains food_bottle_water inside ingredients[]!");
                     }
                     if (rec.WaterLitersRequired > 0f && waterRecipe == null)
                     {
@@ -506,17 +377,9 @@ namespace FarmBeware.EditorTests
                 stoveGo = new GameObject("Test130_Stove");
                 var stove = stoveGo.AddComponent<KitchenStove>();
                 stove.SetStoveLevel(1);
-                if (stove.ActiveBurnerCount != 3 || !Mathf.Approximately(stove.CookingDurationMultiplier, 1.00f))
-                {
-                    Debug.LogError("[Test 130] Stove Lv 1 burner/multiplier mismatch!");
-                    return false;
-                }
+                if (stove.ActiveBurnerCount != 3 || !Mathf.Approximately(stove.CookingDurationMultiplier, 1.00f)) return Fail("[Test 130] Stove Lv 1 burner/multiplier mismatch!");
                 stove.SetStoveLevel(3);
-                if (stove.ActiveBurnerCount != 4 || !Mathf.Approximately(stove.CookingDurationMultiplier, 0.55f))
-                {
-                    Debug.LogError("[Test 130] Stove Lv 3 4-burner/0.55x multiplier mismatch!");
-                    return false;
-                }
+                if (stove.ActiveBurnerCount != 4 || !Mathf.Approximately(stove.CookingDurationMultiplier, 0.55f)) return Fail("[Test 130] Stove Lv 3 4-burner/0.55x multiplier mismatch!");
 
                 // Populate solid ingredients for waterRecipe, empty the water bottle -> must reject!
                 var cookInv = playerGo.GetComponent<InventoryComponent>();
@@ -527,17 +390,9 @@ namespace FarmBeware.EditorTests
                     cookInv.slots[i + 4].quantity = waterIngs[i].quantity;
                 }
                 existingBottle.SetWater(Mathf.Max(0f, waterRecipe.WaterLitersRequired - 1f));
-                if (stove.CanCookSlot(waterRecipe, cookInv, 0, out string failReason))
-                {
-                    Debug.LogError("[Test 130] KitchenStove allowed cooking without sufficient WaterLitersRequired!");
-                    return false;
-                }
+                if (stove.CanCookSlot(waterRecipe, cookInv, 0, out string failReason)) return Fail("[Test 130] KitchenStove allowed cooking without sufficient WaterLitersRequired!");
                 existingBottle.SetWater(waterRecipe.WaterLitersRequired + 5f);
-                if (!stove.CanCookSlot(waterRecipe, cookInv, 0, out failReason))
-                {
-                    Debug.LogError($"[Test 130] KitchenStove blocked valid cooking when water & ingredients present: {failReason}");
-                    return false;
-                }
+                if (!stove.CanCookSlot(waterRecipe, cookInv, 0, out failReason)) return Fail($"[Test 130] KitchenStove blocked valid cooking when water & ingredients present: {failReason}");
 
                 // 4. Boss Core Merchant Buy & Sell Guards (0 G buy-block + canSell==false) + Day 41 Armor Gating
                 string[] bossCorePaths =
@@ -550,11 +405,7 @@ namespace FarmBeware.EditorTests
                 {
                     var core = AssetDatabase.LoadAssetAtPath<ItemData>(p);
                     if (core == null || core.canSell || core.buyPrice != 0 || core.sellPrice != 0 ||
-                        !MerchantShopUI.IsUnsellableKeyItem(core) || MerchantShopUI.CanPurchaseItem(core))
-                    {
-                        Debug.LogError($"[Test 130] Boss Core Merchant guard failed for '{p}'! canSell={core?.canSell}, buy={core?.buyPrice}, sell={core?.sellPrice}");
-                        return false;
-                    }
+                        !MerchantShopUI.IsUnsellableKeyItem(core) || MerchantShopUI.CanPurchaseItem(core)) return Fail($"[Test 130] Boss Core Merchant guard failed for '{p}'! canSell={core?.canSell}, buy={core?.buyPrice}, sell={core?.sellPrice}");
                 }
 
                 var mockTime = new MockTimeService();
@@ -575,26 +426,13 @@ namespace FarmBeware.EditorTests
                 foreach (var p in armorPaths)
                 {
                     var eq = AssetDatabase.LoadAssetAtPath<EquipmentItemData>(p);
-                    if (eq == null || eq.unlockDay != 41)
-                    {
-                        Debug.LogError($"[Test 130] Armor '{p}' unlockDay expected 41, got {eq?.unlockDay}");
-                        return false;
-                    }
+                    if (eq == null || eq.unlockDay != 41) return Fail($"[Test 130] Armor '{p}' unlockDay expected 41, got {eq?.unlockDay}");
                     mockTime.CurrentDay = 40;
-                    if (MerchantShopUI.IsEquipmentUnlockedToday(eq) || MerchantShopUI.CanPurchaseItem(eq))
-                    {
-                        Debug.LogError($"[Test 130] Armor '{p}' unlocked prematurely on Day 40!");
-                        return false;
-                    }
+                    if (MerchantShopUI.IsEquipmentUnlockedToday(eq) || MerchantShopUI.CanPurchaseItem(eq)) return Fail($"[Test 130] Armor '{p}' unlocked prematurely on Day 40!");
                     mockTime.CurrentDay = 41;
-                    if (!MerchantShopUI.IsEquipmentUnlockedToday(eq) || !MerchantShopUI.CanPurchaseItem(eq))
-                    {
-                        Debug.LogError($"[Test 130] Armor '{p}' still locked on Day 41!");
-                        return false;
-                    }
+                    if (!MerchantShopUI.IsEquipmentUnlockedToday(eq) || !MerchantShopUI.CanPurchaseItem(eq)) return Fail($"[Test 130] Armor '{p}' still locked on Day 41!");
                 }
 
-                Debug.Log("✅ Test 130: Instant Recovery (+10/25/50% + Heartroot +5%), Gastronomy Buff preservation, 13 water-decoupled recipes, Stove water guard, Boss Core 0G/canSell guards & Day 41 gating verified.");
                 return true;
             }
             catch (Exception ex)
@@ -645,11 +483,7 @@ namespace FarmBeware.EditorTests
                 for (int i = 0; i < expectedDeeds.Length; i++)
                 {
                     int plots = 6 + i * 2;
-                    if (HomesteadLogisticsEvaluator.GetLandExpansionCost(plots) != expectedDeeds[i])
-                    {
-                        Debug.LogError($"[Test 131] Land Deed cost mismatch for {plots} plots!");
-                        return false;
-                    }
+                    if (HomesteadLogisticsEvaluator.GetLandExpansionCost(plots) != expectedDeeds[i]) return Fail($"[Test 131] Land Deed cost mismatch for {plots} plots!");
                 }
                 if (HomesteadLogisticsEvaluator.GetKitchenSinkBatchSize(1) != 1 || HomesteadLogisticsEvaluator.GetKitchenSinkBatchSize(4) != 8 ||
                     !Mathf.Approximately(HomesteadLogisticsEvaluator.GetKitchenSinkWashDuration(1), 10f) ||
@@ -658,34 +492,18 @@ namespace FarmBeware.EditorTests
                     !Mathf.Approximately(HomesteadLogisticsEvaluator.GetWaterBottleMaxLiters(4), 300f) ||
                     HomesteadLogisticsEvaluator.GetWaterBottleDailyRefills(4) != 4 ||
                     !Mathf.Approximately(HomesteadLogisticsEvaluator.GetPlantWatererMaxLiters(3), 350f) ||
-                    HomesteadLogisticsEvaluator.GetPlantWatererDailyRefills(3) != 4)
-                {
-                    Debug.LogError("[Test 131] HomesteadLogisticsEvaluator upgrade curve mismatch!");
-                    return false;
-                }
+                    HomesteadLogisticsEvaluator.GetPlantWatererDailyRefills(3) != 4) return Fail("[Test 131] HomesteadLogisticsEvaluator upgrade curve mismatch!");
 
                 // 2. Harvest Moon cadence (25/50/75/100) + next-day activation + auto-reset
-                if (!EnemyDayScalingEvaluator.IsHarvestMoonDay(25) || !EnemyDayScalingEvaluator.IsHarvestMoonDay(100) || EnemyDayScalingEvaluator.IsHarvestMoonDay(10))
-                {
-                    Debug.LogError("[Test 131] IsHarvestMoonDay cadence mismatch!");
-                    return false;
-                }
+                if (!EnemyDayScalingEvaluator.IsHarvestMoonDay(25) || !EnemyDayScalingEvaluator.IsHarvestMoonDay(100) || EnemyDayScalingEvaluator.IsHarvestMoonDay(10)) return Fail("[Test 131] IsHarvestMoonDay cadence mismatch!");
 
                 farmExpGo = new GameObject("Test131_FarmExpansion");
                 var expMgr = farmExpGo.AddComponent<FarmlandExpansionManager>();
                 expMgr.SetHarvestMoonState(activeToday: false, nextDay: true);
                 expMgr.AdvanceHarvestMoonDay();
-                if (!expMgr.IsHarvestMoonActiveToday || expMgr.IsHarvestMoonNextDay)
-                {
-                    Debug.LogError("[Test 131] Harvest Moon did not activate on next day!");
-                    return false;
-                }
+                if (!expMgr.IsHarvestMoonActiveToday || expMgr.IsHarvestMoonNextDay) return Fail("[Test 131] Harvest Moon did not activate on next day!");
                 expMgr.AdvanceHarvestMoonDay();
-                if (expMgr.IsHarvestMoonActiveToday || expMgr.IsHarvestMoonNextDay)
-                {
-                    Debug.LogError("[Test 131] Harvest Moon did not auto-reset on the following day!");
-                    return false;
-                }
+                if (expMgr.IsHarvestMoonActiveToday || expMgr.IsHarvestMoonNextDay) return Fail("[Test 131] Harvest Moon did not auto-reset on the following day!");
 
                 // 3. Well-Rested Early Sleep lifecycle & Wave 1 clear
                 playerGo = new GameObject("Test131_Player");
@@ -693,17 +511,9 @@ namespace FarmBeware.EditorTests
                 var buffMgr = playerGo.AddComponent<PlayerBuffManager>();
                 float baseRegen = stats.staminaRegenRate;
                 stats.SetWellRestedActive(true);
-                if (!stats.IsWellRestedActive || !Mathf.Approximately(stats.staminaRegenRate, baseRegen * 1.10f))
-                {
-                    Debug.LogError($"[Test 131] Well-Rested should grant +10% Stamina Regen! active={stats.IsWellRestedActive}, rate={stats.staminaRegenRate}");
-                    return false;
-                }
+                if (!stats.IsWellRestedActive || !Mathf.Approximately(stats.staminaRegenRate, baseRegen * 1.10f)) return Fail($"[Test 131] Well-Rested should grant +10% Stamina Regen! active={stats.IsWellRestedActive}, rate={stats.staminaRegenRate}");
                 stats.SetWellRestedActive(false);
-                if (stats.IsWellRestedActive || !Mathf.Approximately(stats.staminaRegenRate, baseRegen))
-                {
-                    Debug.LogError("[Test 131] Well-Rested did not clean up cleanly on Wave 1 completion!");
-                    return false;
-                }
+                if (stats.IsWellRestedActive || !Mathf.Approximately(stats.staminaRegenRate, baseRegen)) return Fail("[Test 131] Well-Rested did not clean up cleanly on Wave 1 completion!");
 
                 // 4a. Legacy Alpha 0.3.0 JSON Compatibility: missing/0 upgrade levels clamp safely to Lv 1 (100 L, 3 burners)
                 sinkGo = new GameObject("Test131_Sink");
@@ -726,11 +536,7 @@ namespace FarmBeware.EditorTests
                 SaveSystemManager.RestoreV04HomesteadLevelsAndWater(legacyData, sink, stove, bottle, waterer);
                 if (sink.SinkLevel != 1 || stove.StoveLevel != 1 || stove.ActiveBurnerCount != 3 ||
                     bottle.BottleLevel != 1 || !Mathf.Approximately(bottle.MaxWater, 100f) || !Mathf.Approximately(bottle.CurrentWater, 80f) ||
-                    waterer.WatererLevel != 1 || !Mathf.Approximately(waterer.MaxWater, 100f))
-                {
-                    Debug.LogError($"[Test 131] Legacy Alpha 0.3.0 save clamp to Lv 1 failed! sink={sink.SinkLevel}, stove={stove.StoveLevel}, bottle={bottle.BottleLevel}/{bottle.MaxWater}, waterer={waterer.WatererLevel}");
-                    return false;
-                }
+                    waterer.WatererLevel != 1 || !Mathf.Approximately(waterer.MaxWater, 100f)) return Fail($"[Test 131] Legacy Alpha 0.3.0 save clamp to Lv 1 failed! sink={sink.SinkLevel}, stove={stove.StoveLevel}, bottle={bottle.BottleLevel}/{bottle.MaxWater}, waterer={waterer.WatererLevel}");
 
                 // 4b. Round-trip V0.4 JSON Save/Load with Lv 3 Stove (burner #4 active), Lv 4 Bottle (300 L), Harvest Moon, Well-Rested & Gastronomy Buff
                 var v04Save = new GameSaveData
@@ -777,13 +583,8 @@ namespace FarmBeware.EditorTests
                     stove.StoveLevel != 3 || stove.ActiveBurnerCount != 4 || slot4 == null || !slot4.IsCooking ||
                     bottle.BottleLevel != 4 || !Mathf.Approximately(bottle.MaxWater, 300f) || !Mathf.Approximately(bottle.CurrentWater, 275f) ||
                     waterer.WatererLevel != 3 || !Mathf.Approximately(waterer.CurrentWater, 320f) ||
-                    !expMgr.IsHarvestMoonNextDay || !stats.IsWellRestedActive || buffMgr.ActiveGastronomyBuff != GastronomyBuffType.IronRootStance)
-                {
-                    Debug.LogError($"[Test 131] V0.4 Round-trip Save/Load failed! bottle={bottle.CurrentWater}/{bottle.MaxWater}, slot4Cooking={slot4?.IsCooking}, wellRested={stats.IsWellRestedActive}, gastro={buffMgr.ActiveGastronomyBuff}");
-                    return false;
-                }
+                    !expMgr.IsHarvestMoonNextDay || !stats.IsWellRestedActive || buffMgr.ActiveGastronomyBuff != GastronomyBuffType.IronRootStance) return Fail($"[Test 131] V0.4 Round-trip Save/Load failed! bottle={bottle.CurrentWater}/{bottle.MaxWater}, slot4Cooking={slot4?.IsCooking}, wellRested={stats.IsWellRestedActive}, gastro={buffMgr.ActiveGastronomyBuff}");
 
-                Debug.Log("✅ Test 131: Homestead Logistics curves, Harvest Moon, Well-Rested, Alpha 0.3.0 clamp & Lv3/Lv4 V0.4 Save/Load round-trip verified.");
                 return true;
             }
             catch (Exception ex)

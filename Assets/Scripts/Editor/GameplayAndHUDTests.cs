@@ -128,6 +128,12 @@ namespace FarmBeware.EditorTests
             phaseChangedField?.SetValue(null, null);
         }
 
+        internal static bool Fail(string message)
+        {
+            Debug.LogError(message);
+            return false;
+        }
+
         internal static System.Reflection.FieldInfo FindStaticField(Type type, string fieldName)
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
@@ -272,7 +278,6 @@ namespace FarmBeware.EditorTests
             Debug.Log($"[AUDIT-SUITE] Complete! Passed: {passed}/{total}");
             if (passed == total)
             {
-                Debug.Log($"✅ [AUDIT-SUITE] ALL {total} COMPREHENSIVE AUDIT TESTS PASSED SUCCESSFULLY!");
             }
             else
             {
@@ -301,17 +306,9 @@ namespace FarmBeware.EditorTests
             {
                 // 1. Verify sprite resolution & non-overlapping two-column layout regions
                 Sprite boardSprite = WoodenBoardStyle.GetTwoColumnBoardSprite();
-                if (boardSprite == null)
-                {
-                    Debug.LogError("[Test 116] WoodenBoardStyle.GetTwoColumnBoardSprite() returned null!");
-                    return false;
-                }
+                if (boardSprite == null) return Fail("[Test 116] WoodenBoardStyle.GetTwoColumnBoardSprite() returned null!");
 
-                if (WoodenBoardStyle.LeftPaneMax.x >= WoodenBoardStyle.RightPaneMin.x)
-                {
-                    Debug.LogError($"[Test 116] Left/Right panes overlap! LeftMaxX={WoodenBoardStyle.LeftPaneMax.x}, RightMinX={WoodenBoardStyle.RightPaneMin.x}");
-                    return false;
-                }
+                if (WoodenBoardStyle.LeftPaneMax.x >= WoodenBoardStyle.RightPaneMin.x) return Fail($"[Test 116] Left/Right panes overlap! LeftMaxX={WoodenBoardStyle.LeftPaneMax.x}, RightMinX={WoodenBoardStyle.RightPaneMin.x}");
 
                 // 2. Verify Canvas host & preserve any pre-existing scene panels
                 var resolvedCanvas = CanvasHelper.ResolveMainUICanvas();
@@ -348,11 +345,7 @@ namespace FarmBeware.EditorTests
                 var stoveUI = stoveHost.AddComponent<StoveUIManager>();
                 typeof(StoveUIManager).GetField("panelStove", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.SetValue(stoveUI, stovePanel);
                 stoveUI.ApplyWoodenBoardTheme();
-                if (stovePanel.GetComponent<Image>().sprite != boardSprite || stovePanel.transform.Find("PlaqueTitleText") == null)
-                {
-                    Debug.LogError("[Test 116] StoveUIManager did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
-                    return false;
-                }
+                if (stovePanel.GetComponent<Image>().sprite != boardSprite || stovePanel.transform.Find("PlaqueTitleText") == null) return Fail("[Test 116] StoveUIManager did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
 
                 // B. WorkbenchUI
                 var wbHost = new GameObject("Test_Workbench_116", typeof(RectTransform));
@@ -366,11 +359,7 @@ namespace FarmBeware.EditorTests
                         .GetMethod("BuildUIHierarchyIfNeeded", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                         ?.Invoke(wbComp, null);
                     var wbDialogImg = wbHost.transform.Find("WorkbenchRoot/DialogBorder/Dialog")?.GetComponent<Image>();
-                    if (wbDialogImg == null || wbDialogImg.sprite != boardSprite || wbDialogImg.transform.Find("PlaqueTitleText") == null)
-                    {
-                        Debug.LogError("[Test 116] WorkbenchUI did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
-                        return false;
-                    }
+                    if (wbDialogImg == null || wbDialogImg.sprite != boardSprite || wbDialogImg.transform.Find("PlaqueTitleText") == null) return Fail("[Test 116] WorkbenchUI did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
                 }
                 finally
                 {
@@ -386,11 +375,7 @@ namespace FarmBeware.EditorTests
                 var journalPanelTr = uiCanvasGO.transform.Find("JournalPanel");
                 if (journalPanelTr != null) cleanup.Add(journalPanelTr.gameObject);
                 var journalImg = journalPanelTr?.GetComponent<Image>();
-                if (journalImg == null || journalImg.sprite != boardSprite || journalPanelTr.Find("EntryListPane/EntryScrollView/Viewport/EntryListContent") == null)
-                {
-                    Debug.LogError($"[Test 116] JournalUI failed: panel={(journalPanelTr != null)}, spriteMatch={(journalImg != null && journalImg.sprite == boardSprite)}, list={(journalPanelTr != null && journalPanelTr.Find("EntryListPane/EntryScrollView/Viewport/EntryListContent") != null)}");
-                    return false;
-                }
+                if (journalImg == null || journalImg.sprite != boardSprite || journalPanelTr.Find("EntryListPane/EntryScrollView/Viewport/EntryListContent") == null) return Fail($"[Test 116] JournalUI failed: panel={(journalPanelTr != null)}, spriteMatch={(journalImg != null && journalImg.sprite == boardSprite)}, list={(journalPanelTr != null && journalPanelTr.Find("EntryListPane/EntryScrollView/Viewport/EntryListContent") != null)}");
 
                 // D. QuestLogUI
                 var qlHost = new GameObject("Test_QuestLog_116");
@@ -400,11 +385,7 @@ namespace FarmBeware.EditorTests
                 var qlRoot = uiCanvasGO.transform.Find("Panel_QuestLog");
                 if (qlRoot != null) cleanup.Add(qlRoot.gameObject);
                 var qlCardImg = qlRoot?.Find("QuestLogModalCard")?.GetComponent<Image>();
-                if (qlCardImg == null || qlCardImg.sprite != boardSprite || qlRoot.Find("QuestLogModalCard/QuestScrollView/Viewport/QuestsContent") == null)
-                {
-                    Debug.LogError("[Test 116] QuestLogUI did not preserve QuestScrollView path with wooden board sprite!");
-                    return false;
-                }
+                if (qlCardImg == null || qlCardImg.sprite != boardSprite || qlRoot.Find("QuestLogModalCard/QuestScrollView/Viewport/QuestsContent") == null) return Fail("[Test 116] QuestLogUI did not preserve QuestScrollView path with wooden board sprite!");
 
                 // E. MerchantShopUI
                 var shopHost = new GameObject("Test_Shop_116");
@@ -414,11 +395,7 @@ namespace FarmBeware.EditorTests
                 var shopRoot = uiCanvasGO.transform.Find("Panel_MerchantShop");
                 if (shopRoot != null) cleanup.Add(shopRoot.gameObject);
                 var shopCardImg = shopRoot?.Find("ShopModalCard")?.GetComponent<Image>();
-                if (shopCardImg == null || shopCardImg.sprite != boardSprite || shopRoot.Find("ShopModalCard/CategoryFilterBar") == null)
-                {
-                    Debug.LogError("[Test 116] MerchantShopUI did not construct wooden two-column board!");
-                    return false;
-                }
+                if (shopCardImg == null || shopCardImg.sprite != boardSprite || shopRoot.Find("ShopModalCard/CategoryFilterBar") == null) return Fail("[Test 116] MerchantShopUI did not construct wooden two-column board!");
 
                 // F. OrderBoardUI
                 var obHost = new GameObject("Test_OrderBoard_116");
@@ -428,11 +405,7 @@ namespace FarmBeware.EditorTests
                 var obRoot = uiCanvasGO.transform.Find("Panel_OrderBoard");
                 if (obRoot != null) cleanup.Add(obRoot.gameObject);
                 var obCardImg = obRoot?.Find("OrderBoardModalCard")?.GetComponent<Image>();
-                if (obCardImg == null || obCardImg.sprite != boardSprite || obRoot.Find("OrderBoardModalCard/OrderScrollView/Viewport/OrdersContent") == null)
-                {
-                    Debug.LogError("[Test 116] OrderBoardUI did not construct wooden two-column board!");
-                    return false;
-                }
+                if (obCardImg == null || obCardImg.sprite != boardSprite || obRoot.Find("OrderBoardModalCard/OrderScrollView/Viewport/OrdersContent") == null) return Fail("[Test 116] OrderBoardUI did not construct wooden two-column board!");
 
                 // G. SaveSystemUI
                 typeof(FeaturesSaveSystem.SaveSystemUI).GetField("instance", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.SetValue(null, null);
@@ -445,11 +418,7 @@ namespace FarmBeware.EditorTests
                 var saveRoot = uiCanvasGO.transform.Find("Panel_SavingSystem");
                 if (saveRoot != null) cleanup.Add(saveRoot.gameObject);
                 var saveCardImg = saveRoot?.Find("SaveModalCard")?.GetComponent<Image>();
-                if (saveCardImg == null || saveCardImg.sprite != boardSprite || saveRoot.Find("SaveModalCard/NewSaveSection") == null)
-                {
-                    Debug.LogError($"[Test 116] SaveSystemUI failed: root={(saveRoot != null)}, spriteMatch={(saveCardImg != null && saveCardImg.sprite == boardSprite)}, newSave={(saveRoot != null && saveRoot.Find("SaveModalCard/NewSaveSection") != null)}");
-                    return false;
-                }
+                if (saveCardImg == null || saveCardImg.sprite != boardSprite || saveRoot.Find("SaveModalCard/NewSaveSection") == null) return Fail($"[Test 116] SaveSystemUI failed: root={(saveRoot != null)}, spriteMatch={(saveCardImg != null && saveCardImg.sprite == boardSprite)}, newSave={(saveRoot != null && saveRoot.Find("SaveModalCard/NewSaveSection") != null)}");
 
                 // H. SinkManager.ApplyWoodenBoardTheme()
                 var sinkHost = new GameObject("Test_SinkPanel_116", typeof(RectTransform), typeof(Image));
@@ -457,13 +426,8 @@ namespace FarmBeware.EditorTests
                 sinkHost.transform.SetParent(uiCanvasGO.transform, false);
                 var sinkUI = sinkHost.AddComponent<SinkManager>();
                 sinkUI.ApplyWoodenBoardTheme();
-                if (sinkHost.GetComponent<Image>().sprite != boardSprite || sinkHost.transform.Find("PlaqueTitleText") == null)
-                {
-                    Debug.LogError("[Test 116] SinkManager did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
-                    return false;
-                }
+                if (sinkHost.GetComponent<Image>().sprite != boardSprite || sinkHost.transform.Find("PlaqueTitleText") == null) return Fail("[Test 116] SinkManager did not apply WoodenBoard_TwoColumn sprite & PlaqueTitleText!");
 
-                Debug.Log("✅ Test 116: WoodenBoard_TwoColumn sprite, normalized layout regions, and all 8 UI panel themes verified.");
                 return true;
             }
             catch (System.Exception ex)

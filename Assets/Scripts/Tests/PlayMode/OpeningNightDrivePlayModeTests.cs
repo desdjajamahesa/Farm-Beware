@@ -195,56 +195,35 @@ namespace FarmBeware.PlayModeTests
             Assert.IsTrue(model.TrySubmit(), "1st Submit should finish Beat 1 text.");
             Assert.AreEqual(NightDrivePhase.WaitingAdvance, model.Phase);
             Assert.AreEqual(1, model.CurrentBeatIndex);
-
             yield return WaitRealSeconds(0.16f);
             Assert.IsTrue(model.TrySubmit(), "2nd Submit should advance to Beat 2.");
             Assert.AreEqual(2, model.CurrentBeatIndex);
 
             // 3. Step through Beats 2, 3, 4; verify Beat 4 reaches 'teeth' cue
             for (int beat = 2; beat <= 4; beat++)
-            {
-                yield return WaitRealSeconds(0.15f);
-                Assert.IsTrue(model.TrySubmit(), $"1st Submit failed on Beat {beat}.");
-                Assert.AreEqual(NightDrivePhase.WaitingAdvance, model.Phase);
-                yield return WaitRealSeconds(0.15f);
-                Assert.IsTrue(model.TrySubmit(), $"2nd Submit failed on Beat {beat}.");
-            }
+                yield return AdvanceBeatTwoPress(model, $"Beat {beat}");
 
             Assert.IsTrue(model.HasTriggeredBeat4TeethCue, "Beat 4 'teeth' flicker/rumble cue must trigger before leaving Beat 4.");
             Assert.AreEqual(5, model.CurrentBeatIndex);
             Assert.IsTrue(model.UseCloseCabinCamera);
 
             // 4. Beat 5 MicroInteraction: complete prompt -> Select(1) -> Confirm -> Back (fact stays 0) -> Select(2) -> Confirm (fact == 3)
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit(), "Beat 5 prompt Submit should open ChoiceSelect.");
-            Assert.AreEqual(NightDrivePhase.ChoiceSelect, model.Phase);
-
+            yield return SubmitAfterWait(model, NightDrivePhase.ChoiceSelect, "Beat 5 prompt Submit should open ChoiceSelect.");
             Assert.IsTrue(model.TrySelectChoiceIndex(1));
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit());
-            Assert.AreEqual(NightDrivePhase.ChoiceConfirm, model.Phase);
+            yield return SubmitAfterWait(model, NightDrivePhase.ChoiceConfirm);
             Assert.AreEqual(0, facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
-
             yield return WaitRealSeconds(0.15f);
             Assert.IsTrue(model.TryBack());
             Assert.AreEqual(NightDrivePhase.ChoiceSelect, model.Phase);
             Assert.AreEqual(0, facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
-
             Assert.IsTrue(model.TrySelectChoiceIndex(2)); // TiedSeedTwine = 3
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit());
-            Assert.AreEqual(NightDrivePhase.ChoiceConfirm, model.Phase);
-
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit());
+            yield return SubmitAfterWait(model, NightDrivePhase.ChoiceConfirm);
+            yield return SubmitAfterWait(model, null);
             Assert.AreEqual(3, facts.GetFact(NarrativeFactKey.IntroKeepsakeChoice));
             Assert.AreEqual(6, model.CurrentBeatIndex);
 
             // 5. Beat 6 -> Bridge CrossfadeOut -> DrivingIn (real road motion) -> ParkedBeat7 -> EngineOffSilence (1.8s)
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // finish Beat 6 voices
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // advance to Beat 7 -> triggers OpeningTruckArrivalSequence
+            yield return AdvanceBeatTwoPress(model, "Beat 6");
             Assert.AreEqual(7, model.CurrentBeatIndex);
 
             yield return WaitUntilReal(() =>
@@ -275,10 +254,7 @@ namespace FarmBeware.PlayModeTests
             Assert.Greater(maxObservedX - minObservedX, 5.0f, $"Truck should travel smoothly forward; minX={minObservedX}, maxX={maxObservedX}.");
             Assert.Less(Vector3.Distance(truck.transform.position, new Vector3(20.40f, 0.04f, 53.50f)), 0.25f);
 
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // finish Beat 7 voice
-            yield return WaitRealSeconds(0.15f);
-            Assert.IsTrue(model.TrySubmit()); // advance -> enters EngineOffSilence / SilenceHold
+            yield return AdvanceBeatTwoPress(model, "Beat 7");
 
             // Wait through 1.8s silence + handoff completion while Time.timeScale == 0f
             yield return WaitUntilReal(() => completed, 5.0f);
@@ -678,6 +654,20 @@ namespace FarmBeware.PlayModeTests
             {
                 yield return null;
             }
+        }
+
+        private static IEnumerator SubmitAfterWait(OpeningNightDriveBeatModel model, NightDrivePhase? expectedPhase, string message = null)
+        {
+            yield return WaitRealSeconds(0.15f);
+            Assert.IsTrue(model.TrySubmit(), message ?? "Submit call failed.");
+            if (expectedPhase.HasValue)
+                Assert.AreEqual(expectedPhase.Value, model.Phase);
+        }
+
+        private static IEnumerator AdvanceBeatTwoPress(OpeningNightDriveBeatModel model, string label)
+        {
+            yield return SubmitAfterWait(model, NightDrivePhase.WaitingAdvance, $"1st Submit failed on {label}.");
+            yield return SubmitAfterWait(model, null, $"2nd Submit failed on {label}.");
         }
 
         private static IEnumerator WaitUntilReal(Func<bool> predicate, float timeoutSeconds)
