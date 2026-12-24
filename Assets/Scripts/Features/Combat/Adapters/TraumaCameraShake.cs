@@ -95,7 +95,7 @@ namespace FeaturesCombat.Adapters
 
         private void OnDisable()
         {
-            if (CameraManager.Instance != null)
+            if (CameraManager.HasInstance)
             {
                 CameraManager.Instance.SetShakeOffset(Vector3.zero, Quaternion.identity);
             }

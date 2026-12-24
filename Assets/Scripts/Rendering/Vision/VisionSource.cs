@@ -80,9 +80,9 @@ namespace FeaturesRendering.Vision
 
         private void OnDisable()
         {
-            if (VisionManager.Instance != null)
+            if (VisionManager.ActiveInstance != null)
             {
-                VisionManager.Instance.UnregisterSource(this);
+                VisionManager.ActiveInstance.UnregisterSource(this);
             }
         }
 

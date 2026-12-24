@@ -550,6 +550,7 @@ namespace FeaturesCommon
         private IEnumerator RoutineTransitionToScene(string targetSceneName, Action onCovered, Action onRevealed)
         {
             isTransitioningToScene = true;
+            bool completedCleanly = false;
             try
             {
                 yield return RoutinePlayCover(coverDuration, onCovered);
@@ -558,6 +559,12 @@ namespace FeaturesCommon
                 if (!string.IsNullOrEmpty(targetSceneName))
                 {
                     AsyncOperation asyncLoad = SceneManager.LoadSceneAsync(targetSceneName);
+                    if (asyncLoad == null)
+                    {
+                        Debug.LogError($"[CloudTransitionManager] LoadSceneAsync returned null for scene '{targetSceneName}'. Aborting transition cleanly.");
+                        yield break;
+                    }
+
                     float holdTime = 0f;
                     while (!asyncLoad.isDone)
                     {
@@ -570,10 +577,44 @@ namespace FeaturesCommon
                 // Cinematic settle pause
                 yield return new WaitForSecondsRealtime(revealDelayAfterSceneLoad);
                 yield return RoutinePlayReveal(revealDuration, onRevealed);
+                completedCleanly = true;
             }
             finally
             {
                 isTransitioningToScene = false;
+                if (!completedCleanly)
+                {
+                    SetCloudProgress(0f, 0f);
+                    if (canvasGroup != null)
+                    {
+                        canvasGroup.alpha = 0f;
+                        canvasGroup.blocksRaycasts = false;
+                    }
+                    isCoveringScreen = false;
+                    isTransitioning = false;
+                    _currentPhase = CloudTransitionPhase.UncoveredIdle;
+                    activeTransitionCoroutine = null;
+                    UnlockPlayer();
+                }
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (isTransitioning || isTransitioningToScene || isCoveringScreen)
+            {
+                SetCloudProgress(0f, 0f);
+                if (canvasGroup != null)
+                {
+                    canvasGroup.alpha = 0f;
+                    canvasGroup.blocksRaycasts = false;
+                }
+                isCoveringScreen = false;
+                isTransitioning = false;
+                isTransitioningToScene = false;
+                _currentPhase = CloudTransitionPhase.UncoveredIdle;
+                activeTransitionCoroutine = null;
+                UnlockPlayer();
             }
         }
 

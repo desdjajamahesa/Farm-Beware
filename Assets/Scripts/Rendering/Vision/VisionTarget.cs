@@ -68,9 +68,9 @@ namespace FeaturesRendering.Vision
 
         private void OnDisable()
         {
-            if (VisionManager.Instance != null)
+            if (VisionManager.ActiveInstance != null)
             {
-                VisionManager.Instance.UnregisterTarget(this);
+                VisionManager.ActiveInstance.UnregisterTarget(this);
             }
         }
         #endregion

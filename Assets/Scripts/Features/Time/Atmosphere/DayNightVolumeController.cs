@@ -486,7 +486,7 @@ namespace FeaturesTime.Atmosphere
         private void OnDisable()
         {
             // Unsubscribe cleanly when disabled to prevent dangling delegates / memory leaks
-            if (DayNightTimeManager.Instance != null)
+            if (DayNightTimeManager.HasInstance)
             {
                 DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleTimePhaseChanged;
             }

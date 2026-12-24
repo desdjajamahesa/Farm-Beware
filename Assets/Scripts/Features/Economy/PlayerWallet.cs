@@ -10,6 +10,14 @@ namespace FeaturesEconomy
     /// </summary>
     public class PlayerWallet : MonoBehaviour, IWalletService
     {
+        public static bool HasInstance => instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            instance = null;
+        }
+
         public static PlayerWallet Instance
         {
             get

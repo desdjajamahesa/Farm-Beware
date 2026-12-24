@@ -9,6 +9,8 @@ namespace FeaturesCamera
     /// </summary>
     public class CameraManager : SingletonBehaviour<CameraManager>, ICameraService
     {
+        public new static bool HasInstance => RawInstance != null;
+
         public static CameraManager Instance
         {
             get => FindOrCreateSingleton(autoCreate: false, persistAcrossScenes: false, respectQuitGuard: false, includeInactive: true);

@@ -155,12 +155,12 @@ namespace FeaturesTime.Atmosphere
 
         private void OnDisable()
         {
-            if (TimeManager.Instance != null)
+            if (TimeManager.HasInstance)
             {
                 TimeManager.Instance.OnPhaseChanged -= HandleTimeManagerPhaseChanged;
             }
 
-            if (DayNightTimeManager.Instance != null)
+            if (DayNightTimeManager.HasInstance)
             {
                 DayNightTimeManager.Instance.OnTimePhaseChanged -= HandleDayNightServicePhaseChanged;
             }

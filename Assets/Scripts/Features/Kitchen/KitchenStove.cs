@@ -1000,17 +1000,49 @@ public class KitchenStove : MonoBehaviour, IInteractable
                 }
                 else if (sb.state == (int)CookingState.Cooking && matchedRecipe != null)
                 {
+                    if (slot.coroutine != null)
+                    {
+                        StopCoroutine(slot.coroutine);
+                        slot.coroutine = null;
+                    }
+
                     float duration = sb.totalDuration > 0f ? sb.totalDuration : Mathf.Max(1f, matchedRecipe.processTime);
                     float remaining = Mathf.Clamp(sb.remainingTime, 0.1f, duration);
                     float initialElapsed = Mathf.Max(0f, duration - remaining);
 
+                    InventoryComponent playerInv = null;
+                    IPlayerContext playerCtx = ServiceLocator.Resolve<IPlayerContext>();
+                    if (playerCtx != null && playerCtx.Transform != null)
+                    {
+                        playerInv = playerCtx.Transform.GetComponent<InventoryComponent>();
+                    }
+
                     slot.state = CookingState.Cooking;
                     slot.activeRecipe = matchedRecipe;
+                    slot.activeInventory = playerInv;
                     slot.totalDuration = duration;
                     slot.remainingTime = remaining;
 
+                    // Re-seed escrow metadata so cancelling a loaded cooking burner refunds ingredients and water cleanly.
+                    slot.escrowContainer.Clear();
+                    if (matchedRecipe.WaterLitersRequired > 0f)
+                    {
+                        slot.escrowContainer.HoldWater(matchedRecipe.WaterLitersRequired);
+                    }
+                    if (matchedRecipe.ingredients != null)
+                    {
+                        for (int ingIdx = 0; ingIdx < matchedRecipe.ingredients.Count; ingIdx++)
+                        {
+                            var ing = matchedRecipe.ingredients[ingIdx];
+                            if (ing != null && ing.item != null && ing.quantity > 0)
+                            {
+                                slot.escrowContainer.HoldIngredient(ing.item, ing.quantity);
+                            }
+                        }
+                    }
+
                     OnSlotCookingStarted?.Invoke(slot.slotIndex, matchedRecipe, duration);
-                    slot.coroutine = StartCoroutine(SlotCookingTimerRoutine(slot, matchedRecipe, null, duration, initialElapsed));
+                    slot.coroutine = StartCoroutine(SlotCookingTimerRoutine(slot, matchedRecipe, playerInv, duration, initialElapsed));
                 }
             }
         }

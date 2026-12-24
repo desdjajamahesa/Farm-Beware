@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using System.Collections;
-using UnityEngine.SceneManagement;
 
 namespace FeaturesCommon
 {
@@ -28,6 +27,19 @@ namespace FeaturesCommon
             if (fadeImage != null)
             {
                 fadeImage.color = new Color(fadeColor.r, fadeColor.g, fadeColor.b, 0f);
+                fadeImage.raycastTarget = false;
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (currentFadeCoroutine != null)
+            {
+                StopCoroutine(currentFadeCoroutine);
+                currentFadeCoroutine = null;
+            }
+            if (fadeImage != null)
+            {
                 fadeImage.raycastTarget = false;
             }
         }
@@ -73,31 +85,46 @@ namespace FeaturesCommon
 
         private IEnumerator FadeCoroutine(float fromAlpha, float toAlpha, float duration, System.Action onComplete)
         {
-            if (fadeImage == null) yield break;
-
-            float elapsed = 0f;
-            Color color = fadeImage.color;
-
-            while (elapsed < duration)
+            try
             {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                float alpha = Mathf.Lerp(fromAlpha, toAlpha, t);
-                color.a = alpha;
+                if (fadeImage == null) yield break;
+
+                float elapsed = 0f;
+                Color color = fadeImage.color;
+
+                while (elapsed < duration)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(elapsed / duration);
+                    float alpha = Mathf.Lerp(fromAlpha, toAlpha, t);
+                    color.a = alpha;
+                    fadeImage.color = color;
+                    yield return null;
+                }
+
+                color.a = toAlpha;
                 fadeImage.color = color;
-                yield return null;
+                fadeImage.raycastTarget = toAlpha > 0.05f;
+            }
+            finally
+            {
+                currentFadeCoroutine = null;
+                if (fadeImage != null && fadeImage.color.a <= 0.05f)
+                {
+                    fadeImage.raycastTarget = false;
+                }
             }
 
-            color.a = toAlpha;
-            fadeImage.color = color;
-            fadeImage.raycastTarget = toAlpha > 0.05f;
-
-            currentFadeCoroutine = null;
             onComplete?.Invoke();
         }
 
         public void SetFadeInstant(float alpha)
         {
+            if (currentFadeCoroutine != null)
+            {
+                StopCoroutine(currentFadeCoroutine);
+                currentFadeCoroutine = null;
+            }
             if (fadeImage != null)
             {
                 Color c = fadeImage.color;

@@ -13,10 +13,25 @@ public class TimeManager : MonoBehaviour
 
     // Singleton with lazy fallback resolver: if static reference is not yet assigned
     // (e.g. due to lifecycle execution order), resolve from active or inactive scene instances.
+    private static bool _isQuitting;
+    public static bool HasInstance => _instance != null;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        _instance = null;
+        _isQuitting = false;
+        OnAnyDayChanged = null;
+        OnAnyPhaseChanged = null;
+    }
+
+    private void OnApplicationQuit() => _isQuitting = true;
+
     public static TimeManager Instance
     {
         get
         {
+            if (_isQuitting) return _instance;
             if (_instance == null)
             {
                 TimeManager[] found = FindObjectsByType<TimeManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);

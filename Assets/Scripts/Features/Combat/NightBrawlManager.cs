@@ -27,6 +27,14 @@ namespace FeaturesCombat
         }
 
         private static NightBrawlManager _instance;
+        public static bool HasInstance => _instance != null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
         public static NightBrawlManager Instance
         {
             get

@@ -65,7 +65,7 @@ namespace FeaturesCombat.UI
 
         private void OnDisable()
         {
-            if (NightBrawlManager.Instance != null)
+            if (NightBrawlManager.HasInstance)
             {
                 NightBrawlManager.Instance.OnEnemySpawned -= HandleEnemySpawned;
             }

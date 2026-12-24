@@ -93,7 +93,7 @@ namespace FeaturesTime
 
         private void OnDisable()
         {
-            if (DayNightTimeManager.Instance != null)
+            if (DayNightTimeManager.HasInstance)
             {
                 DayNightTimeManager.Instance.OnMinuteChanged -= HandleMinuteChanged;
                 DayNightTimeManager.Instance.OnHourChanged -= HandleHourChanged;

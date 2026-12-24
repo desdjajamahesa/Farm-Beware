@@ -578,7 +578,13 @@ namespace FeaturesSaveSystem
         {
             string tempPath = targetPath + ".tmp";
             string backupPath = targetPath + ".bak";
-            File.WriteAllText(tempPath, content);
+            byte[] utf8Bytes = System.Text.Encoding.UTF8.GetBytes(content ?? string.Empty);
+            using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                fs.Write(utf8Bytes, 0, utf8Bytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
             if (File.Exists(targetPath))
             {
                 File.Replace(tempPath, targetPath, backupPath, ignoreMetadataErrors: true);
@@ -605,7 +611,21 @@ namespace FeaturesSaveSystem
                     return null;
                 }
 
-                return JsonUtility.FromJson<GameSaveData>(json);
+                // Reject empty/stub JSON objects (e.g. "{}") that JsonUtility otherwise hydrates into blank defaults.
+                if (json.IndexOf("\"saveVersion\"", StringComparison.Ordinal) < 0 ||
+                    json.IndexOf("\"currentDay\"", StringComparison.Ordinal) < 0)
+                {
+                    Debug.LogWarning($"[SaveSystemManager] Rejecting structurally incomplete save candidate '{path}'.");
+                    return null;
+                }
+
+                GameSaveData parsed = JsonUtility.FromJson<GameSaveData>(json);
+                if (parsed == null || parsed.saveVersion < 1)
+                {
+                    return null;
+                }
+
+                return parsed;
             }
             catch (Exception ex)
             {
@@ -626,8 +646,8 @@ namespace FeaturesSaveSystem
                 return primary;
             }
 
-            // 2. Fallback order: .tmp then .bak
-            string[] fallbacks = { filePath + ".tmp", filePath + ".bak" };
+            // 2. Fallback order: prefer committed .bak snapshot before uncommitted .tmp staging file
+            string[] fallbacks = { filePath + ".bak", filePath + ".tmp" };
             for (int i = 0; i < fallbacks.Length; i++)
             {
                 string fbPath = fallbacks[i];
