@@ -234,9 +234,15 @@ namespace FarmBeware.PlayModeTests
             downGo.transform.SetParent(lampGo.transform, false);
             var downLight = downGo.AddComponent<Light>();
             var lamp = lampGo.AddComponent<OutdoorGardenLamp>();
+#if UNITY_EDITOR
             var so = new UnityEditor.SerializedObject(lamp);
             so.FindProperty("downLight").objectReferenceValue = downLight;
             so.ApplyModifiedPropertiesWithoutUndo();
+#else
+            var downField = typeof(OutdoorGardenLamp).GetField("downLight", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(downField, "OutdoorGardenLamp.downLight field must exist.");
+            downField.SetValue(lamp, downLight);
+#endif
 
             lamp.ApplyLightSettings();
             lamp.ApplyThemeModulation(new Color(1.0f, 0.533f, 0.149f, 1.0f), 1.35f);
