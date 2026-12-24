@@ -41,13 +41,14 @@ namespace FeaturesRendering.Vision
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-            // Scoping & Early Exit: Do not schedule pass if VisionManager is absent or inactive (e.g. MainMenu or Daytime)
-            if (VisionManager.Instance == null || !VisionManager.Instance.IsVisionActive)
-                return;
-
-            // Camera filtering: only execute for Game and SceneView cameras
+            // Camera filtering first so preview/reflection cameras exit cleanly.
             CameraType camType = renderingData.cameraData.cameraType;
             if (camType != CameraType.Game && camType != CameraType.SceneView)
+                return;
+
+            // Non-searching lookup prevents per-camera FindObjectsByType when VisionManager is absent (e.g. MainMenuScene).
+            VisionManager vm = VisionManager.ActiveInstance;
+            if (vm == null || !vm.IsVisionActive)
                 return;
 
             if (m_Material == null)
@@ -105,7 +106,8 @@ namespace FeaturesRendering.Vision
                 if (m_PassMaterial == null) return;
 
                 // Scoping & Early Exit: Do not schedule pass if VisionManager is absent or inactive
-                if (VisionManager.Instance == null || !VisionManager.Instance.IsVisionActive)
+                VisionManager vm = VisionManager.ActiveInstance;
+                if (vm == null || !vm.IsVisionActive)
                     return;
 
                 UniversalResourceData resourceData = frameData.Get<UniversalResourceData>();
@@ -185,7 +187,8 @@ namespace FeaturesRendering.Vision
                 if (m_PassMaterial == null) return;
 
                 // Scoping & Early Exit: Do not schedule pass if VisionManager is absent or inactive
-                if (VisionManager.Instance == null || !VisionManager.Instance.IsVisionActive)
+                VisionManager vm = VisionManager.ActiveInstance;
+                if (vm == null || !vm.IsVisionActive)
                     return;
 
                 CameraType camType = renderingData.cameraData.cameraType;

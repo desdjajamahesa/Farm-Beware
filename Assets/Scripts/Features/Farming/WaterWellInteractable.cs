@@ -274,7 +274,7 @@ namespace FeaturesFarming
             var watererInstance = PlantWaterer.Instance;
             if (watererInstance != null && watererInstance.CurrentWater >= watererInstance.MaxWater)
             {
-                SpawnFloatingAlert("Plant Waterer is already full (100/100 L)!");
+                SpawnFloatingAlert($"Plant Waterer is already full ({Mathf.RoundToInt(watererInstance.MaxWater)}/{Mathf.RoundToInt(watererInstance.MaxWater)} L)!");
                 return false;
             }
 
@@ -316,9 +316,11 @@ namespace FeaturesFarming
                 return false;
             }
 
+            float maxCap = 100f;
             if (PlantWaterer.Instance != null)
             {
-                if (filled) PlantWaterer.Instance.RefillWater(100f);
+                maxCap = PlantWaterer.Instance.MaxWater;
+                if (filled) PlantWaterer.Instance.RefillWater(maxCap);
                 else PlantWaterer.Instance.SetWater(watererStartAmount);
             }
 
@@ -330,15 +332,16 @@ namespace FeaturesFarming
             UpdateVisuals();
             UpdatePromptLabel();
 
+            int maxCapInt = Mathf.RoundToInt(maxCap);
             int remainingRefills = Mathf.Max(0, Mathf.RoundToInt(maxRefillsPerDay - refillsUsedToday));
             if (filled)
             {
-                OnWaterWellRefilled?.Invoke(100);
-                SpawnFloatingAlert($"Taken Full Plant Waterer (100/100 L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
+                OnWaterWellRefilled?.Invoke(maxCapInt);
+                SpawnFloatingAlert($"Taken Full Plant Waterer ({maxCapInt}/{maxCapInt} L)! ({remainingRefills}/{maxRefillsPerDay:F0} refills left today)");
             }
             else
             {
-                SpawnFloatingAlert($"Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/100L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
+                SpawnFloatingAlert($"Refill cancelled. Plant Waterer retrieved ({Mathf.FloorToInt(watererStartAmount)}/{maxCapInt}L | {remainingRefills}/{maxRefillsPerDay:F0} refills left)");
             }
             return true;
         }

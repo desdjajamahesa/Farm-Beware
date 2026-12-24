@@ -651,6 +651,9 @@ public class KitchenStove : MonoBehaviour, IInteractable
         bool isBattleFood = recipe != null && recipe.output is FoodItemData cookedFood && FoodAchievementClassifier.IsBattleFood(cookedFood);
         int cookedCount = recipe != null ? Mathf.Max(1, recipe.outputCount) : 1;
         FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportDishCooked(isBattleFood, cookedCount);
+        var narrativeFacts = ServiceLocator.Resolve<INarrativeFactBoard>();
+        if (narrativeFacts != null) narrativeFacts.AddFact(NarrativeFactKey.MealsCookedCount, 1);
+        NarrativeTelemetryHooks.ReportCookingCompleted();
         OnCookingStateChanged?.Invoke(CurrentState);
     }
 

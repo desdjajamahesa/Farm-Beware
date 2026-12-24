@@ -16,6 +16,15 @@ namespace FeaturesRendering.Vision
     {
         #region Singleton
         private static VisionManager _instance;
+        /// <summary>Non-searching singleton accessor safe for render passes and teardown.</summary>
+        public static VisionManager ActiveInstance => _instance;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+        }
+
         public static VisionManager Instance
         {
             get

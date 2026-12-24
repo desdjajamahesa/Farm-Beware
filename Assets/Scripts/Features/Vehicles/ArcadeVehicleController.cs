@@ -353,6 +353,10 @@ namespace FarmBeware.Features.Vehicles
         }
         #endregion
 
+        private readonly System.Collections.Generic.List<Collider> _disabledPlayerColliders = new System.Collections.Generic.List<Collider>(16);
+        private readonly System.Collections.Generic.List<Renderer> _disabledPlayerRenderers = new System.Collections.Generic.List<Renderer>(32);
+        private readonly System.Collections.Generic.List<TrailRenderer> _disabledPlayerTrails = new System.Collections.Generic.List<TrailRenderer>(4);
+
         #region Enter / Exit Lifecycle
         public void EnterVehicle(GameObject player)
         {
@@ -406,13 +410,20 @@ namespace FarmBeware.Features.Vehicles
                 _occupantPlayerRb.detectCollisions = false;
             }
 
-            // Disable player collisions & hide non-driver accessories while keeping character meshes visible
+            // Disable only currently enabled player colliders so inactive hitboxes (e.g. WeaponHitbox) stay off after exit
+            _disabledPlayerColliders.Clear();
             var colliders = player.GetComponentsInChildren<Collider>();
             foreach (var col in colliders)
             {
-                col.enabled = false;
+                if (col != null && col.enabled)
+                {
+                    col.enabled = false;
+                    _disabledPlayerColliders.Add(col);
+                }
             }
 
+            _disabledPlayerRenderers.Clear();
+            _disabledPlayerTrails.Clear();
             SetNonCharacterAccessoriesActive(player, false);
 
             // Trigger Driving seated animation state with persistent culling mode
@@ -495,9 +506,7 @@ namespace FarmBeware.Features.Vehicles
 
             if (_occupantPlayer == null)
             {
-                TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
-
+                // Keep OnAnyDayChanged subscribed on active vehicle so HandleDayChanged auto-parks at homestead overnight.
             _isDriverOccupied = false;
                 _occupantPlayer = null;
                 _playerControl = null;
@@ -611,17 +620,19 @@ namespace FarmBeware.Features.Vehicles
 
             SetNonCharacterAccessoriesActive(_occupantPlayer, true);
 
-            var colliders = _occupantPlayer.GetComponentsInChildren<Collider>();
-            foreach (var col in colliders)
+            for (int i = 0; i < _disabledPlayerColliders.Count; i++)
             {
-                col.enabled = true;
+                if (_disabledPlayerColliders[i] != null)
+                    _disabledPlayerColliders[i].enabled = true;
             }
+            _disabledPlayerColliders.Clear();
 
-            var renderers = _occupantPlayer.GetComponentsInChildren<Renderer>();
-            foreach (var rend in renderers)
+            for (int i = 0; i < _disabledPlayerRenderers.Count; i++)
             {
-                rend.enabled = true;
+                if (_disabledPlayerRenderers[i] != null)
+                    _disabledPlayerRenderers[i].enabled = true;
             }
+            _disabledPlayerRenderers.Clear();
 
             // 7. Restore camera target to player
             if (IsometricCameraController.Instance != null)
@@ -649,9 +660,7 @@ namespace FarmBeware.Features.Vehicles
                 engineAudio.Stop();
             }
 
-            TimeManager.OnAnyPhaseChanged -= HandlePhaseChanged;
-            TimeManager.OnAnyDayChanged -= HandleDayChanged;
-
+            // Keep OnAnyDayChanged subscribed on active vehicle so HandleDayChanged auto-parks at homestead overnight.
             _isDriverOccupied = false;
             _occupantPlayer = null;
             _cachedOccupantForAnimator = null;
@@ -1210,8 +1219,27 @@ namespace FarmBeware.Features.Vehicles
             var lantern = player.transform.Find("PlayerLantern");
             if (lantern != null) lantern.gameObject.SetActive(active);
 
-            var trails = player.GetComponentsInChildren<TrailRenderer>(true);
-            foreach (var tr in trails) tr.enabled = active;
+            if (!active)
+            {
+                var trails = player.GetComponentsInChildren<TrailRenderer>(true);
+                for (int i = 0; i < trails.Length; i++)
+                {
+                    if (trails[i] != null && trails[i].enabled)
+                    {
+                        trails[i].enabled = false;
+                        _disabledPlayerTrails.Add(trails[i]);
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _disabledPlayerTrails.Count; i++)
+                {
+                    if (_disabledPlayerTrails[i] != null)
+                        _disabledPlayerTrails[i].enabled = true;
+                }
+                _disabledPlayerTrails.Clear();
+            }
 
             // Handle held weapon model in HandSocket
             var handSocket = player.transform.Find("character/Armature./mixamorig:Hips/mixamorig:Spine/mixamorig:Spine1/mixamorig:Spine2/mixamorig:RightShoulder/mixamorig:RightArm/mixamorig:RightForeArm/mixamorig:RightHand/HandSocket");

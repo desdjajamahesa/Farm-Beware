@@ -394,7 +394,7 @@ namespace FeaturesFarming
 
                 WaterCrop(interactor);
                 SpawnTileFloatingText(
-                    $"Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/100L)",
+                    $"Watered (-{waterRequired:F0}L Water | {Mathf.FloorToInt(waterer.CurrentWater)}/{Mathf.RoundToInt(waterer.MaxWater)}L)",
                     new Color(0.35f, 0.75f, 1f));
                 return;
             }

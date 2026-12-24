@@ -124,8 +124,8 @@ namespace FeaturesTime
         {
             if (DayNightTimeManager.Instance == null) return;
 
-            // Only evaluate during daytime hours
-            if (DayNightTimeManager.Instance.CurrentPhase != EnvironmentPhase.Day)
+            // Evaluate during daytime and dusk hours (skip Night Brawl)
+            if (DayNightTimeManager.Instance.CurrentPhase == EnvironmentPhase.Night)
                 return;
 
             float currentHour = DayNightTimeManager.Instance.CurrentHour;

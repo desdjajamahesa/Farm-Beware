@@ -272,12 +272,9 @@ namespace FeaturesSaveSystem.Contributors
                 wu.activeSpecialization = (FeaturesWorkbench.Core.SpecializationPath)data.activeSpecialization;
                 wu.specializationNodeLevel = data.specializationNodeLevel;
                 wu.totalBossesDefeated = data.totalBossesDefeated;
-                if (data.activeSpecialization == 0)
-                {
-                    wu.sweetPotatoPathUnlocked = data.sweetPotatoPathUnlocked;
-                    wu.taroPathUnlocked = data.taroPathUnlocked;
-                    wu.cornPathUnlocked = data.cornPathUnlocked;
-                }
+                wu.sweetPotatoPathUnlocked = data.sweetPotatoPathUnlocked;
+                wu.taroPathUnlocked = data.taroPathUnlocked;
+                wu.cornPathUnlocked = data.cornPathUnlocked;
                 wu.hasEverUnlockedSweetPotato = data.hasEverUnlockedSweetPotato || wu.sweetPotatoPathUnlocked;
                 wu.hasEverUnlockedTaro = data.hasEverUnlockedTaro || wu.taroPathUnlocked;
                 wu.hasEverUnlockedCorn = data.hasEverUnlockedCorn || wu.cornPathUnlocked;

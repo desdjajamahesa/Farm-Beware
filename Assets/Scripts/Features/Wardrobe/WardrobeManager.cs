@@ -117,6 +117,13 @@ namespace FeaturesWardrobe
 
             if (isInWardrobeMode) return;
 
+            var playerCtx = PlayerContext;
+            if (playerCtx == null)
+            {
+                Debug.LogError("[WardrobeManager] PlayerContext still null at EnterWardrobeMode — wardrobe entry aborted gracefully.");
+                return;
+            }
+
             isInWardrobeMode = true;
             IsInWardrobeMode = true;
 
@@ -164,12 +171,6 @@ namespace FeaturesWardrobe
 
             InitializeWardrobeItems();
 
-            var playerCtx = PlayerContext;
-            if (playerCtx == null)
-            {
-                Debug.LogError("[WardrobeManager] PlayerContext still null at EnterWardrobeMode — wardrobe entry aborted gracefully.");
-                return;
-            }
             playerOriginalPosition = playerCtx.Transform.position;
             playerOriginalRotation = playerCtx.Transform.rotation;
 
