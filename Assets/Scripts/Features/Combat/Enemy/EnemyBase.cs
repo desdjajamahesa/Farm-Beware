@@ -236,6 +236,86 @@ namespace FeaturesCombat
         private const float PlayerSearchCooldownSeconds = 0.5f;
         private const float HouseEjectCooldownSeconds = 0.25f;
 
+        private bool _isFallbackAirborne;
+        private bool _rbWasKinematicBeforeAirborne;
+        private Vector3 _fallbackAirborneGroundPos;
+        private Vector3 _burrowStartScale;
+        private bool _hasBurrowStartScale;
+        private static readonly WaitForSeconds KernelShotIntervalWait = new WaitForSeconds(0.14f);
+
+        private bool IsLocomotionSuppressed()
+        {
+            FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop(requireActiveInstance: true);
+            return _knockbackLocomotionSuppressTimer > 0f ||
+                (airborneHazard != null && airborneHazard.IsHazardActive) ||
+                (hitstop != null && hitstop.IsEntityInHitstop(gameObject));
+        }
+
+        private void ResetStuckDetector()
+        {
+            lastUnstuckPosition = transform.position;
+            _unstuckSampleTimer = 0f;
+            stuckDuration = 0f;
+            unstuckEvasionVector = Vector3.zero;
+        }
+
+        private void CleanupBurrowState(bool restoreGroundOffset)
+        {
+            if (!isBurrowed) return;
+            Collider myCol = ResolveMyCollider();
+            float prevMinY = myCol != null ? myCol.bounds.min.y : transform.position.y;
+            transform.localScale = _hasBurrowStartScale ? _burrowStartScale : EnemyArchetypeCatalog.GetDefaultScale(enemyType);
+            Physics.SyncTransforms();
+            if (restoreGroundOffset && myCol != null)
+            {
+                float liftY = prevMinY - myCol.bounds.min.y;
+                if (liftY > 0.001f)
+                {
+                    transform.position += Vector3.up * liftY;
+                    if (rb != null) rb.position = transform.position;
+                    Physics.SyncTransforms();
+                }
+            }
+            _hasBurrowStartScale = false;
+            isBurrowed = false;
+        }
+
+        private void CleanupRootGuardState()
+        {
+            if (!isRootGuarded) return;
+            armor = originalArmor;
+            isRootGuarded = false;
+            SyncControllerFromFields();
+        }
+
+        private void CleanupFallbackAirborneState(bool restorePosition, bool restoreKinematic)
+        {
+            if (!_isFallbackAirborne) return;
+            _isFallbackAirborne = false;
+            if (restorePosition)
+            {
+                transform.position = _fallbackAirborneGroundPos;
+                if (rb != null) rb.position = _fallbackAirborneGroundPos;
+                Physics.SyncTransforms();
+            }
+            if (restoreKinematic && rb != null && !IsDead)
+            {
+                rb.isKinematic = _rbWasKinematicBeforeAirborne;
+                if (!rb.isKinematic)
+                {
+                    SetLinearVelocity(Vector3.zero);
+                    SetAngularVelocity(Vector3.zero);
+                }
+            }
+        }
+
+        private void CleanupInterruptedSkillState(bool restorePosition, bool restoreKinematic)
+        {
+            CleanupBurrowState(restoreGroundOffset: restorePosition);
+            CleanupRootGuardState();
+            CleanupFallbackAirborneState(restorePosition, restoreKinematic);
+        }
+
         private void FixedUpdate()
         {
             if (rb == null || rb.isKinematic)
@@ -272,11 +352,7 @@ namespace FeaturesCombat
                 return;
             }
 
-            FeaturesCombat.Adapters.HitstopCoordinator hitstop = ResolveHitstop(requireActiveInstance: true);
-            bool suppressLocomotion =
-                _knockbackLocomotionSuppressTimer > 0f ||
-                (airborneHazard != null && airborneHazard.IsHazardActive) ||
-                (hitstop != null && hitstop.IsEntityInHitstop(gameObject));
+            bool suppressLocomotion = IsLocomotionSuppressed();
 
             if (_physicsIntentMode == EnemyPhysicsIntentMode.StopAll)
             {
@@ -471,6 +547,14 @@ namespace FeaturesCombat
         {
             ClearPhysicsIntents();
             OnAnyEnemyDied -= HandlePackMemberDied;
+            CleanupInterruptedSkillState(restorePosition: !IsDead, restoreKinematic: !IsDead);
+            ResetStuckDetector();
+            isPerformingSkill = false;
+            IsTrackingLocked = false;
+            CurrentWindupProgress = 0f;
+            IsInRecoveryPunishWindow = false;
+            _wasStaggerTinted = false;
+            if (meshRenderer != null) SetRendererColor(originalColor);
             if (combatTelegraph != null) combatTelegraph.Hide();
             if (laserSightLine != null) laserSightLine.enabled = false;
             isRetreatingAndHealing = false;
@@ -817,6 +901,7 @@ namespace FeaturesCombat
                 (cutscene.IsCutscenePlaying || cutscene.IsBossFocusActive))
             {
                 RequestStopMovement(preserveVerticalVelocity: false);
+                ResetStuckDetector();
                 return;
             }
 
@@ -826,6 +911,7 @@ namespace FeaturesCombat
             PoiseTracker poise = _combatController.Poise;
             if (poise.IsStaggered)
             {
+                ResetStuckDetector();
                 if (!_wasStaggerTinted && meshRenderer != null)
                 {
                     SetRendererColor(new Color(1f, 0.78f, 0.22f));
@@ -836,10 +922,15 @@ namespace FeaturesCombat
             if (_wasStaggerTinted)
             {
                 _wasStaggerTinted = false;
+                ResetStuckDetector();
                 if (!isPerformingSkill && !isRetreatingAndHealing && meshRenderer != null) SetRendererColor(originalColor);
             }
 
-            if (isPerformingSkill) return;
+            if (isPerformingSkill)
+            {
+                ResetStuckDetector();
+                return;
+            }
 
             if (NightBrawlManager.IsInsideHouse(transform.position) && Time.unscaledTime >= _nextHouseEjectTime)
             {
@@ -854,11 +945,13 @@ namespace FeaturesCombat
                 else
                 {
                     transform.position = safeOutdoor;
+                    Physics.SyncTransforms();
                 }
             }
 
             if (playerTarget == null)
             {
+                ResetStuckDetector();
                 FindPlayerTarget();
                 return;
             }
@@ -1010,48 +1103,61 @@ namespace FeaturesCombat
             Vector3 finalMoveDir = ApplyObstacleAvoidance(desiredDir);
             EnemyCombatProfile profile = EnemyCombatProfile.GetProfile(enemyType);
             float effectiveSpeed = moveSpeed * speedMultiplier;
-            _unstuckSampleTimer += Time.deltaTime;
-            if (_unstuckSampleTimer >= StuckSampleInterval)
+            if (IsLocomotionSuppressed())
             {
-                float windowSec = _unstuckSampleTimer;
-                _unstuckSampleTimer = 0f;
-                float movedDist = Vector3.Distance(transform.position, lastUnstuckPosition);
-                lastUnstuckPosition = transform.position;
-                float minExpectedMove = Mathf.Max(0.04f, effectiveSpeed * windowSec * 0.25f);
-
-                if (movedDist < minExpectedMove && effectiveSpeed > 0.5f)
-                {
-                    stuckDuration += windowSec;
-                }
-                else
-                {
-                    stuckDuration = Mathf.Max(0f, stuckDuration - windowSec * 2f);
-                    if (stuckDuration <= 0f) unstuckEvasionVector = Vector3.zero;
-                }
+                ResetStuckDetector();
             }
-
-            if (stuckDuration > 0.35f && effectiveSpeed > 0.5f)
+            else
             {
-                if (unstuckEvasionVector == Vector3.zero)
+                _unstuckSampleTimer += Time.deltaTime;
+                if (_unstuckSampleTimer >= StuckSampleInterval)
                 {
-                    Vector3 lateral = Vector3.Cross(Vector3.up, desiredDir);
-                    unstuckEvasionVector = ((gameObject.GetInstanceID() % 2 == 0) ? lateral : -lateral).normalized;
-                }
-                finalMoveDir = (desiredDir * 0.2f + unstuckEvasionVector * 0.8f).normalized;
-
-                if (stuckDuration > 1.2f)
-                {
-                    if (NavMesh.SamplePosition(transform.position + unstuckEvasionVector * 1.5f, out NavMeshHit unHit, 3.0f, NavMesh.AllAreas))
-                    {
-                        float bottomOffset = _cachedCollider != null ? Mathf.Max(0f, transform.position.y - _cachedCollider.bounds.min.y) : 0f;
-                        Vector3 safeUnstuckPos = new Vector3(unHit.position.x, unHit.position.y + bottomOffset, unHit.position.z);
-                        transform.position = safeUnstuckPos;
-                        if (rb != null) rb.position = safeUnstuckPos;
-                        lastUnstuckPosition = safeUnstuckPos;
-                    }
-                    stuckDuration = 0f;
+                    float windowSec = _unstuckSampleTimer;
                     _unstuckSampleTimer = 0f;
-                    unstuckEvasionVector = Vector3.zero;
+                    Vector3 deltaXZ = transform.position - lastUnstuckPosition;
+                    deltaXZ.y = 0f;
+                    float movedDist = deltaXZ.magnitude;
+                    lastUnstuckPosition = transform.position;
+                    float minExpectedMove = Mathf.Max(0.04f, effectiveSpeed * windowSec * 0.25f);
+
+                    if (movedDist < minExpectedMove && effectiveSpeed > 0.5f)
+                    {
+                        stuckDuration += windowSec;
+                    }
+                    else
+                    {
+                        stuckDuration = Mathf.Max(0f, stuckDuration - windowSec * 2f);
+                        if (stuckDuration <= 0f) unstuckEvasionVector = Vector3.zero;
+                    }
+                }
+
+                if (stuckDuration > 0.35f && effectiveSpeed > 0.5f)
+                {
+                    if (unstuckEvasionVector == Vector3.zero)
+                    {
+                        Vector3 lateral = Vector3.Cross(Vector3.up, desiredDir);
+                        unstuckEvasionVector = ((gameObject.GetInstanceID() % 2 == 0) ? lateral : -lateral).normalized;
+                    }
+                    finalMoveDir = (desiredDir * 0.2f + unstuckEvasionVector * 0.8f).normalized;
+
+                    if (stuckDuration > 1.2f)
+                    {
+                        Vector3 candidatePos = transform.position + unstuckEvasionVector * 1.5f;
+                        if (!NightBrawlManager.IsInsideHouse(candidatePos) &&
+                            NavMesh.SamplePosition(candidatePos, out NavMeshHit unHit, 3.0f, NavMesh.AllAreas) &&
+                            !NightBrawlManager.IsInsideHouse(unHit.position))
+                        {
+                            float bottomOffset = _cachedCollider != null ? Mathf.Max(0f, transform.position.y - _cachedCollider.bounds.min.y) : 0f;
+                            Vector3 safeUnstuckPos = new Vector3(unHit.position.x, unHit.position.y + bottomOffset, unHit.position.z);
+                            transform.position = safeUnstuckPos;
+                            if (rb != null) rb.position = safeUnstuckPos;
+                            Physics.SyncTransforms();
+                            lastUnstuckPosition = safeUnstuckPos;
+                        }
+                        stuckDuration = 0f;
+                        _unstuckSampleTimer = 0f;
+                        unstuckEvasionVector = Vector3.zero;
+                    }
                 }
             }
 
@@ -1157,17 +1263,13 @@ namespace FeaturesCombat
                 if (dmgResult.ShouldInterruptSkill)
                 {
                     StopAllCoroutines();
+                    CleanupInterruptedSkillState(restorePosition: true, restoreKinematic: true);
+                    ResetStuckDetector();
                     isPerformingSkill = false;
                     isRetreatingAndHealing = false;
                     IsTrackingLocked = false;
                     CurrentWindupProgress = 0f;
                     IsInRecoveryPunishWindow = false;
-                    if (isRootGuarded)
-                    {
-                        armor = originalArmor;
-                        isRootGuarded = false;
-                        SyncControllerFromFields();
-                    }
                     if (meshRenderer != null) SetRendererColor(originalColor);
                     if (combatTelegraph != null) combatTelegraph.Hide();
                     if (laserSightLine != null) laserSightLine.enabled = false;
@@ -1228,6 +1330,7 @@ namespace FeaturesCombat
             ClearPhysicsIntents();
 
             StopAllCoroutines();
+            CleanupInterruptedSkillState(restorePosition: true, restoreKinematic: false);
             OnActionInterrupted?.Invoke();
 
             Collider col = ResolveMyCollider();
@@ -1302,6 +1405,8 @@ namespace FeaturesCombat
             isPerformingSkill = false;
             IsUnstaggerable = false;
             isBurrowed = false;
+            _hasBurrowStartScale = false;
+            _isFallbackAirborne = false;
             isRootGuarded = false;
             isSummonedMinion = false;
             isRetreatingAndHealing = false;

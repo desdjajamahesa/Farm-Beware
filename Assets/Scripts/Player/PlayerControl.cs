@@ -357,16 +357,18 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
 
     void OnDisable()
     {
-        // Null guard in case OnEnable failed or ran out of order.
-        if (inputActions == null)
-            inputActions = new PlayerInputActions();
-
-        // Unregister input callbacks to prevent memory leaks
-        inputActions.Player.Jump.performed -= OnJumpPerformed;
-        inputActions.Player.Interact.performed -= OnInteractPressed;
+        if (inputActions != null)
+        {
+            inputActions.Player.Jump.performed -= OnJumpPerformed;
+            inputActions.Player.Interact.performed -= OnInteractPressed;
+            inputActions.Player.Disable();
+        }
         FeaturesTime.DayNightTimeManager.OnAnyAutoSleepTriggered -= CancelDodgeAndCombatForTransition;
 
-        inputActions.Player.Disable();
+        CancelStun();
+        ResetActiveActionState(refreshGroundAndAnimator: false);
+        isTouchingWall = false;
+        contactWallNormal = Vector3.zero;
         ClearCachedServices();
     }
 
@@ -559,61 +561,91 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         }
     }
 
-    // Step-Up: smoothly lift the character over low stairs without invisible walls
+    private bool _stepUpActiveLastTick;
+
+    // Step-Up: smoothly lift the character over low vertical risers without snapping on walkable ramps
     private void HandleStepUp(Vector3 moveDir)
     {
-        if (moveDir.sqrMagnitude < 0.001f || playerCollider == null || rb == null) return;
+        if (moveDir.sqrMagnitude < 0.001f || playerCollider == null || rb == null || rb.isKinematic) return;
         if (!isGrounded) return;
 
         float radius = playerCollider.radius;
         float checkDist = radius + 0.2f;
+        Vector3 basePos = rb.position;
 
-        // 1. Check for a low obstacle ahead near feet (< stepUpHeight)
-        Vector3 lowOrigin = transform.position + Vector3.up * 0.05f;
+        // 1. Check for a low vertical obstacle ahead near feet (ignore walkable slopes)
+        Vector3 lowOrigin = basePos + Vector3.up * 0.05f;
         int stepMask = FarmBeware.Core.Runtime.NonAllocPhysics.GetGameplayRaycastMask();
         if (!Physics.Raycast(lowOrigin, moveDir, out RaycastHit lowHit, checkDist,
             stepMask, QueryTriggerInteraction.Ignore))
             return;
 
+        if (lowHit.collider == playerCollider
+            || lowHit.collider.transform.IsChildOf(transform)
+            || (lowHit.rigidbody != null && !lowHit.rigidbody.isKinematic)
+            || lowHit.normal.y >= 0.55f)
+            return;
+
         // Ensure obstacle is low enough (not a tall wall)
         float obstacleTopY = lowHit.collider.bounds.max.y;
-        float stepDelta = obstacleTopY - transform.position.y;
-        if (stepDelta <= 0f || stepDelta > stepUpHeight) return;
+        float stepDelta = obstacleTopY - basePos.y;
+        if (stepDelta <= 0.01f || stepDelta > stepUpHeight) return;
 
-        // 2. Check for sufficient headroom above the step
-        Vector3 aboveStepOrigin = transform.position + Vector3.up * (stepDelta + 0.05f) + moveDir * checkDist;
+        // 2. Check headroom strictly above the step surface
+        Vector3 aboveStepOrigin = basePos + Vector3.up * (stepDelta + radius * 0.9f + 0.05f) + moveDir * checkDist;
         if (Physics.CheckSphere(aboveStepOrigin, radius * 0.9f,
             stepMask, QueryTriggerInteraction.Ignore))
             return;
 
-        // 3. Smoothly lift player onto the step
-        float targetY = transform.position.y + stepDelta;
-        float newY = Mathf.MoveTowards(rb.position.y, targetY, stepUpSpeed * Time.fixedDeltaTime);
-        rb.MovePosition(new Vector3(rb.position.x, newY, rb.position.z));
-        // Reset downward velocity during step-up to prevent bouncing
-        if (rb.linearVelocity.y < 0f)
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        // 3. Drive step-up via gravity-compensated velocity instead of mixing MovePosition with linearVelocity
+        float dt = Time.fixedDeltaTime;
+        float liftDist = Mathf.MoveTowards(basePos.y, basePos.y + stepDelta, stepUpSpeed * dt) - basePos.y;
+        if (liftDist <= 0.001f) return;
+
+        float stepVelY = (liftDist / dt) + (-Physics.gravity.y * dt);
+        rb.linearVelocity = new Vector3(rb.linearVelocity.x, Mathf.Max(rb.linearVelocity.y, stepVelY), rb.linearVelocity.z);
+        _stepUpActiveLastTick = true;
     }
 
-        void FixedUpdate()
+    void FixedUpdate()
     {
         if (rb == null || rb.isKinematic) return;
+
+        bool wasSteppingUp = _stepUpActiveLastTick;
+        _stepUpActiveLastTick = false;
 
         // Input lock: halt movement physics when locked or planting seeds
         if (isInputLocked || isPlanting)
         {
-            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            float vy = (wasSteppingUp && !isJumping && rb.linearVelocity.y > 0f) ? 0f : rb.linearVelocity.y;
+            rb.linearVelocity = new Vector3(0f, vy, 0f);
             return;
         }
 
-        // During dodge roll, drive rigidbody along dodgeRollDirection with smooth deceleration in the final 30%
+        // During dodge roll, drive obstacle check, wall slide, velocity, and step-up in FixedUpdate
         if (isDodging)
         {
-            if (rb != null)
+            float speedScale = PlayerLocomotionMath.ComputeDodgeVelocityScale(dodgeElapsed, dodgeDuration);
+            if (!EvaluateDodgeObstacleSlide(speedScale))
             {
-                float speedScale = PlayerLocomotionMath.ComputeDodgeVelocityScale(dodgeElapsed, dodgeDuration);
-                rb.linearVelocity = new Vector3(dodgeRollDirection.x * dodgeSpeed * speedScale, rb.linearVelocity.y, dodgeRollDirection.z * dodgeSpeed * speedScale);
-                HandleStepUp(dodgeRollDirection);
+                float vyStop = (wasSteppingUp && !isJumping && rb.linearVelocity.y > 0f) ? 0f : rb.linearVelocity.y;
+                rb.linearVelocity = new Vector3(0f, vyStop, 0f);
+                EndDodge();
+                return;
+            }
+
+            rb.linearVelocity = new Vector3(dodgeRollDirection.x * dodgeSpeed * speedScale, rb.linearVelocity.y, dodgeRollDirection.z * dodgeSpeed * speedScale);
+            HandleStepUp(dodgeRollDirection);
+
+            if (wasSteppingUp && !_stepUpActiveLastTick && !isJumping && rb.linearVelocity.y > 0f)
+            {
+                rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            }
+
+            dodgeElapsed += Time.fixedDeltaTime;
+            if (dodgeElapsed >= dodgeDuration)
+            {
+                EndDodge();
             }
             return;
         }
@@ -744,7 +776,8 @@ public partial class PlayerControl : MonoBehaviour, IPlayerContext
         }
 
         Vector3 newHorizontalVel = Vector3.MoveTowards(currentHorizontalVel, targetHorizontalVel, accelRate * Time.fixedDeltaTime);
-        rb.linearVelocity = new Vector3(newHorizontalVel.x, rb.linearVelocity.y, newHorizontalVel.z);
+        float finalVelY = (wasSteppingUp && !_stepUpActiveLastTick && !isJumping && rb.linearVelocity.y > 0f) ? 0f : rb.linearVelocity.y;
+        rb.linearVelocity = new Vector3(newHorizontalVel.x, finalVelY, newHorizontalVel.z);
 
         // Dampen residual angular velocity
         rb.angularVelocity = Vector3.zero;

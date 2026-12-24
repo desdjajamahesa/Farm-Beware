@@ -60,6 +60,7 @@ namespace FeaturesCombat
                 _combatController.ClampSkillCooldownAfterAttack(GetSkillCooldown());
                 skillCooldownTimer = _combatController.SkillCooldownTimer;
             }
+            ResetStuckDetector();
             ReleaseEntityToken(isRanged);
         }
 
@@ -473,8 +474,10 @@ namespace FeaturesCombat
             isBurrowed = true;
             EnsureTelegraphElements();
 
-            Vector3 startScale = transform.localScale;
-            transform.localScale = new Vector3(startScale.x, 0.1f, startScale.z);
+            _burrowStartScale = transform.localScale;
+            _hasBurrowStartScale = true;
+            transform.localScale = new Vector3(_burrowStartScale.x, 0.1f, _burrowStartScale.z);
+            Physics.SyncTransforms();
             RequestStopMovement(preserveVerticalVelocity: true);
 
             float timer = 0f;
@@ -528,21 +531,7 @@ namespace FeaturesCombat
                 yield return null;
             }
 
-            Collider myCol = ResolveMyCollider();
-            float prevMinY = myCol != null ? myCol.bounds.min.y : transform.position.y;
-            transform.localScale = startScale;
-            Physics.SyncTransforms();
-            if (myCol != null)
-            {
-                float liftY = prevMinY - myCol.bounds.min.y;
-                if (liftY > 0.001f)
-                {
-                    transform.position += Vector3.up * liftY;
-                    if (rb != null) rb.position = transform.position;
-                    Physics.SyncTransforms();
-                }
-            }
-            isBurrowed = false;
+            CleanupBurrowState(restoreGroundOffset: true);
             if (combatTelegraph != null) combatTelegraph.Hide();
             RequestStopMovement(preserveVerticalVelocity: false);
 
@@ -618,12 +607,24 @@ namespace FeaturesCombat
             EnsureTelegraphElements();
             IsTrackingLocked = false;
 
-            Vector3 groundPos = transform.position;
-            transform.position = groundPos + Vector3.up * 12f;
+            _fallbackAirborneGroundPos = transform.position;
+            _rbWasKinematicBeforeAirborne = rb != null && rb.isKinematic;
+            _isFallbackAirborne = true;
+            if (rb != null && !_rbWasKinematicBeforeAirborne)
+            {
+                SetLinearVelocity(Vector3.zero);
+                SetAngularVelocity(Vector3.zero);
+                rb.isKinematic = true;
+            }
+
+            Vector3 elevatedPos = _fallbackAirborneGroundPos + Vector3.up * 12f;
+            transform.position = elevatedPos;
+            if (rb != null) rb.position = elevatedPos;
+            Physics.SyncTransforms();
 
             yield return new WaitForSeconds(0.90f);
 
-            Vector3 slamTarget = playerTarget != null ? playerTarget.position : groundPos;
+            Vector3 slamTarget = playerTarget != null ? playerTarget.position : _fallbackAirborneGroundPos;
             if (NightBrawlManager.IsInsideHouse(slamTarget))
             {
                 slamTarget = NightBrawlManager.GetNearestOutdoorPosition(slamTarget, 2.5f);
@@ -641,13 +642,13 @@ namespace FeaturesCombat
             if (combatTelegraph != null)
             {
                 combatTelegraph.Hide();
-                combatTelegraph.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             }
 
             transform.position = slamTarget;
             if (rb != null) rb.position = slamTarget;
-            RequestStopMovement(preserveVerticalVelocity: false);
             Physics.SyncTransforms();
+            CleanupFallbackAirborneState(restorePosition: false, restoreKinematic: true);
+            RequestStopMovement(preserveVerticalVelocity: false);
 
             ApplyGroundAoEDamageIfExposed(transform.position, 4f, Mathf.Max(1, Mathf.RoundToInt(35f * _dayDamageScale)), slamTarget, Vector3.up, checkLoS: true, flatDistance: false);
 
@@ -683,7 +684,7 @@ namespace FeaturesCombat
 
                     if (rb != null && !rb.isKinematic) RequestImpulse(-aimDir * 1.8f);
                 }
-                yield return new WaitForSeconds(0.14f);
+                yield return KernelShotIntervalWait;
             }
 
             yield return new WaitForSeconds(0.3f);

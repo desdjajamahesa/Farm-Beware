@@ -540,7 +540,10 @@ public partial class PlayerControl
         }
 
         if (rb != null && !rb.isKinematic)
+        {
             rb.linearVelocity = forwardDir * leapForwardImpulse + Vector3.up * leapUpwardImpulse;
+            if (leapUpwardImpulse > 0.5f) BeginAirborneLaunch(JumpLockoutDuration);
+        }
 
         float impactTime = 1.14f / atkSpeed;
         while (elapsed < impactTime)
@@ -591,7 +594,7 @@ public partial class PlayerControl
         _combatInputBuffer.Clear();
         _currentCombatSubState = PlayerActionState.Locomotion;
         playerEquipment?.CancelActiveAttackSwing();
-        if (animator != null)
+        if (animator != null && animator.isActiveAndEnabled)
         {
             animator.ResetTrigger("Attack");
             animator.ResetTrigger("HeavyAttack");

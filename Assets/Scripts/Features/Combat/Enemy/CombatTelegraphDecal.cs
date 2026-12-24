@@ -221,6 +221,11 @@ namespace FeaturesCombat
             SetRadius(radius);
             transform.localPosition = new Vector3(0f, groundOffset, 0f);
             transform.localRotation = Quaternion.identity;
+            _hasCustomColors = false;
+            CacheDefaultColors();
+            outerRingColor = _isBloodMoonContrastActive ? bloodMoonOuterRingColor : _defaultOuterColor;
+            fillColor = _isBloodMoonContrastActive ? bloodMoonFillColor : _defaultFillColor;
+
             SetProgress(0f);
             gameObject.SetActive(false);
         }
@@ -321,6 +326,13 @@ namespace FeaturesCombat
                 StopCoroutine(_chargeCoroutine);
                 _chargeCoroutine = null;
             }
+
+            _hasCustomColors = false;
+            CacheDefaultColors();
+            outerRingColor = _isBloodMoonContrastActive ? bloodMoonOuterRingColor : _defaultOuterColor;
+            fillColor = _isBloodMoonContrastActive ? bloodMoonFillColor : _defaultFillColor;
+            transform.localPosition = new Vector3(0f, groundOffset, 0f);
+            transform.localRotation = Quaternion.identity;
 
             SetProgress(0f);
             if (_meshRenderer != null)

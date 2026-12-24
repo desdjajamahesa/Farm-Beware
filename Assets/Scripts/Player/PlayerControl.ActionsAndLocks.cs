@@ -18,7 +18,7 @@ public partial class PlayerControl
             farmActionRoutine = null;
         }
         isPlanting = false;
-        if (animator != null)
+        if (animator != null && animator.isActiveAndEnabled)
         {
             animator.ResetTrigger("Watering");
             animator.ResetTrigger("PlantSeed");
@@ -180,12 +180,8 @@ public partial class PlayerControl
         // Can only jump when grounded, not already jumping, and outside post-launch lockout
         if (isGrounded && !isJumping && jumpLockoutTimer <= 0f && rb != null)
         {
-            isGrounded = false;
-            isJumping = true;
-            groundBufferTimer = 0f;
-            groundedGraceTimer = 0f;
-            jumpLockoutTimer = JumpLockoutDuration;
-            if (animator != null)
+            BeginAirborneLaunch(JumpLockoutDuration);
+            if (animator != null && animator.isActiveAndEnabled)
             {
                 animator.SetBool("Grounded", false);
                 animator.Play("AirBorn", 0, 0f);
@@ -213,6 +209,27 @@ public partial class PlayerControl
         return PlayerLocomotionMath.ProjectCameraRelativeInput(rawInput, false, Vector3.forward, Vector3.right);
     }
 
+    private void BeginAirborneLaunch(float lockoutDuration = JumpLockoutDuration)
+    {
+        isGrounded = false;
+        isJumping = true;
+        groundBufferTimer = 0f;
+        groundedGraceTimer = 0f;
+        jumpLockoutTimer = Mathf.Max(jumpLockoutTimer, lockoutDuration);
+        _stepUpActiveLastTick = false;
+    }
+
+    private void EndDodge()
+    {
+        dodgeCoroutine = null;
+        isDodging = false;
+        dodgeElapsed = 0f;
+        if (animator != null && animator.isActiveAndEnabled)
+        {
+            animator.SetBool("Sliding", false);
+        }
+    }
+
     private void CancelDodgeForCombatTransition()
     {
         if (dodgeCoroutine != null)
@@ -220,12 +237,7 @@ public partial class PlayerControl
             StopCoroutine(dodgeCoroutine);
             dodgeCoroutine = null;
         }
-        isDodging = false;
-        dodgeElapsed = 0f;
-        if (animator != null)
-        {
-            animator.SetBool("Sliding", false);
-        }
+        EndDodge();
     }
 
     private void HandleDefensiveInput()
@@ -296,6 +308,7 @@ public partial class PlayerControl
     public bool PerformDodgeRoll()
     {
         if (isDodging || isPlanting || isInputLocked) return false;
+        if (rb == null || rb.isKinematic) return false;
         if (!TryCancelAttackForDefense(FeaturesCombat.Core.PureLogic.PlayerCancelAction.Dodge)) return false;
 
         var armorState = ResolveArmorUpgradeState();
@@ -312,51 +325,25 @@ public partial class PlayerControl
         Vector3 rawMove = move.sqrMagnitude > 0.01f ? new Vector3(move.x, 0f, move.y).normalized : inputVector;
 
         // Resolve true camera-relative direction in world space
-        Vector3 rollDir;
-        if (rawMove.sqrMagnitude > 0.01f)
-        {
-            rollDir = GetCameraRelativeDirection(rawMove);
-        }
-        else
-        {
-            rollDir = transform.forward;
-        }
-
+        Vector3 rollDir = rawMove.sqrMagnitude > 0.01f ? GetCameraRelativeDirection(rawMove) : transform.forward;
         rollDir.y = 0f;
-        if (rollDir.sqrMagnitude < 0.001f)
-        {
-            rollDir = transform.forward;
-        }
-        else
-        {
-            rollDir.Normalize();
-        }
+        rollDir = rollDir.sqrMagnitude < 0.001f ? transform.forward : rollDir.normalized;
 
-        if (dodgeCoroutine != null)
-        {
-            StopCoroutine(dodgeCoroutine);
-            dodgeCoroutine = null;
-        }
-        dodgeCoroutine = StartCoroutine(RoutineDodgeRoll(rollDir));
+        BeginDodgeRoll(rollDir);
         return true;
     }
 
-    private IEnumerator RoutineDodgeRoll(Vector3 rollDir)
+    private void BeginDodgeRoll(Vector3 rollDir)
     {
         isDodging = true;
         dodgeElapsed = 0f;
         dodgeRollDirection = rollDir;
 
-        // Instantly align character rotation with roll direction
         Quaternion targetRot = Quaternion.LookRotation(rollDir, Vector3.up);
         transform.rotation = targetRot;
-        if (rb != null)
-        {
-            rb.rotation = targetRot;
-            rb.linearVelocity = new Vector3(rollDir.x * dodgeSpeed, rb.linearVelocity.y, rollDir.z * dodgeSpeed);
-        }
+        rb.rotation = targetRot;
+        rb.linearVelocity = new Vector3(rollDir.x * dodgeSpeed, rb.linearVelocity.y, rollDir.z * dodgeSpeed);
 
-        // Trigger i-Frames on DefenseEvaluator (Single Source of Truth from DefenseEvaluator.DEFAULT_DODGE_IFRAME_DURATION)
         var mods = playerStats != null ? playerStats.GetCombatStatModifiers() : FeaturesCombat.Core.PureLogic.CombatStatModifiers.Default;
         if (playerStats != null)
         {
@@ -365,78 +352,70 @@ public partial class PlayerControl
             playerStats.NotifyDodgeExecuted();
         }
 
-        if (animator != null)
+        if (animator != null && animator.isActiveAndEnabled)
         {
             animator.SetBool("Sliding", true);
         }
+    }
 
-        float elapsed = 0f;
+    private bool EvaluateDodgeObstacleSlide(float speedScale)
+    {
         int obstacleMask = NonAllocPhysics.GetDefaultObstacleLayerMask();
-        Vector3 castOffset = Vector3.up * 0.65f;
-        float castRadius = 0.32f;
-        float castDistance = 0.20f;
+        Vector3 castOrigin = rb.position + Vector3.up * 0.65f;
+        const float castRadius = 0.32f;
+        float probeDist = Mathf.Max(0.20f, dodgeSpeed * speedScale * Time.fixedDeltaTime + 0.10f);
 
-        while (elapsed < dodgeDuration)
+        if (!Physics.SphereCast(castOrigin, castRadius, dodgeRollDirection, out RaycastHit hit, probeDist, obstacleMask, QueryTriggerInteraction.Ignore))
+            return true;
+
+        if (hit.collider == null || hit.collider == playerCollider || hit.collider.transform.IsChildOf(transform)
+            || hit.collider.gameObject == gameObject || (hit.rigidbody != null && !hit.rigidbody.isKinematic)
+            || hit.distance <= 0.001f || Mathf.Abs(hit.normal.y) >= 0.6f)
+            return true;
+
+        if (hit.collider.bounds.max.y - rb.position.y <= stepUpHeight)
+            return true;
+
+        Vector3 flatNormal = new Vector3(hit.normal.x, 0f, hit.normal.z);
+        if (flatNormal.sqrMagnitude <= 0.0001f)
+            return true;
+
+        flatNormal.Normalize();
+        float intoWallDot = Vector3.Dot(dodgeRollDirection, flatNormal);
+        if (intoWallDot >= -0.05f)
+            return true;
+
+        if (intoWallDot > -0.85f)
         {
-            float stepDt = Time.deltaTime;
-            elapsed += stepDt;
-            dodgeElapsed = elapsed;
-
-            // Continuous obstacle check (BUG 031): ignore steppable lips/ramps, slide along angled walls,
-            // and stop slide velocity early only on genuine head-on solid wall hits.
-            Vector3 castOrigin = transform.position + castOffset;
-            float probeDist = Mathf.Max(castDistance, dodgeSpeed * stepDt + 0.10f);
-            if (Physics.SphereCast(castOrigin, castRadius, dodgeRollDirection, out RaycastHit hit, probeDist, obstacleMask, QueryTriggerInteraction.Ignore)
-                && hit.collider != null
-                && !hit.collider.transform.IsChildOf(transform)
-                && hit.collider.gameObject != gameObject
-                && Mathf.Abs(hit.normal.y) < 0.6f)
+            Vector3 slideDir = PlayerLocomotionMath.ProjectWallSlideDirection(dodgeRollDirection, flatNormal, zeroOnPerpendicular: true);
+            if (slideDir.sqrMagnitude > 0.01f)
             {
-                float stepDelta = hit.collider.bounds.max.y - transform.position.y;
-                if (stepDelta > stepUpHeight)
+                // Pass 2: prevent oscillating inside acute/90-degree two-wall corners.
+                if (Physics.SphereCast(castOrigin, castRadius, slideDir, out RaycastHit hitCorner, probeDist, obstacleMask, QueryTriggerInteraction.Ignore)
+                    && hitCorner.collider != null
+                    && hitCorner.collider != hit.collider
+                    && hitCorner.collider != playerCollider
+                    && !hitCorner.collider.transform.IsChildOf(transform)
+                    && hitCorner.collider.gameObject != gameObject
+                    && (hitCorner.rigidbody == null || hitCorner.rigidbody.isKinematic)
+                    && hitCorner.distance > 0.001f
+                    && Mathf.Abs(hitCorner.normal.y) < 0.6f
+                    && (hitCorner.collider.bounds.max.y - rb.position.y) > stepUpHeight)
                 {
-                    Vector3 flatNormal = new Vector3(hit.normal.x, 0f, hit.normal.z);
-                    if (flatNormal.sqrMagnitude > 0.0001f)
+                    Vector3 flatCornerNormal = new Vector3(hitCorner.normal.x, 0f, hitCorner.normal.z);
+                    if (flatCornerNormal.sqrMagnitude > 0.0001f && Vector3.Dot(slideDir, flatCornerNormal.normalized) < -0.05f)
                     {
-                        flatNormal.Normalize();
-                        float intoWallDot = Vector3.Dot(dodgeRollDirection, flatNormal);
-                        if (intoWallDot < -0.05f)
-                        {
-                            if (intoWallDot > -0.85f)
-                            {
-                                Vector3 slideDir = PlayerLocomotionMath.ProjectWallSlideDirection(dodgeRollDirection, flatNormal, zeroOnPerpendicular: true);
-                                if (slideDir.sqrMagnitude > 0.01f)
-                                {
-                                    dodgeRollDirection = slideDir;
-                                    Quaternion slideRot = Quaternion.LookRotation(slideDir, Vector3.up);
-                                    transform.rotation = slideRot;
-                                    if (rb != null) rb.rotation = slideRot;
-                                    yield return null;
-                                    continue;
-                                }
-                            }
-
-                            if (rb != null)
-                            {
-                                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-                            }
-                            break;
-                        }
+                        return false;
                     }
                 }
+
+                dodgeRollDirection = slideDir;
+                rb.MoveRotation(Quaternion.LookRotation(slideDir, Vector3.up));
+                return true;
             }
-
-            yield return null;
         }
 
-        if (animator != null)
-        {
-            animator.SetBool("Sliding", false);
-        }
-
-        dodgeElapsed = 0f;
-        isDodging = false;
-        dodgeCoroutine = null;
+        return false;
     }
 
     public bool PerformParry()
@@ -492,7 +471,7 @@ public partial class PlayerControl
         isRunning = false;
         if (rb != null && !rb.isKinematic)
             rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-        if (animator != null && !animator.GetBool("Driving"))
+        if (animator != null && animator.isActiveAndEnabled && !animator.GetBool("Driving"))
         {
             animator.SetFloat("Vel", 0f);
             animator.SetBool("Idle", true);
@@ -699,13 +678,18 @@ public partial class PlayerControl
     /// </summary>
     public void ApplyKnockback(Vector3 direction, float force)
     {
-        if (rb != null)
+        if (rb != null && !rb.isKinematic && force > 0f)
         {
             direction.y = 0.2f;
-            rb.AddForce(direction.normalized * force, ForceMode.Impulse);
+            Vector3 impulse = direction.normalized * force;
+            rb.AddForce(impulse, ForceMode.Impulse);
+            if (impulse.y / Mathf.Max(0.01f, rb.mass) > 0.5f)
+            {
+                BeginAirborneLaunch(JumpLockoutDuration);
+            }
         }
 
-        if (animator != null && force >= 3f && PlayerControl.HasAnimatorParameter(animator, "HitKnockback", AnimatorControllerParameterType.Trigger))
+        if (animator != null && animator.isActiveAndEnabled && force >= 3f && PlayerControl.HasAnimatorParameter(animator, "HitKnockback", AnimatorControllerParameterType.Trigger))
         {
             animator.ResetTrigger("HitKnockback");
             animator.SetTrigger("HitKnockback");
@@ -758,18 +742,27 @@ public partial class PlayerControl
     /// </summary>
     public void CancelDodgeAndCombatForTransition() => ResetActiveActionState();
 
-    private void ResetActiveActionState()
+    private void ResetActiveActionState(bool refreshGroundAndAnimator = true)
     {
+        if (_stepUpActiveLastTick && rb != null && !rb.isKinematic && rb.linearVelocity.y > 0f)
+        {
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        }
+        _stepUpActiveLastTick = false;
         _lungeTimer = 0f;
         _combatInputBuffer.Clear();
         StopMovement();
         CancelActiveCombatAction();
         CancelDodgeForCombatTransition();
-        CheckGrounded();
-        if (animator != null && !animator.GetBool("Driving"))
+        CancelFarmAction();
+        if (refreshGroundAndAnimator)
         {
-            animator.SetBool("Grounded", isGrounded);
-            animator.SetBool("IsAttacking", false);
+            CheckGrounded();
+            if (animator != null && animator.isActiveAndEnabled && !animator.GetBool("Driving"))
+            {
+                animator.SetBool("Grounded", isGrounded);
+                animator.SetBool("IsAttacking", false);
+            }
         }
     }
 
@@ -795,6 +788,9 @@ public partial class PlayerControl
     /// </summary>
     public void Teleport(Vector3 position, Quaternion rotation)
     {
+        isJumping = false;
+        jumpLockoutTimer = 0f;
+        _stepUpActiveLastTick = false;
         StopMovement();
         if (rb != null)
         {
