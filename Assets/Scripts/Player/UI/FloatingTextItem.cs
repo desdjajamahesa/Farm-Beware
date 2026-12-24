@@ -50,6 +50,24 @@ namespace PlayerUI
             PlayWorldTracked(text, color, worldStartPos, cam, 1.0f, null, onComplete);
         }
 
+        private System.Action<FloatingTextItem> _onCompleteWithItem;
+
+        /// <summary>
+        /// Full overload supporting scaleMultiplier and custom outline color.
+        /// </summary>
+        public void PlayWorldTracked(
+            string text,
+            Color color,
+            Vector3 worldStartPos,
+            Camera cam,
+            float scaleMultiplier,
+            Color32? customOutline = null,
+            System.Action<FloatingTextItem> onCompleteWithItem = null)
+        {
+            _onCompleteWithItem = onCompleteWithItem;
+            PlayWorldTracked(text, color, worldStartPos, cam, scaleMultiplier, customOutline, (System.Action)null);
+        }
+
         /// <summary>
         /// Full overload supporting scaleMultiplier and custom outline color.
         /// </summary>
@@ -62,6 +80,7 @@ namespace PlayerUI
             Color32? customOutline = null,
             System.Action onComplete = null)
         {
+            if (onComplete != null) _onCompleteWithItem = null;
             EnsureComponents();
 
             if (textMesh != null)
@@ -169,7 +188,10 @@ namespace PlayerUI
 
             transform.localScale = Vector3.one;
             gameObject.SetActive(false);
-            onComplete?.Invoke();
+            var itemCb = _onCompleteWithItem;
+            _onCompleteWithItem = null;
+            if (itemCb != null) itemCb(this);
+            else onComplete?.Invoke();
             floatCoroutine = null;
         }
 
@@ -211,7 +233,10 @@ namespace PlayerUI
 
             transform.localScale = Vector3.one;
             gameObject.SetActive(false);
-            onComplete?.Invoke();
+            var itemCb = _onCompleteWithItem;
+            _onCompleteWithItem = null;
+            if (itemCb != null) itemCb(this);
+            else onComplete?.Invoke();
             floatCoroutine = null;
         }
     }

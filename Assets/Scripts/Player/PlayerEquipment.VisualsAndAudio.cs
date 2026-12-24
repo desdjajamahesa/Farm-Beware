@@ -11,7 +11,24 @@ public partial class PlayerEquipment
         FindHandSocketIfNeeded();
         EnsureBareHandsTrail();
         DestroyCurrentWeapon();
-        EnsureRangeIndicator();
+        if (rangeIndicatorObj == null || rangeLineRenderer == null)
+        {
+            EnsureRangeIndicator();
+        }
+        else if (!Mathf.Approximately(_lastCircleRange, attackHitRange)
+            || !Mathf.Approximately(_lastCircleWidth, indicatorLineWidth)
+            || _lastCircleGroundY != groundYOffset)
+        {
+            UpdateCircleGeometry();
+        }
+
+        Color targetColor = isCurrentlyPulsing ? attackPulseColor : rangeIndicatorColor;
+        if (_lastIndicatorPulsing != isCurrentlyPulsing || _lastIndicatorColor != targetColor)
+        {
+            _lastIndicatorPulsing = isCurrentlyPulsing;
+            _lastIndicatorColor = targetColor;
+            UpdateIndicatorVisual(targetColor);
+        }
         if (combatStateMachine != null)
         {
             combatStateMachine.ComboResetWindow = comboResetWindow;
@@ -20,6 +37,11 @@ public partial class PlayerEquipment
 
     private ItemData lastEquippedItem;
     private FarmBeware.Core.Runtime.CachedServiceRef<FarmBeware.Data.Runtime.IItemCatalog> _itemCatalogRef;
+    private float _lastCircleRange = -1f;
+    private float _lastCircleWidth = -1f;
+    private float _lastCircleGroundY = float.NaN;
+    private bool _lastIndicatorPulsing;
+    private Color _lastIndicatorColor;
 
     private void Start()
     {
@@ -152,6 +174,10 @@ public partial class PlayerEquipment
             rangeIndicatorObj.transform.localPosition = new Vector3(0f, groundYOffset, 0f);
         }
 
+        _lastCircleRange = attackHitRange;
+        _lastCircleWidth = indicatorLineWidth;
+        _lastCircleGroundY = groundYOffset;
+
         int segments = 48;
         rangeLineRenderer.positionCount = segments;
         rangeLineRenderer.startWidth = indicatorLineWidth;
@@ -178,7 +204,24 @@ public partial class PlayerEquipment
 
     private void UpdateRangeIndicatorState()
     {
-        EnsureRangeIndicator();
+        if (rangeIndicatorObj == null || rangeLineRenderer == null)
+        {
+            EnsureRangeIndicator();
+        }
+        else if (!Mathf.Approximately(_lastCircleRange, attackHitRange)
+            || !Mathf.Approximately(_lastCircleWidth, indicatorLineWidth)
+            || _lastCircleGroundY != groundYOffset)
+        {
+            UpdateCircleGeometry();
+        }
+
+        Color targetColor = isCurrentlyPulsing ? attackPulseColor : rangeIndicatorColor;
+        if (_lastIndicatorPulsing != isCurrentlyPulsing || _lastIndicatorColor != targetColor)
+        {
+            _lastIndicatorPulsing = isCurrentlyPulsing;
+            _lastIndicatorColor = targetColor;
+            UpdateIndicatorVisual(targetColor);
+        }
         if (rangeIndicatorObj == null) return;
 
         bool shouldShow = rangeIndicatorMode == RangeIndicatorVisibility.Always
@@ -213,7 +256,24 @@ public partial class PlayerEquipment
     private System.Collections.IEnumerator RoutineRangeIndicatorPulse(float duration)
     {
         isCurrentlyPulsing = true;
-        EnsureRangeIndicator();
+        if (rangeIndicatorObj == null || rangeLineRenderer == null)
+        {
+            EnsureRangeIndicator();
+        }
+        else if (!Mathf.Approximately(_lastCircleRange, attackHitRange)
+            || !Mathf.Approximately(_lastCircleWidth, indicatorLineWidth)
+            || _lastCircleGroundY != groundYOffset)
+        {
+            UpdateCircleGeometry();
+        }
+
+        Color targetColor = isCurrentlyPulsing ? attackPulseColor : rangeIndicatorColor;
+        if (_lastIndicatorPulsing != isCurrentlyPulsing || _lastIndicatorColor != targetColor)
+        {
+            _lastIndicatorPulsing = isCurrentlyPulsing;
+            _lastIndicatorColor = targetColor;
+            UpdateIndicatorVisual(targetColor);
+        }
 
         if (rangeIndicatorObj != null)
         {

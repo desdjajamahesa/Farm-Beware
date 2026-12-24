@@ -26,6 +26,12 @@ namespace FeaturesRendering.Vision
 
         public override void Create()
         {
+            if (m_Material != null)
+            {
+                CoreUtils.Destroy(m_Material);
+                m_Material = null;
+            }
+
             if (visionShader == null)
             {
                 visionShader = Shader.Find("PostProcess/WorldSpaceVisionMask");
@@ -36,6 +42,7 @@ namespace FeaturesRendering.Vision
                 m_Material = CoreUtils.CreateEngineMaterial(visionShader);
             }
 
+            m_VisionPass?.Dispose();
             m_VisionPass = new WorldSpaceVisionPass(m_Material, passEvent);
         }
 
@@ -85,6 +92,7 @@ namespace FeaturesRendering.Vision
             {
                 m_PassMaterial = material;
                 renderPassEvent = evt;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
             }
 
             public void UpdateMaterial(Material material)
@@ -120,17 +128,14 @@ namespace FeaturesRendering.Vision
                 TextureHandle source = resourceData.activeColorTexture;
                 if (!source.IsValid()) return;
 
-                // Create intermediate texture for post-process blit
-                RenderTextureDescriptor desc = cameraData.cameraTargetDescriptor;
-                desc.depthBufferBits = 0;
-                TextureHandle destination = UniversalRenderer.CreateRenderGraphTexture(
-                    renderGraph, 
-                    desc, 
-                    "_VisionMaskIntermediate", 
-                    false, 
-                    FilterMode.Bilinear, 
-                    TextureWrapMode.Clamp
-                );
+                // Create intermediate texture matching active RenderGraph color descriptor
+                TextureDesc desc = source.GetDescriptor(renderGraph);
+                desc.name = "_VisionMaskIntermediate";
+                desc.depthBufferBits = DepthBits.None;
+                desc.clearBuffer = false;
+                desc.filterMode = FilterMode.Bilinear;
+                desc.wrapMode = TextureWrapMode.Clamp;
+                TextureHandle destination = renderGraph.CreateTexture(desc);
 
                 // Pass 1: Blit camera color through vision mask material into intermediate texture
                 using (var builder = renderGraph.AddRasterRenderPass<PassData>("VisionMask_Process", out var passData))
@@ -140,7 +145,6 @@ namespace FeaturesRendering.Vision
 
                     builder.UseTexture(source, AccessFlags.Read);
 
-                    // Ensure camera depth texture is available for world position reconstruction
                     if (resourceData.cameraDepthTexture.IsValid())
                     {
                         builder.UseTexture(resourceData.cameraDepthTexture, AccessFlags.Read);
@@ -148,25 +152,32 @@ namespace FeaturesRendering.Vision
 
                     builder.SetRenderAttachment(destination, 0, AccessFlags.Write);
 
-                    builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
+                    builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
                     {
                         Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), data.material, 0);
                     });
                 }
 
-                // Pass 2: Blit intermediate texture back to active color target
-                using (var builder = renderGraph.AddRasterRenderPass<PassData>("VisionMask_BlitBack", out var passData))
+                // Swap cameraColor directly when not rendering straight to backbuffer (eliminates redundant blit-back pass)
+                if (!resourceData.isActiveTargetBackBuffer)
                 {
-                    passData.material = null;
-                    passData.source = destination;
-
-                    builder.UseTexture(destination, AccessFlags.Read);
-                    builder.SetRenderAttachment(source, 0, AccessFlags.Write);
-
-                    builder.SetRenderFunc((PassData data, RasterGraphContext context) =>
+                    resourceData.cameraColor = destination;
+                }
+                else
+                {
+                    using (var builder = renderGraph.AddRasterRenderPass<PassData>("VisionMask_BlitBack", out var passData))
                     {
-                        Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), 0, false);
-                    });
+                        passData.material = null;
+                        passData.source = destination;
+
+                        builder.UseTexture(destination, AccessFlags.Read);
+                        builder.SetRenderAttachment(source, 0, AccessFlags.Write);
+
+                        builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
+                        {
+                            Blitter.BlitTexture(context.cmd, data.source, new Vector4(1f, 1f, 0f, 0f), 0, false);
+                        });
+                    }
                 }
             }
 

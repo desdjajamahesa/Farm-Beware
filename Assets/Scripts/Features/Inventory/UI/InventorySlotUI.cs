@@ -45,6 +45,10 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
     private float fillWidth = 9f;
     private int _lastProgressPercent = -1;
 
+    private GameObject _cachedIconGO;
+    private GameObject _cachedQtyGO;
+    private int _lastDisplayedQuantity = -1;
+
     private static readonly string[] PercentStrings = BuildPercentStrings();
 
     private static string[] BuildPercentStrings()
@@ -113,85 +117,107 @@ public class InventorySlotUI : MonoBehaviour, IDropHandler, IPointerClickHandler
 
     public void SetSlotVisual(InventorySlot slot)
     {
-        // Purely data-driven: remove all old images & texts in this slot first,
-        // then respawn strictly according to array data so Icon & Quantity never desync.
-        // Note: ProgressIndicator, SelectionFrame, and KeyBadge are NOT destroyed.
-        for (int i = transform.childCount - 1; i >= 0; i--)
-        {
-            GameObject childGO = transform.GetChild(i).gameObject;
-            if ((progressContainerGO != null && childGO == progressContainerGO)
-                || (selectionFrameGO != null && childGO == selectionFrameGO)
-                || (keyBadgeGO != null && childGO == keyBadgeGO))
-                continue;
-            DestroyImmediate(childGO);
-        }
-
-        iconImage = null;
-        quantityText = null;
-
+        // Reuse cached Icon and Quantity child objects to eliminate runtime DestroyImmediate/alloc churn (LE-12).
         flashing = false;
         SetProgressVisible(false);
 
-        // Treat slot as non-empty if item is present. Normalise quantity to at least 1 for display.
         if (slot == null || slot.item == null)
+        {
+            if (_cachedIconGO != null) _cachedIconGO.SetActive(false);
+            if (_cachedQtyGO != null) _cachedQtyGO.SetActive(false);
+            _lastDisplayedQuantity = -1;
             return;
+        }
 
         int effectiveQuantity = slot.quantity <= 0 ? 1 : slot.quantity;
 
-        // Respawn item icon.
-        GameObject iconGO = new GameObject("Icon", typeof(RectTransform));
-        iconGO.transform.SetParent(transform, false);
-        RectTransform iconRT = iconGO.GetComponent<RectTransform>();
-        iconRT.anchorMin = Vector2.zero;
-        iconRT.anchorMax = Vector2.one;
-        iconRT.offsetMin = new Vector2(8, 8);
-        iconRT.offsetMax = new Vector2(-8, -8);
+        if (_cachedIconGO == null)
+        {
+            Transform existingIcon = transform.Find("Icon");
+            if (existingIcon != null)
+            {
+                _cachedIconGO = existingIcon.gameObject;
+                iconImage = _cachedIconGO.GetComponent<Image>();
+            }
+            else
+            {
+                _cachedIconGO = new GameObject("Icon", typeof(RectTransform));
+                _cachedIconGO.transform.SetParent(transform, false);
+                RectTransform iconRT = _cachedIconGO.GetComponent<RectTransform>();
+                iconRT.anchorMin = Vector2.zero;
+                iconRT.anchorMax = Vector2.one;
+                iconRT.offsetMin = new Vector2(8, 8);
+                iconRT.offsetMax = new Vector2(-8, -8);
 
-        Image img = iconGO.AddComponent<Image>();
+                iconImage = _cachedIconGO.AddComponent<Image>();
+                iconImage.preserveAspect = true;
+                iconImage.raycastTarget = true;
+                _cachedIconGO.AddComponent<DraggableItem>();
+            }
+        }
+
         Sprite resolvedSprite = slot.item.itemIcon;
         if (resolvedSprite == null && slot.item is ToolItemData rangedTool && rangedTool.isRangedWeapon)
         {
             resolvedSprite = ToolItemData.GetDefaultRangedSlingshotSprite();
         }
-        img.sprite = resolvedSprite;
-        img.preserveAspect = true;
-        img.raycastTarget = true;
-        iconGO.AddComponent<DraggableItem>();
-        iconImage = img;
+        if (iconImage != null)
+        {
+            iconImage.sprite = resolvedSprite;
+            iconImage.preserveAspect = true;
+            iconImage.raycastTarget = true;
+            if (!_cachedIconGO.activeSelf) _cachedIconGO.SetActive(true);
+        }
 
-        // Do not display quantity for weapons since their count is always 1.
-        // For other stackable items, show quantity if count > 1.
         bool isWeapon = (slot.item.category == ItemCategory.Weapon)
             || (slot.item is ToolItemData tool && tool.isWeapon)
             || string.Equals(slot.item.itemId, "dummysword", System.StringComparison.OrdinalIgnoreCase);
 
         if (!isWeapon && effectiveQuantity > 1)
         {
-            // Respawn quantity text.
-            GameObject qtyGO = new GameObject("Quantity", typeof(RectTransform));
-            qtyGO.transform.SetParent(transform, false);
-            RectTransform qtyRT = qtyGO.GetComponent<RectTransform>();
-            // Anchor to bottom-right corner
-            qtyRT.anchorMin = new Vector2(1, 0);
-            qtyRT.anchorMax = new Vector2(1, 0);
-            qtyRT.pivot = new Vector2(1, 0);
-            qtyRT.anchoredPosition = new Vector2(-6, 6);
-            qtyRT.sizeDelta = new Vector2(45, 26);
+            if (_cachedQtyGO == null)
+            {
+                Transform existingQty = transform.Find("Quantity");
+                if (existingQty != null)
+                {
+                    _cachedQtyGO = existingQty.gameObject;
+                    quantityText = _cachedQtyGO.GetComponent<Text>();
+                }
+                else
+                {
+                    _cachedQtyGO = new GameObject("Quantity", typeof(RectTransform));
+                    _cachedQtyGO.transform.SetParent(transform, false);
+                    RectTransform qtyRT = _cachedQtyGO.GetComponent<RectTransform>();
+                    qtyRT.anchorMin = new Vector2(1, 0);
+                    qtyRT.anchorMax = new Vector2(1, 0);
+                    qtyRT.pivot = new Vector2(1, 0);
+                    qtyRT.anchoredPosition = new Vector2(-6, 6);
+                    qtyRT.sizeDelta = new Vector2(45, 26);
 
-            Text qText = qtyGO.AddComponent<Text>();
-            qText.font = GetFont();
-            qText.fontSize = 20;
-            qText.fontStyle = FontStyle.Bold;
-            qText.color = Color.white;
-            qText.alignment = TextAnchor.LowerRight;
-            qText.raycastTarget = false;
-            qText.text = effectiveQuantity.ToString();
+                    quantityText = _cachedQtyGO.AddComponent<Text>();
+                    quantityText.font = GetFont();
+                    quantityText.fontSize = 20;
+                    quantityText.fontStyle = FontStyle.Bold;
+                    quantityText.color = Color.white;
+                    quantityText.alignment = TextAnchor.LowerRight;
+                    quantityText.raycastTarget = false;
 
-            var shadow = qtyGO.AddComponent<Shadow>();
-            shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
-            shadow.effectDistance = new Vector2(1.5f, -1.5f);
+                    var shadow = _cachedQtyGO.AddComponent<Shadow>();
+                    shadow.effectColor = new Color(0f, 0f, 0f, 0.9f);
+                    shadow.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+            }
 
-            quantityText = qText;
+            if (!_cachedQtyGO.activeSelf) _cachedQtyGO.SetActive(true);
+            if (_lastDisplayedQuantity != effectiveQuantity && quantityText != null)
+            {
+                _lastDisplayedQuantity = effectiveQuantity;
+                quantityText.text = effectiveQuantity.ToString();
+            }
+        }
+        else if (_cachedQtyGO != null && _cachedQtyGO.activeSelf)
+        {
+            _cachedQtyGO.SetActive(false);
         }
 
         if (selectionFrameGO != null)

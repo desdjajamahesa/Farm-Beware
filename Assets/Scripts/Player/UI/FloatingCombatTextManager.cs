@@ -55,6 +55,19 @@ namespace PlayerUI
         private readonly Queue<FloatingTextItem> pool = new Queue<FloatingTextItem>();
         private Camera targetCamera;
 
+        private System.Action<FloatingTextItem> _cachedReturnAction;
+
+        private void ReturnItemToPool(FloatingTextItem item)
+        {
+            if (item != null) pool.Enqueue(item);
+        }
+
+        private System.Action<FloatingTextItem> GetReturnCallback()
+        {
+            if (_cachedReturnAction == null) _cachedReturnAction = ReturnItemToPool;
+            return _cachedReturnAction;
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -187,7 +200,7 @@ namespace PlayerUI
                 Random.Range(-0.25f, 0.25f));
 
             FloatingTextItem item = GetOrCreateItem();
-            item.PlayWorldTracked(text, textColor, spawnWorldPos, targetCamera, scaleMultiplier, DefaultEnemyOutline, () => pool.Enqueue(item));
+            item.PlayWorldTracked(text, textColor, spawnWorldPos, targetCamera, scaleMultiplier, DefaultEnemyOutline, GetReturnCallback());
         }
 
         /// <summary>
@@ -210,7 +223,7 @@ namespace PlayerUI
                 Random.Range(-0.2f, 0.2f));
 
             FloatingTextItem item = GetOrCreateItem();
-            item.PlayWorldTracked(text, textColor, spawnWorldPos, targetCamera, scaleMultiplier, PlayerHurtOutline, () => pool.Enqueue(item));
+            item.PlayWorldTracked(text, textColor, spawnWorldPos, targetCamera, scaleMultiplier, PlayerHurtOutline, GetReturnCallback());
         }
 
         private void HandleDamageTaken(int amount)
@@ -243,7 +256,7 @@ namespace PlayerUI
                 Random.Range(-0.25f, 0.25f));
 
             FloatingTextItem item = GetOrCreateItem();
-            item.PlayWorldTracked(text, color, spawnWorldPos, targetCamera, 1.0f, null, () => pool.Enqueue(item));
+            item.PlayWorldTracked(text, color, spawnWorldPos, targetCamera, 1.0f, null, GetReturnCallback());
         }
 
         private FloatingTextItem GetOrCreateItem()

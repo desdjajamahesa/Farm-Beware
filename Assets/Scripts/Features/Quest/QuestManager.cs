@@ -211,19 +211,14 @@ namespace FarmBeware.Features.Quest
         {
             if (!_isInventorySubscribed || _playerInventory == null)
             {
-                TryBindPlayerInventory();
+                if (Time.unscaledTime >= _nextInventoryBindRetryTime)
+                {
+                    _nextInventoryBindRetryTime = Time.unscaledTime + 0.5f;
+                    TryBindPlayerInventory();
+                }
             }
 
-            if (_model.CurrentStage == QuestStage.GatheringSupplies)
-            {
-                RefreshInventoryEvaluation();
-                RefreshFarmingProgress();
-            }
-            else if (_model.CurrentStage == QuestStage.PlantingCrop || _model.CurrentStage == QuestStage.WateringCrop)
-            {
-                RefreshFarmingProgress();
-            }
-            else if (_model.CurrentStage == QuestStage.Completed)
+            if (_model.CurrentStage == QuestStage.Completed)
             {
                 _firstStepsCompletedTimer += Time.deltaTime;
                 if (_firstStepsCompletedTimer >= TransitionToCookingQuestDelay)
@@ -235,29 +230,43 @@ namespace FarmBeware.Features.Quest
             else if (_model.CurrentStage == QuestStage.EnterKitchen)
             {
                 CheckPlayerInKitchen();
-                RefreshInventoryEvaluation();
             }
-            else if (_model.CurrentStage == QuestStage.RetrieveIngredients || _model.CurrentStage == QuestStage.CookStew)
+            else if (_model.CurrentStage == QuestStage.GatheringSupplies
+                || _model.CurrentStage == QuestStage.PlantingCrop
+                || _model.CurrentStage == QuestStage.WateringCrop)
             {
-                RefreshInventoryEvaluation();
+                if (Time.unscaledTime >= _nextFarmingPollTime)
+                {
+                    _nextFarmingPollTime = Time.unscaledTime + 0.25f;
+                    RefreshFarmingProgress();
+                }
             }
         }
+
+        private float _nextInventoryBindRetryTime;
+        private float _nextFarmingPollTime;
+        private float _nextPlayerLookupRetryTime;
+        private float _nextTileScanRetryTime;
+        private readonly System.Collections.Generic.Dictionary<ItemData, string> _cachedItemNames = new System.Collections.Generic.Dictionary<ItemData, string>(32);
 
         private void CheckPlayerInKitchen()
         {
             if (_playerTransform == null)
             {
-                var player = GameObject.FindWithTag("Player");
-                if (player != null)
+                if (Time.unscaledTime < _nextPlayerLookupRetryTime) return;
+                _nextPlayerLookupRetryTime = Time.unscaledTime + 0.5f;
+
+                var playerContext = ServiceLocator.Resolve<IPlayerContext>();
+                if (playerContext != null && playerContext.Transform != null)
                 {
-                    _playerTransform = player.transform;
+                    _playerTransform = playerContext.Transform;
                 }
                 else
                 {
-                    var playerContext = ServiceLocator.Resolve<IPlayerContext>();
-                    if (playerContext != null && playerContext.Transform != null)
+                    var player = GameObject.FindWithTag("Player");
+                    if (player != null)
                     {
-                        _playerTransform = playerContext.Transform;
+                        _playerTransform = player.transform;
                     }
                 }
             }
@@ -347,7 +356,12 @@ namespace FarmBeware.Features.Quest
                     if (slot != null && !slot.IsEmpty && slot.item != null)
                     {
                         if (!string.IsNullOrEmpty(slot.item.itemId)) _itemIdsCache.Add(slot.item.itemId);
-                        if (!string.IsNullOrEmpty(slot.item.name)) _itemIdsCache.Add(slot.item.name);
+                        if (!_cachedItemNames.TryGetValue(slot.item, out string cachedObjName))
+                        {
+                            cachedObjName = slot.item.name;
+                            _cachedItemNames[slot.item] = cachedObjName;
+                        }
+                        if (!string.IsNullOrEmpty(cachedObjName)) _itemIdsCache.Add(cachedObjName);
                         if (!string.IsNullOrEmpty(slot.item.itemName)) _itemIdsCache.Add(slot.item.itemName);
                     }
                 }
@@ -363,6 +377,8 @@ namespace FarmBeware.Features.Quest
 
             if (_cachedFarmlandTiles == null || _cachedFarmlandTiles.Length == 0 || _cachedFarmlandTiles[0] == null)
             {
+                if (Time.unscaledTime < _nextTileScanRetryTime) return;
+                _nextTileScanRetryTime = Time.unscaledTime + 1.0f;
                 CacheFarmlandTiles();
                 if (_cachedFarmlandTiles == null || _cachedFarmlandTiles.Length == 0) return;
             }

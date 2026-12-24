@@ -42,11 +42,14 @@ namespace FeaturesCombat
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly Color DefaultDropColor = new Color(0.95f, 0.75f, 0.2f);
         private static MaterialPropertyBlock _sharedSpawnBlock;
+        private static readonly System.Collections.Generic.Stack<WorldItemPickup> _pickupPool = new System.Collections.Generic.Stack<WorldItemPickup>(32);
+        private bool _isPooled;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
             _sharedSpawnBlock = null;
+            _pickupPool.Clear();
         }
 
         private void Start()
@@ -293,7 +296,7 @@ namespace FeaturesCombat
                             $"+{addedCount} {item.itemName}",
                             new Color(0.95f, 0.85f, 0.25f));
                     }
-                    Destroy(gameObject);
+                    ReturnToPool();
                 }
                 else
                 {
@@ -304,17 +307,63 @@ namespace FeaturesCombat
             }
         }
 
+        private void ReturnToPool()
+        {
+            if (_isPooled) return;
+            StopAllCoroutines();
+            isTossing = false;
+            isFlyingToPlayer = false;
+            item = null;
+            quantity = 0;
+            playerTransform = null;
+            playerInventory = null;
+            if (iconBillboardGO != null) iconBillboardGO.SetActive(false);
+            _isPooled = true;
+            gameObject.SetActive(false);
+            _pickupPool.Push(this);
+        }
+
         /// <summary>
-        /// Helper for spawning a world item drop at a position with a backward toss.
+        /// Helper for spawning a world item drop at a position with a backward toss (reuses pooled instances).
         /// </summary>
         public static WorldItemPickup Spawn(Vector3 position, ItemData item, int quantity, Vector3 tossDirection = default)
         {
             if (item == null || quantity <= 0) return null;
 
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            WorldItemPickup pickup = null;
+            while (_pickupPool.Count > 0 && pickup == null)
+            {
+                WorldItemPickup candidate = _pickupPool.Pop();
+                if (candidate != null && candidate.gameObject != null)
+                {
+                    pickup = candidate;
+                }
+            }
+
+            GameObject go;
+            if (pickup == null)
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                pickup = go.AddComponent<WorldItemPickup>();
+            }
+            else
+            {
+                go = pickup.gameObject;
+                pickup._isPooled = false;
+                pickup.StopAllCoroutines();
+                pickup.isTossing = false;
+                pickup.isFlyingToPlayer = false;
+                pickup.playerTransform = null;
+                pickup.playerInventory = null;
+                go.SetActive(true);
+            }
+
             go.name = $"Drop_{item.itemName}";
             go.transform.position = position + Vector3.up * 0.4f;
             go.transform.localScale = Vector3.one;
+            pickup.startPos = go.transform.position;
+
+            if (pickup.iconBillboardGO != null) pickup.iconBillboardGO.SetActive(true);
 
             var r = go.GetComponent<Renderer>();
             if (r != null)
@@ -330,7 +379,6 @@ namespace FeaturesCombat
                 r.SetPropertyBlock(_sharedSpawnBlock);
             }
 
-            var pickup = go.AddComponent<WorldItemPickup>();
             pickup.item = item;
             pickup.quantity = quantity;
             pickup.SetupVisual();

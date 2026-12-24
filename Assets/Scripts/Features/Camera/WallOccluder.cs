@@ -136,8 +136,43 @@ namespace FeaturesCamera
             mat.renderQueue = 3000;
         }
 
+        private void OnDestroy()
+        {
+            DestroyTransparentMaterials();
+        }
+
+        private void DestroyTransparentMaterials()
+        {
+            if (transparentMaterials != null)
+            {
+                for (int i = 0; i < transparentMaterials.Length; i++)
+                {
+                    if (transparentMaterials[i] != null)
+                        RuntimeUnityHelpers.SafeDestroy(transparentMaterials[i]);
+                }
+                transparentMaterials = null;
+            }
+            transparentMaterial = null;
+
+            if (additionalTransparentMaterialsList != null)
+            {
+                for (int i = 0; i < additionalTransparentMaterialsList.Count; i++)
+                {
+                    var arr = additionalTransparentMaterialsList[i];
+                    if (arr == null) continue;
+                    for (int m = 0; m < arr.Length; m++)
+                    {
+                        if (arr[m] != null)
+                            RuntimeUnityHelpers.SafeDestroy(arr[m]);
+                    }
+                }
+                additionalTransparentMaterialsList.Clear();
+            }
+        }
+
         private void CreateTransparentMaterial()
         {
+            DestroyTransparentMaterials();
             // Load base transparent template from assets
             var baseTransparentMat = Resources.Load<Material>("Materials/Walls/Mat_Wall_Transparent");
             if (baseTransparentMat == null) {
@@ -327,6 +362,13 @@ namespace FeaturesCamera
 
             float targetAlpha = isOccluding ? transparentAlpha : 1f;
 
+            // Only poll/swap sharedMaterials when alpha or swap state actually needs transitioning (avoids per-frame Material[] alloc)
+            bool needsFadeUpdate = !Mathf.Approximately(currentAlpha, targetAlpha);
+            if (!needsFadeUpdate && isUsingTransparentMaterials == (currentAlpha < 1f))
+            {
+                return;
+            }
+
             // Smooth fade using MoveTowards for consistent speed
             currentAlpha = Mathf.MoveTowards(currentAlpha, targetAlpha, fadeSpeed * Time.deltaTime);
 
@@ -352,8 +394,7 @@ namespace FeaturesCamera
                     }
                 }
 
-                bool needsTransparentMaterials = !isUsingTransparentMaterials ||
-                    (meshRenderer != null && (meshRenderer.sharedMaterials == null || meshRenderer.sharedMaterials.Length == 0 || meshRenderer.sharedMaterials[0] != transparentMaterials[0]));
+                bool needsTransparentMaterials = !isUsingTransparentMaterials;
 
                 if (currentAlpha < 1f && needsTransparentMaterials)
                 {
@@ -437,7 +478,7 @@ namespace FeaturesCamera
                     }
 
                     bool isTrans = i < additionalUsingTransparentList.Count && additionalUsingTransparentList[i];
-                    bool needsAddTrans = !isTrans || (rend.sharedMaterials == null || rend.sharedMaterials.Length == 0 || rend.sharedMaterials[0] != transMats[0]);
+                    bool needsAddTrans = !isTrans;
                     if (currentAlpha < 1f && needsAddTrans)
                     {
                         // Sync dynamic textures to additional transparent materials

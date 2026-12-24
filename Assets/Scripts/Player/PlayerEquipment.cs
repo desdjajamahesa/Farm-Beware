@@ -179,7 +179,15 @@ public partial class PlayerEquipment : MonoBehaviour, IGoldenRicochetHandler, IE
             : heavySwingDuration;
     }
 
-    private void OnDestroy() => ClearCachedServices();
+    private void OnDestroy()
+    {
+        if (indicatorMaterial != null)
+        {
+            FarmBeware.Core.Runtime.RuntimeUnityHelpers.SafeDestroy(indicatorMaterial);
+            indicatorMaterial = null;
+        }
+        ClearCachedServices();
+    }
 
     private void ClearCachedServices()
     {
