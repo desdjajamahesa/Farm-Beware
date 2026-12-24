@@ -1071,6 +1071,29 @@ namespace FeaturesWorkbench.UI
             RefreshView();
         }
 
+        private bool EquipOwnedItemAtomically(EquipmentSlotType slotType, ItemData item)
+        {
+            if (item == null || armorState == null || playerInventory == null) return false;
+            if (!armorState.EquipItem(slotType, item, out ItemData prevItem)) return false;
+
+            playerInventory.RemoveItem(item, 1);
+            if (prevItem != null)
+            {
+                int prevRemainder = playerInventory.AddItemReturningRemainder(prevItem, 1);
+                if (prevRemainder > 0)
+                {
+                    FeaturesCombat.WorldItemPickup.Spawn(
+                        playerInventory.transform.position,
+                        prevItem,
+                        prevRemainder,
+                        Vector3.up * 0.5f + playerInventory.transform.forward * 0.6f);
+                }
+            }
+
+            RefreshView();
+            return true;
+        }
+
         private void OnClickBlueprintAction(int index)
         {
             if (index < 0 || index >= setBlueprints.Length) return;
@@ -1082,24 +1105,7 @@ namespace FeaturesWorkbench.UI
             if (owned && armorState != null && playerInventory != null)
             {
                 ItemData item = LookupItem(bp.ItemId);
-                if (item != null && armorState.EquipItem(bp.SlotType, item, out ItemData prevItem))
-                {
-                    playerInventory.RemoveItem(item, 1);
-                    if (prevItem != null)
-                    {
-                        int prevRemainder = playerInventory.AddItemReturningRemainder(prevItem, 1);
-                        if (prevRemainder > 0)
-                        {
-                            FeaturesCombat.WorldItemPickup.Spawn(
-                                playerInventory.transform.position,
-                                prevItem,
-                                prevRemainder,
-                                Vector3.up * 0.5f + playerInventory.transform.forward * 0.6f);
-                        }
-                    }
-                    RefreshView();
-                    return;
-                }
+                if (EquipOwnedItemAtomically(bp.SlotType, item)) return;
             }
 
             CraftSetPiece(bp.ItemId, bp.GoldCost, bp.MatId, bp.MatCount);
@@ -1113,17 +1119,14 @@ namespace FeaturesWorkbench.UI
             if (!ownsCleaver)
             {
                 CraftSetPiece("tool_weapon_root_cleaver", 350, "mat_mutated_root", 3);
-                ownsCleaver = OwnsItemInBagOrEquipped("tool_weapon_root_cleaver", out _);
+                ownsCleaver = OwnsItemInBagOrEquipped("tool_weapon_root_cleaver", out isCleaverEquipped);
+                if (isCleaverEquipped) return;
             }
 
             if (ownsCleaver && armorState != null)
             {
                 ItemData cleaver = LookupItem("tool_weapon_root_cleaver");
-                if (cleaver != null)
-                {
-                    armorState.EquipItem(EquipmentSlotType.MainWeapon, cleaver, out _);
-                    RefreshView();
-                }
+                EquipOwnedItemAtomically(EquipmentSlotType.MainWeapon, cleaver);
             }
         }
 
@@ -1137,13 +1140,13 @@ namespace FeaturesWorkbench.UI
             {
                 string matId = CountMaterial("mat_kernel_shrapnel") >= 3 ? "mat_kernel_shrapnel" : "mat_mutated_root";
                 CraftSetPiece("tool_weapon_corn_repeater", 450, matId, 3);
-                owns = OwnsItemInBagOrEquipped("tool_weapon_corn_repeater", out _);
+                owns = OwnsItemInBagOrEquipped("tool_weapon_corn_repeater", out isEquipped);
+                if (isEquipped) return;
             }
 
             if (owns && repeater != null && armorState != null)
             {
-                armorState.EquipItem(EquipmentSlotType.MainWeapon, repeater, out _);
-                RefreshView();
+                EquipOwnedItemAtomically(EquipmentSlotType.MainWeapon, repeater);
             }
         }
 

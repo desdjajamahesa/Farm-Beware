@@ -355,11 +355,13 @@ namespace FeaturesWorkbench
                 wallet = ServiceLocator.Resolve<IWalletService>();
             }
 
-            if (wallet != null)
+            if (wallet == null)
             {
-                if (!wallet.CanAfford(cost)) return false;
-                if (!wallet.SpendGold(cost)) return false;
+                Debug.LogWarning("[PlayerArmorUpgradeState] UpgradeArmor rejected: no IWalletService registered.");
+                return false;
             }
+            if (!wallet.CanAfford(cost)) return false;
+            if (!wallet.SpendGold(cost)) return false;
 
             armorLevel++;
             RecalculateSnapshot();

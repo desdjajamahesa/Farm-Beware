@@ -365,6 +365,12 @@ namespace FeaturesStoryline
                 ServiceLocator.Register<INarrativeFactBoard>(_facts);
             }
 
+            if (Application.isPlaying)
+            {
+                UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
+                UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+            }
+
             _coordinator = new StorylineCoordinatorCore(_engine);
             InitializeContent();
             WireEngineEvents();
@@ -372,11 +378,6 @@ namespace FeaturesStoryline
 
         private void OnEnable()
         {
-            if (Application.isPlaying)
-            {
-                UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
-                UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
-            }
             SubscribeToGameEvents();
         }
 
@@ -384,10 +385,6 @@ namespace FeaturesStoryline
         {
             if (Instance == this)
             {
-                if (Application.isPlaying)
-                {
-                    UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
-                }
                 RestoreAtmosphere();
                 UnsubscribeFromGameEvents();
                 ClearCachedServices();

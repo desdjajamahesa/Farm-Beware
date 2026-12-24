@@ -477,6 +477,7 @@ public partial class SinkManager : MonoBehaviour
         ItemData itemToMove = sourceSlot.item;
         int qty = sourceSlot.quantity;
 
+        int depositedToTarget = 0;
         if (targetSlotIndex >= 0 && playerInventory.slots != null && targetSlotIndex < playerInventory.slots.Count)
         {
             InventorySlot targetSlot = playerInventory.slots[targetSlotIndex];
@@ -493,35 +494,47 @@ public partial class SinkManager : MonoBehaviour
                 {
                     targetSlot.item = itemToMove;
                     targetSlot.quantity += deposit;
+                    depositedToTarget = deposit;
                     qty -= deposit;
                 }
             }
         }
 
+        int addedToBag = 0;
         if (qty > 0)
         {
             playerInventory.HasHotbar = true;
-            int added = playerInventory.AddItemAmount(itemToMove, qty);
-            if (added <= 0)
-            {
-                UpdateStatus(fullMessage);
-                return false;
-            }
-            sourceSlot.quantity -= added;
-            if (sourceSlot.quantity <= 0)
-            {
-                sourceSlot.item = null;
-                sourceSlot.quantity = 0;
-            }
+            addedToBag = playerInventory.AddItemAmount(itemToMove, qty);
         }
-        else
+
+        int totalMoved = depositedToTarget + Mathf.Max(0, addedToBag);
+        if (totalMoved <= 0)
+        {
+            UpdateStatus(fullMessage);
+            return false;
+        }
+
+        sourceSlot.quantity -= totalMoved;
+        if (sourceSlot.quantity <= 0)
         {
             sourceSlot.item = null;
             sourceSlot.quantity = 0;
         }
 
+        if (depositedToTarget > 0)
+        {
+            playerInventory.OnInventoryChanged?.Invoke();
+        }
+
         PopulatePlayerInventory();
         RefreshSlotVisuals();
+        if (qty > 0 && addedToBag <= 0)
+        {
+            SyncProgressUI();
+            UpdateStatus(fullMessage);
+            return false;
+        }
+
         if (resumeWashingAfter) processor.StartWashing();
         SyncProgressUI();
         UpdateStatus(successMessage);

@@ -748,6 +748,10 @@ public class InventoryComponent : MonoBehaviour
         }
         else
         {
+            // Reject swap if the target item cannot legally enter this source inventory.
+            if (targetSlot.item != null && !CanAcceptItem(targetSlot.item))
+                return false;
+
             // Different items: swap slot data without allocating a temporary InventorySlot.
             ItemData tmpItem = targetSlot.item;
             int tmpQty = targetSlot.quantity;

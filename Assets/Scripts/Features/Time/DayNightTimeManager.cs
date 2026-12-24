@@ -483,10 +483,11 @@ namespace FeaturesTime
             duskWarningTriggered = true;
             OnDuskWarning?.Invoke();
 
+            int minutesLeft = Mathf.Max(1, Mathf.RoundToInt((daytimeDurationRealSeconds - daytimeElapsedSeconds) / 60f));
             FarmBeware.Core.Runtime.RuntimeUnityHelpers.ShowPlayerFloatingText(
-                "[Dusk Bell] 2 minutes until nightfall! Prepare for battle!", new Color(1f, 0.70f, 0.25f));
+                $"[Dusk Bell] {minutesLeft} minutes until nightfall! Prepare for battle!", new Color(1f, 0.70f, 0.25f));
 
-            Debug.Log($"[DayNightTimeManager] 🔔 Dusk Bell triggered at {CurrentHourInt:D2}:{CurrentMinuteInt:D2} (2 minutes left until nightfall)");
+            Debug.Log($"[DayNightTimeManager] 🔔 Dusk Bell triggered at {CurrentHourInt:D2}:{CurrentMinuteInt:D2} ({minutesLeft} minutes left until nightfall)");
         }
 
         private void TriggerAutoSleep()
@@ -801,7 +802,8 @@ namespace FeaturesTime
                 TimeManager.DayPhase phaseToWrite = notifyEvents
                     ? TimeManager.Instance.currentPhase
                     : (targetHour >= nightStartHour ? TimeManager.DayPhase.Night : TimeManager.DayPhase.Day);
-                TimeManager.Instance.SetTimeState(currentDay, phaseToWrite, false, notifyPhaseChanged: false, notifyDayChanged: false);
+                bool clearedToWrite = notifyEvents ? false : TimeManager.Instance.isNightEncounterCleared;
+                TimeManager.Instance.SetTimeState(currentDay, phaseToWrite, clearedToWrite, notifyPhaseChanged: false, notifyDayChanged: false);
             }
 
             SetTime(targetHour, notifyEvents);
