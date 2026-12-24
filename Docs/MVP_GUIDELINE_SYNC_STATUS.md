@@ -1,7 +1,7 @@
 # MVP Version Guideline V0.1 — Sync Status & Required Changes
 
 > **Updated Notion Source**: [`MVP Version Guideline V0 1 3d697560e11a80f8b396d0dcc1cfbc28.md`](MVP%20Version%20Guideline%20V0%201/MVP%20Version%20Guideline%20V0%201%203d697560e11a80f8b396d0dcc1cfbc28.md) (preserved unmodified to avoid future Notion export collisions)  
-> **Codebase Baseline**: **`V0.4`** dev branch (`Rafi-branch`, Wave B from `fbdef84`, **`300/300` Passed — `205` EditMode + `95` PlayMode**; `ProjectSettings.asset` `bundleVersion: 0.2.2`)  
+> **Codebase Baseline**: **`V0.4`** dev branch (`Rafi-branch`, Wave C from `889ebb5`, **`306/306` Passed — `211` EditMode + `95` PlayMode**, `AX-03` ratchets all `0`, `Assets/Resources/` `203` files / `5.08 MB`; `ProjectSettings.asset` `bundleVersion: 0.2.2`)  
 > **Last Audited**: `2026-12-24`
 
 ---
@@ -53,7 +53,7 @@ Comparing the newly exported `Docs/MVP Version Guideline V0.1` directory against
 
 ## 4. Calibrated `V0.4` Systems Ahead of Inline Guideline Text
 
-The following systems are verified in [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (**`300/300` Passed — `205` EditMode + `95` PlayMode**):
+The following systems are verified in [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (**`306/306` Passed — `211` EditMode + `95` PlayMode**; deferred backlog: `Enemy_TaroBrute.prefab`, `Spare_Hub`/`Spare_Bracket`, `EDGE-002/004/005/007–012`):
 
 - **Crop Pricing, Washing & Starter Farm Gear Bonuses**: `1–3` Dirty crops/plot; Clean prices `375–500 G` (Sweet Potato) and `700–900 G` (Taro/Corn), `50%` Dirty discount, Kitchen Sink batch wash (`Lv 1–4`, up to `8` items/`2.5s`), Outdoor `OrderBoard` `1.2×` Clean-only payout, and **full farming gear bonuses implemented** via `FarmingGearBonusEvaluator` (`Straw Hat +5%` growth, `Farmer Suit +10%` drop, `Hoe +2%/+4%/+6%` growth & `+1%/+3%/+6%` drop, `Plant Waterer +4%/+8%/+10%` growth).
 - **13 Cooking Recipes & Water Bottle**: All **13 recipes** (`3` Instant Recovery items exempt from buff overwrite, `4` Small, `2` Medium, and `4` Gastronomy Buff recipes mapped to `IronRootStance`, `ReflectiveShell`, `AgilitySurge`, and `BerserkerHarvest`, runtime durations `20s–45s` matching `.asset` SSOT) implemented; `KitchenStove` starts at **`Lv 1` (`3` burners → `4` at `Lv 3`)**; `Bottle of Water` (`Lv 1–4`, `100L–300L`, `5,000 G` repurchase, **`+50` Hydration per `25L` sip**) enforces physical ownership checks.

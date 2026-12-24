@@ -1,7 +1,7 @@
 # Project: Farm-Beware — Architecture, Core Loop & V0.4 Status
 
 ## Overview & Stack
-- **Version**: **`V0.4`** dev branch (`Rafi-branch`, Wave B hardened from `fbdef84`; `ProjectSettings.asset`: `bundleVersion: 0.2.2`, `companyName: ReiyaStudios`, `com.farmbewarestudio.farmbeware`)
+- **Version**: **`V0.4`** dev branch (`Rafi-branch`, Wave C hardened from `889ebb5`; `ProjectSettings.asset`: `bundleVersion: 0.2.2`, `companyName: ReiyaStudios`, `com.farmbewarestudio.farmbeware`)
 - **Engine & Pipeline**: Unity `6000.3.20f1` (Unity 6), Universal Render Pipeline (URP Deferred+), GPU Resident Drawer, New Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
 - **Active Build Scenes**: `Assets/Scenes/MainMenuScene.unity`, `Assets/Scenes/MainScene.unity`.
 
@@ -20,8 +20,9 @@
 - **Greenhollow Storyline, Achievements, Trophies & Dynamic Save System**: 100-day *Greenhollow & Heartroot* storyline (10 arcs, 11 milestones, 10 collectible journals `[J]`), Opening & Night 1 cutscenes, **74 Achievements** (`[K]`), **12 Trophies**, Quest Log (`Q`), World Map (`M`), Wardrobe (`WardrobeUI`), **Dynamic Multi-Slot JSON Save System** (`ScrollSlots`, `6` `ISaveStateContributor`s via `SaveStateOrchestrator`) scoped to `Application.persistentDataPath`, and `Assets/link.xml`.
 - **Stats, Changelog & Guideline Sync**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md), [Docs/MVP_GUIDELINE_SYNC_STATUS.md](Docs/MVP_GUIDELINE_SYNC_STATUS.md), [Docs/CHANGELOG.md](Docs/CHANGELOG.md), and [GLOSSARY.md](GLOSSARY.md).
 
-## Automated Verification & CI Status (Wave B)
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` — **`205/205` Passed** (`0` failures, `0` skipped, including `ArchitectureGuardrailTests` Wave B tightened ratchets, `AuditRegressionTests.WaveA`, `AuditRegressionTests.WaveB`, `CoreInfrastructureTests`, and `EnemySpecSync`).
+## Automated Verification & CI Status (Wave C)
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` — **`211/211` Passed** (`0` failures, `0` skipped, including zeroed `ArchitectureGuardrailTests` `AX-03` ratchets `HOT_FIND=0`, `MAT_PROP=0`, `SHADER_FIND=0`, `UNT0007=0`, `TEARDOWN=0`, `CoreStaticEvent=0`, `AuditRegressionTests.WaveA/B/C`, `CoreInfrastructureTests`, and `EnemySpecSync`).
 - **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` — **`95/95` Passed** (`0` failures, `0` skipped, including `MainScene` smoke, `RC03`/`RC14`, `WavesEG`, `PlayTestFixes`, `AmbienceUpgrade`, `EnemyMeleeReach`, `PlayerDodgeSlope`, and `AuditRegressionTests.WaveB.PlayMode`).
-- **Combined Total**: **`300/300` Passed** (`0` compiler errors, `0` warnings).
+- **Combined Total**: **`306/306` Passed** (`0` compiler errors, `0` warnings; `Assets/Resources/`: `203` files, `5.08 MB`, down from `214` / `6.08 MB`; `StandaloneWindows64` `!UNITY_EDITOR` build: `64` DLLs).
+- **Deferred Art/QA Backlog**: `Enemy_TaroBrute.prefab` (Cube placeholder mesh), `Spare_Hub` / `Spare_Bracket` (default `Lit` material), `StorylinePrototypeSandbox.unity` (`4` `BrakeRotor[0]` null mats), duplicate `Assets/Art/Textures/UI/YouDied.png`, and `EDGE-002`, `EDGE-004`, `EDGE-005`, `EDGE-007..012`.
 - **Standalone Player Build & Assets**: `!UNITY_EDITOR` compiles cleanly (**`64` Player DLLs**); **`0` Missing Scripts** across `MainMenuScene`, `MainScene`, `StorylinePrototypeSandbox`, and `53` prefabs; `EvaluateSunParameters` & `AmbientAtmosphereVfxController.ApplyThemeState` verified **`0 B` GC alloc** with **`0` URP shadow-atlas warnings**.
