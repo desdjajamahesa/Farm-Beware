@@ -55,7 +55,11 @@ namespace FeaturesCombat.UI
         public void EnsureComponents()
         {
             if (rectTransform == null) rectTransform = GetComponent<RectTransform>();
-            if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            if (canvasGroup == null)
+            {
+                canvasGroup = GetComponent<CanvasGroup>();
+                if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+            }
             initialScale = transform.localScale;
             EnsureVisualElements();
         }

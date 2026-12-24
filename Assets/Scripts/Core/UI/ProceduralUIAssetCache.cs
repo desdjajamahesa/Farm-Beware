@@ -261,6 +261,8 @@ namespace FarmBeware.Core.Runtime
         private static Shader _unlitShader;
         private static Shader _spritesDefaultShader;
         private static Shader _particleUnlitShader;
+        private static readonly System.Collections.Generic.Dictionary<string, Shader> _namedShaderCache =
+            new System.Collections.Generic.Dictionary<string, Shader>(StringComparer.Ordinal);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void ResetStaticState()
@@ -269,6 +271,7 @@ namespace FarmBeware.Core.Runtime
             _unlitShader = null;
             _spritesDefaultShader = null;
             _particleUnlitShader = null;
+            _namedShaderCache.Clear();
         }
 
         private static Shader ResolveFirst(ref Shader cache, params string[] names)
@@ -296,6 +299,23 @@ namespace FarmBeware.Core.Runtime
             ResolveFirst(ref _spritesDefaultShader, "Sprites/Default", "Universal Render Pipeline/Unlit", "Hidden/Internal-Colored");
 
         public static Shader ResolveParticleUnlitShader() =>
-            ResolveFirst(ref _particleUnlitShader, "Universal Render Pipeline/Particles/Unlit", "Sprites/Default");
+            ResolveFirst(ref _particleUnlitShader, "Universal Render Pipeline/Particles/Unlit", "Particles/Standard Unlit", "Sprites/Default");
+
+        public static Shader ResolveCustomShader(string shaderName, Shader fallback = null)
+        {
+            if (string.IsNullOrEmpty(shaderName))
+                return fallback;
+
+            if (_namedShaderCache.TryGetValue(shaderName, out Shader cached) && cached != null)
+                return cached;
+
+            Shader found = Shader.Find(shaderName);
+            if (found != null)
+            {
+                _namedShaderCache[shaderName] = found;
+                return found;
+            }
+            return fallback;
+        }
     }
 }

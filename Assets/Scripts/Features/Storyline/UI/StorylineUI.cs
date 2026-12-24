@@ -1350,7 +1350,8 @@ namespace FeaturesStoryline.UI
                 return;
             }
 
-            var dreamCanvas = dreamPanel.GetComponent<Canvas>() ?? dreamPanel.AddComponent<Canvas>();
+            var dreamCanvas = dreamPanel.GetComponent<Canvas>();
+            if (dreamCanvas == null) dreamCanvas = dreamPanel.AddComponent<Canvas>();
             dreamCanvas.overrideSorting = true;
             dreamCanvas.sortingOrder = 800;
             dreamPanel.transform.SetAsLastSibling();

@@ -78,8 +78,6 @@ namespace FeaturesRendering.Vision
         private readonly List<VisionTarget> m_Targets = new List<VisionTarget>(256);
         private int m_BatchIndex = 0;
         private float m_IntervalTimer = 0f;
-        private float m_PrimarySourceSearchCooldown = 0f;
-        private const float PrimarySourceSearchInterval = 0.5f;
         private float currentWeight = 1.0f;
         private bool m_HasRevealedAllForDaytime = false;
 
@@ -111,7 +109,11 @@ namespace FeaturesRendering.Vision
 
             if (primarySource == null)
             {
-                primarySource = FindFirstObjectByType<VisionSource>();
+                primarySource = VisionSource.ActivePrimarySource;
+                if (primarySource == null)
+                {
+                    primarySource = FindFirstObjectByType<VisionSource>();
+                }
             }
 
             currentWeight = isNight ? 1.0f : 0.0f;
@@ -182,16 +184,15 @@ namespace FeaturesRendering.Vision
 
             if (primarySource == null)
             {
-                m_PrimarySourceSearchCooldown -= Time.unscaledDeltaTime;
-                if (m_PrimarySourceSearchCooldown > 0f) return;
-
-                m_PrimarySourceSearchCooldown = PrimarySourceSearchInterval;
-                primarySource = FindFirstObjectByType<VisionSource>();
-                if (primarySource == null) return;
-            }
-            else
-            {
-                m_PrimarySourceSearchCooldown = 0f;
+                VisionSource registered = VisionSource.ActivePrimarySource;
+                if (registered != null)
+                {
+                    primarySource = registered;
+                }
+                else
+                {
+                    return;
+                }
             }
 
             int targetCount = m_Targets.Count;

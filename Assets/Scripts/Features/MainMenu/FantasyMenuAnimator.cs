@@ -331,7 +331,8 @@ public class FantasyMenuAnimator : MonoBehaviour
         // 2. Prevent further clicks
         if (signpostPanel != null)
         {
-            var cg = signpostPanel.GetComponent<CanvasGroup>() ?? signpostPanel.gameObject.AddComponent<CanvasGroup>();
+            var cg = signpostPanel.GetComponent<CanvasGroup>();
+            if (cg == null) cg = signpostPanel.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
         }
 
@@ -383,11 +384,16 @@ public class FantasyMenuAnimator : MonoBehaviour
         Vector3 bgStartScale = backgroundRect != null ? backgroundRect.localScale : Vector3.one;
         Vector3 vortexStartScale = vortexRect != null ? vortexRect.localScale : Vector3.one;
 
-        var playCG = playButtonRect != null ? (playButtonRect.GetComponent<CanvasGroup>() ?? playButtonRect.gameObject.AddComponent<CanvasGroup>()) : null;
-        var loadCG = loadButtonRect != null ? (loadButtonRect.GetComponent<CanvasGroup>() ?? loadButtonRect.gameObject.AddComponent<CanvasGroup>()) : null;
-        var settingsCG = settingsButtonRect != null ? (settingsButtonRect.GetComponent<CanvasGroup>() ?? settingsButtonRect.gameObject.AddComponent<CanvasGroup>()) : null;
-        var exitCG = exitButtonRect != null ? (exitButtonRect.GetComponent<CanvasGroup>() ?? exitButtonRect.gameObject.AddComponent<CanvasGroup>()) : null;
-        var titleCG = titleRect != null ? (titleRect.GetComponent<CanvasGroup>() ?? titleRect.gameObject.AddComponent<CanvasGroup>()) : null;
+        CanvasGroup playCG = playButtonRect != null ? playButtonRect.GetComponent<CanvasGroup>() : null;
+        if (playButtonRect != null && playCG == null) playCG = playButtonRect.gameObject.AddComponent<CanvasGroup>();
+        CanvasGroup loadCG = loadButtonRect != null ? loadButtonRect.GetComponent<CanvasGroup>() : null;
+        if (loadButtonRect != null && loadCG == null) loadCG = loadButtonRect.gameObject.AddComponent<CanvasGroup>();
+        CanvasGroup settingsCG = settingsButtonRect != null ? settingsButtonRect.GetComponent<CanvasGroup>() : null;
+        if (settingsButtonRect != null && settingsCG == null) settingsCG = settingsButtonRect.gameObject.AddComponent<CanvasGroup>();
+        CanvasGroup exitCG = exitButtonRect != null ? exitButtonRect.GetComponent<CanvasGroup>() : null;
+        if (exitButtonRect != null && exitCG == null) exitCG = exitButtonRect.gameObject.AddComponent<CanvasGroup>();
+        CanvasGroup titleCG = titleRect != null ? titleRect.GetComponent<CanvasGroup>() : null;
+        if (titleRect != null && titleCG == null) titleCG = titleRect.gameObject.AddComponent<CanvasGroup>();
 
         // Cloud transition: clouds roll in and cover screen, then reveal when game starts
         var cloudTransition = FeaturesCommon.CloudTransitionManager.EnsureInstance();

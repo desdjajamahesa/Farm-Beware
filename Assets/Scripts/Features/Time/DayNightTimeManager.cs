@@ -546,10 +546,12 @@ namespace FeaturesTime
             var zone = GameObject.Find("KitchenZone");
             if (zone != null) return zone.transform.position + Vector3.up * 0.05f;
 
-            var fridge = GameObject.Find("Refrigerator") ?? GameObject.Find("Interactable_Refrigerator");
+            var fridge = GameObject.Find("Refrigerator");
+            if (fridge == null) fridge = GameObject.Find("Interactable_Refrigerator");
             if (fridge != null) return fridge.transform.position + fridge.transform.forward * 1.2f;
 
-            var stove = GameObject.Find("KitchenStove") ?? GameObject.Find("Interactable_Stove");
+            var stove = GameObject.Find("KitchenStove");
+            if (stove == null) stove = GameObject.Find("Interactable_Stove");
             if (stove != null) return stove.transform.position + stove.transform.forward * 1.2f;
 
             return new Vector3(14.85f, 0.05f, 8.86f);
@@ -557,7 +559,8 @@ namespace FeaturesTime
 
         private void TeleportPlayerToKitchen()
         {
-            var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var playerObj = GameObject.FindWithTag("Player");
+            if (playerObj == null) playerObj = GameObject.Find("Player");
             if (playerObj == null) return;
 
             Vector3 kitchenPos = GetKitchenSpawnPosition();

@@ -68,18 +68,37 @@ namespace FeaturesRendering.Vision
         private static readonly int VisionCenterBoostId = Shader.PropertyToID("_VisionCenterBoost");
         #endregion
 
+        #region Static Primary Registry
+        private static VisionSource _activePrimarySource;
+        public static VisionSource ActivePrimarySource => _activePrimarySource;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _activePrimarySource = null;
+        }
+        #endregion
+
         #region Unity Lifecycle
         private void OnEnable()
         {
-            if (isPrimarySource && VisionManager.Instance != null)
+            if (isPrimarySource)
             {
-                VisionManager.Instance.RegisterSource(this);
+                _activePrimarySource = this;
+                if (VisionManager.Instance != null)
+                {
+                    VisionManager.Instance.RegisterSource(this);
+                }
             }
             UpdateShaderGlobals();
         }
 
         private void OnDisable()
         {
+            if (_activePrimarySource == this)
+            {
+                _activePrimarySource = null;
+            }
             if (VisionManager.ActiveInstance != null)
             {
                 VisionManager.ActiveInstance.UnregisterSource(this);

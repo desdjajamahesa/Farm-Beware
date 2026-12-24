@@ -34,7 +34,7 @@ namespace FeaturesRendering.Vision
 
             if (visionShader == null)
             {
-                visionShader = Shader.Find("PostProcess/WorldSpaceVisionMask");
+                visionShader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveCustomShader("PostProcess/WorldSpaceVisionMask");
             }
 
             if (visionShader != null)
@@ -61,7 +61,7 @@ namespace FeaturesRendering.Vision
             if (m_Material == null)
             {
                 if (visionShader == null)
-                    visionShader = Shader.Find("PostProcess/WorldSpaceVisionMask");
+                    visionShader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveCustomShader("PostProcess/WorldSpaceVisionMask");
 
                 if (visionShader != null)
                     m_Material = CoreUtils.CreateEngineMaterial(visionShader);

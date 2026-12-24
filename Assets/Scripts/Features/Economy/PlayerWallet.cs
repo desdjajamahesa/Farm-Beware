@@ -27,10 +27,12 @@ namespace FeaturesEconomy
                     instance = FindFirstObjectByType<PlayerWallet>();
                     if (instance == null)
                     {
-                        var player = GameObject.Find("Player") ?? GameObject.FindWithTag("Player");
+                        var player = GameObject.Find("Player");
+                        if (player == null) player = GameObject.FindWithTag("Player");
                         if (player != null)
                         {
-                            instance = player.GetComponent<PlayerWallet>() ?? player.AddComponent<PlayerWallet>();
+                            instance = player.GetComponent<PlayerWallet>();
+                            if (instance == null) instance = player.AddComponent<PlayerWallet>();
                         }
                     }
                 }

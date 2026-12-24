@@ -268,7 +268,8 @@ namespace Player
             chestInv.EnsureSlotsAllocated();
 
             var playerInv = GetComponent<InventoryComponent>();
-            var armorState = GetComponent<PlayerArmorUpgradeState>() ?? PlayerArmorUpgradeState.Instance;
+            var armorState = GetComponent<PlayerArmorUpgradeState>();
+            if (armorState == null) armorState = PlayerArmorUpgradeState.Instance;
 
             // Sanitize chest: Slingshot, weapons, and armor must be crafted or bought, never free in starter chest
             if (chestInv.slots != null)

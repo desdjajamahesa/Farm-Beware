@@ -53,7 +53,8 @@ public class DeathScreenUI : MonoBehaviour, IModalWindow
                         var panelTr = canvas.transform.Find("Panel_DeathScreen");
                         if (panelTr != null)
                         {
-                            instance = panelTr.GetComponent<DeathScreenUI>() ?? panelTr.gameObject.AddComponent<DeathScreenUI>();
+                            instance = panelTr.GetComponent<DeathScreenUI>();
+                            if (instance == null) instance = panelTr.gameObject.AddComponent<DeathScreenUI>();
                         }
                     }
 

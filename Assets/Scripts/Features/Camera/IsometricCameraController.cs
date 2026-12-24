@@ -191,7 +191,8 @@ namespace FeaturesCamera
         {
             if (target == null)
             {
-                var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                var player = GameObject.FindWithTag("Player");
+                if (player == null) player = GameObject.Find("Player");
                 if (player != null) target = player.transform;
             }
             if (target == null) return;

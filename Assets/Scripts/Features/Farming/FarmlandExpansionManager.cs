@@ -188,7 +188,8 @@ namespace FeaturesFarming
             OnPlotsExpanded?.Invoke(unlockedPlotCount);
             FarmBeware.Core.Runtime.AchievementTelemetryHooks.ReportFarmlandPlotsExpanded(unlockedPlotCount);
 
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
             var spawnPos = player != null ? player.transform.position + Vector3.up * 1.5f : Vector3.zero;
             ServiceLocator.Resolve<IFloatingTextService>()?.SpawnText(
                 spawnPos,

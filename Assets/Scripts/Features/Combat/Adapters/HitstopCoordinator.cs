@@ -184,7 +184,8 @@ namespace FeaturesCombat.Adapters
                 }
             }
 
-            var rb = target.GetComponent<Rigidbody>() ?? target.GetComponentInParent<Rigidbody>();
+            var rb = target.GetComponent<Rigidbody>();
+            if (rb == null) rb = target.GetComponentInParent<Rigidbody>();
             if (rb != null && !rb.isKinematic)
             {
                 EnqueueFixedImpulse(targetId, rb, impulse);

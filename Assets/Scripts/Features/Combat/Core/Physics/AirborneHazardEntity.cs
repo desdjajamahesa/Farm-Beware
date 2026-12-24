@@ -106,7 +106,8 @@ namespace FeaturesCombat.Core.Physics
             _hasWallSplattedThisLaunch = true;
             LastWallSplatDamage = wallDmg;
 
-            var selfDamageable = GetComponent<IDamageable>() ?? GetComponentInParent<IDamageable>();
+            var selfDamageable = GetComponent<IDamageable>();
+            if (selfDamageable == null) selfDamageable = GetComponentInParent<IDamageable>();
             if (selfDamageable != null && !selfDamageable.IsDead)
             {
                 selfDamageable.TakeDamage(wallDmg, wallPoint, wallNormal);

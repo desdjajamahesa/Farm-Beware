@@ -110,7 +110,8 @@ namespace FeaturesCombat.Projectiles
                 var col = tempGo.GetComponent<Collider>();
                 if (col != null) col.isTrigger = true;
 
-                var rb = tempGo.GetComponent<Rigidbody>() ?? tempGo.AddComponent<Rigidbody>();
+                var rb = tempGo.GetComponent<Rigidbody>();
+                if (rb == null) rb = tempGo.AddComponent<Rigidbody>();
                 rb.isKinematic = true;
                 rb.useGravity = false;
 

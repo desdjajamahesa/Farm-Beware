@@ -101,7 +101,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
         {
             if (_grayscaleMaterial == null)
             {
-                var shader = Shader.Find("UI/Grayscale");
+                var shader = ShaderFallbackResolver.ResolveCustomShader("UI/Grayscale");
                 if (shader != null)
                 {
                     _grayscaleMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };

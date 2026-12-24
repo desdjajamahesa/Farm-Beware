@@ -169,9 +169,7 @@ namespace FeaturesRendering.Testing
             if (testMaterial != null)
                 return testMaterial;
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            if (urpLit == null)
-                urpLit = Shader.Find("Standard");
+            Shader urpLit = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveLitShader();
 
             testMaterial = new Material(urpLit);
             testMaterial.name = "Mat_GPUResident_TestCube";

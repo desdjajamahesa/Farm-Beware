@@ -83,7 +83,8 @@ namespace FeaturesTime.Atmosphere
         {
             if (lanternLight == null)
             {
-                lanternLight = GetComponent<Light>() ?? GetComponentInChildren<Light>();
+                lanternLight = GetComponent<Light>();
+                if (lanternLight == null) lanternLight = GetComponentInChildren<Light>();
             }
 
             if (glassRenderer == null)

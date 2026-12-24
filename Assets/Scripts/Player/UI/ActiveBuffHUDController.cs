@@ -276,6 +276,12 @@ namespace PlayerUI
         /// <summary>
         /// Loads the default built-in icon for a BuffType directly from Resources/Icons/Buffs/.
         /// </summary>
+        private static Sprite LoadSpriteWithFallback(string primaryPath, string fallbackPath)
+        {
+            Sprite primary = Resources.Load<Sprite>(primaryPath);
+            return primary != null ? primary : Resources.Load<Sprite>(fallbackPath);
+        }
+
         public static Sprite GetDefaultBuffIcon(BuffType type)
         {
             if (instance != null)
@@ -302,9 +308,9 @@ namespace PlayerUI
             Sprite loaded = type switch
             {
                 BuffType.MaxHealthPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_Heart"),
-                BuffType.HealthRegenTick or BuffType.HealthRegenPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_HealthRegen") ?? Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_Heart"),
+                BuffType.HealthRegenTick or BuffType.HealthRegenPercent => LoadSpriteWithFallback("Icons/Buffs/Icon_Buff_HealthRegen", "Icons/Buffs/Icon_Buff_Heart"),
                 BuffType.MaxStaminaPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_Lightning"),
-                BuffType.StaminaRegenPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_StaminaRegen") ?? Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_Lightning"),
+                BuffType.StaminaRegenPercent => LoadSpriteWithFallback("Icons/Buffs/Icon_Buff_StaminaRegen", "Icons/Buffs/Icon_Buff_Lightning"),
                 BuffType.MoveSpeedPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_Speed"),
                 BuffType.AttackDamagePercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_AttackDamage"),
                 BuffType.AttackSpeedPercent => Resources.Load<Sprite>("Icons/Buffs/Icon_Buff_AttackSpeed"),

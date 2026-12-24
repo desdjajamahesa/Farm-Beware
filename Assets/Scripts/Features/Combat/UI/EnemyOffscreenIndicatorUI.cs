@@ -45,7 +45,9 @@ namespace FeaturesCombat.UI
                 }
                 else
                 {
-                    var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player") ?? GameObject.Find("PlayerCapsule");
+                    var playerObj = GameObject.FindWithTag("Player");
+                    if (playerObj == null) playerObj = GameObject.Find("Player");
+                    if (playerObj == null) playerObj = GameObject.Find("PlayerCapsule");
                     if (playerObj != null)
                     {
                         playerTransform = playerObj.transform;

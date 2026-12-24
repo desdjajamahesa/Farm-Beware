@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace FarmBeware.Core.Runtime
 {
@@ -136,6 +137,15 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public static class NarrativeTelemetryHooks
     {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            OnMerchantOpened = null;
+            OnTrophyInspected = null;
+            OnCookingCompleted = null;
+            OnCropWithered = null;
+        }
+
         /// <summary>Fired when the merchant shop panel is opened.</summary>
         public static event Action OnMerchantOpened;
 

@@ -178,11 +178,13 @@ public partial class MainMenuController : MonoBehaviour
         }
         if (titleCG == null && titleRoot != null)
         {
-            titleCG = titleRoot.GetComponent<CanvasGroup>() ?? titleRoot.AddComponent<CanvasGroup>();
+            titleCG = titleRoot.GetComponent<CanvasGroup>();
+            if (titleCG == null) titleCG = titleRoot.AddComponent<CanvasGroup>();
         }
         if (titleText == null && titleRoot != null)
         {
-            titleText = titleRoot.GetComponent<TextMeshProUGUI>() ?? titleRoot.GetComponentInChildren<TextMeshProUGUI>();
+            titleText = titleRoot.GetComponent<TextMeshProUGUI>();
+            if (titleText == null) titleText = titleRoot.GetComponentInChildren<TextMeshProUGUI>();
         }
         if (backgroundContainer == null)
         {
@@ -791,7 +793,8 @@ public partial class MainMenuController : MonoBehaviour
 
         if (pauseSidePanel != null)
         {
-            pauseSidePanelCG = pauseSidePanel.GetComponent<CanvasGroup>() ?? pauseSidePanel.AddComponent<CanvasGroup>();
+            pauseSidePanelCG = pauseSidePanel.GetComponent<CanvasGroup>();
+            if (pauseSidePanelCG == null) pauseSidePanelCG = pauseSidePanel.AddComponent<CanvasGroup>();
             pauseSidePanelCG.alpha = 1f;
             pauseSidePanelCG.blocksRaycasts = true;
             pauseSidePanelCG.interactable = true;

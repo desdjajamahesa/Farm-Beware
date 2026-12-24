@@ -80,7 +80,8 @@ namespace FeaturesCamera
             if (isInitialized) return;
 
             if (lodGroup == null)
-                lodGroup = GetComponent<LODGroup>() ?? GetComponentInParent<LODGroup>();
+                lodGroup = GetComponent<LODGroup>();
+                if (lodGroup == null) lodGroup = GetComponentInParent<LODGroup>();
 
             // Auto-get MeshRenderer
             if (meshRenderer == null)

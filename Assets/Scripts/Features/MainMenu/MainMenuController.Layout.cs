@@ -329,7 +329,8 @@ public partial class MainMenuController
             {
                 settingsPanel.SetActive(true);
                 if (settingsCG == null)
-                    settingsCG = settingsPanel.GetComponent<CanvasGroup>() ?? settingsPanel.AddComponent<CanvasGroup>();
+                    settingsCG = settingsPanel.GetComponent<CanvasGroup>();
+                    if (settingsCG == null) settingsCG = settingsPanel.AddComponent<CanvasGroup>();
                 settingsPanel.transform.localScale = startScale;
                 settingsCG.alpha = 0f;
             }
@@ -424,11 +425,13 @@ public partial class MainMenuController
 
             if (mainPanelCG == null && mainMenuPanel != null)
             {
-                mainPanelCG = mainMenuPanel.GetComponent<CanvasGroup>() ?? mainMenuPanel.AddComponent<CanvasGroup>();
+                mainPanelCG = mainMenuPanel.GetComponent<CanvasGroup>();
+                if (mainPanelCG == null) mainPanelCG = mainMenuPanel.AddComponent<CanvasGroup>();
             }
             if (titleCG == null && titleRoot != null)
             {
-                titleCG = titleRoot.GetComponent<CanvasGroup>() ?? titleRoot.AddComponent<CanvasGroup>();
+                titleCG = titleRoot.GetComponent<CanvasGroup>();
+                if (titleCG == null) titleCG = titleRoot.AddComponent<CanvasGroup>();
             }
 
             float elapsed = stateTimer - hideDur;

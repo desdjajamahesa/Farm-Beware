@@ -112,7 +112,8 @@ namespace FeaturesCombat.UI
 
             if (mainCanvasGroup == null && containerRect != null)
             {
-                mainCanvasGroup = containerRect.GetComponent<CanvasGroup>() ?? containerRect.gameObject.AddComponent<CanvasGroup>();
+                mainCanvasGroup = containerRect.GetComponent<CanvasGroup>();
+                if (mainCanvasGroup == null) mainCanvasGroup = containerRect.gameObject.AddComponent<CanvasGroup>();
             }
 
             if (mainCanvasGroup != null)

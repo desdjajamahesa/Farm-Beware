@@ -445,7 +445,8 @@ namespace PlayerUI
             if (EquippedItem == null) return;
 
             // Click to unequip item back into player inventory
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
             var inv = player != null ? player.GetComponent<InventoryComponent>() : null;
             if (inv == null) return;
 
@@ -516,7 +517,8 @@ namespace PlayerUI
             NotifyPlayerEquipmentUpdated();
 
             var fct = ServiceLocator.Resolve<IFloatingTextService>();
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
             Vector3 textPos = player != null ? player.transform.position + Vector3.up * 1.6f : Vector3.zero;
             fct?.SpawnText(textPos, $"Equipped: {item.itemName} [{GetShortSlotTag(targetSlot)}]", new Color(0.4f, 1f, 0.6f));
             return true;
@@ -572,10 +574,12 @@ namespace PlayerUI
             if (existing != null)
                 return existing;
 
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
             if (player != null)
             {
-                return player.GetComponent<PlayerArmorUpgradeState>() ?? player.AddComponent<PlayerArmorUpgradeState>();
+                var armorState = player.GetComponent<PlayerArmorUpgradeState>();
+                return armorState != null ? armorState : player.AddComponent<PlayerArmorUpgradeState>();
             }
 
             return null;
@@ -583,7 +587,8 @@ namespace PlayerUI
 
         private static void NotifyPlayerEquipmentUpdated()
         {
-            var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("Player");
             if (player == null) return;
 
             var pe = player.GetComponent<PlayerEquipment>();

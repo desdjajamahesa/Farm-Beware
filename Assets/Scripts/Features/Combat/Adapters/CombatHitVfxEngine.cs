@@ -245,7 +245,8 @@ namespace FeaturesCombat.Adapters
             // 3. Hit Flash on Victim
             if (victim != null)
             {
-                var feedback = victim.GetComponent<HitFeedbackRenderer>() ?? victim.GetComponentInChildren<HitFeedbackRenderer>();
+                var feedback = victim.GetComponent<HitFeedbackRenderer>();
+                if (feedback == null) feedback = victim.GetComponentInChildren<HitFeedbackRenderer>();
                 if (feedback != null)
                 {
                     feedback.TriggerFlash(isCrit || impactTier >= AttackImpactTier.HeavyCleave ? 0.15f : 0.10f);

@@ -33,7 +33,8 @@ public class PlayerStaminaUI : MonoBehaviour
             originalPos = rectTransform.anchoredPosition;
 
         if (staminaSlider == null)
-            staminaSlider = GetComponent<Slider>() ?? GetComponentInChildren<Slider>();
+            staminaSlider = GetComponent<Slider>();
+            if (staminaSlider == null) staminaSlider = GetComponentInChildren<Slider>();
 
         if (staminaText == null)
             staminaText = GetComponentInChildren<TMP_Text>(true);

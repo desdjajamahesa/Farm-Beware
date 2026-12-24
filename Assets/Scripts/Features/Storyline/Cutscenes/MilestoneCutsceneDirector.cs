@@ -221,7 +221,8 @@ namespace FeaturesStoryline.Cutscenes
             {
                 return (playerCtx as Component).transform.position;
             }
-            var playerGo = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            var playerGo = GameObject.FindWithTag("Player");
+            if (playerGo == null) playerGo = GameObject.Find("Player");
             return playerGo != null ? playerGo.transform.position : Vector3.zero;
         }
 

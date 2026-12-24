@@ -27,7 +27,11 @@ namespace FeaturesCombat.UI
         private void Awake()
         {
             if (rectTransform == null) rectTransform = GetComponent<RectTransform>();
-            if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>() ?? gameObject.AddComponent<CanvasGroup>();
+            if (canvasGroup == null)
+            {
+                canvasGroup = GetComponent<CanvasGroup>();
+                if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+            }
             EnsureVisualElements();
         }
 

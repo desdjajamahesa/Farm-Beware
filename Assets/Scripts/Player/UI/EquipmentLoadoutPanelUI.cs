@@ -265,7 +265,8 @@ namespace PlayerUI
             var armorState = PlayerArmorUpgradeState.Instance;
             if (armorState == null)
             {
-                var player = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                var player = GameObject.FindWithTag("Player");
+                if (player == null) player = GameObject.Find("Player");
                 if (player != null) armorState = player.GetComponent<PlayerArmorUpgradeState>();
             }
 
@@ -313,7 +314,8 @@ namespace PlayerUI
             var playerStats = armorState != null ? armorState.GetComponent<PlayerStats>() : null;
             if (playerStats == null)
             {
-                var pObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                var pObj = GameObject.FindWithTag("Player");
+                if (pObj == null) pObj = GameObject.Find("Player");
                 if (pObj != null) playerStats = pObj.GetComponent<PlayerStats>();
             }
             int baseHp = playerStats != null ? playerStats.BaseMaxHealth : 100;

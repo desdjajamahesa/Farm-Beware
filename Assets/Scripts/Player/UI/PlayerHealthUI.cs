@@ -36,7 +36,8 @@ public class PlayerHealthUI : MonoBehaviour
     private void Awake()
     {
         if (healthSlider == null)
-            healthSlider = GetComponent<Slider>() ?? GetComponentInChildren<Slider>();
+            healthSlider = GetComponent<Slider>();
+            if (healthSlider == null) healthSlider = GetComponentInChildren<Slider>();
 
         if (ghostSlider == null)
         {

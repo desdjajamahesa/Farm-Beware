@@ -203,9 +203,7 @@ namespace Features.Time.Atmosphere
 
             if (_runtimeFallbackMaterial == null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-                if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
-                if (shader == null) shader = Shader.Find("Sprites/Default");
+                Shader shader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveParticleUnlitShader();
 
                 if (shader != null)
                 {

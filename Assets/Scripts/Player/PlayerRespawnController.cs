@@ -59,7 +59,8 @@ public class PlayerRespawnController : MonoBehaviour
     {
         if (playerStats == null)
         {
-            playerStats = GetComponent<PlayerStats>() ?? FindFirstObjectByType<PlayerStats>();
+            playerStats = GetComponent<PlayerStats>();
+            if (playerStats == null) playerStats = FindFirstObjectByType<PlayerStats>();
             if (playerStats != null)
             {
                 playerStats.OnPlayerDied -= HandlePlayerDied;
@@ -69,12 +70,14 @@ public class PlayerRespawnController : MonoBehaviour
 
         if (playerControl == null)
         {
-            playerControl = GetComponent<PlayerControl>() ?? FindFirstObjectByType<PlayerControl>();
+            playerControl = GetComponent<PlayerControl>();
+            if (playerControl == null) playerControl = FindFirstObjectByType<PlayerControl>();
         }
 
         if (playerRb == null)
         {
-            playerRb = GetComponent<Rigidbody>() ?? (playerStats != null ? playerStats.GetComponent<Rigidbody>() : null);
+            playerRb = GetComponent<Rigidbody>();
+            if (playerRb == null && playerStats != null) playerRb = playerStats.GetComponent<Rigidbody>();
         }
 
         // Pre-initialize DeathScreenUI hierarchy so modal is ready in memory
@@ -126,15 +129,18 @@ public class PlayerRespawnController : MonoBehaviour
     {
         if (playerStats == null)
         {
-            playerStats = GetComponent<PlayerStats>() ?? FindFirstObjectByType<PlayerStats>();
+            playerStats = GetComponent<PlayerStats>();
+            if (playerStats == null) playerStats = FindFirstObjectByType<PlayerStats>();
         }
         if (playerControl == null)
         {
-            playerControl = GetComponent<PlayerControl>() ?? FindFirstObjectByType<PlayerControl>();
+            playerControl = GetComponent<PlayerControl>();
+            if (playerControl == null) playerControl = FindFirstObjectByType<PlayerControl>();
         }
         if (playerRb == null)
         {
-            playerRb = GetComponent<Rigidbody>() ?? (playerStats != null ? playerStats.GetComponent<Rigidbody>() : null);
+            playerRb = GetComponent<Rigidbody>();
+            if (playerRb == null && playerStats != null) playerRb = playerStats.GetComponent<Rigidbody>();
         }
     }
 
@@ -347,7 +353,8 @@ public class PlayerRespawnController : MonoBehaviour
         }
 
         // Clear all active food buffs so the player wakes up in the morning with no lingering buffs
-        var buffMgr = GetComponent<PlayerBuffManager>() ?? FindFirstObjectByType<PlayerBuffManager>();
+        var buffMgr = GetComponent<PlayerBuffManager>();
+        if (buffMgr == null) buffMgr = FindFirstObjectByType<PlayerBuffManager>();
         if (buffMgr != null)
         {
             buffMgr.ClearAllBuffs();

@@ -101,7 +101,9 @@ namespace FeaturesStoryline.Cutscenes
                 objCtx.AddInputLock(_activeLockId);
             }
 
-            GameObject targetPlayer = playerObj ?? (playerCtx as Component)?.gameObject ?? GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            GameObject targetPlayer = playerObj != null ? playerObj : (playerCtx as Component)?.gameObject;
+            if (targetPlayer == null) targetPlayer = GameObject.FindWithTag("Player");
+            if (targetPlayer == null) targetPlayer = GameObject.Find("Player");
             if (targetPlayer != null)
             {
                 _cachedPlayerAnimator = targetPlayer.GetComponentInChildren<Animator>();

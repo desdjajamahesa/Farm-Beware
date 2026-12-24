@@ -160,7 +160,8 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
     {
         base.Awake();
         Instance = this;
-        refillProgressUI = GetComponent<WaterRefillProgressUI>() ?? gameObject.AddComponent<WaterRefillProgressUI>();
+        refillProgressUI = GetComponent<WaterRefillProgressUI>();
+        if (refillProgressUI == null) refillProgressUI = gameObject.AddComponent<WaterRefillProgressUI>();
         InventoryManagerUI.IsSinkOpenCheck = () => (Instance != null && Instance.IsPanelOpen);
 
         // Initialize slots

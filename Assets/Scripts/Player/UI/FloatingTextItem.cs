@@ -30,7 +30,8 @@ namespace PlayerUI
                 rectTransform = GetComponent<RectTransform>();
 
             if (textMesh == null)
-                textMesh = GetComponent<TextMeshProUGUI>() ?? GetComponentInChildren<TextMeshProUGUI>();
+                textMesh = GetComponent<TextMeshProUGUI>();
+                if (textMesh == null) textMesh = GetComponentInChildren<TextMeshProUGUI>();
 
             if (textMesh != null)
             {

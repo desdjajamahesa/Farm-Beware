@@ -193,7 +193,8 @@ namespace FeaturesFarming
                 soilRenderer.sharedMaterial = targetMat;
 
                 // Sync Highlightable material cache so it does not revert to untilled on un-hover
-                var highlight = GetComponent<FeaturesInteraction.Highlightable>() ?? GetComponentInParent<FeaturesInteraction.Highlightable>();
+                var highlight = GetComponent<FeaturesInteraction.Highlightable>();
+                if (highlight == null) highlight = GetComponentInParent<FeaturesInteraction.Highlightable>();
                 if (highlight != null)
                 {
                     highlight.UpdateOriginalMaterial(soilRenderer, targetMat);

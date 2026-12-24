@@ -163,8 +163,9 @@ namespace FeaturesCombat
                 // Dynamic Fallback: Instantiate runtime material with shader if asset load is missing
                 if (_sharedTelegraphMaterial == null)
                 {
-                    var shader = Shader.Find("FarmBeware/Combat/CombatTelegraph")
-                                 ?? Shader.Find("Universal Render Pipeline/Unlit");
+                    var shader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveCustomShader(
+                        "FarmBeware/Combat/CombatTelegraph",
+                        FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveUnlitShader());
                     if (shader != null)
                     {
                         _sharedTelegraphMaterial = new Material(shader) { name = "Runtime_CombatTelegraph" };

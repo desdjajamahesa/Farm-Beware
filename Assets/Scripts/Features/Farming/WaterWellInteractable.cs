@@ -91,9 +91,12 @@ namespace FeaturesFarming
             }
             Instance = this;
 
-            refillProgressUI = GetComponent<WaterRefillProgressUI>() ?? gameObject.AddComponent<WaterRefillProgressUI>();
+            refillProgressUI = GetComponent<WaterRefillProgressUI>();
+            if (refillProgressUI == null) refillProgressUI = gameObject.AddComponent<WaterRefillProgressUI>();
 
-            worldLabel = GetComponent<WorldLabel>() ?? GetComponentInChildren<WorldLabel>() ?? gameObject.AddComponent<WorldLabel>();
+            worldLabel = GetComponent<WorldLabel>();
+            if (worldLabel == null) worldLabel = GetComponentInChildren<WorldLabel>();
+            if (worldLabel == null) worldLabel = gameObject.AddComponent<WorldLabel>();
             worldLabel.displayName = promptLabel;
 
             // Ensure collider is active so PlayerInteractor raycast/overlap detects the well

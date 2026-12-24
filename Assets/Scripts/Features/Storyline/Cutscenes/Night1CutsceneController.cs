@@ -589,8 +589,7 @@ namespace FeaturesStoryline.Cutscenes
 
         private static Shader FindUnlitParticleShader()
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            return shader != null ? shader : Shader.Find("Sprites/Default");
+            return ShaderFallbackResolver.ResolveParticleUnlitShader();
         }
 
         private void SpawnCinematicMutant(Vector3 position)
@@ -619,7 +618,12 @@ namespace FeaturesStoryline.Cutscenes
                 _cinematicMutantActor.transform.rotation = Quaternion.Euler(0f, 160f, 0f);
                 if (_cinematicMutantActor.TryGetComponent<Renderer>(out var rend))
                 {
-                    rend.material.color = new Color(0.55f, 0.20f, 0.45f);
+                    var block = new MaterialPropertyBlock();
+                    rend.GetPropertyBlock(block);
+                    Color standinColor = new Color(0.55f, 0.20f, 0.45f);
+                    block.SetColor("_BaseColor", standinColor);
+                    block.SetColor("_Color", standinColor);
+                    rend.SetPropertyBlock(block);
                 }
                 if (_cinematicMutantActor.TryGetComponent<Collider>(out var col))
                 {

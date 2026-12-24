@@ -370,7 +370,8 @@ namespace Player
             if (GUILayout.Button("Restore Full HP / Stamina / Hunger / Thirst"))
             {
                 var player = ResolvePlayer();
-                var stats = (player != null ? player.GetComponent<PlayerStats>() : null) ?? FindFirstObjectByType<PlayerStats>();
+                var stats = player != null ? player.GetComponent<PlayerStats>() : null;
+                if (stats == null) stats = FindFirstObjectByType<PlayerStats>();
                 if (stats != null)
                 {
                     stats.RestoreStats(stats.maxHealth, stats.maxStamina, stats.maxHunger, stats.maxThirst);

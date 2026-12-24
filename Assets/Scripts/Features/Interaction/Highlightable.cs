@@ -68,7 +68,8 @@ namespace FeaturesInteraction
 
             // If this object is currently camera-occluded (transparent so the player stays visible),
             // do not overwrite with a solid highlight that would hide the player again.
-            var selfOcc = GetComponent<IOccluder>() ?? GetComponentInParent<IOccluder>();
+            var selfOcc = GetComponent<IOccluder>();
+            if (selfOcc == null) selfOcc = GetComponentInParent<IOccluder>();
             if (on && selfOcc != null && selfOcc.IsOccluding)
             {
                 return;
@@ -82,7 +83,8 @@ namespace FeaturesInteraction
                 if (r == null)
                     continue;
 
-                var rOcc = r.GetComponent<IOccluder>() ?? r.GetComponentInParent<IOccluder>();
+                var rOcc = r.GetComponent<IOccluder>();
+                if (rOcc == null) rOcc = r.GetComponentInParent<IOccluder>();
                 if (on)
                 {
                     if (rOcc != null && rOcc.IsOccluding)
@@ -181,7 +183,7 @@ namespace FeaturesInteraction
 #endif
 
             // Final runtime fallback: create a simple emissive material
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = FarmBeware.Core.Runtime.ShaderFallbackResolver.ResolveLitShader();
             if (shader != null)
             {
                 var fallback = new Material(shader)
@@ -214,7 +216,8 @@ namespace FeaturesInteraction
             originalMaterials = new Material[cachedRenderers.Length][];
             for (int i = 0; i < cachedRenderers.Length; i++)
             {
-                var occ = cachedRenderers[i].GetComponent<IOccluder>() ?? cachedRenderers[i].GetComponentInParent<IOccluder>();
+                var occ = cachedRenderers[i].GetComponent<IOccluder>();
+                if (occ == null) occ = cachedRenderers[i].GetComponentInParent<IOccluder>();
                 if (occ != null && occ.OriginalMaterials != null && occ.OriginalMaterials.Length > 0)
                 {
                     originalMaterials[i] = occ.OriginalMaterials;

@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 namespace FarmBeware.Core.Runtime
 {
@@ -20,6 +21,15 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public static class NarrativeTelemetry
     {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            OnPlayerSafeZoneChanged = null;
+            OnWeaponUpgraded = null;
+            OnWeaponProgressChanged = null;
+            OnCropWashed = null;
+        }
+
         /// <summary>Fired when the player enters or exits a safe house interior.</summary>
         public static event Action<bool> OnPlayerSafeZoneChanged;
 

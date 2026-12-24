@@ -465,7 +465,8 @@ namespace FarmBeware.Player.UI
             if (playerGo != null)
             {
                 _cachedPlayerTransform = playerGo.transform;
-                _cachedPlayerContext = playerGo.GetComponent<PlayerControl>() ?? (playerGo.GetComponent<IPlayerContext>() as IPlayerContext);
+                var pc = playerGo.GetComponent<PlayerControl>();
+                _cachedPlayerContext = pc != null ? (IPlayerContext)pc : playerGo.GetComponent<IPlayerContext>();
             }
         }
 

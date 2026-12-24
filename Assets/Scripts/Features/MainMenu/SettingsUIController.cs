@@ -178,7 +178,8 @@ public class SettingsUIController : MonoBehaviour
 
         if (musicButton != null)
         {
-            musicBtnAnim = musicButton.GetComponent<SettingsButtonAnimator>() ?? musicButton.gameObject.AddComponent<SettingsButtonAnimator>();
+            musicBtnAnim = musicButton.GetComponent<SettingsButtonAnimator>();
+            if (musicBtnAnim == null) musicBtnAnim = musicButton.gameObject.AddComponent<SettingsButtonAnimator>();
             musicBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.MusicChime);
             musicBtnAnim.SetMutedState(isMusicMuted);
             musicButton.onClick.RemoveListener(OnMusicButtonClicked);
@@ -187,7 +188,8 @@ public class SettingsUIController : MonoBehaviour
 
         if (soundButton != null)
         {
-            soundBtnAnim = soundButton.GetComponent<SettingsButtonAnimator>() ?? soundButton.gameObject.AddComponent<SettingsButtonAnimator>();
+            soundBtnAnim = soundButton.GetComponent<SettingsButtonAnimator>();
+            if (soundBtnAnim == null) soundBtnAnim = soundButton.gameObject.AddComponent<SettingsButtonAnimator>();
             soundBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.SoundTone);
             soundBtnAnim.SetMutedState(isSoundMuted);
             soundButton.onClick.RemoveListener(OnSoundButtonClicked);
@@ -196,7 +198,8 @@ public class SettingsUIController : MonoBehaviour
 
         if (sfxButton != null)
         {
-            sfxBtnAnim = sfxButton.GetComponent<SettingsButtonAnimator>() ?? sfxButton.gameObject.AddComponent<SettingsButtonAnimator>();
+            sfxBtnAnim = sfxButton.GetComponent<SettingsButtonAnimator>();
+            if (sfxBtnAnim == null) sfxBtnAnim = sfxButton.gameObject.AddComponent<SettingsButtonAnimator>();
             sfxBtnAnim.SetAudioFeedbackType(SettingsButtonAnimator.AudioFeedbackType.SFXPop);
             sfxBtnAnim.SetMutedState(isSfxMuted);
             sfxButton.onClick.RemoveListener(OnSfxButtonClicked);

@@ -386,7 +386,8 @@ namespace FeaturesCombat.UI
                         ? Instantiate(milestoneFlagPrefab, flagsContainerRect)
                         : CreateFallbackFlagObject(flagsContainerRect);
 
-                    flagView = flagObj.GetComponent<WaveIndicator>() ?? flagObj.AddComponent<WaveIndicator>();
+                    flagView = flagObj.GetComponent<WaveIndicator>();
+                    if (flagView == null) flagView = flagObj.AddComponent<WaveIndicator>();
                     activeFlags.Add(flagView);
                 }
 
@@ -664,11 +665,13 @@ namespace FeaturesCombat.UI
                 panelImg.type = Image.Type.Sliced;
                 panelImg.color = new Color(0.11f, 0.05f, 0.07f, 0.94f);
 
-                var outline = panelImg.GetComponent<Outline>() ?? panelImg.gameObject.AddComponent<Outline>();
+                var outline = panelImg.GetComponent<Outline>();
+                if (outline == null) outline = panelImg.gameObject.AddComponent<Outline>();
                 outline.effectColor = new Color(0.88f, 0.30f, 0.30f, 0.85f);
                 outline.effectDistance = new Vector2(1.5f, -1.5f);
 
-                var shadow = panelImg.GetComponent<Shadow>() ?? panelImg.gameObject.AddComponent<Shadow>();
+                var shadow = panelImg.GetComponent<Shadow>();
+                if (shadow == null) shadow = panelImg.gameObject.AddComponent<Shadow>();
                 shadow.effectColor = new Color(0f, 0f, 0f, 0.55f);
                 shadow.effectDistance = new Vector2(2f, -3f);
             }
