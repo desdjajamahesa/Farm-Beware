@@ -4,22 +4,22 @@ namespace Core
 {
     /// <summary>
     /// Global performance and frame pacing manager.
-    /// Locks target frame rate to 60 FPS and enables VSync to eliminate micro-stutter,
-    /// wild FPS spikes, and thermal GPU throttling during gameplay.
+    /// Enables VSync (vSyncCount = 1) for tear-free PC rendering and sets a 60 FPS fallback
+    /// targetFrameRate (Unity ignores targetFrameRate whenever vSyncCount &gt; 0).
     /// </summary>
     public static class PerformanceManager
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         public static void InitializePerformanceSettings()
         {
-            // Lock frame rate to a smooth, consistent 60 FPS
+            // Keep VSync active on Windows for tear-free presentation; targetFrameRate acts only as a fallback when VSync is disabled.
             QualitySettings.vSyncCount = 1;
             Application.targetFrameRate = 60;
 
-            // Set fixed delta time consistent with 60 Hz physics
+            // Fixed physics step at 50 Hz (0.02s).
             Time.fixedDeltaTime = 0.02f;
 
-            Debug.Log("[PerformanceManager] TargetFrameRate locked to 60 FPS with VSync=1.");
+            Debug.Log("[PerformanceManager] VSync=1 enabled (targetFrameRate=60 fallback if VSync disabled, fixedDeltaTime=0.02s).");
         }
     }
 }

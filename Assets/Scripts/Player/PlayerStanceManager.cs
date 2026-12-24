@@ -26,7 +26,6 @@ public class PlayerStanceManager : MonoBehaviour
     private PlayerEquipment _playerEquipment;
     private PlayerArmorUpgradeState _armorState;
     private ITimeService _timeService;
-    private static ToolItemData _fallbackWeapon;
 
     private void Awake()
     {

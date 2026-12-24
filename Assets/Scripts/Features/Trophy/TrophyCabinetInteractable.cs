@@ -13,17 +13,17 @@ namespace FeaturesInteraction
             // Report narrative telemetry for trophy inspection
             FarmBeware.Core.Runtime.NarrativeTelemetryHooks.ReportTrophyInspected();
 
-            // Enter trophy mode (lock player input + switch camera to rack).
-            if (TrophySystemManager.Instance != null)
-                TrophySystemManager.Instance.EnterTrophyMode();
-
-            // Open Cabinet-ONLY UI (without Rack panel):
-            // Rack items are placed/collected via 3D SnapPoints interaction.
+            // Open Cabinet-ONLY UI first so TrophySystemManager sits on top of ModalStackManager
+            // and a single Esc press exits both Trophy Mode and the cabinet panel cleanly.
             if (InventoryManagerUI.Instance != null)
             {
                 InventoryComponent cabinetInv = GetComponent<InventoryComponent>();
                 InventoryManagerUI.Instance.OpenTrophyCabinetUI(cabinetInv, null);
             }
+
+            // Enter trophy mode (lock player input + switch camera to rack + push onto ModalStack).
+            if (TrophySystemManager.Instance != null)
+                TrophySystemManager.Instance.EnterTrophyMode();
         }
     }
 }

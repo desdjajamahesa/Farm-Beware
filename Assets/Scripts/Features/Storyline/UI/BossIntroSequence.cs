@@ -54,6 +54,23 @@ namespace FeaturesStoryline.UI
         private Transform _previousCameraTarget;
         private bool _isBossFocusActive = false;
 
+        private struct DeferredBossIntroRequest
+        {
+            public bool HasValue;
+            public string Title;
+            public string Subtitle;
+            public string Lore;
+            public Vector3? FocusPos;
+            public float Duration;
+            public Action OnComplete;
+        }
+
+        private DeferredBossIntroRequest _pendingIntro;
+        private DayTransitionUI _subscribedDayTransition;
+        private ICutsceneService _subscribedCutsceneService;
+        private OpeningCutsceneController _subscribedOpeningCutscene;
+        private Night1CutsceneController _subscribedNight1Cutscene;
+
         public bool IsPlayingIntro => _activeIntroRoutine != null;
         public bool IsBossFocusActive => _isBossFocusActive;
 
@@ -88,8 +105,50 @@ namespace FeaturesStoryline.UI
 
         protected override void OnDestroy()
         {
+            ClearDeferredSubscriptions();
             RestoreCameraTarget();
             base.OnDestroy();
+        }
+
+        private void ClearDeferredSubscriptions()
+        {
+            if (_subscribedDayTransition != null)
+            {
+                _subscribedDayTransition.OnTransitionCompleted -= HandleDeferredTransitionCompleted;
+                _subscribedDayTransition = null;
+            }
+            if (_subscribedCutsceneService != null)
+            {
+                _subscribedCutsceneService.OnCutsceneEnded -= HandleDeferredCutsceneEnded;
+                _subscribedCutsceneService = null;
+            }
+            if (_subscribedOpeningCutscene != null)
+            {
+                _subscribedOpeningCutscene.OnCutsceneEnded -= HandleDeferredCutsceneEnded;
+                _subscribedOpeningCutscene = null;
+            }
+            if (_subscribedNight1Cutscene != null)
+            {
+                _subscribedNight1Cutscene.OnCutsceneEnded -= HandleDeferredCutsceneEnded;
+                _subscribedNight1Cutscene = null;
+            }
+            _pendingIntro = default;
+        }
+
+        private void HandleDeferredTransitionCompleted()
+        {
+            DeferredBossIntroRequest req = _pendingIntro;
+            ClearDeferredSubscriptions();
+            if (!req.HasValue) return;
+            PlayBossIntro(req.Title, req.Subtitle, req.Lore, req.FocusPos, req.Duration, req.OnComplete);
+        }
+
+        private void HandleDeferredCutsceneEnded()
+        {
+            DeferredBossIntroRequest req = _pendingIntro;
+            ClearDeferredSubscriptions();
+            if (!req.HasValue) return;
+            PlayBossIntro(req.Title, req.Subtitle, req.Lore, req.FocusPos, req.Duration, req.OnComplete);
         }
 
         private Transform EnsureFocusPivot()
@@ -129,7 +188,8 @@ namespace FeaturesStoryline.UI
                     }
                     else
                     {
-                        var playerGo = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+                        var playerGo = GameObject.FindWithTag("Player");
+                        if (playerGo == null) playerGo = GameObject.Find("Player");
                         if (playerGo != null) isoCam.target = playerGo.transform;
                     }
                 }
@@ -142,6 +202,7 @@ namespace FeaturesStoryline.UI
         /// </summary>
         public void HideImmediate()
         {
+            ClearDeferredSubscriptions();
             if (_activeIntroRoutine != null)
             {
                 StopCoroutine(_activeIntroRoutine);
@@ -185,41 +246,57 @@ namespace FeaturesStoryline.UI
             // Gating 1: If DayTransitionUI is actively playing, defer boss intro presentation until transition completes
             if (DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
             {
-                void OnTransitionDone()
+                ClearDeferredSubscriptions();
+                _pendingIntro = new DeferredBossIntroRequest
                 {
-                    if (DayTransitionUI.Instance != null)
-                        DayTransitionUI.Instance.OnTransitionCompleted -= OnTransitionDone;
-                    PlayBossIntro(bossTitle, subtitle, loreText, focusWorldPosition, duration, onComplete);
-                }
-                DayTransitionUI.Instance.OnTransitionCompleted += OnTransitionDone;
+                    HasValue = true,
+                    Title = bossTitle,
+                    Subtitle = subtitle,
+                    Lore = loreText,
+                    FocusPos = focusWorldPosition,
+                    Duration = duration,
+                    OnComplete = onComplete
+                };
+                _subscribedDayTransition = DayTransitionUI.Instance;
+                _subscribedDayTransition.OnTransitionCompleted += HandleDeferredTransitionCompleted;
                 return;
             }
 
             // Gating 2: If a cutscene is actively playing, defer boss intro presentation until cutscene completes
             if (IsCutsceneActive())
             {
-                void OnCutsceneDone()
+                ClearDeferredSubscriptions();
+                _pendingIntro = new DeferredBossIntroRequest
                 {
-                    if (ServiceLocator.TryResolve<ICutsceneService>(out var cs) && cs != null)
-                        cs.OnCutsceneEnded -= OnCutsceneDone;
-                    if (OpeningCutsceneController.HasInstance)
-                        OpeningCutsceneController.Instance.OnCutsceneEnded -= OnCutsceneDone;
-                    if (Night1CutsceneController.HasInstance)
-                        Night1CutsceneController.Instance.OnCutsceneEnded -= OnCutsceneDone;
-
-                    PlayBossIntro(bossTitle, subtitle, loreText, focusWorldPosition, duration, onComplete);
-                }
+                    HasValue = true,
+                    Title = bossTitle,
+                    Subtitle = subtitle,
+                    Lore = loreText,
+                    FocusPos = focusWorldPosition,
+                    Duration = duration,
+                    OnComplete = onComplete
+                };
 
                 if (ServiceLocator.TryResolve<ICutsceneService>(out var cutsceneService) && cutsceneService != null)
-                    cutsceneService.OnCutsceneEnded += OnCutsceneDone;
+                {
+                    _subscribedCutsceneService = cutsceneService;
+                    _subscribedCutsceneService.OnCutsceneEnded += HandleDeferredCutsceneEnded;
+                }
                 if (OpeningCutsceneController.HasInstance)
-                    OpeningCutsceneController.Instance.OnCutsceneEnded += OnCutsceneDone;
+                {
+                    _subscribedOpeningCutscene = OpeningCutsceneController.Instance;
+                    _subscribedOpeningCutscene.OnCutsceneEnded += HandleDeferredCutsceneEnded;
+                }
                 if (Night1CutsceneController.HasInstance)
-                    Night1CutsceneController.Instance.OnCutsceneEnded += OnCutsceneDone;
+                {
+                    _subscribedNight1Cutscene = Night1CutsceneController.Instance;
+                    _subscribedNight1Cutscene.OnCutsceneEnded += HandleDeferredCutsceneEnded;
+                }
 
                 return;
             }
 
+            ClearDeferredSubscriptions();
             if (_activeIntroRoutine != null) StopCoroutine(_activeIntroRoutine);
             _activeIntroRoutine = StartCoroutine(RoutineBossIntro(bossTitle, subtitle, loreText, focusWorldPosition, duration, onComplete));
         }

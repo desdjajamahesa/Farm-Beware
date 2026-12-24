@@ -18,6 +18,7 @@ public class InventoryManagerUI : MonoBehaviour, IModalWindow
         isTrophyCabinetMode;
 
     private static InventoryManagerUI _instance;
+    public static bool HasInstance => _instance != null;
     public static InventoryManagerUI Instance
     {
         get

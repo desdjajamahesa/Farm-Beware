@@ -4,8 +4,8 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 // First-Person Trophy Arrangement mode manager (singleton).
-// Delegates camera switching to CameraManager. ESC to exit mode.
-public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, FarmBeware.Core.Runtime.ITrophyService
+// Delegates camera switching to CameraManager and participates in ModalStackManager (Esc to exit).
+public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, FarmBeware.Core.Runtime.ITrophyService, FarmBeware.Core.Runtime.IModalWindow
 {
     // Singleton + lazy resolver so Instance resolves even before Awake (edit mode / tests).
     public static TrophySystemManager Instance
@@ -56,6 +56,11 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
     // Public read access for other listeners (e.g., TrophyDragController).
     public bool IsInTrophyMode { get { return isInTrophyMode; } }
 
+    bool IModalWindow.IsOpen => isInTrophyMode;
+    bool IModalWindow.CanDismissWithEscape => true;
+    void IModalWindow.OpenModal() => EnterTrophyMode();
+    void IModalWindow.CloseModal() => ExitTrophyMode();
+
     private void Awake()
     {
         if (Instance != null && Instance != this)
@@ -82,6 +87,7 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
     {
         if (DraggableItem.HybridWorldDropHandler == HandleTrophyWorldDrop)
             DraggableItem.HybridWorldDropHandler = null;
+        ReleaseModalStateOnTeardown();
     }
 
     private bool HandleTrophyWorldDrop(InventorySlotUI originSlot)
@@ -119,9 +125,29 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
 
     protected override void OnDestroy()
     {
-        if (Instance == this)
+        ReleaseModalStateOnTeardown();
+        if (RawInstance == this)
             FarmBeware.Core.Runtime.ServiceLocator.Unregister<FarmBeware.Core.Runtime.ITrophyService>();
         base.OnDestroy();
+    }
+
+    private void ReleaseModalStateOnTeardown()
+    {
+        if (!isInTrophyMode)
+            return;
+
+        isInTrophyMode = false;
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            ModalStackManager.Instance.PopSpecific(this);
+
+        if (!IsQuitting)
+        {
+            var camService = ServiceLocator.Resolve<ICameraService>();
+            if (camService != null)
+                camService.SetMode(CameraMode.Gameplay);
+            if (InventoryManagerUI.HasInstance && InventoryManagerUI.Instance != null)
+                InventoryManagerUI.Instance.CloseAllUI();
+        }
     }
 
     private void Update()
@@ -129,14 +155,6 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
         // Trophy mode INACTIVE: ignore all input below.
         if (!isInTrophyMode)
             return;
-
-        // ESC to exit trophy mode.
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-            ExitTrophyMode();
-            return;
-        }
 
         // Left-click: attempt to collect a trophy currently placed on the rack (SnapPoint).
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
@@ -194,6 +212,9 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
             Debug.LogError("[TrophySystemManager] ICameraService not found!");
         }
 
+        if (ModalStackManager.Instance != null)
+            ModalStackManager.Instance.Push(this);
+
         Debug.Log("Entered First-Person Trophy Mode");
     }
 
@@ -205,6 +226,9 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
 
         isInTrophyMode = false;
 
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            ModalStackManager.Instance.PopSpecific(this);
+
         // Delegate camera switching to ICameraService
         var camService = ServiceLocator.Resolve<ICameraService>();
         if (camService != null)
@@ -213,7 +237,7 @@ public class TrophySystemManager : SingletonBehaviour<TrophySystemManager>, Farm
         }
 
         // Close storage/inventory panel opened when entering trophy mode
-        if (InventoryManagerUI.Instance != null)
+        if (InventoryManagerUI.HasInstance && InventoryManagerUI.Instance != null)
             InventoryManagerUI.Instance.CloseAllUI();
 
         Debug.Log("Exited Trophy Mode");
