@@ -1,8 +1,8 @@
 # MVP Version Guideline V0.1 — Sync Status & Required Changes
 
 > **Updated Notion Source**: [`MVP Version Guideline V0 1 3d697560e11a80f8b396d0dcc1cfbc28.md`](MVP%20Version%20Guideline%20V0%201/MVP%20Version%20Guideline%20V0%201%203d697560e11a80f8b396d0dcc1cfbc28.md) (preserved unmodified to avoid future Notion export collisions)  
-> **Codebase Baseline**: **`V0.4`** dev branch (`Rafi-branch`, HEAD `c68bd6a`, **`264/264` Passed — `183` EditMode + `81` PlayMode**; `ProjectSettings.asset` `bundleVersion: 0.2.2`)  
-> **Last Audited**: `2026-12-20`
+> **Codebase Baseline**: **`V0.4`** dev branch (`Rafi-branch`, Wave A from `19d1e2b`, **`283/283` Passed — `196` EditMode + `87` PlayMode**; `ProjectSettings.asset` `bundleVersion: 0.2.2`)  
+> **Last Audited**: `2026-12-24`
 
 ---
 
@@ -53,10 +53,10 @@ Comparing the newly exported `Docs/MVP Version Guideline V0.1` directory against
 
 ## 4. Calibrated `V0.4` Systems Ahead of Inline Guideline Text
 
-The following systems are verified in [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (**`264/264` Passed — `183` EditMode + `81` PlayMode**):
+The following systems are verified in [`GAME_STATS_REFERENCE.md`](GAME_STATS_REFERENCE.md) (**`283/283` Passed — `196` EditMode + `87` PlayMode**):
 
 - **Crop Pricing, Washing & Starter Farm Gear Bonuses**: `1–3` Dirty crops/plot; Clean prices `375–500 G` (Sweet Potato) and `700–900 G` (Taro/Corn), `50%` Dirty discount, Kitchen Sink batch wash (`Lv 1–4`, up to `8` items/`2.5s`), Outdoor `OrderBoard` `1.2×` Clean-only payout, and **full farming gear bonuses implemented** via `FarmingGearBonusEvaluator` (`Straw Hat +5%` growth, `Farmer Suit +10%` drop, `Hoe +2%/+4%/+6%` growth & `+1%/+3%/+6%` drop, `Plant Waterer +4%/+8%/+10%` growth).
-- **13 Cooking Recipes & Water Bottle**: All **13 recipes** (`3` Instant Recovery items exempt from buff overwrite, `4` Small, `2` Medium, and `4` Gastronomy Buff recipes mapped to `IronRootStance`, `ReflectiveShell`, `AgilitySurge`, and `BerserkerHarvest`) calibrated for `V0.4`; `KitchenStove` starts at **`Lv 1` (`3` burners → `4` at `Lv 3`)**; `Bottle of Water` (`Lv 1–4`, `100L–300L`, `2,000 G` repurchase, **`+50` Hydration per `25L` sip**) enforces physical ownership checks.
+- **13 Cooking Recipes & Water Bottle**: All **13 recipes** (`3` Instant Recovery items exempt from buff overwrite, `4` Small, `2` Medium, and `4` Gastronomy Buff recipes mapped to `IronRootStance`, `ReflectiveShell`, `AgilitySurge`, and `BerserkerHarvest`, runtime durations `20s–45s` matching `.asset` SSOT) implemented; `KitchenStove` starts at **`Lv 1` (`3` burners → `4` at `Lv 3`)**; `Bottle of Water` (`Lv 1–4`, `100L–300L`, `5,000 G` repurchase, **`+50` Hydration per `25L` sip**) enforces physical ownership checks.
 - **3 Combat Armor Sets & Homestead Upgrades**: Full 5-piece sets for **Sweet Potato**, **Taro (Colossus)**, and **Corn (Ranger)** (`15` armor + `5` weapon/tool assets = `20` equipment assets) + Lv 1–10 Workbench plating (`0%–32%` DR, `75%` hard cap), plus all **5 Homestead Upgrade tracks** (`Sink`, `Stove`, `Bottle of Water`, `Plant Waterer`, `Hoe`).
 - **Weapon Specializations, Night Overdrive & Vehicle Lock**: All 3 doctrine paths (including *Underground Predator*, *Ancient Guardian*, *Golden Storm* + *Homestead Slingshot*) implemented in `EquipmentUpgradeEvaluator.cs`; Bio-Catalyst Night Overdrive strictly consumes `2× mat_mutated_root`; `OldFarmPickup_Truck` locks during Night Phase (`IsNightRestricted()`).
 - **Dual-Theme URP Deferred+ Ambience**: `LightingAndAtmosphereDirector` (SSOT) drives **Mediterranean Toon** (normal days) and **Gothic Grimdark / Blood Moon** (Harvest Moon Days 25/50/75/100; reverts cleanly on Days 26/51/76/101 while the `1.25×` growth buff runs) with `FX_Ambient_Fireflies` / `FX_Ambient_Embers`, shadowless `OutdoorGardenLamp` & `PlayerLantern`, and amber-gold `CombatTelegraphDecal`.

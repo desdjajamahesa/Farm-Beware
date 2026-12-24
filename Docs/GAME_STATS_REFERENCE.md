@@ -1,6 +1,6 @@
 # Referensi Lengkap Statistik Game — Farm-Beware (`V0.4 — 100-Day Balanced`)
 
-Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **20 Desember 2026** (`Rafi-branch` @ `c68bd6a`, **`264/264` Automated Tests Passed — `183` EditMode + `81` PlayMode**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
+Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **24 Desember 2026** (`Rafi-branch` Wave A, **`283/283` Automated Tests Passed — `196` EditMode + `87` PlayMode**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
 
 ---
 
@@ -165,7 +165,7 @@ Setiap serangan monster yang mengenai pemain diproses secara berurutan melalui 4
 | **1 Pc: Sweet Potato Heart (Acc)** | `125` | `2` | `4.76%` | `0%` *(Lv 1)* | `4.76%` | `131.2` | `1.31×` | `5.25 / 8.40 m/s` | `+5%` | `+3%` |
 | **1 Pc: Swift Root Armor (Chest)** | `135` | `6` | `13.04%` | `0%` *(Lv 1)* | `13.04%` | `155.2` | `1.55×` | `5.20 / 8.32 m/s` | `+0%` | `+0%` |
 | **Full Set 5/5 (Plating Lv 1)** | `200` | `16` | `28.57%` | `0%` | `28.57%` | `280.0` | **`2.80×`** | `5.85 / 9.36 m/s` | **`+23%`** | **`+12%`** |
-| **Full Set 5/5 (Plating Lv 6)** | `200` | `16` | `28.57%` | `8%` | `34.29%` | `304.3` | **`3.04×`** | `5.85 / 9.36 m/s` | **`+23%`** | **`+12%`** |
+| **Full Set 5/5 (Plating Lv 6)** | `200` | `16` | `28.57%` | `12%` | `37.14%` | `318.2` | **`3.18×`** | `5.85 / 9.36 m/s` | **`+23%`** | **`+12%`** |
 | **Full Set 5/5 (Plating Lv 10)** | `200` | `16` | `28.57%` | `32%` | **`51.43%`** | **`411.8`** | **`4.12×`** | `5.85 / 9.36 m/s` | **`+23%`** | **`+12%`** |
 
 ---
@@ -175,17 +175,17 @@ Setiap serangan monster yang mengenai pemain diproses secara berurutan melalui 4
 Format setiap sel: **`Damage/Hit` (`Jumlah Hit hingga Mati` pada HP penuh)**. Perhitungan memakai `MathF.Round` C# exact seperti di `EquipmentUpgradeEvaluator.CalculateMitigatedDamage`.
 
 #### A. Perbandingan Lengkap vs Tanpa Armor, Chest Saja, dan Full Set (Lv 1 / Lv 6 / Lv 10)
-| Sumber Serangan Monster / Boss | Raw DMG | Tanpa Armor (`100 HP`, `0%`) | 1 Pc Chest (`135 HP`, `13.04%`) | Full Set Lv 1 (`200 HP`, `28.57%`) | Full Set Lv 6 (`200 HP`, `34.29%`) | Full Set Lv 10 (`200 HP`, `51.43%`) | Reduksi DMG & Tambahan Hit *(Full Lv 10 vs Naked)* |
+| Sumber Serangan Monster / Boss | Raw DMG | Tanpa Armor (`100 HP`, `0%`) | 1 Pc Chest (`135 HP`, `13.04%`) | Full Set Lv 1 (`200 HP`, `28.57%`) | Full Set Lv 6 (`200 HP`, `37.14%`) | Full Set Lv 10 (`200 HP`, `51.43%`) | Reduksi DMG & Tambahan Hit *(Full Lv 10 vs Naked)* |
 |---|---:|---|---|---|---|---|---|
-| **Tuber Maw** *(Contact)* | `15` | `15` *(7 hit)* | `13` *(11 hit)* | `11` *(19 hit)* | `10` *(20 hit)* | **`7`** *(29 hit)* | **`-53.3% DMG` (`+22` hit)** |
-| **Corn Musketeer** *(Shot / Contact)* | `15` | `15` *(7 hit)* | `13` *(11 hit)* | `11` *(19 hit)* | `10` *(20 hit)* | **`7`** *(29 hit)* | **`-53.3% DMG` (`+22` hit)** |
+| **Tuber Maw** *(Contact)* | `15` | `15` *(7 hit)* | `13` *(11 hit)* | `11` *(19 hit)* | `9` *(23 hit)* | **`7`** *(29 hit)* | **`-53.3% DMG` (`+22` hit)** |
+| **Corn Musketeer** *(Shot / Contact)* | `15` | `15` *(7 hit)* | `13` *(11 hit)* | `11` *(19 hit)* | `9` *(23 hit)* | **`7`** *(29 hit)* | **`-53.3% DMG` (`+22` hit)** |
 | **Taro Brute** *(Contact)* | `25` | `25` *(4 hit)* | `22` *(7 hit)* | `18` *(12 hit)* | `16` *(13 hit)* | **`12`** *(17 hit)* | **`-52.0% DMG` (`+13` hit)** |
-| **Cyclops Tuber Maw** *(Boss Contact)* | `30` | `30` *(4 hit)* | `26` *(6 hit)* | `21` *(10 hit)* | `20` *(10 hit)* | **`15`** *(14 hit)* | **`-50.0% DMG` (`+10` hit)** |
-| **Taro Colossus** *(Boss Contact)* | `45` | `45` *(3 hit)* | `39` *(4 hit)* | `32` *(7 hit)* | `30` *(7 hit)* | **`22`** *(10 hit)* | **`-51.1% DMG` (`+7` hit)** |
-| **Taro Colossus** *(Airborne Slam AoE)* | `40` | `40` *(3 hit)* | `35` *(4 hit)* | `29` *(7 hit)* | `26` *(8 hit)* | **`19`** *(11 hit)* | **`-52.5% DMG` (`+8` hit)** |
-| **Taro Colossus** *(Grapple Slam)* | `35` | `35` *(3 hit)* | `30` *(5 hit)* | `25` *(8 hit)* | `23` *(9 hit)* | **`17`** *(12 hit)* | **`-51.4% DMG` (`+9` hit)** |
-| **The Ranger** *(Boss Contact / Mortar)* | `60` | `60` *(2 hit)* | `52` *(3 hit)* | `43` *(5 hit)* | `39` *(6 hit)* | **`29`** *(7 hit)* | **`-51.7% DMG` (`+5` hit)** |
-| **The Ranger** *(Enrage Kernel Burst / proj)* | `18` | `18` *(6 hit)* | `16` *(9 hit)* | `13` *(16 hit)* | `12` *(17 hit)* | **`9`** *(23 hit)* | **`-50.0% DMG` (`+17` hit)** |
+| **Cyclops Tuber Maw** *(Boss Contact)* | `30` | `30` *(4 hit)* | `26` *(6 hit)* | `21` *(10 hit)* | `19` *(11 hit)* | **`15`** *(14 hit)* | **`-50.0% DMG` (`+10` hit)** |
+| **Taro Colossus** *(Boss Contact)* | `45` | `45` *(3 hit)* | `39` *(4 hit)* | `32` *(7 hit)* | `28` *(8 hit)* | **`22`** *(10 hit)* | **`-51.1% DMG` (`+7` hit)** |
+| **Taro Colossus** *(Airborne Slam AoE)* | `40` | `40` *(3 hit)* | `35` *(4 hit)* | `29` *(7 hit)* | `25` *(8 hit)* | **`19`** *(11 hit)* | **`-52.5% DMG` (`+8` hit)** |
+| **Taro Colossus** *(Grapple Slam)* | `35` | `35` *(3 hit)* | `30` *(5 hit)* | `25` *(8 hit)* | `22` *(10 hit)* | **`17`** *(12 hit)* | **`-51.4% DMG` (`+9` hit)** |
+| **The Ranger** *(Boss Contact / Mortar)* | `60` | `60` *(2 hit)* | `52` *(3 hit)* | `43` *(5 hit)* | `38` *(6 hit)* | **`29`** *(7 hit)* | **`-51.7% DMG` (`+5` hit)** |
+| **The Ranger** *(Enrage Kernel Burst / proj)* | `18` | `18` *(6 hit)* | `16` *(9 hit)* | `13` *(16 hit)* | `11` *(19 hit)* | **`9`** *(23 hit)* | **`-50.0% DMG` (`+17` hit)** |
 
 #### B. Rincian Per-Piece Tunggal (Plating Lv 1, 1 Slot Terpasang vs Naked)
 | Piece Tunggal yang Dipakai | Max HP / DR | Tuber Maw / Corn (`15`) | Taro Brute (`25`) | Cyclops Boss (`30`) | Colossus Contact (`45`) | The Ranger (`60`) |
@@ -340,11 +340,11 @@ Formula armor musuh (`EnemyBase.cs:943`): `effectiveDmg = max(1, incomingDamage 
 | Monster | Tipe | Max HP | Armor (`Reduksi Flat`) | Move Speed | Contact DMG | Atk Rate | Atk Range | Aggro Range | KB Res | Drop Gold | Drop Material & Seed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
 | **Tuber Maw** | Normal | `100` | `20` (`-5 DMG`) | `3.0 m/s` | `15` | `0.4/s` | `1.5 m` | `6 m` | `20%` | `120–260 G` (`50%` vs Mat) | `1–3` Mutated Root (`50%`) + `1–4` SP Seed (`60%`) |
-| **Taro Brute** | Normal | `150` | `15` (`-4 DMG`) | `1.5 m/s` | `25` | `0.5/s` | `1.8 m` | `6 m` | `80%` | `120–260 G` (`50%` vs Mat) | `1–3` Hardened Root (`50%`) + `1–3` Taro Seed (`70%`) |
-| **Corn Musketeer** | Ranged | `85` | `0` (`0 DMG`) | `3.0 m/s` | `15` | `0.8/s` | `10 m` | `10 m` | `15%` | `120–260 G` (`50%` vs Mat) | `1–3` Kernel Shrapnel (`50%`) + `1–3` Corn Seed (`70%`) |
-| **Cyclops Tuber Maw** | **Boss** | `600` | `40` (`-10 DMG`) | `3.0 m/s` | `30` | `0.4/s` | `2.4 m` | `12 m` | `35%` | `700–1,000 G` (`100%`) | `1` Cyclops Eye (**`2×` di Day 40**) + `2–4` SP Seed (`100%`) |
-| **Taro Colossus** | **Boss** | `900` | `55` (`-14 DMG`) | `2.0 m/s` | `45` | `0.5/s` | `2.0 m` | `12 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Colossus Core (**`2×` di Day 70 & 90**) |
-| **The Ranger** | **Boss** | `750` | `30` (`-8 DMG`) | `0 m/s` *(Stationary)* | `60` | `0.5/s` | `10 m` | `14 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Cob Core (**`2×` di Day 96 & 100**) |
+| **Taro Brute** | Normal | `150` | `15` (`-4 DMG`) | `1.0 m/s` | `25` | `0.5/s` | `2.5 m` | `5 m` | `80%` | `120–260 G` (`50%` vs Mat) | `1–3` Hardened Root (`50%`) + `1–3` Taro Seed (`70%`) |
+| **Corn Musketeer** | Ranged | `85` | `0` (`0 DMG`) | `3.0 m/s` | `15` | `0.8/s` | `10 m` | `16 m` | `15%` | `120–260 G` (`50%` vs Mat) | `1–3` Kernel Shrapnel (`50%`) + `1–3` Corn Seed (`70%`) |
+| **Cyclops Tuber Maw** | **Boss** | `600` | `40` (`-10 DMG`) | `3.0 m/s` | `30` | `0.4/s` | `1.5 m` | `10 m` | `35%` | `700–1,000 G` (`100%`) | `1` Cyclops Eye (**`2×` di Day 40**) + `2–4` SP Seed (`100%`) |
+| **Taro Colossus** | **Boss** | `900` | `55` (`-14 DMG`) | `2.0 m/s` | `45` | `0.5/s` | `2.0 m` | `8 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Colossus Core (**`2×` di Day 70 & 90**) |
+| **The Ranger** | **Boss** | `750` | `30` (`-8 DMG`) | `0 m/s` *(Stationary)* | `60` | `0.5/s` | `10 m` | `15 m` | `100%` *(immune)* | `700–1,000 G` (`100%`) | `1` Cob Core (**`2×` di Day 96 & 100**) |
 
 > Catatan Loot: Monster normal menggunakan roll **mutually exclusive** antara Gold vs Material (`50%` / `50%`). Ketiga Boss menjamin drop Boss Core **`100%`**.
 
@@ -427,22 +427,22 @@ Sumber: [`Assets/Data/Recipes/Cooking/*.asset`](../Assets/Data/Recipes/Cooking/)
 
 | Resep | Tier / Kategori | Durasi *(Base / Stove Lv 3)* | `WaterLitersRequired` | Bahan Padat (`ingredients[]`) | Output | Hunger / Hydration | Efek Food Buff / Heal & `GastronomyBuffType` |
 |---|---|---:|---:|---|---:|---|---|
-| **Steamed Sweet Potato Cup** | Recovery Small | `45 s` / `25 s` | `10 L` | `1× Sweet Potato`, `1× Seasoning` | `2×` | `+10` / `+5` | **Instant Heal `+10% Max HP`** *(tidak menimpa buff)* |
-| **Hearty Taro Broth** | Recovery Medium | `75 s` / `41 s` | `15 L` | `1× Taro`, `1× Seasoning` | `2×` | `+15` / `+15` | **Instant Heal `+25% Max HP`** *(tidak menimpa buff)* |
-| **Golden Elixir Soup** | Recovery Large | `120 s` / `66 s` | `20 L` | `1× Taro`, `1× Corn`, `1× Coconut` | `1×` | `+25` / `+20` | **Instant Heal `+50% Max HP`** + `+10%` Stam Restore *(tidak menimpa buff)* |
-| **Taro Chip** | Small | `60 s` / `33 s` | `0 L` | `1× Taro`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-5` | `+5% Max Stamina` & `+2 HP/tick` Regen (`30s`) |
-| **Roasted Sweet Potato Slice** | Small | `60 s` / `33 s` | `0 L` | `1× Sweet Potato`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-8` | `+10% Max Stamina` & `+10% Move Spd` (`30s`) |
-| **Corn Porridge** | Small | `60 s` / `33 s` | `10 L` | `1× Corn`, `1× Flour` | `1×` | `+10` / `+10` | `+20% Stamina Recovery` (`90s`) |
-| **Taro Dumpling** | Small | `80 s` / `44 s` | `15 L` | `1× Taro`, `1× Flour` | `2×` | `+10` / `+5` | `+5 HP/tick` Regen (`15s`) |
-| **Purple Taro Cake** | Medium | `120 s` / `66 s` | `15 L` | `3× Taro`, `1× Corn`, `1× Oil` | `1×` | `+15` / `0` | `+15% Max HP` (`90s`) |
-| **Sweet Potato Porridge Bowl** | Medium | `120 s` / `66 s` | `10 L` | `3× Sweet Potato`, `1× Flour` | `1×` | `+10` / `+15` | `+10% Max HP` & `+15% Max Stamina` (`90s`) |
-| **Taro Coconut Stew Bowl** | Gastronomy Large | `200 s` / `110 s` | `20 L` | `1× Taro`, `1× Coconut` | `1×` | `+20` / `+10` | `+12% ATK & ATK Spd` + `GastronomyBuffType.IronRootStance` (`120s`) |
-| **Taro Corn Stew Bowl** | Gastronomy Large | `200 s` / `110 s` | `20 L` | `1× Taro`, `1× Corn` | `1×` | `+15` / `+10` | `+10% ATK & ATK Spd` + `GastronomyBuffType.ReflectiveShell` (`120s`) |
-| **Whole Roasted Sweet Potato Feast** | Gastronomy Large | `280 s` / `154 s` | `0 L` | `1× Sweet Potato`, `1× Taro`, `1× Seasoning` | `1×` | `+45` / `+20` | `+20% Move Spd`, `+15% Stam`, `+10% ATK` + `GastronomyBuffType.AgilitySurge` (`120s`) |
-| **Greenhollow Berserker Platter** | Gastronomy Master | `300 s` / `165 s` | `15 L` | `2× Corn`, `1× Taro`, `1× Coconut` | `1×` | `+40` / `+15` | `+15% ATK`, `+10% Crit` + `GastronomyBuffType.BerserkerHarvest` (`150s`) |
+| **Steamed Sweet Potato Cup** | Recovery Small | `20 s` / `11 s` | `10 L` | `1× Sweet Potato`, `1× Seasoning` | `2×` | `+10` / `+5` | **Instant Heal `+10% Max HP`** *(tidak menimpa buff)* |
+| **Hearty Taro Broth** | Recovery Medium | `20 s` / `11 s` | `15 L` | `1× Taro`, `1× Seasoning` | `2×` | `+15` / `+15` | **Instant Heal `+25% Max HP`** *(tidak menimpa buff)* |
+| **Golden Elixir Soup** | Recovery Large | `20 s` / `11 s` | `20 L` | `1× Taro`, `1× Corn`, `1× Coconut` | `1×` | `+25` / `+20` | **Instant Heal `+50% Max HP`** + `+10%` Stam Restore *(tidak menimpa buff)* |
+| **Taro Chip** | Small | `30 s` / `16.5 s` | `0 L` | `1× Taro`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-5` | `+5% Max Stamina` & `+2 HP/tick` Regen (`30s`) |
+| **Roasted Sweet Potato Slice** | Small | `30 s` / `16.5 s` | `0 L` | `1× Sweet Potato`, `1× Oil`, `1× Seasoning` | `2×` | `+10` / `-8` | `+10% Max Stamina` & `+10% Move Spd` (`30s`) |
+| **Corn Porridge** | Small | `30 s` / `16.5 s` | `10 L` | `1× Corn`, `1× Flour` | `1×` | `+10` / `+10` | `+20% Stamina Recovery` (`90s`) |
+| **Taro Dumpling** | Small | `20 s` / `11 s` | `15 L` | `1× Taro`, `1× Flour` | `2×` | `+10` / `+5` | `+5 HP/tick` Regen (`15s`) |
+| **Purple Taro Cake** | Medium | `45 s` / `25 s` | `10 L` | `3× Taro`, `1× Corn`, `1× Oil` | `1×` | `+15` / `0` | `+15% Max HP` (`90s`) |
+| **Sweet Potato Porridge Bowl** | Medium | `30 s` / `16.5 s` | `10 L` | `3× Sweet Potato`, `1× Flour` | `1×` | `+10` / `+15` | `+10% Max HP` & `+15% Max Stamina` (`90s`) |
+| **Taro Coconut Stew Bowl** | Gastronomy Large | `45 s` / `25 s` | `20 L` | `1× Taro`, `1× Coconut` | `1×` | `+20` / `+10` | `+12% ATK & ATK Spd` + `GastronomyBuffType.IronRootStance` (`120s`) |
+| **Taro Corn Stew** | Gastronomy Large | `45 s` / `25 s` | `20 L` | `1× Taro`, `1× Corn` | `1×` | `+15` / `+10` | `+10% ATK & ATK Spd` + `GastronomyBuffType.ReflectiveShell` (`120s`) |
+| **Whole Roasted Sweet Potato Feast** | Gastronomy Large | `45 s` / `25 s` | `0 L` | `1× Sweet Potato`, `1× Taro`, `1× Seasoning` | `1×` | `+45` / `+20` | `+20% Move Spd`, `+15% Stam`, `+10% ATK` + `GastronomyBuffType.AgilitySurge` (`120s`) |
+| **Greenhollow Berserker Platter** | Gastronomy Master | `45 s` / `25 s` | `15 L` | `2× Corn`, `1× Taro`, `1× Coconut` | `1×` | `+40` / `+15` | `+15% ATK`, `+10% Crit` + `GastronomyBuffType.BerserkerHarvest` (`150s`) |
 
 ### 8.2 Stasiun Dapur, Homestead Logistics & Aturan Final Makanan Malam (`V0.4`)
-- **Bottle of Water** (`food_bottle_water`, [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs)): Kapasitas progresif **`100 L → 150 L → 225 L → 300 L`** (`Lv 1–4`, `2 / 3 / 3 / 4` refill/hari; upgrade `15k / 35k / 55k G` = **`105,000 G`**), memulihkan **`+50` Hydration per `25 L` sip (`2.0×` ratio)**; wajib memiliki fisik `Food_BottleOfWater` di inventory; beli ulang di Merchant **`2,000 G`** (tidak bisa dijual).
+- **Bottle of Water** (`food_bottle_water`, [`HomesteadLogisticsEvaluator.cs`](../Assets/Scripts/Core/Contracts/HomesteadLogisticsEvaluator.cs), [`PlayerWaterBottle.cs`](../Assets/Scripts/Features/Kitchen/PlayerWaterBottle.cs)): Kapasitas progresif **`100 L → 150 L → 225 L → 300 L`** (`Lv 1–4`, `2 / 3 / 3 / 4` refill/hari; upgrade `15k / 35k / 55k G` = **`105,000 G`**), memulihkan **`+50` Hydration per `25 L` sip (`2.0×` ratio)**; wajib memiliki fisik `Food_BottleOfWater` di inventory; beli ulang di Merchant **`5,000 G`** (`sellPrice = 50 G`).
 - **Kitchen Sink (`KitchenSinkInteractable`)**: Batch wash **`Lv 1–4`** (`1` item/`10s` → `3` item/`6s` → `5` item/`4s` → **`8` item/`2.5s`**; upgrade `12k / 35k / 75k G` = **`122,000 G`**); isi ulang botol **`30 s`**.
 - **Kitchen Stove (`KitchenStove`)**: **`Lv 1–3`** (`3` burner `1.00×` → `3` burner `0.75×` → **`4` burner `0.55×`**; upgrade `25k / 65k G` = **`90,000 G`**).
 - **Water Well & Plant Waterer (`PlantWaterer`)**: **`Lv 1–3`** (`100 L` `2×/hari` → `200 L` `3×/hari` → **`350 L` `4×/hari`**; upgrade `18k / 37k G` = **`55,000 G`**); isi ulang di sumur **`10 s`**.

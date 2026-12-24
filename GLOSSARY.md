@@ -7,9 +7,9 @@ Canonical terms shared across design documents, QA reports, and code. Use these 
 - **Farmland Plot** *(code alias: `FarmlandTile`)*: A single tillable plot of soil that progresses through `Untilled → Tilled → PlantedDry → PlantedWatered → ReadyToHarvest`. Six plots are unlocked on Day 1; remaining plots stay locked until unlocked via Land Expansion.
 - **Crop Freeze Invariant**: Watered crops progress exclusively during the **Day Phase**. Growth freezes completely during the **Night Phase** (including Night Overdrive) and during sleep (`AdvanceDay`).
 - **Plant Waterer**: A non-weapon farming tool used solely to water **Farmland Plots** (`Lv 1–3`, `100L / 200L / 350L` capacity, refilled at the Garden Well; `+4% / +8% / +10%` crop growth bonus). Never triggers combat attacks or bare-hands fallback.
-- **Bottle of Water**: A consumable/cooking water container (`Lv 1–4`, `100L / 150L / 225L / 300L`, `2 / 3 / 3 / 4` refills/day, repurchase price `2,000 G`) granting **`+50` Hydration per `25L` sip** (`2.0×` ratio). Distinct from the **Plant Waterer**; physical ownership in inventory is required for water-based cooking and drinking.
+- **Bottle of Water**: A consumable/cooking water container (`Lv 1–4`, `100L / 150L / 225L / 300L`, `2 / 3 / 3 / 4` refills/day, repurchase price `5,000 G`) granting **`+50` Hydration per `25L` sip** (`2.0×` ratio). Distinct from the **Plant Waterer**; physical ownership in inventory is required for water-based cooking and drinking.
 - **Homestead Upgrades**: The 5 Workbench logistics upgrade tracks in `V0.4`: **Kitchen Sink** (`Lv 1–4`), **Kitchen Stove** (`Lv 1–3`, `3` burners → `4` at `Lv 3`), **Bottle of Water** (`Lv 1–4`), **Plant Waterer** (`Lv 1–3`), and **Hoe** (`Lv 1–3`).
-- **Recipe Tier (Cooking)**: The four `V0.4` cooking categories across `13` recipes (`Assets/Data/Recipes/Cooking/`): **Recovery** (`45s–120s`, instant HP heal exempt from buff overwrite), **Small** (`60s–80s`), **Medium** (`120s`), and **Gastronomy** (`200s–300s`, battle buffs).
+- **Recipe Tier (Cooking)**: The four `V0.4` cooking categories across `13` recipes (`Assets/Data/Recipes/Cooking/`): **Recovery** (`20s`, instant HP heal exempt from buff overwrite), **Small** (`20s–30s`), **Medium** (`30s–45s`), and **Gastronomy** (`45s`, battle buffs).
 
 ## Time, Combat & Ambience
 

@@ -1,7 +1,7 @@
 # Project: Farm-Beware — Architecture, Core Loop & V0.4 Status
 
 ## Overview & Stack
-- **Version**: **`V0.4`** dev branch (`Rafi-branch`, HEAD `c68bd6a`; `ProjectSettings.asset`: `bundleVersion: 0.2.2`, `companyName: ReiyaStudios`, `com.farmbewarestudio.farmbeware`)
+- **Version**: **`V0.4`** dev branch (`Rafi-branch`, Wave A hardened from `19d1e2b`; `ProjectSettings.asset`: `bundleVersion: 0.2.2`, `companyName: ReiyaStudios`, `com.farmbewarestudio.farmbeware`)
 - **Engine & Pipeline**: Unity `6000.3.20f1` (Unity 6), Universal Render Pipeline (URP Deferred+), GPU Resident Drawer, New Input System `1.19.0`, AI Navigation `2.0.13`, Cinemachine `3.1.7`, uGUI `2.0.0`.
 - **Active Build Scenes**: `Assets/Scenes/MainMenuScene.unity`, `Assets/Scenes/MainScene.unity`.
 
@@ -20,8 +20,8 @@
 - **Greenhollow Storyline, Achievements, Trophies & Dynamic Save System**: 100-day *Greenhollow & Heartroot* storyline (10 arcs, 11 milestones, 10 collectible journals `[J]`), Opening & Night 1 cutscenes, **74 Achievements** (`[K]`), **12 Trophies**, Quest Log (`Q`), World Map (`M`), Wardrobe (`WardrobeUI`), **Dynamic Multi-Slot JSON Save System** (`ScrollSlots`, `6` `ISaveStateContributor`s via `SaveStateOrchestrator`) scoped to `Application.persistentDataPath`, and `Assets/link.xml`.
 - **Stats, Changelog & Guideline Sync**: See [Docs/GAME_STATS_REFERENCE.md](Docs/GAME_STATS_REFERENCE.md), [Docs/MVP_GUIDELINE_SYNC_STATUS.md](Docs/MVP_GUIDELINE_SYNC_STATUS.md), [Docs/CHANGELOG.md](Docs/CHANGELOG.md), and [GLOSSARY.md](GLOSSARY.md).
 
-## Automated Verification & CI Status (`c68bd6a`)
-- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` — **`183/183` Passed** (`0` failures, `0` skipped, including `ArchitectureGuardrailTests`, `CoreInfrastructureTests`, and `EnemySpecSync`).
-- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` — **`81/81` Passed** (`0` failures, `0` skipped, including `MainScene` smoke, `RC03`/`RC14`, `WavesEG`, `PlayTestFixes`, and `AmbienceUpgrade`).
-- **Combined Total**: **`264/264` Passed** (`0` compiler errors, `0` warnings).
-- **Standalone Player Build & Assets**: `!UNITY_EDITOR` compiles cleanly (**`64` Player DLLs**); **`0` Missing Scripts** across `MainMenuScene`, `MainScene`, and `51` prefabs; `EvaluateSunParameters` & `AmbientAtmosphereVfxController.ApplyThemeState` verified **`0 B` GC alloc** with **`0` URP shadow-atlas warnings**.
+## Automated Verification & CI Status (Wave A)
+- **Unity Test Runner (`EditMode`)**: `FarmBeware.Editor.Tests` — **`196/196` Passed** (`0` failures, `0` skipped, including `ArchitectureGuardrailTests` Wave A ratchets, `AuditRegressionTests.WaveA`, `CoreInfrastructureTests`, and `EnemySpecSync`).
+- **Unity Test Runner (`PlayMode`)**: `FarmBeware.PlayMode.Tests` — **`87/87` Passed** (`0` failures, `0` skipped, including `MainScene` smoke, `RC03`/`RC14`, `WavesEG`, `PlayTestFixes`, `AmbienceUpgrade`, `EnemyMeleeReach`, and `PlayerDodgeSlope`).
+- **Combined Total**: **`283/283` Passed** (`0` compiler errors, `0` warnings).
+- **Standalone Player Build & Assets**: `!UNITY_EDITOR` compiles cleanly (**`64` Player DLLs**); **`0` Missing Scripts** across `MainMenuScene`, `MainScene`, `StorylinePrototypeSandbox`, and `53` prefabs; `EvaluateSunParameters` & `AmbientAtmosphereVfxController.ApplyThemeState` verified **`0 B` GC alloc** with **`0` URP shadow-atlas warnings**.
