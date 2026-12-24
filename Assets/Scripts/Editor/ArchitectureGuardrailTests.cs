@@ -243,7 +243,6 @@ namespace FarmBeware.EditorTests
             var shaderFindBaseline = new HashSet<string>
             {
                 "Core/UI/ProceduralUIAssetCache.cs",
-                "Features/Combat/Enemy/BossAbilities/ColossusAirborneAbility.cs",
                 "Features/Combat/Enemy/CombatTelegraphDecal.cs",
                 "Features/Interaction/Highlightable.cs",
                 "Features/Kitchen/UI/StoveUIManager.cs",
@@ -298,21 +297,8 @@ namespace FarmBeware.EditorTests
                 "Player/UI/PlayerStatsDisplayUI.cs",
                 "Player/UI/WorldMapUI.cs"
             };
-            var teardownInstanceBaseline = new HashSet<string>
-            {
-                "Features/Combat/Adapters/TraumaCameraShake.cs",
-                "Features/Combat/UI/BossHealthBarManager.cs",
-                "Features/Combat/UI/EnemyHealthBarManager.cs",
-                "Features/Combat/UI/EnemyOffscreenIndicatorUI.cs",
-                "Features/Economy/OrderBoardUI.cs",
-                "Features/Environment/CampfireLightFlicker.cs",
-                "Features/Time/Atmosphere/DayNightAudioController.cs",
-                "Features/Time/Atmosphere/DayNightVolumeController.cs",
-                "Features/Time/Atmosphere/ShelterLanternController.cs",
-                "Features/Time/DayActivityTimelineManager.cs",
-                "Rendering/Vision/VisionSource.cs",
-                "Rendering/Vision/VisionTarget.cs"
-            };
+            // Wave B eliminated all 12 unguarded teardown .Instance accesses (12 -> 0).
+            var teardownInstanceBaseline = new HashSet<string>();
             var coreStaticEventBaseline = new HashSet<string>
             {
                 "Core/Contracts/INarrativeObjectiveService.cs",
