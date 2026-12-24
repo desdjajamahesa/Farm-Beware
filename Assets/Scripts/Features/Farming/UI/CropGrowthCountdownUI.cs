@@ -58,12 +58,12 @@ namespace FeaturesFarming
             isGrowing = true;
             if (radialFillImage != null) radialFillImage.fillAmount = Mathf.Clamp01(growthProgress);
 
-            if (timerText == null) return;
+            if (!HasTimerText) return;
             int totalSec = Mathf.Max(0, Mathf.CeilToInt(remainingSeconds));
             if (totalSec == _lastDisplayedSec) return;
 
             _lastDisplayedSec = totalSec;
-            timerText.text = totalSec >= 60 ? $"{totalSec / 60}:{totalSec % 60:D2}" : $"{totalSec}s";
+            SetTimerText(totalSec >= 60 ? $"{totalSec / 60}:{totalSec % 60:D2}" : $"{totalSec}s");
         }
     }
 }

@@ -115,6 +115,14 @@ namespace FeaturesCommon.UI
                 indicatorGO.SetActive(visible);
         }
 
+        protected bool HasTimerText => timerText != null;
+
+        protected void SetTimerText(string value)
+        {
+            if (timerText != null)
+                timerText.text = value;
+        }
+
         private void BuildScreenUI()
         {
             Transform parentContainer = ResolveIndicatorContainer();
