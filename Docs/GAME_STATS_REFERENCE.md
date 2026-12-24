@@ -1,6 +1,6 @@
 # Referensi Lengkap Statistik Game — Farm-Beware (`V0.4 — 100-Day Balanced`)
 
-Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **24 Desember 2026** (`Rafi-branch` Wave A, **`283/283` Automated Tests Passed — `196` EditMode + `87` PlayMode**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
+Dokumen ini adalah **Single Source of Truth** statistik runtime untuk kampanye tunggal **100 Hari (*Greenhollow & Heartroot*)** yang diekstrak langsung dari skrip C# (`Core.Runtime`, `HomesteadLogisticsEvaluator.cs`, `PureLogic`, `Player`, `FeaturesCombat`, `FeaturesWorkbench`, `FeaturesKitchen`, `FeaturesEconomy`, `FeaturesTime`) dan aset `ScriptableObject` (`Assets/Data/**/*.asset`) per **24 Desember 2026** (`Rafi-branch` Wave B, **`300/300` Automated Tests Passed — `205` EditMode + `95` PlayMode**). Seluruh sistem dikalibrasi khusus untuk progresi 100 hari tanpa mode campaign pendek mengikuti [`100DAY_BALANCED_SPEC_V0.4.md`](100DAY_BALANCED_SPEC_V0.4.md).
 
 ---
 
