@@ -48,6 +48,29 @@ public partial class SinkManager : MonoBehaviour
     [SerializeField] private Button refillWaterButton;
     [SerializeField] private TextMeshProUGUI refillWaterButtonText;
 
+    private sealed class CachedSinkSlotView
+    {
+        public GameObject Root;
+        public Image IconImg;
+        public TextMeshProUGUI QtyTmp;
+        public GameObject DirtyBadge;
+        public int LastQty = -1;
+        public ItemData LastItem;
+        public bool LastDirty;
+    }
+
+    private readonly List<CachedSinkSlotView> _cachedSlotViews = new List<CachedSinkSlotView>(20);
+    private string _lastStatusText;
+    private string _lastPercentText;
+    private string _lastTimeText;
+    private string _lastRefillButtonText;
+    private int _lastWashPct = -1;
+    private int _lastWashSec = -1;
+    private int _lastRefillSec = -1;
+    private bool _lastRefillReady;
+    private bool _lastRefillActive;
+    private bool _lastWasWashing;
+
     private InventoryComponent playerInventory;
     private readonly List<GameObject> spawnedSlots = new List<GameObject>();
     private bool wasWashing = false;
@@ -109,6 +132,20 @@ public partial class SinkManager : MonoBehaviour
         InventoryManagerUI.SinkTransferInputHandler = TransferToInputSlot;
     }
 
+    private void ReleaseSinkModalAndLock(bool stampClosedFrame)
+    {
+        KitchenSinkInteractable proc = processor != null ? processor : KitchenSinkInteractable.Instance;
+        if (proc != null && ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(proc);
+        }
+        if (stampClosedFrame)
+        {
+            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+        }
+        _playerInputLock.Resolve()?.RemoveInputLock("KitchenSinkUI");
+    }
+
     private void OnDisable()
     {
         if (playerInventory != null)
@@ -120,6 +157,7 @@ public partial class SinkManager : MonoBehaviour
         {
             InventoryManagerUI.SinkTransferInputHandler = null;
         }
+        ReleaseSinkModalAndLock(stampClosedFrame: false);
         ClearCachedServices();
     }
 
@@ -129,6 +167,13 @@ public partial class SinkManager : MonoBehaviour
         {
             playerInventory.OnInventoryChanged -= OnPlayerInventoryChanged;
         }
+        if (closeButton != null) closeButton.onClick.RemoveListener(ClosePanel);
+        if (refillWaterButton != null) refillWaterButton.onClick.RemoveListener(OnRefillWaterClicked);
+        if (InventoryManagerUI.SinkTransferInputHandler == TransferToInputSlot)
+        {
+            InventoryManagerUI.SinkTransferInputHandler = null;
+        }
+        ReleaseSinkModalAndLock(stampClosedFrame: false);
         ClearCachedServices();
     }
 
@@ -199,10 +244,11 @@ public partial class SinkManager : MonoBehaviour
     /// </summary>
     public void ClosePanel()
     {
+        bool wasActive = gameObject.activeSelf;
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
 
-        _playerInputLock.Resolve()?.RemoveInputLock("KitchenSinkUI");
+        ReleaseSinkModalAndLock(stampClosedFrame: wasActive);
         gameObject.SetActive(false);
     }
 
@@ -256,17 +302,35 @@ public partial class SinkManager : MonoBehaviour
         KitchenSinkInteractable proc = ResolveProcessor();
         IWaterService bottle = ResolveWaterService();
 
+        bool isReady = proc != null && proc.IsBottleReadyToCollect;
+        bool isRefilling = proc != null && proc.IsRefillingWater;
+        float refillDur = proc != null ? proc.RefillWaterDuration : 30f;
+        float refillProg = proc != null ? proc.RefillWaterProgress : 0f;
+        int refillSec = isRefilling ? Mathf.CeilToInt((1f - Mathf.Clamp01(refillProg)) * refillDur) : -1;
+
+        if (_lastRefillActive == isRefilling && _lastRefillReady == isReady && _lastRefillSec == refillSec && _lastRefillButtonText != null && isRefilling)
+        {
+            return;
+        }
+        _lastRefillActive = isRefilling;
+        _lastRefillReady = isReady;
+        _lastRefillSec = refillSec;
+
         SinkRefillButtonViewState view = SinkWashTransactionHelper.EvaluateRefillButtonView(
-            proc != null && proc.IsBottleReadyToCollect,
-            proc != null && proc.IsRefillingWater,
-            proc != null ? proc.RefillWaterDuration : 30f,
-            proc != null ? proc.RefillWaterProgress : 0f,
+            isReady,
+            isRefilling,
+            refillDur,
+            refillProg,
             bottle != null ? bottle.CurrentWater : 4f,
             bottle != null ? bottle.MaxWater : 4f,
             proc != null ? proc.RemainingBottleRefillsToday : 2,
             proc != null ? proc.MaxBottleRefillsPerDay : 2);
 
-        refillWaterButtonText.text = view.ButtonText;
+        if (_lastRefillButtonText != view.ButtonText)
+        {
+            _lastRefillButtonText = view.ButtonText;
+            refillWaterButtonText.text = view.ButtonText;
+        }
         if (refillWaterButton != null) refillWaterButton.interactable = view.Interactable;
         if (_refillButtonImage != null) _refillButtonImage.color = ResolveToneColor(view.Tone);
         if (view.HasStatusOverride) UpdateStatus(view.StatusText);
@@ -276,6 +340,21 @@ public partial class SinkManager : MonoBehaviour
     {
         if (processor == null) return;
 
+        bool isWashing = processor.IsWashing;
+        float progress = processor.WashProgress;
+        float duration = processor.WashDurationPerItem;
+        if (progressFillImage != null) progressFillImage.fillAmount = isWashing ? Mathf.Clamp01(progress) : 0f;
+
+        int washPct = isWashing ? Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f) : -1;
+        int washSec = isWashing ? Mathf.CeilToInt((1f - Mathf.Clamp01(progress)) * duration) : -1;
+        if (isWashing && _lastWasWashing && washPct == _lastWashPct && washSec == _lastWashSec)
+        {
+            return;
+        }
+        _lastWasWashing = isWashing;
+        _lastWashPct = washPct;
+        _lastWashSec = washSec;
+
         InventorySlot input = processor.InputSlot;
         InventorySlot output = processor.OutputSlot;
         bool hasInput = input != null && !input.IsEmpty;
@@ -283,30 +362,51 @@ public partial class SinkManager : MonoBehaviour
         bool outputFull = hasOutput && output.item != null && output.quantity >= output.item.maxStack;
 
         SinkProgressViewState view = SinkWashTransactionHelper.EvaluateWashProgressView(
-            processor.IsWashing,
-            processor.WashProgress,
-            processor.WashDurationPerItem,
+            isWashing,
+            progress,
+            duration,
             hasInput,
             hasOutput,
             outputFull);
 
         if (progressFillImage != null) progressFillImage.fillAmount = view.FillAmount;
-        if (percentText != null) percentText.text = view.PercentText;
-        if (timeText != null) timeText.text = view.TimeText;
+        if (percentText != null && _lastPercentText != view.PercentText)
+        {
+            _lastPercentText = view.PercentText;
+            percentText.text = view.PercentText;
+        }
+        if (timeText != null && _lastTimeText != view.TimeText)
+        {
+            _lastTimeText = view.TimeText;
+            timeText.text = view.TimeText;
+        }
         UpdateStatus(view.StatusText);
     }
 
     public void PopulatePlayerInventory()
     {
-        ClearSpawnedSlots();
-
-        if (playerInventoryGrid != null) RuntimeUnityHelpers.ClearChildren(playerInventoryGrid);
-
-        if (playerInventoryGrid == null || playerInventory == null || playerInventory.slots == null) return;
-
-        for (int i = 0; i < playerInventory.slots.Count; i++)
+        if (playerInventoryGrid == null || playerInventory == null || playerInventory.slots == null)
         {
-            CreateSlotUI(playerInventory.slots[i], i);
+            ClearSpawnedSlots();
+            return;
+        }
+
+        int count = playerInventory.slots.Count;
+        // Rebuild pool only if slot count changed or pool was invalidated externally
+        if (_cachedSlotViews.Count != count || (_cachedSlotViews.Count > 0 && _cachedSlotViews[0].Root == null))
+        {
+            ClearSpawnedSlots();
+            if (playerInventoryGrid != null) RuntimeUnityHelpers.ClearChildren(playerInventoryGrid);
+            for (int i = 0; i < count; i++)
+            {
+                CreateSlotUI(playerInventory.slots[i], i);
+            }
+            return;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            UpdateSlotUI(_cachedSlotViews[i], playerInventory.slots[i]);
         }
     }
 
@@ -319,6 +419,7 @@ public partial class SinkManager : MonoBehaviour
             RuntimeUnityHelpers.SafeDestroy(go);
         }
         spawnedSlots.Clear();
+        _cachedSlotViews.Clear();
     }
 
     public bool IsDirty(ItemData item) => item != null && item.isDirty;
@@ -586,15 +687,16 @@ public partial class SinkManager : MonoBehaviour
 
     private static Sprite GetItemSprite(ItemData item)
     {
-        if (item == null) return null;
-        if (item.itemIcon != null) return item.itemIcon;
-        var iconField = item.GetType().GetField("icon");
-        return iconField != null ? iconField.GetValue(item) as Sprite : null;
+        return item != null ? item.itemIcon : null;
     }
 
     private void UpdateStatus(string text)
     {
-        if (statusText != null) statusText.text = text;
+        if (statusText != null && _lastStatusText != text)
+        {
+            _lastStatusText = text;
+            statusText.text = text;
+        }
     }
 
     public void ShowItemDescription(ItemData item)

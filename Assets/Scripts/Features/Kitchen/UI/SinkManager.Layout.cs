@@ -286,21 +286,15 @@ public partial class SinkManager
         ProceduralUIFactory.ApplyRoundedBar(slotGO.GetComponent<Image>(), WoodenBoardStyle.DarkOakInput);
 
         var iconImg = ProceduralUIFactory.CreateImage("Icon", slotGO.transform, new Vector2(0.09f, 0.09f), new Vector2(0.91f, 0.91f));
-        ApplySlotSprite(iconImg, slot.item);
+        var qtyTmp = ProceduralUIFactory.CreateLabel("Qty", slotGO.transform, Vector2.zero, Vector2.one,
+            "", 14f, Color.white, TextAlignmentOptions.BottomRight);
+        qtyTmp.gameObject.SetActive(false);
 
-        if (slot.quantity > 1)
-        {
-            ProceduralUIFactory.CreateLabel("Qty", slotGO.transform, Vector2.zero, Vector2.one,
-                slot.quantity.ToString(), 14f, Color.white, TextAlignmentOptions.BottomRight);
-        }
-
-        if (slot.item != null && IsDirty(slot.item))
-        {
-            var dirtyGO = ProceduralUIFactory.CreatePanel("DirtyBadge", slotGO.transform,
-                new Vector2(0.65f, 0.65f), new Vector2(1f, 1f), new Color(1f, 0.5f, 0f, 0.9f), true);
-            ProceduralUIFactory.CreateLabel("!", dirtyGO.transform, Vector2.zero, Vector2.one,
-                "!", 16f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-        }
+        var dirtyGO = ProceduralUIFactory.CreatePanel("DirtyBadge", slotGO.transform,
+            new Vector2(0.65f, 0.65f), new Vector2(1f, 1f), new Color(1f, 0.5f, 0f, 0.9f), true);
+        ProceduralUIFactory.CreateLabel("!", dirtyGO.transform, Vector2.zero, Vector2.one,
+            "!", 16f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        dirtyGO.SetActive(false);
 
         if (index < 4)
         {
@@ -330,6 +324,43 @@ public partial class SinkManager
         dragHandler.sinkManager = this;
         dragHandler.inventoryIndex = index;
 
+        var view = new CachedSinkSlotView
+        {
+            Root = slotGO,
+            IconImg = iconImg,
+            QtyTmp = qtyTmp,
+            DirtyBadge = dirtyGO
+        };
+        UpdateSlotUI(view, slot);
+        _cachedSlotViews.Add(view);
         spawnedSlots.Add(slotGO);
+    }
+
+    private void UpdateSlotUI(CachedSinkSlotView view, InventorySlot slot)
+    {
+        if (view == null || view.Root == null) return;
+        ItemData item = slot != null ? slot.item : null;
+        int qty = slot != null ? slot.quantity : 0;
+        bool dirty = item != null && IsDirty(item);
+
+        if (view.LastItem != item)
+        {
+            view.LastItem = item;
+            ApplySlotSprite(view.IconImg, item);
+        }
+
+        if (view.LastQty != qty)
+        {
+            view.LastQty = qty;
+            bool showQty = qty > 1;
+            if (view.QtyTmp.gameObject.activeSelf != showQty) view.QtyTmp.gameObject.SetActive(showQty);
+            if (showQty) view.QtyTmp.text = qty.ToString();
+        }
+
+        if (view.LastDirty != dirty)
+        {
+            view.LastDirty = dirty;
+            if (view.DirtyBadge.activeSelf != dirty) view.DirtyBadge.SetActive(dirty);
+        }
     }
 }

@@ -61,6 +61,7 @@ namespace FarmBeware.Core.Runtime
     /// </summary>
     public interface IEquipmentVisualService
     {
+        bool IsHoldingWeapon => false;
         void DestroyCurrentWeapon();
         void UpdateEquipmentVisual(int hotbarIndex);
     }

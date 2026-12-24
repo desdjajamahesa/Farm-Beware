@@ -7,6 +7,7 @@ namespace FarmBeware.Core.Runtime
     {
         bool IsOpen { get; }
         bool CanDismissWithEscape => true;
+        bool TryHandleEscape() => false;
         void OpenModal();
         void CloseModal();
     }

@@ -219,8 +219,24 @@ namespace FeaturesAchievements.UI
             _instance = this;
         }
 
+        private void ReleaseModalStateOnTeardown()
+        {
+            if (_isOpen)
+            {
+                _isOpen = false;
+                if (panelRoot != null) panelRoot.SetActive(false);
+
+                IModalStackService modalStack = ResolveModalStackService();
+                if (modalStack != null) modalStack.PopSpecific(this);
+
+                IPlayerInputLockService inputLock = ResolveInputLockService();
+                if (inputLock != null) inputLock.RemoveInputLock("AchievementsUI");
+            }
+        }
+
         private void OnDisable()
         {
+            ReleaseModalStateOnTeardown();
             UnsubscribeEvents();
             ClearCachedServices();
         }
@@ -232,19 +248,9 @@ namespace FeaturesAchievements.UI
 
         private void OnDestroy()
         {
+            ReleaseModalStateOnTeardown();
             UnsubscribeEvents();
             UnbindAllButtonListeners();
-
-            if (_isOpen)
-            {
-                _isOpen = false;
-                IModalStackService modalStack = ResolveModalStackService();
-                if (modalStack != null) modalStack.PopSpecific(this);
-
-                IPlayerInputLockService inputLock = ResolveInputLockService();
-                if (inputLock != null) inputLock.RemoveInputLock("AchievementsUI");
-            }
-
             ClearCachedServices();
 
             if (_ownsProceduralRoot && panelRoot != null)

@@ -84,10 +84,29 @@ namespace FeaturesStoryline.UI
                     CloseJournal();
                 }
             }
-            else if (IsOpen && UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame)
+        }
+
+        private void ReleaseModalStateOnTeardown()
+        {
+            if (journalRoot != null && journalRoot.activeSelf)
             {
-                CloseJournal();
+                journalRoot.SetActive(false);
             }
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
+        }
+
+        private void OnDisable()
+        {
+            ReleaseModalStateOnTeardown();
+        }
+
+        protected override void OnDestroy()
+        {
+            ReleaseModalStateOnTeardown();
+            base.OnDestroy();
         }
 
         public void ToggleJournal()
@@ -118,8 +137,11 @@ namespace FeaturesStoryline.UI
             if (journalRoot == null || !journalRoot.activeSelf) return;
 
             journalRoot.SetActive(false);
-            var modal = ServiceLocator.Resolve<IModalStackService>();
-            modal?.PopSpecific(this);
+            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
         }
 
         public void SetEntries(IEnumerable<JournalEntryData> entries, IEnumerable<string> unlockedIds)

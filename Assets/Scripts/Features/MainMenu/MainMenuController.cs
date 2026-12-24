@@ -340,7 +340,7 @@ public partial class MainMenuController : MonoBehaviour
             }
 
             // 1b. If ModalStackManager has active modal windows, let ModalStackManager handle dismissal
-            if (FarmBeware.Core.Runtime.ModalStackManager.Instance != null && FarmBeware.Core.Runtime.ModalStackManager.Instance.HasActiveModal)
+            if (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance != null && FarmBeware.Core.Runtime.ModalStackManager.Instance.HasActiveModal)
             {
                 return;
             }

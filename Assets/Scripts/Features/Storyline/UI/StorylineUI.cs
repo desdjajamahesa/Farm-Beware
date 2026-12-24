@@ -221,16 +221,143 @@ namespace FeaturesStoryline.UI
             _isQuitting = true;
         }
 
-        private void OnDisable()
+        private DayTransitionUI _subscribedDayTransition;
+        private bool _hasPendingBanner;
+        private string _pendingBannerTitle;
+        private string _pendingBannerMessage;
+        private float _pendingBannerDuration;
+        private Action _pendingBannerOnComplete;
+
+        private bool _hasPendingDialogue;
+        private string _pendingDialogueSpeaker;
+        private string _pendingDialogueMessage;
+        private Action _pendingDialogueOnDismiss;
+        private Sprite _pendingDialoguePortrait;
+        private bool _pendingDialoguePausesGameplay;
+
+        private bool _hasPendingOverlay;
+        private string _pendingOverlayTitle;
+        private string _pendingOverlayMessage;
+        private float _pendingOverlayMinDuration;
+        private Action _pendingOverlayOnComplete;
+
+        private Coroutine _activeDismissOverlayRoutine;
+        private Coroutine _activeShakeRoutine;
+
+        private void SubscribeDayTransitionCompleted(DayTransitionUI dt)
+        {
+            if (dt == null) return;
+            if (_subscribedDayTransition != null && _subscribedDayTransition != dt)
+            {
+                _subscribedDayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
+            }
+            _subscribedDayTransition = dt;
+            _subscribedDayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
+            _subscribedDayTransition.OnTransitionCompleted += HandleDayTransitionCompleted;
+        }
+
+        private void UnsubscribeDayTransitionCompleted()
+        {
+            if (_subscribedDayTransition != null)
+            {
+                _subscribedDayTransition.OnTransitionCompleted -= HandleDayTransitionCompleted;
+                _subscribedDayTransition = null;
+            }
+            _hasPendingBanner = false;
+            _pendingBannerTitle = null;
+            _pendingBannerMessage = null;
+            _pendingBannerOnComplete = null;
+            _hasPendingDialogue = false;
+            _pendingDialogueSpeaker = null;
+            _pendingDialogueMessage = null;
+            _pendingDialogueOnDismiss = null;
+            _pendingDialoguePortrait = null;
+            _hasPendingOverlay = false;
+            _pendingOverlayTitle = null;
+            _pendingOverlayMessage = null;
+            _pendingOverlayOnComplete = null;
+        }
+
+        private void HandleDayTransitionCompleted()
+        {
+            bool doBanner = _hasPendingBanner;
+            string bTitle = _pendingBannerTitle;
+            string bMsg = _pendingBannerMessage;
+            float bDur = _pendingBannerDuration;
+            Action bCb = _pendingBannerOnComplete;
+
+            bool doDialogue = _hasPendingDialogue;
+            string dSpeaker = _pendingDialogueSpeaker;
+            string dMsg = _pendingDialogueMessage;
+            Action dCb = _pendingDialogueOnDismiss;
+            Sprite dPortrait = _pendingDialoguePortrait;
+            bool dPause = _pendingDialoguePausesGameplay;
+
+            bool doOverlay = _hasPendingOverlay;
+            string oTitle = _pendingOverlayTitle;
+            string oMsg = _pendingOverlayMessage;
+            float oDur = _pendingOverlayMinDuration;
+            Action oCb = _pendingOverlayOnComplete;
+
+            UnsubscribeDayTransitionCompleted();
+
+            if (doBanner) ShowBanner(bTitle, bMsg, bDur, bCb);
+            if (doDialogue) ShowDialogue(dSpeaker, dMsg, dCb, dPortrait, dPause);
+            if (doOverlay) ShowOverlay(oTitle, oMsg, oDur, oCb);
+        }
+
+        private void ReleaseStorylineStateOnTeardown()
         {
             ReleaseDialoguePauseLock();
             StopCombatBarkQueue();
+            UnsubscribeDayTransitionCompleted();
+
+            if (_activeBannerRoutine != null) { StopCoroutine(_activeBannerRoutine); _activeBannerRoutine = null; }
+            if (_activeOverlayRoutine != null) { StopCoroutine(_activeOverlayRoutine); _activeOverlayRoutine = null; }
+            if (_activeDismissOverlayRoutine != null) { StopCoroutine(_activeDismissOverlayRoutine); _activeDismissOverlayRoutine = null; }
+            if (_activeDreamRoutine != null) { StopCoroutine(_activeDreamRoutine); _activeDreamRoutine = null; }
+            if (_activeShakeRoutine != null) { StopCoroutine(_activeShakeRoutine); _activeShakeRoutine = null; }
+
+            if (bannerCanvasGroup != null) bannerCanvasGroup.alpha = 0f;
+            if (bannerPanel != null) bannerPanel.SetActive(false);
+            if (dreamCanvasGroup != null) dreamCanvasGroup.alpha = 0f;
+            if (dreamPanel != null) dreamPanel.SetActive(false);
+            if (dialoguePanel != null) dialoguePanel.SetActive(false);
+            if (overlayPanel != null) overlayPanel.SetActive(false);
+
+            _isTypewriterActive = false;
+            _hasPendingChoices = false;
+            _currentChoices = null;
+            _onChoiceSelected = null;
+            _queuedDialogueLines = null;
+            _queuedDialogueIndex = 0;
+            _queuedFinalLineChoices = null;
+            _queuedSourceBeat = null;
+            _onDialogueDismissed = null;
+            _onOverlayDismissed = null;
+            _onDreamCompleted = null;
+
+            IModalStackService modalStack = ServiceLocator.Resolve<IModalStackService>();
+            if (modalStack == null && ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                modalStack = ModalStackManager.Instance;
+            }
+            modalStack?.PopSpecific(this);
+        }
+
+        private void OnDisable()
+        {
+            ReleaseStorylineStateOnTeardown();
         }
 
         private void OnDestroy()
         {
-            ReleaseDialoguePauseLock();
-            StopCombatBarkQueue();
+            ReleaseStorylineStateOnTeardown();
+            if (dialogueContinueButton != null)
+            {
+                dialogueContinueButton.onClick.RemoveListener(HandleContinueClicked);
+                dialogueContinueButton.onClick.RemoveListener(DismissDialogue);
+            }
             if (_instance == this)
             {
                 _instance = null;
@@ -314,6 +441,11 @@ namespace FeaturesStoryline.UI
                     _isTypewriterActive = false;
                     return;
                 }
+            }
+
+            if (UIModalHelper.HasPauseLock("PauseMenu") || UIModalHelper.IsSaveUIOpen)
+            {
+                return;
             }
 
             // Allow Space, Enter, or Click to advance dialogue if open
@@ -678,13 +810,12 @@ namespace FeaturesStoryline.UI
             // Gating: If DayTransitionUI is actively playing, defer banner presentation until transition completes
             if (DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
             {
-                void OnTransitionDone()
-                {
-                    if (DayTransitionUI.Instance != null)
-                        DayTransitionUI.Instance.OnTransitionCompleted -= OnTransitionDone;
-                    ShowBanner(title, message, duration, onComplete);
-                }
-                DayTransitionUI.Instance.OnTransitionCompleted += OnTransitionDone;
+                _hasPendingBanner = true;
+                _pendingBannerTitle = title;
+                _pendingBannerMessage = message;
+                _pendingBannerDuration = duration;
+                _pendingBannerOnComplete = onComplete;
+                SubscribeDayTransitionCompleted(DayTransitionUI.Instance);
                 return;
             }
 
@@ -742,13 +873,13 @@ namespace FeaturesStoryline.UI
             // Gating: If DayTransitionUI is actively playing, defer dialogue presentation until transition completes
             if (DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
             {
-                void OnTransitionDone()
-                {
-                    if (DayTransitionUI.Instance != null)
-                        DayTransitionUI.Instance.OnTransitionCompleted -= OnTransitionDone;
-                    ShowDialogue(speaker, message, onDismiss, portrait, pausesGameplay);
-                }
-                DayTransitionUI.Instance.OnTransitionCompleted += OnTransitionDone;
+                _hasPendingDialogue = true;
+                _pendingDialogueSpeaker = speaker;
+                _pendingDialogueMessage = message;
+                _pendingDialogueOnDismiss = onDismiss;
+                _pendingDialoguePortrait = portrait;
+                _pendingDialoguePausesGameplay = pausesGameplay;
+                SubscribeDayTransitionCompleted(DayTransitionUI.Instance);
                 return;
             }
 
@@ -795,7 +926,8 @@ namespace FeaturesStoryline.UI
                 if (dialogueContinueButton != null)
                 {
                     dialogueContinueButton.onClick.RemoveListener(DismissDialogue);
-                    dialogueContinueButton.onClick.AddListener(DismissDialogue);
+                    dialogueContinueButton.onClick.RemoveListener(HandleContinueClicked);
+                    dialogueContinueButton.onClick.AddListener(HandleContinueClicked);
                 }
             }
 
@@ -1083,13 +1215,12 @@ namespace FeaturesStoryline.UI
             // Gating: If DayTransitionUI is actively playing, defer overlay presentation until transition completes
             if (DayTransitionUI.Instance != null && DayTransitionUI.Instance.IsPlayingTransition)
             {
-                void OnTransitionDone()
-                {
-                    if (DayTransitionUI.Instance != null)
-                        DayTransitionUI.Instance.OnTransitionCompleted -= OnTransitionDone;
-                    ShowOverlay(title, message, minDuration, onComplete);
-                }
-                DayTransitionUI.Instance.OnTransitionCompleted += OnTransitionDone;
+                _hasPendingOverlay = true;
+                _pendingOverlayTitle = title;
+                _pendingOverlayMessage = message;
+                _pendingOverlayMinDuration = minDuration;
+                _pendingOverlayOnComplete = onComplete;
+                SubscribeDayTransitionCompleted(DayTransitionUI.Instance);
                 return;
             }
 
@@ -1177,7 +1308,8 @@ namespace FeaturesStoryline.UI
                 return;
             }
 
-            StartCoroutine(RoutineDismissOverlay());
+            if (_activeDismissOverlayRoutine != null) StopCoroutine(_activeDismissOverlayRoutine);
+            _activeDismissOverlayRoutine = StartCoroutine(RoutineDismissOverlay());
         }
 
         private IEnumerator RoutineDismissOverlay()
@@ -1311,7 +1443,8 @@ namespace FeaturesStoryline.UI
             var cam = CameraCacheUtility.Main;
             if (cam != null)
             {
-                StartCoroutine(RoutineCameraShake(cam.transform, intensity, duration));
+                if (_activeShakeRoutine != null) StopCoroutine(_activeShakeRoutine);
+                _activeShakeRoutine = StartCoroutine(RoutineCameraShake(cam.transform, intensity, duration));
             }
         }
 

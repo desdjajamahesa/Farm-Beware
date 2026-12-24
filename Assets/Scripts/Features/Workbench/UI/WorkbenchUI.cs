@@ -250,9 +250,25 @@ namespace FeaturesWorkbench.UI
             }
         }
 
-        private void OnDisable()
+        private void ReleaseModalStateOnTeardown()
         {
             HideSpecConfirmOverlay();
+            if (isOpen)
+            {
+                isOpen = false;
+                if (panelRoot != null) panelRoot.SetActive(false);
+
+                IModalStackService modalStack = ResolveModalStackService();
+                if (modalStack != null) modalStack.PopSpecific(this);
+
+                IPlayerInputLockService inputLock = ResolveInputLockService();
+                if (inputLock != null) inputLock.RemoveInputLock("WorkbenchUI");
+            }
+        }
+
+        private void OnDisable()
+        {
+            ReleaseModalStateOnTeardown();
             UnsubscribeWalletEvents();
             ClearCachedServices();
         }
@@ -260,19 +276,8 @@ namespace FeaturesWorkbench.UI
         private void OnDestroy()
         {
             UnbindAllUIListeners();
-            HideSpecConfirmOverlay();
+            ReleaseModalStateOnTeardown();
             UnsubscribeWalletEvents();
-
-            if (isOpen)
-            {
-                isOpen = false;
-                IModalStackService modalStack = ResolveModalStackService();
-                if (modalStack != null) modalStack.PopSpecific(this);
-
-                IPlayerInputLockService inputLock = ResolveInputLockService();
-                if (inputLock != null) inputLock.RemoveInputLock("WorkbenchUI");
-            }
-
             ClearCachedServices();
             if (Instance == this) Instance = null;
         }
@@ -393,14 +398,6 @@ namespace FeaturesWorkbench.UI
             if (isOpen) RefreshView();
         }
 
-        private void Update()
-        {
-            if (isOpen && Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                Close();
-            }
-        }
-
         public void Open()
         {
             FindPlayerReferences();
@@ -448,6 +445,12 @@ namespace FeaturesWorkbench.UI
 
         void IModalWindow.OpenModal() => Open();
         void IModalWindow.CloseModal() => Close();
+        bool IModalWindow.TryHandleEscape()
+        {
+            if (!IsSpecConfirmOpen) return false;
+            HideSpecConfirmOverlay();
+            return true;
+        }
 
         public void SetTab(WorkbenchTab tab)
         {

@@ -69,34 +69,57 @@ namespace FeaturesEconomy
             }
         }
 
-        private void OnDisable()
+        private IWalletService _subscribedWallet;
+        private InventoryComponent _subscribedInventory;
+
+        private void ReleaseModalStateOnTeardown()
         {
+            if (toastRoutine != null)
+            {
+                StopCoroutine(toastRoutine);
+                toastRoutine = null;
+            }
+            if (_subscribedInventory != null)
+            {
+                _subscribedInventory.OnInventoryChanged -= HandleDataChanged;
+                _subscribedInventory = null;
+            }
+            if (_subscribedWallet != null)
+            {
+                _subscribedWallet.OnGoldChanged -= UpdateGoldDisplay;
+                _subscribedWallet = null;
+            }
             if (DailyEconomyManager.HasInstance && DailyEconomyManager.Instance != null)
             {
                 DailyEconomyManager.Instance.OnMarketPricesChanged -= HandleDataChanged;
             }
             UnsubscribeBoard();
+            if (isOpen)
+            {
+                isOpen = false;
+                if (boardPanel != null) boardPanel.SetActive(false);
+                if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+                {
+                    ModalStackManager.Instance.PopSpecific(this);
+                }
+                var playerCtx = ServiceLocator.Resolve<IPlayerContext>();
+                if (playerCtx != null) playerCtx.RemoveInputLock("OrderBoardUI");
+            }
+        }
+
+        private void OnDisable()
+        {
+            ReleaseModalStateOnTeardown();
         }
 
         private void OnDestroy()
         {
-            if (PlayerWallet.Instance != null)
-            {
-                PlayerWallet.Instance.OnGoldChanged -= UpdateGoldDisplay;
-            }
-            UnsubscribeBoard();
+            ReleaseModalStateOnTeardown();
+            if (closeButton != null) closeButton.onClick.RemoveListener(CloseBoard);
+            if (bottomCloseButton != null) bottomCloseButton.onClick.RemoveListener(CloseBoard);
+            if (backdropButton != null) backdropButton.onClick.RemoveListener(CloseBoard);
             if (instance == this)
                 instance = null;
-        }
-
-        private void Update()
-        {
-            if (!isOpen) return;
-
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                CloseBoard();
-            }
         }
 
         public void OpenBoard(OrderBoardInteractable board)
@@ -111,20 +134,30 @@ namespace FeaturesEconomy
                 activeBoard.OnOrdersUpdated += HandleDataChanged;
             }
 
-            playerInventory = ResolvePlayerInventory();
-            if (playerInventory != null)
+            if (_subscribedInventory != null)
             {
-                playerInventory.OnInventoryChanged -= HandleDataChanged;
-                playerInventory.OnInventoryChanged += HandleDataChanged;
+                _subscribedInventory.OnInventoryChanged -= HandleDataChanged;
+            }
+            playerInventory = ResolvePlayerInventory();
+            _subscribedInventory = playerInventory;
+            if (_subscribedInventory != null)
+            {
+                _subscribedInventory.OnInventoryChanged -= HandleDataChanged;
+                _subscribedInventory.OnInventoryChanged += HandleDataChanged;
             }
 
-            PlayerWallet wallet = PlayerWallet.Instance;
-            if (wallet == null) wallet = ServiceLocator.Resolve<IWalletService>() as PlayerWallet;
-            if (wallet != null)
+            if (_subscribedWallet != null)
             {
-                wallet.OnGoldChanged -= UpdateGoldDisplay;
-                wallet.OnGoldChanged += UpdateGoldDisplay;
-                UpdateGoldDisplay(wallet.CurrentGold);
+                _subscribedWallet.OnGoldChanged -= UpdateGoldDisplay;
+            }
+            IWalletService wallet = ServiceLocator.Resolve<IWalletService>();
+            if (wallet == null && PlayerWallet.HasInstance) wallet = PlayerWallet.Instance;
+            _subscribedWallet = wallet;
+            if (_subscribedWallet != null)
+            {
+                _subscribedWallet.OnGoldChanged -= UpdateGoldDisplay;
+                _subscribedWallet.OnGoldChanged += UpdateGoldDisplay;
+                UpdateGoldDisplay(_subscribedWallet.CurrentGold);
             }
 
             var playerCtx = ServiceLocator.Resolve<IPlayerContext>();

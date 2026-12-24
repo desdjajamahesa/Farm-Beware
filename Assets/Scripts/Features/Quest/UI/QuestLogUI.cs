@@ -150,19 +150,30 @@ namespace FarmBeware.Features.Quest.UI
             _isQuitting = true;
         }
 
-        private void OnDestroy()
+        private void ReleaseModalStateOnTeardown()
         {
-            UnsubscribeEvents();
-
             if (_isOpen)
             {
                 _isOpen = false;
+                if (questLogRoot != null) questLogRoot.SetActive(false);
                 if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
                 {
                     ModalStackManager.Instance.PopSpecific(this);
                 }
                 ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("QuestLogUI");
             }
+        }
+
+        private void OnDisable()
+        {
+            UnsubscribeEvents();
+            ReleaseModalStateOnTeardown();
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeEvents();
+            ReleaseModalStateOnTeardown();
 
             if (_ownsProceduralRoot && questLogRoot != null)
             {
@@ -201,10 +212,6 @@ namespace FarmBeware.Features.Quest.UI
                 {
                     OpenQuestLog();
                 }
-            }
-            else if (_isOpen && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                CloseQuestLog();
             }
 #endif
         }

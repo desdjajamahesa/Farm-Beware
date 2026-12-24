@@ -15,8 +15,12 @@ namespace FeaturesWardrobe
     /// Wardrobe manager - delegates camera switching to CameraManager.
     /// Handles UI fading, player positioning, outfit changes, and mirror coordination.
     /// </summary>
-    public class WardrobeManager : MonoBehaviour
+    public class WardrobeManager : MonoBehaviour, IModalWindow
     {
+        bool IModalWindow.IsOpen => isInWardrobeMode;
+        bool IModalWindow.CanDismissWithEscape => true;
+        void IModalWindow.OpenModal() => EnterWardrobeMode();
+        void IModalWindow.CloseModal() => ExitWardrobeMode();
         #region Singleton
         private static WardrobeManager _instance;
         public static WardrobeManager Instance
@@ -127,6 +131,10 @@ namespace FeaturesWardrobe
             isInWardrobeMode = true;
             IsInWardrobeMode = true;
 
+            IModalStackService modalStack = ServiceLocator.Resolve<IModalStackService>();
+            if (modalStack == null && ModalStackManager.Instance != null) modalStack = ModalStackManager.Instance;
+            modalStack?.Push(this);
+
             // 0. Unequip any held item / weapon so player stands in clean idle pose
             var player = GameObject.Find("Player");
             if (player != null)
@@ -228,7 +236,11 @@ namespace FeaturesWardrobe
             if (InventoryManagerUI.Instance != null && InventoryManagerUI.Instance.playerHotbarContainer != null)
                 InventoryManagerUI.Instance.playerHotbarContainer.gameObject.SetActive(false);
 
-            if (wardrobeUI != null) wardrobeUI.OnWardrobeClosed += ExitWardrobeMode;
+            if (wardrobeUI != null)
+            {
+                wardrobeUI.OnWardrobeClosed -= ExitWardrobeMode;
+                wardrobeUI.OnWardrobeClosed += ExitWardrobeMode;
+            }
 
             LogMirrorDiagnostics();
             Debug.Log("[WardrobeManager] Entered Wardrobe Mode");
@@ -239,10 +251,26 @@ namespace FeaturesWardrobe
             Debug.Log("[DEBUG] ExitWardrobeMode CALLED.");
             if (!IsInWardrobeMode && !isInWardrobeMode) return;
 
+            isInWardrobeMode = false;
+            IsInWardrobeMode = false;
+
+            if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
+
             if (chestLidAnimator != null) chestLidAnimator.SetBool("IsOpen", false);
 
             var camService = ServiceLocator.Resolve<ICameraService>();
-            if (camService != null) camService.SetMode(CameraMode.Gameplay, null);
+            if (camService != null)
+            {
+                camService.SetMode(CameraMode.Gameplay, null);
+            }
+            else
+            {
+                if (wardrobeCamera != null) wardrobeCamera.enabled = false;
+                if (mainCamera != null) mainCamera.enabled = true;
+            }
 
             if (PlayerContext != null)
             {
@@ -260,8 +288,11 @@ namespace FeaturesWardrobe
                 Debug.Log("[WardrobeManager] MirrorCamera disabled");
             }
 
-            if (fadeCoroutine != null) StopCoroutine(fadeCoroutine);
-            fadeCoroutine = StartCoroutine(FadeUI(false));
+            if (fadeCoroutine != null)
+            {
+                StopCoroutine(fadeCoroutine);
+                fadeCoroutine = null;
+            }
 
             if (uiCanvasGroup != null) uiCanvasGroup.alpha = 0f;
             if (wardrobeUIPanel != null) wardrobeUIPanel.SetActive(false);
@@ -286,17 +317,25 @@ namespace FeaturesWardrobe
             if (wardrobeUI != null) wardrobeUI.OnWardrobeClosed -= ExitWardrobeMode;
             if (playerOutfit != null && playerOutfit.IsPreviewing) playerOutfit.Revert();
 
+            int slotToRestore = previousHotbarIndex;
+            previousHotbarIndex = -1;
             var player = GameObject.Find("Player");
-            if (player != null && previousHotbarIndex >= 0)
+            if (player != null && slotToRestore >= 0)
             {
                 var inventory = player.GetComponent<InventoryComponent>();
-                if (inventory != null) inventory.SelectHotbarSlot(previousHotbarIndex);
+                if (inventory != null) inventory.SelectHotbarSlot(slotToRestore);
                 if (player.TryGetComponent<IEquipmentVisualService>(out var equipVisual))
-                    equipVisual.UpdateEquipmentVisual(previousHotbarIndex);
+                {
+                    equipVisual.UpdateEquipmentVisual(slotToRestore);
+                    Animator anim = player.GetComponentInChildren<Animator>();
+                    if (anim != null && anim.isActiveAndEnabled &&
+                        RuntimeUnityHelpers.HasAnimatorParameter(anim, "HasWeapon"))
+                    {
+                        anim.SetBool("HasWeapon", equipVisual.IsHoldingWeapon);
+                    }
+                }
             }
 
-            isInWardrobeMode = false;
-            IsInWardrobeMode = false;
             Debug.Log("[DEBUG] ExitWardrobeMode FULLY EXECUTED.");
         }
 
@@ -482,19 +521,16 @@ namespace FeaturesWardrobe
             }
         }
 
-        private void Update()
-        {
-            if (!isInWardrobeMode) return;
-
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-                ExitWardrobeMode();
-            }
-        }
-
         private void OnDestroy()
         {
+            if (isInWardrobeMode)
+            {
+                ExitWardrobeMode();
+            }
+            else if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
+            }
             if (Instance == this)
             {
                 Instance = null;
@@ -507,6 +543,10 @@ namespace FeaturesWardrobe
             if (isInWardrobeMode)
             {
                 ExitWardrobeMode();
+            }
+            else if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+            {
+                ModalStackManager.Instance.PopSpecific(this);
             }
             _isInWardrobeMode = false;
         }

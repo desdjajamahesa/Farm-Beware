@@ -8,6 +8,7 @@ namespace FarmBeware.Core.Runtime
     /// Centralized LIFO Modal Stack Manager guaranteeing single-window focus,
     /// strict LIFO dismissal, and race-free ESC key routing.
     /// </summary>
+    [DefaultExecutionOrder(-100)]
     public class ModalStackManager : MonoBehaviour, IModalStackService
     {
         public static bool HasInstance => _instance != null && (!_isApplicationQuitting || !Application.isPlaying);
@@ -104,14 +105,22 @@ namespace FarmBeware.Core.Runtime
             }
 #endif
 
-            if (escapePressed && HasActiveModal)
+            if (escapePressed && Time.frameCount != UIModalHelper.LastFrameUIPanelClosed && HasActiveModal)
             {
                 int lastIndex = _stack.Count - 1;
                 var top = _stack[lastIndex];
-                if (top != null && top.CanDismissWithEscape)
+                if (top == null || !top.CanDismissWithEscape)
                 {
-                    Pop();
+                    return;
                 }
+
+                if (top.TryHandleEscape())
+                {
+                    UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+                    return;
+                }
+
+                Pop();
             }
         }
 
@@ -153,8 +162,10 @@ namespace FarmBeware.Core.Runtime
         {
             if (modal == null) return;
 
-            _stack.Remove(modal);
-            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+            if (_stack.Remove(modal))
+            {
+                UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+            }
         }
 
         /// <summary>

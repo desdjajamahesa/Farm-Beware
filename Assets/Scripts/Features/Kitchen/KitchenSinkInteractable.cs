@@ -132,6 +132,14 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
     {
         base.OnDisable();
         TimeManager.OnAnyDayChanged -= HandleDayChangedForBottleQuota;
+        if (IsPanelOpen)
+        {
+            ClosePanel();
+        }
+        else if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
     }
 
     private void HandleDayChangedForBottleQuota(int newDay)
@@ -599,9 +607,14 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
 
     public void ClosePanel()
     {
-        if (ModalStackManager.Instance != null)
+        bool wasOpen = IsPanelOpen;
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
         {
             ModalStackManager.Instance.PopSpecific(this);
+        }
+        if (wasOpen)
+        {
+            UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
         }
 
         if (panelSink != null)
@@ -609,10 +622,8 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
             var sinkMgr = panelSink.GetComponent<SinkManager>();
             if (sinkMgr != null)
                 sinkMgr.ClosePanel();
-        }
-
-        if (panelSink != null)
             panelSink.SetActive(false);
+        }
 
         Cursor.visible = true;
         Cursor.lockState = CursorLockMode.None;
@@ -644,7 +655,11 @@ public class KitchenSinkInteractable : KitchenStation, IInteractable, IModalWind
 
     private void OnDestroy()
     {
-        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        if (IsPanelOpen)
+        {
+            ClosePanel();
+        }
+        else if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
         {
             ModalStackManager.Instance.PopSpecific(this);
         }

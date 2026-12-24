@@ -170,13 +170,6 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
     {
         if (panelStove != null && panelStove.activeSelf)
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-                Close();
-                return;
-            }
-
             // Real-time animation of burner countdowns and progress bars while panel is open
             if (currentStove != null)
             {
@@ -188,7 +181,7 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
         }
     }
 
-    private void OnDisable()
+    private void ReleaseModalStateOnTeardown()
     {
         if (playerInventory != null)
         {
@@ -197,25 +190,36 @@ public partial class StoveUIManager : MonoBehaviour, IModalWindow
 
         UnsubscribeFromStove(currentStove);
 
-        // Ensure player movement lock is safely released if panel is disabled externally
+        bool wasOpen = IsPanelOpen;
+        if (panelStove != null) panelStove.SetActive(false);
+        selectedRecipe = null;
+
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
+
         var playerControl = ServiceLocator.Resolve<IPlayerContext>();
         if (playerControl != null)
         {
             playerControl.RemoveInputLock("StoveUI");
         }
 
-        Cursor.visible = true;
-        Cursor.lockState = CursorLockMode.None;
+        if (wasOpen)
+        {
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+    }
+
+    private void OnDisable()
+    {
+        ReleaseModalStateOnTeardown();
     }
 
     private void OnDestroy()
     {
-        if (playerInventory != null)
-        {
-            playerInventory.OnInventoryChanged -= HandleInventoryChanged;
-        }
-
-        UnsubscribeFromStove(currentStove);
+        ReleaseModalStateOnTeardown();
 
         if (Instance == this)
             Instance = null;

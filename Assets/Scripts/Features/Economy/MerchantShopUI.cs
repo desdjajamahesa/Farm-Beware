@@ -158,14 +158,37 @@ namespace FeaturesEconomy
             SubscribeWalletEvents(ResolveWalletService());
         }
 
+        private void ReleaseModalStateOnTeardown()
+        {
+            if (scrollSnapCoroutine != null)
+            {
+                StopCoroutine(scrollSnapCoroutine);
+                scrollSnapCoroutine = null;
+            }
+            if (toastRoutine != null)
+            {
+                StopCoroutine(toastRoutine);
+                toastRoutine = null;
+            }
+            if (isOpen)
+            {
+                isOpen = false;
+                if (shopPanel != null) shopPanel.SetActive(false);
+                ResolveModalStackService()?.PopSpecific(this);
+                ResolveInputLockService()?.RemoveInputLock("MerchantShopUI");
+            }
+        }
+
         private void OnDisable()
         {
+            ReleaseModalStateOnTeardown();
             UnsubscribeInventoryEvents();
             ClearCachedServices();
         }
 
         private void OnDestroy()
         {
+            ReleaseModalStateOnTeardown();
             UnbindAllUIListeners();
             UnsubscribeInventoryEvents();
             UnsubscribeWalletEvents();
@@ -174,16 +197,6 @@ namespace FeaturesEconomy
             if (instance == this)
             {
                 instance = null;
-            }
-        }
-
-        private void Update()
-        {
-            if (!isOpen) return;
-
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                CloseShop();
             }
         }
 

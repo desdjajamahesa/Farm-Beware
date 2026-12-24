@@ -149,19 +149,44 @@ namespace FeaturesSaveSystem
             }
         }
 
+        private bool _isStandaloneConfirmDialog;
+        public bool IsConfirmDialogOpen => confirmDialogRoot != null && confirmDialogRoot.activeSelf;
+        bool FarmBeware.Core.Runtime.IModalWindow.IsOpen => isOpen || IsConfirmDialogOpen;
+        bool FarmBeware.Core.Runtime.IModalWindow.TryHandleEscape()
+        {
+            if (!IsConfirmDialogOpen) return false;
+            CloseConfirmDialog();
+            return true;
+        }
+
+        private void ReleaseModalStateOnTeardown()
+        {
+            bool wasActive = isOpen || _isStandaloneConfirmDialog || IsConfirmDialogOpen;
+            isOpen = false;
+            _isStandaloneConfirmDialog = false;
+            pendingConfirmAction = null;
+            if (confirmDialogRoot != null) confirmDialogRoot.SetActive(false);
+
+            if (wasActive)
+            {
+                if (modalPanel != null) modalPanel.SetActive(false);
+                FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen = false;
+                FarmBeware.Core.Runtime.UIModalHelper.RemovePauseLock("SaveSystemUI");
+                FarmBeware.Core.Runtime.ServiceLocator.Resolve<FarmBeware.Core.Runtime.IPlayerContext>()?.RemoveInputLock("SaveSystemUI");
+                if (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance != null)
+                {
+                    FarmBeware.Core.Runtime.ModalStackManager.Instance.PopSpecific(this);
+                }
+            }
+        }
+
         private void OnDisable()
         {
             if (SaveSystemManager.HasInstance && SaveSystemManager.Instance != null)
             {
                 SaveSystemManager.Instance.OnSaveListChanged -= RefreshSlotList;
             }
-
-            if (isOpen)
-            {
-                isOpen = false;
-                FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen = false;
-                FarmBeware.Core.Runtime.UIModalHelper.RemovePauseLock("SaveSystemUI");
-            }
+            ReleaseModalStateOnTeardown();
         }
 
         private void OnApplicationQuit()
@@ -171,27 +196,14 @@ namespace FeaturesSaveSystem
 
         private void OnDestroy()
         {
+            if (SaveSystemManager.HasInstance && SaveSystemManager.Instance != null)
+            {
+                SaveSystemManager.Instance.OnSaveListChanged -= RefreshSlotList;
+            }
+            ReleaseModalStateOnTeardown();
             if (instance == this)
             {
                 instance = null;
-            }
-        }
-
-        private void Update()
-        {
-            if (!isOpen) return;
-
-            // Handle ESC key
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                if (confirmDialogRoot != null && confirmDialogRoot.activeSelf)
-                {
-                    CloseConfirmDialog();
-                }
-                else
-                {
-                    Close();
-                }
             }
         }
 
@@ -607,6 +619,16 @@ namespace FeaturesSaveSystem
             }
             confirmDialogRoot.SetActive(true);
             confirmDialogRoot.transform.SetAsLastSibling();
+
+            if (!isOpen)
+            {
+                _isStandaloneConfirmDialog = true;
+                FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen = true;
+                if (FarmBeware.Core.Runtime.ModalStackManager.Instance != null)
+                {
+                    FarmBeware.Core.Runtime.ModalStackManager.Instance.Push(this);
+                }
+            }
         }
 
         private void CloseConfirmDialog()
@@ -614,6 +636,21 @@ namespace FeaturesSaveSystem
             pendingConfirmAction = null;
             if (confirmDialogRoot != null)
                 confirmDialogRoot.SetActive(false);
+
+            if (_isStandaloneConfirmDialog)
+            {
+                _isStandaloneConfirmDialog = false;
+                if (!isOpen)
+                {
+                    FarmBeware.Core.Runtime.UIModalHelper.IsSaveUIOpen = false;
+                    FarmBeware.Core.Runtime.UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
+                    if (modalPanel != null) modalPanel.SetActive(false);
+                    if (FarmBeware.Core.Runtime.ModalStackManager.HasInstance && FarmBeware.Core.Runtime.ModalStackManager.Instance != null)
+                    {
+                        FarmBeware.Core.Runtime.ModalStackManager.Instance.PopSpecific(this);
+                    }
+                }
+            }
         }
 
         private void OnConfirmActionExecuted()

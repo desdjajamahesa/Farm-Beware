@@ -157,6 +157,7 @@ namespace FeaturesInteraction
             if (_isModalOpen)
             {
                 _isModalOpen = false;
+                if (modalRoot != null && modalRoot.activeSelf) modalRoot.SetActive(false);
                 UIModalHelper.IsSaveUIOpen = false;
                 ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("BedSleepConfirmationUI");
             }
@@ -199,6 +200,13 @@ namespace FeaturesInteraction
             }
         }
 
+        bool IModalWindow.TryHandleEscape()
+        {
+            if (Time.frameCount <= _openedFrame) return true;
+            HandleCancel();
+            return true;
+        }
+
         private void Update()
         {
             if (modalRoot != null && modalRoot.activeSelf)
@@ -208,11 +216,7 @@ namespace FeaturesInteraction
                 if (UnityEngine.InputSystem.Keyboard.current != null)
                 {
                     var kb = UnityEngine.InputSystem.Keyboard.current;
-                    if (kb.escapeKey.wasPressedThisFrame)
-                    {
-                        HandleCancel();
-                    }
-                    else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
+                    if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                     {
                         HandleConfirm();
                     }

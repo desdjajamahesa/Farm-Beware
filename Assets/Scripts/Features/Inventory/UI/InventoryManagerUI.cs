@@ -7,7 +7,15 @@ using FarmBeware.Core.Runtime;
 
 public class InventoryManagerUI : MonoBehaviour, IModalWindow
 {
-    bool IModalWindow.IsOpen => IsAnyInventoryUIRelatedOpen();
+    bool IModalWindow.IsOpen => IsOwnPanelOpen;
+
+    private bool IsOwnPanelOpen =>
+        isPlayerOpen ||
+        (playerPanel != null && playerPanel.activeSelf) ||
+        (storagePanel != null && storagePanel.activeSelf) ||
+        (refrigeratorPanel != null && refrigeratorPanel.activeSelf) ||
+        (trophyPanel != null && trophyPanel.activeSelf) ||
+        isTrophyCabinetMode;
 
     private static InventoryManagerUI _instance;
     public static InventoryManagerUI Instance
@@ -271,28 +279,48 @@ public class InventoryManagerUI : MonoBehaviour, IModalWindow
                 CloseAllUI();
         }
 
-        // ESC key closes any open inventory/storage/trophy UI
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            if (IsAnyInventoryUIRelatedOpen())
-            {
-                UIModalHelper.LastFrameUIPanelClosed = Time.frameCount;
-                CloseAllUI();
-            }
-        }
-
-        // TAB / I key closes player inventory if open
+        // TAB / I key closes player inventory if open (ESC is centralized in ModalStackManager)
         if (Keyboard.current != null && (Keyboard.current.tabKey.wasPressedThisFrame || Keyboard.current.iKey.wasPressedThisFrame))
         {
-            if (Time.frameCount != frameInventoryOpened && Time.frameCount != UIModalHelper.LastFrameUIPanelClosed && (isPlayerOpen || IsAnyInventoryUIRelatedOpen()))
+            if (Time.frameCount != frameInventoryOpened && Time.frameCount != UIModalHelper.LastFrameUIPanelClosed && IsOwnPanelOpen)
             {
                 CloseAllUI();
             }
         }
     }
 
+    private void ReleaseModalStateOnTeardown()
+    {
+        if (IsOwnPanelOpen)
+        {
+            isPlayerOpen = false;
+            isTrophyCabinetMode = false;
+            if (playerPanel != null) playerPanel.SetActive(false);
+            if (storagePanel != null) storagePanel.SetActive(false);
+            if (refrigeratorPanel != null) refrigeratorPanel.SetActive(false);
+            if (trophyPanel != null) trophyPanel.SetActive(false);
+            if (characterSheetRoot != null) characterSheetRoot.SetActive(false);
+            if (playerStatsPanel != null) playerStatsPanel.SetActive(false);
+            if (equipmentPanel != null) equipmentPanel.SetActive(false);
+        }
+        UnsubscribeRight();
+        UnsubscribeCabinet();
+        if (ModalStackManager.HasInstance && ModalStackManager.Instance != null)
+        {
+            ModalStackManager.Instance.PopSpecific(this);
+        }
+        ServiceLocator.Resolve<IPlayerContext>()?.RemoveInputLock("InventoryUI");
+        UIModalHelper.SyncTimeScale();
+    }
+
+    private void OnDisable()
+    {
+        ReleaseModalStateOnTeardown();
+    }
+
     void OnDestroy()
     {
+        ReleaseModalStateOnTeardown();
         if (ServiceLocator.TryResolve<ITimeService>(out var timeService) && timeService != null)
         {
             timeService.OnDayChanged -= HandleDayChangedForHotbar;
